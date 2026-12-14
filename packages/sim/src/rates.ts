@@ -39,15 +39,19 @@ export class FlowRates {
     readonly sampleEvery = TICKS_PER_SECOND,
   ) {}
 
-  /** Call after ticks run. Resets itself when the sim is replaced or time goes backwards. */
+  /**
+   * Call after every tick. Snapshots are taken on whole seconds of game time, so a rate always
+   * compares two snapshots exactly `windowTicks` apart: a machine with a steady rhythm then
+   * reads a constant rate instead of flickering as the window edge crosses an item.
+   */
   sample(sim: Sim): void {
     const tick = sim.state.tick;
     if (this.sim !== sim || tick < (this.snaps[this.snaps.length - 1]?.tick ?? 0)) {
       this.snaps = [];
       this.sim = sim;
     }
-    const last = this.snaps[this.snaps.length - 1];
-    if (last && tick - last.tick < this.sampleEvery) return;
+    if (tick % this.sampleEvery !== 0) return;
+    if (this.snaps[this.snaps.length - 1]?.tick === tick) return;
     const counts = new Map<number, { in: Record<string, number>; out: Record<string, number> }>();
     for (const e of Object.values(sim.state.entities)) {
       const c = countsOf(e);
@@ -57,16 +61,15 @@ export class FlowRates {
     while (this.snaps.length > 1 && tick - this.snaps[0]!.tick > this.windowTicks) this.snaps.shift();
   }
 
-  /** Average rates for an entity over the window, or null without enough history. */
+  /** Average rates over the last full window (or all history so far), or null without enough of it. */
   rates(sim: Sim, id: number): Rates | null {
-    const e = sim.state.entities[id];
-    if (!e || this.sim !== sim) return null;
-    const now = countsOf(e);
-    if (!now) return null;
-    // Oldest snapshot that already knew this entity.
-    const base = this.snaps.find((s) => s.counts.has(id));
-    if (!base) return null;
-    const dt = sim.state.tick - base.tick;
+    if (this.sim !== sim) return null;
+    const latest = this.snaps[this.snaps.length - 1];
+    const now = latest?.counts.get(id);
+    if (!latest || !now) return null;
+    // The snapshot one window back, or the oldest one that already knew this entity.
+    const base = this.snaps.find((s) => s.counts.has(id))!;
+    const dt = latest.tick - base.tick;
     if (dt <= 0) return null;
     const then = base.counts.get(id)!;
     const perMin = (a: Record<string, number>, b: Record<string, number>) => {

@@ -6,15 +6,15 @@ describe('flow rates', () => {
     const sim = basicLine({ seed: 42 });
     const rates = new FlowRates();
     sim.run(1000); // warm up
-    for (let i = 0; i < 1200; i++) {
+    for (let i = 0; i < 1220; i++) {
       sim.step();
       rates.sample(sim);
     }
     const id = (p: { x: number; y: number }) => sim.entityAt(p.x, p.y)!.id;
 
     const coalMine = rates.rates(sim, id(BASIC_LINE.coalMine))!;
-    expect(coalMine.seconds).toBeCloseTo(60, 0);
-    expect(coalMine.out.coal).toBeCloseTo(60, -1); // 1 coal / 20 ticks
+    expect(coalMine.seconds).toBe(60);
+    expect(coalMine.out.coal).toBe(60); // 1 coal / 20 ticks
 
     const coder = rates.rates(sim, id(BASIC_LINE.coder))!;
     expect(coder.out.code).toBeGreaterThan(25); // 1.0 coder: 30 blocks/min at full speed
@@ -24,6 +24,19 @@ describe('flow rates', () => {
     const asm = rates.rates(sim, id(BASIC_LINE.assembler))!;
     expect(asm.out.feature).toBeGreaterThan(4);
     expect(asm.out.feature).toBeLessThan(7);
+  });
+
+  it('reads a constant rate for machines running at a steady rhythm', () => {
+    const sim = basicLine({ seed: 42 });
+    const rates = new FlowRates();
+    const coal = sim.entityAt(BASIC_LINE.coalMine.x, BASIC_LINE.coalMine.y)!.id;
+    const seen = new Set<number>();
+    for (let i = 0; i < 6000; i++) {
+      sim.step();
+      rates.sample(sim);
+      if (i > 2000) seen.add(rates.rates(sim, coal)!.out.coal!);
+    }
+    expect([...seen]).toEqual([60]);
   });
 
   it('gives the full-speed maximum from the config', () => {
