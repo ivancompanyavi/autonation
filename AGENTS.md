@@ -1,0 +1,36 @@
+# AGENTS.md
+
+Rules for anyone (human or agent) changing this repository.
+
+## Source of truth
+
+- Design, technical spec and glossary live in the project's design doc (Claude Doc):
+  https://claude.ai/artifact/K37YB4q1GWdNfsqBDCcCnq (tabs: Design, Technical spec, Glossary).
+- Record decisions in that doc (Technical spec → "Implementation decisions"), not in repo files such as DECISIONS.md.
+- Use the Glossary terms in code and UI text (e.g. "code block", "fake-green block", "Ship it", "compute line"), not their listed aliases.
+
+## Simulation vs graphics (the main rule)
+
+The graphics will be replaced over time, so no behaviour may live in them.
+
+- `packages/sim` owns every game rule and every number the player sees. It is pure TypeScript and runs in Node.
+- `packages/game` only draws what the sim reports and turns input into actions. It must not:
+  - edit game state directly: change the world only with `sim.queue(action)`;
+  - re-derive rules or hardcode game numbers (capacities, rates, buffer sizes, costs). If the UI needs a number, add or extend a read-only view in `packages/sim/src/inspect.ts` (or `rates.ts`) and use it.
+- `packages/sim` must not import from `packages/game`, Phaser, or browser APIs (`window`, `document`, `localStorage`). `test/architecture.test.ts` enforces this.
+- A new mechanic is done when it works and is tested in `packages/sim` without a renderer. Wire the UI after that.
+
+## Simulation conventions
+
+- All tunable numbers live in `packages/sim/src/config.ts`. No magic constants elsewhere.
+- Models, quirks and research are data tables (`MODELS`, `RESEARCH`, `MILESTONES`): adding model 3.0 means adding an entry, not new branches.
+- Deterministic: fixed 20 ticks/s, no `Math.random()` (use the seeded RNG in state), no clock. Same seed + same actions = same result.
+- `GameState` stays plain JSON (save = `JSON.stringify`). Derived data (layouts, networks, rates) is rebuilt, never saved.
+- The per-tick stage order in `Sim.step()` is part of the contract; don't reorder it.
+- Out of MVP scope unless the design doc says otherwise: solar, wind, nuclear, batteries, water, higher tiers, startups, humans, lawsuits, extra quirks.
+
+## Working
+
+- `npm test` (sim tests, including the spec's acceptance criteria), `npm run typecheck`, `npm run build`, `npm run dev`.
+- Every change to `packages/sim` comes with tests. Keep all tests green; never skip or weaken one to get green.
+- Don't push to GitHub unless the project owner asks.
