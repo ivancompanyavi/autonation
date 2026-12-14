@@ -1,0 +1,103 @@
+import type { ModelId } from './config';
+import { Sim } from './sim';
+import type { Action, Dir, LineType } from './types';
+
+const N: Dir = 0, E: Dir = 1, S: Dir = 2;
+
+export interface BasicLineOptions {
+  seed?: number;
+  coderModel?: ModelId;
+  /** false builds the line without a reviewer (coder belts straight to the assembler) */
+  reviewer?: boolean;
+  reviewerModel?: ModelId;
+  /** models to unlock up front (for tests that skip the training run) */
+  unlock?: ModelId[];
+}
+
+/** Grid positions of the basic line's key machines, for tests and the UI. */
+export const BASIC_LINE = {
+  coalMine: { x: 2, y: 2 },
+  generatorA: { x: 6, y: 2 },
+  generatorB: { x: 4, y: 6 },
+  dataMine: { x: 10, y: 9 },
+  server: { x: 14, y: 6 },
+  coder: { x: 14, y: 9 },
+  reviewer: { x: 16, y: 9 },
+  trash: { x: 16, y: 12 },
+  assembler: { x: 19, y: 8 },
+  shipIt: { x: 24, y: 9 },
+  /** a compute-line cell, used to pick the network for a training run */
+  computeCell: { x: 15, y: 8 },
+  /** the belt cell feeding the assembler */
+  assemblerInput: { x: 18, y: 9 },
+} as const;
+
+function line(type: LineType, x0: number, y0: number, x1: number, y1: number): Action[] {
+  const out: Action[] = [];
+  for (let y = Math.min(y0, y1); y <= Math.max(y0, y1); y++)
+    for (let x = Math.min(x0, x1); x <= Math.max(x0, x1); x++) out.push({ kind: 'place', type, x, y });
+  return out;
+}
+
+function belts(cells: Array<[number, number, Dir]>): Action[] {
+  return cells.map(([x, y, dir]) => ({ kind: 'place', type: 'belt', x, y, dir }));
+}
+
+/**
+ * The "first hour" line from the design doc: coal mine feeding 2 generators, data mine,
+ * server, coder, reviewer, assembler and Ship it.
+ */
+export function basicLineActions(opts: BasicLineOptions = {}): Action[] {
+  const L = BASIC_LINE;
+  const withReviewer = opts.reviewer ?? true;
+  const actions: Action[] = [
+    // Coal: the mine's east side has two cells, it alternates between their belts.
+    { kind: 'place', type: 'coalMine', ...L.coalMine, dir: E },
+    ...belts([[4, 2, E], [5, 2, E]]),
+    { kind: 'place', type: 'generator', ...L.generatorA, dir: E },
+    ...belts([[4, 3, S], [4, 4, S], [4, 5, S]]),
+    { kind: 'place', type: 'generator', ...L.generatorB, dir: S },
+    // Power: a spur from generator A down to a trunk along row 8.
+    ...line('powerLine', 8, 2, 8, 7),
+    ...line('powerLine', 4, 8, 22, 8),
+    // Data and compute.
+    { kind: 'place', type: 'dataMine', ...L.dataMine, dir: E },
+    { kind: 'place', type: 'server', ...L.server, dir: E },
+    ...line('computeLine', 13, 8, 17, 8),
+    ...belts([[12, 9, E], [13, 9, E]]),
+    { kind: 'place', type: 'coder', ...L.coder, dir: E, model: opts.coderModel ?? '1.0' },
+    ...belts([[15, 9, E]]),
+  ];
+  if (withReviewer) {
+    actions.push(
+      { kind: 'place', type: 'reviewer', ...L.reviewer, dir: E, model: opts.reviewerModel ?? '1.0' },
+      // Rejects leave by the reviewer's right-hand side (south when facing east).
+      ...belts([[16, 10, S], [16, 11, S]]),
+      { kind: 'place', type: 'trash', ...L.trash, dir: S },
+    );
+  } else {
+    actions.push(...belts([[16, 9, E]]));
+  }
+  actions.push(
+    ...belts([[17, 9, E], [18, 9, E]]),
+    { kind: 'place', type: 'assembler', ...L.assembler, dir: E },
+    ...belts([[22, 9, E], [23, 9, E]]),
+    { kind: 'place', type: 'shipIt', ...L.shipIt, dir: E },
+  );
+  return actions;
+}
+
+export function basicLine(opts: BasicLineOptions = {}): Sim {
+  const sim = Sim.create(opts.seed ?? 42);
+  for (const m of opts.unlock ?? []) {
+    if (!sim.state.unlockedModels.includes(m)) {
+      sim.state.unlockedModels.push(m);
+      sim.state.stats.shippedSince[m] = 0;
+    }
+  }
+  for (const a of basicLineActions(opts)) sim.queue(a);
+  sim.applyPending();
+  return sim;
+}
+
+export { N, E, S };

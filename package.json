@@ -1,0 +1,15 @@
+{
+  "name": "autonation",
+  "private": true,
+  "type": "module",
+  "workspaces": ["packages/sim", "packages/game"],
+  "scripts": {
+    "dev": "npm run dev -w @autonation/game",
+    "build": "npm run build -w @autonation/game",
+    "test": "npm test -w @autonation/sim",
+    "typecheck": "tsc -p packages/sim && tsc -p packages/game"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
+}

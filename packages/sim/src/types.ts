@@ -1,0 +1,127 @@
+import type { ModelId } from './config';
+
+/** 0 = north, 1 = east, 2 = south, 3 = west */
+export type Dir = 0 | 1 | 2 | 3;
+
+export type ItemKind = 'coal' | 'data' | 'code' | 'feature';
+
+export interface Item {
+  id: number;
+  kind: ItemKind;
+  /** code blocks only */
+  model?: ModelId;
+  defective?: boolean;
+  /** defective but drawn exactly like a good block (hacks-the-tests quirk) */
+  fakeGreen?: boolean;
+  /** passed a reviewer agent */
+  validated?: boolean;
+  /** set the first time an assembler refuses it */
+  refused?: boolean;
+}
+
+export type BuildingType =
+  | 'coalMine'
+  | 'generator'
+  | 'dataMine'
+  | 'server'
+  | 'coder'
+  | 'reviewer'
+  | 'assembler'
+  | 'shipIt'
+  | 'trash'
+  | 'belt';
+
+export type LineType = 'powerLine' | 'computeLine';
+export type EntityType = BuildingType | LineType;
+
+interface Base {
+  id: number;
+  x: number;
+  y: number;
+  /** Output direction; the input side is the opposite side. */
+  dir: Dir;
+}
+
+export interface BeltEntity extends Base {
+  type: 'belt';
+  tier: number;
+  item: Item | null;
+  /** ticks the current item has spent on this cell */
+  progress: number;
+}
+
+export interface LineEntity extends Base {
+  type: LineType;
+  tier: number;
+}
+
+export interface MachineEntity extends Base {
+  type: Exclude<BuildingType, 'belt'>;
+  /** agents only */
+  model?: ModelId;
+  /** items waiting to be processed */
+  input: Item[];
+  /** finished items waiting to leave by the output side (or reject side) */
+  output: Item[];
+  /** rejects waiting to leave by the reviewer's reject side */
+  rejects: Item[];
+  /** cycle progress in ticks, advanced by the machine's speed */
+  progress: number;
+  running: boolean;
+  /** items consumed by the current cycle */
+  working: Item[];
+  /** generator: ticks of burn left */
+  burn: number;
+  /** round-robin cursor over output belts */
+  rr: number;
+  /** true while the assembler refuses a defective block at its input */
+  jammed: boolean;
+}
+
+export type Entity = BeltEntity | LineEntity | MachineEntity;
+
+export type Action =
+  | { kind: 'place'; type: EntityType; x: number; y: number; dir?: Dir; model?: ModelId }
+  | { kind: 'remove'; x: number; y: number; layer?: 'building' | LineType }
+  | { kind: 'rotate'; x: number; y: number }
+  | { kind: 'setModel'; x: number; y: number; model: ModelId }
+  | { kind: 'upgrade'; x: number; y: number }
+  | { kind: 'upgradeAll' }
+  | { kind: 'startTraining'; research: string; x: number; y: number }
+  | { kind: 'clearJam'; x: number; y: number };
+
+export interface TrainingRun {
+  research: string;
+  /** a compute-line cell or server cell that identifies the chosen compute network */
+  x: number;
+  y: number;
+  progress: number;
+}
+
+export interface Stats {
+  produced: Record<string, number>;
+  shipped: number;
+  /** features shipped since each model was unlocked */
+  shippedSince: Record<ModelId, number>;
+  trashed: number;
+  rejected: number;
+  fakeGreenProduced: number;
+  defectiveProduced: number;
+}
+
+/** The whole game state. Plain JSON: saving = JSON.stringify, loading = JSON.parse. */
+export interface GameState {
+  version: 1;
+  tick: number;
+  width: number;
+  height: number;
+  rng: number;
+  nextId: number;
+  entities: Record<string, Entity>;
+  pending: Action[];
+  unlockedModels: ModelId[];
+  completedResearch: string[];
+  training: TrainingRun | null;
+  milestonesReached: number[];
+  stats: Stats;
+}

@@ -1,0 +1,351 @@
+import Phaser from 'phaser';
+import {
+  BELT_TIERS,
+  cycleTicks,
+  DX,
+  DY,
+  isAgent,
+  isLine,
+  rotateCW,
+  sizeOf,
+  type BeltEntity,
+  type Dir,
+  type Entity,
+  type Item,
+  type MachineEntity,
+} from '@autonation/sim';
+import type { Controller } from './controller';
+
+export const CELL = 32;
+
+const COLORS: Record<string, number> = {
+  coalMine: 0x5a4a3a,
+  generator: 0x8a5a2a,
+  dataMine: 0x2a5a8a,
+  server: 0x3a3a6a,
+  coder: 0x2a7a5a,
+  reviewer: 0x7a5aa0,
+  assembler: 0x6a6a3a,
+  shipIt: 0x2a8a3a,
+  trash: 0x4a2a2a,
+};
+
+const LABELS: Record<string, string> = {
+  coalMine: 'COAL',
+  generator: 'GEN',
+  dataMine: 'DATA',
+  server: 'SRV',
+  coder: 'CODE',
+  reviewer: 'REV',
+  assembler: 'ASSEMBLER',
+  shipIt: 'SHIP IT',
+  trash: 'TRASH',
+};
+
+const POWER_COLOR = 0xf2c94c;
+const COMPUTE_COLOR = 0x56ccf2;
+
+export class GameScene extends Phaser.Scene {
+  private ctl!: Controller;
+  private g!: Phaser.GameObjects.Graphics;
+  private overlay!: Phaser.GameObjects.Graphics;
+  private labels = new Map<number, Phaser.GameObjects.Text>();
+  private dragging: { x: number; y: number } | null = null;
+  private panning: { x: number; y: number; sx: number; sy: number } | null = null;
+  private lastPainted: string | null = null;
+
+  constructor() {
+    super('game');
+  }
+
+  init(data: { controller: Controller }): void {
+    this.ctl = data.controller;
+  }
+
+  create(): void {
+    const { width, height } = this.ctl.sim.state;
+    this.g = this.add.graphics();
+    this.overlay = this.add.graphics().setDepth(10);
+    const cam = this.cameras.main;
+    cam.setBackgroundColor('#101216');
+    cam.setBounds(-CELL * 8, -CELL * 8, width * CELL + CELL * 16, height * CELL + CELL * 16);
+    cam.setZoom(1.2);
+    cam.centerOn(14 * CELL, 9 * CELL);
+    this.input.mouse?.disableContextMenu();
+
+    this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
+    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
+    this.input.on('pointerup', () => {
+      this.dragging = null;
+      this.panning = null;
+      this.lastPainted = null;
+    });
+    this.input.on('wheel', (_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) => {
+      cam.setZoom(Phaser.Math.Clamp(cam.zoom * (dy > 0 ? 0.9 : 1.1), 0.4, 3));
+    });
+  }
+
+  private cellAt(p: Phaser.Input.Pointer): { x: number; y: number } | null {
+    const wp = this.cameras.main.getWorldPoint(p.x, p.y);
+    const x = Math.floor(wp.x / CELL);
+    const y = Math.floor(wp.y / CELL);
+    const { width, height } = this.ctl.sim.state;
+    return x >= 0 && y >= 0 && x < width && y < height ? { x, y } : null;
+  }
+
+  private onDown(p: Phaser.Input.Pointer): void {
+    if (p.middleButtonDown() || (p.leftButtonDown() && this.input.keyboard?.checkDown(this.input.keyboard.addKey('SPACE')))) {
+      const cam = this.cameras.main;
+      this.panning = { x: p.x, y: p.y, sx: cam.scrollX, sy: cam.scrollY };
+      return;
+    }
+    const c = this.cellAt(p);
+    if (!c) return;
+    this.ctl.click(c.x, c.y, p.rightButtonDown());
+    this.dragging = c;
+    this.lastPainted = `${c.x},${c.y}`;
+  }
+
+  private onMove(p: Phaser.Input.Pointer): void {
+    if (this.panning) {
+      const cam = this.cameras.main;
+      cam.scrollX = this.panning.sx - (p.x - this.panning.x) / cam.zoom;
+      cam.scrollY = this.panning.sy - (p.y - this.panning.y) / cam.zoom;
+      return;
+    }
+    const c = this.cellAt(p);
+    this.ctl.hover = c;
+    if (!c || !this.dragging || !p.isDown) return;
+    const key = `${c.x},${c.y}`;
+    if (key === this.lastPainted) return;
+    const tool = this.ctl.tool;
+    // Dragging paints belts and lines; belts face the drag direction.
+    if (p.rightButtonDown()) {
+      this.ctl.click(c.x, c.y, true);
+    } else if (tool.kind === 'place' && (tool.type === 'belt' || isLine(tool.type))) {
+      const dx = c.x - this.dragging.x;
+      const dy = c.y - this.dragging.y;
+      if (tool.type === 'belt' && Math.abs(dx) + Math.abs(dy) === 1) {
+        const dir: Dir = dx === 1 ? 1 : dx === -1 ? 3 : dy === 1 ? 2 : 0;
+        this.ctl.dir = dir;
+        // Re-place the previous belt facing the new direction instead of rotating blindly.
+        this.ctl.act({ kind: 'remove', ...this.dragging, layer: 'building' });
+        this.ctl.act({ kind: 'place', type: 'belt', ...this.dragging, dir });
+      }
+      this.ctl.click(c.x, c.y, false);
+    } else if (tool.kind === 'remove' || tool.kind === 'clearJam') {
+      this.ctl.click(c.x, c.y, false);
+    }
+    this.dragging = c;
+    this.lastPainted = key;
+  }
+
+  override update(_time: number, delta: number): void {
+    this.ctl.update(delta);
+    this.panKeys(delta);
+    this.draw();
+  }
+
+  private panKeys(delta: number): void {
+    const kb = this.input.keyboard;
+    if (!kb) return;
+    const cam = this.cameras.main;
+    const v = (0.6 * delta) / cam.zoom;
+    const k = (name: string) => kb.checkDown(kb.addKey(name, false));
+    if (k('A') || k('LEFT')) cam.scrollX -= v;
+    if (k('D') || k('RIGHT')) cam.scrollX += v;
+    if (k('W') || k('UP')) cam.scrollY -= v;
+    if (k('S') || k('DOWN')) cam.scrollY += v;
+  }
+
+  // ------------------------------------------------------------------ drawing
+
+  private draw(): void {
+    const sim = this.ctl.sim;
+    const g = this.g;
+    g.clear();
+    const { width, height } = sim.state;
+
+    // Grid
+    g.fillStyle(0x15181d).fillRect(0, 0, width * CELL, height * CELL);
+    g.lineStyle(1, 0x1f232a, 1);
+    for (let x = 0; x <= width; x++) g.lineBetween(x * CELL, 0, x * CELL, height * CELL);
+    for (let y = 0; y <= height; y++) g.lineBetween(0, y * CELL, width * CELL, y * CELL);
+
+    const entities = Object.values(sim.state.entities);
+    const seen = new Set<number>();
+    for (const e of entities) if (e.type === 'belt') this.drawBelt(e);
+    for (const e of entities) if (e.type !== 'belt' && !isLine(e.type)) this.drawMachine(e as MachineEntity, seen);
+    for (const e of entities) if (isLine(e.type)) this.drawLine(e);
+    for (const e of entities) if (e.type === 'belt' && e.item) this.drawBeltItem(e);
+    for (const [id, t] of this.labels) if (!seen.has(id)) (t.destroy(), this.labels.delete(id));
+
+    this.drawOverlay();
+  }
+
+  private drawBelt(b: BeltEntity): void {
+    const g = this.g;
+    const x = b.x * CELL;
+    const y = b.y * CELL;
+    g.fillStyle(0x2b2f37).fillRect(x + 2, y + 2, CELL - 4, CELL - 4);
+    this.chevron(b.x, b.y, b.dir, 0x3c414b, 0.2);
+  }
+
+  private chevron(cx: number, cy: number, dir: Dir, color: number, scale: number): void {
+    const mx = cx * CELL + CELL / 2;
+    const my = cy * CELL + CELL / 2;
+    const s = CELL * scale;
+    const fx = DX[dir], fy = DY[dir];
+    const px = -fy, py = fx;
+    this.g.fillStyle(color).fillTriangle(
+      mx + fx * s, my + fy * s,
+      mx - fx * s * 0.6 + px * s, my - fy * s * 0.6 + py * s,
+      mx - fx * s * 0.6 - px * s, my - fy * s * 0.6 - py * s,
+    );
+  }
+
+  private drawBeltItem(b: BeltEntity): void {
+    const item = b.item!;
+    const tpc = BELT_TIERS[b.tier]!.ticksPerCell;
+    const p = Math.min(1, (b.progress + (b.progress < tpc ? this.ctl.alpha : 0)) / tpc);
+    const x = b.x * CELL + CELL / 2 + DX[b.dir] * (p - 0.5) * CELL;
+    const y = b.y * CELL + CELL / 2 + DY[b.dir] * (p - 0.5) * CELL;
+    this.drawItem(item, x, y, CELL * 0.22);
+  }
+
+  /** Fake-green blocks are drawn exactly like good ones: that is the joke. */
+  private drawItem(item: Item, x: number, y: number, r: number): void {
+    const g = this.g;
+    switch (item.kind) {
+      case 'coal':
+        g.fillStyle(0x111111).fillCircle(x, y, r);
+        g.lineStyle(1, 0x555555).strokeCircle(x, y, r);
+        break;
+      case 'data':
+        g.fillStyle(0x4aa3ff).fillRect(x - r, y - r, r * 2, r * 2);
+        break;
+      case 'code': {
+        const looksBad = item.defective && !item.fakeGreen;
+        g.fillStyle(looksBad ? 0xef5d5d : 0x6ee7a8).fillRect(x - r, y - r * 0.8, r * 2, r * 1.6);
+        if (item.validated) g.lineStyle(2, 0xffffff).strokeRect(x - r, y - r * 0.8, r * 2, r * 1.6);
+        break;
+      }
+      case 'feature':
+        g.fillStyle(0xffd166).fillTriangle(x, y - r * 1.2, x + r * 1.2, y + r, x - r * 1.2, y + r);
+        break;
+    }
+  }
+
+  private drawMachine(m: MachineEntity, seen: Set<number>): void {
+    const g = this.g;
+    const size = sizeOf(m.type);
+    const x = m.x * CELL;
+    const y = m.y * CELL;
+    const w = size * CELL;
+    const speed = this.ctl.sim.machineSpeed(m.id);
+    const color = COLORS[m.type] ?? 0x555555;
+    g.fillStyle(color, speed > 0 || m.type === 'generator' ? 1 : 0.45).fillRect(x + 1, y + 1, w - 2, w - 2);
+    g.lineStyle(1, 0x000000, 0.5).strokeRect(x + 1, y + 1, w - 2, w - 2);
+
+    // Output side marker (and reject side for reviewers)
+    if (!['shipIt', 'trash', 'server', 'generator'].includes(m.type)) this.sideMarker(m, m.dir, 0xffffff);
+    if (m.type === 'generator' || m.type === 'coder' || m.type === 'reviewer' || m.type === 'assembler')
+      this.sideMarker(m, ((m.dir + 2) % 4) as Dir, 0x777777);
+    if (m.type === 'reviewer') this.sideMarker(m, rotateCW(m.dir), 0xef5d5d);
+
+    // Generator flame
+    if (m.type === 'generator' && m.burn > 0) {
+      g.fillStyle(0xff9f43, 0.85).fillCircle(x + w / 2, y + w / 2 + 6, 6 + (m.burn % 8) / 2);
+    }
+
+    // Cycle progress bar
+    if (m.running) {
+      const frac = Math.min(1, m.progress / Math.max(1, cycleTicks(m)));
+      g.fillStyle(0x000000, 0.5).fillRect(x + 3, y + w - 6, w - 6, 3);
+      g.fillStyle(0x6ee7a8).fillRect(x + 3, y + w - 6, (w - 6) * frac, 3);
+    }
+
+    // Shortfall: amber when slowed, red when stopped.
+    const needs = isAgent(m.type) || ['dataMine', 'server', 'assembler'].includes(m.type);
+    if (needs && speed < 1) {
+      g.lineStyle(2, speed === 0 ? 0xef5d5d : 0xf6b04d, 1).strokeRect(x + 2, y + 2, w - 4, w - 4);
+    }
+
+    if (m.type === 'assembler' && m.jammed) {
+      const blink = Math.floor(this.time.now / 300) % 2 === 0;
+      g.lineStyle(3, 0xef5d5d, blink ? 1 : 0.3).strokeRect(x, y, w, w);
+    }
+
+    let text = LABELS[m.type] ?? m.type;
+    if (m.model) text += `\n${m.model}`;
+    if (m.type === 'assembler') text += `\n${m.input.length}/5${m.jammed ? '\nJAMMED' : ''}`;
+    if (needs && speed === 0) text += '\n⚡?';
+    let label = this.labels.get(m.id);
+    if (!label) {
+      label = this.add
+        .text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '9px', color: '#e8eaf0', align: 'center' })
+        .setOrigin(0.5)
+        .setDepth(5)
+        .setResolution(3);
+      this.labels.set(m.id, label);
+    }
+    label.setPosition(x + w / 2, y + w / 2 - (m.running ? 2 : 0));
+    if (label.text !== text) label.setText(text);
+    seen.add(m.id);
+  }
+
+  private sideMarker(m: MachineEntity, side: Dir, color: number): void {
+    const size = sizeOf(m.type);
+    const cx = m.x * CELL + (size * CELL) / 2;
+    const cy = m.y * CELL + (size * CELL) / 2;
+    const half = (size * CELL) / 2 - 4;
+    const mx = cx + DX[side] * half;
+    const my = cy + DY[side] * half;
+    const s = 4;
+    const px = -DY[side], py = DX[side];
+    this.g.fillStyle(color, 0.9).fillTriangle(
+      mx + DX[side] * s, my + DY[side] * s,
+      mx + px * s, my + py * s,
+      mx - px * s, my - py * s,
+    );
+  }
+
+  private drawLine(e: Entity): void {
+    const sim = this.ctl.sim;
+    const color = e.type === 'powerLine' ? POWER_COLOR : COMPUTE_COLOR;
+    const off = e.type === 'powerLine' ? -5 : 5;
+    const cx = e.x * CELL + CELL / 2 + off;
+    const cy = e.y * CELL + CELL / 2 + off;
+    const g = this.g;
+    g.lineStyle(2, color, 0.85);
+    for (let d = 0; d < 4; d++) {
+      const n = sim.entityAt(e.x + DX[d]!, e.y + DY[d]!, e.type as 'powerLine' | 'computeLine');
+      if (n) g.lineBetween(cx, cy, cx + (DX[d]! * CELL) / 2, cy + (DY[d]! * CELL) / 2);
+    }
+    g.fillStyle(color).fillCircle(cx, cy, 2.5);
+  }
+
+  private drawOverlay(): void {
+    const o = this.overlay;
+    o.clear();
+    const h = this.ctl.hover;
+    if (!h) return;
+    const tool = this.ctl.tool;
+    if (tool.kind === 'place') {
+      const size = sizeOf(tool.type);
+      o.fillStyle(0x6ee7a8, 0.18).fillRect(h.x * CELL, h.y * CELL, size * CELL, size * CELL);
+      o.lineStyle(1, 0x6ee7a8, 0.8).strokeRect(h.x * CELL, h.y * CELL, size * CELL, size * CELL);
+      if (!isLine(tool.type)) {
+        const d = this.ctl.dir;
+        const cx = h.x * CELL + (size * CELL) / 2;
+        const cy = h.y * CELL + (size * CELL) / 2;
+        o.lineStyle(2, 0xffffff, 0.9).lineBetween(cx, cy, cx + DX[d] * size * CELL * 0.45, cy + DY[d] * size * CELL * 0.45);
+      }
+    } else {
+      const color = tool.kind === 'remove' ? 0xef5d5d : tool.kind === 'inspect' ? 0xffffff : 0xf6b04d;
+      o.lineStyle(2, color, 0.8).strokeRect(h.x * CELL, h.y * CELL, CELL, CELL);
+    }
+    const s = this.ctl.selected;
+    if (s) o.lineStyle(2, 0x56ccf2, 0.9).strokeRect(s.x * CELL, s.y * CELL, CELL, CELL);
+  }
+}
