@@ -5,6 +5,7 @@ import {
   DX,
   DY,
   isAgent,
+  needsPower,
   isLine,
   rotateCW,
   sizeOf,
@@ -271,6 +272,15 @@ export class GameScene extends Phaser.Scene {
       g.lineStyle(2, speed === 0 ? 0xef5d5d : 0xf6b04d, 1).strokeRect(x + 2, y + 2, w - 4, w - 4);
     }
 
+    // Power badge: red bolt = no power, yellow bolt = running below 100% power.
+    if (needsPower(m.type)) {
+      const ratio = this.ctl.sim.networkOf(m.id, 'powerLine')?.ratio ?? 0;
+      if (ratio < 1) {
+        const k = size === 1 ? 0.7 : 1; // smaller, tucked into the corner on 1×1 agents
+        this.powerBadge(x + w - 8 * k + (size === 1 ? 2 : 0), y + 8 * k - (size === 1 ? 2 : 0), k, ratio === 0 ? 0xef5d5d : 0xf2c94c, ratio === 0);
+      }
+    }
+
     if (m.type === 'assembler' && m.jammed) {
       const blink = Math.floor(this.time.now / 300) % 2 === 0;
       g.lineStyle(3, 0xef5d5d, blink ? 1 : 0.3).strokeRect(x, y, w, w);
@@ -279,7 +289,6 @@ export class GameScene extends Phaser.Scene {
     let text = LABELS[m.type] ?? m.type;
     if (m.model) text += `\n${m.model}`;
     if (m.type === 'assembler') text += `\n${m.input.length}/5${m.jammed ? '\nJAMMED' : ''}`;
-    if (needs && speed === 0) text += '\n⚡?';
     let label = this.labels.get(m.id);
     if (!label) {
       label = this.add
@@ -292,6 +301,18 @@ export class GameScene extends Phaser.Scene {
     label.setPosition(x + w / 2, y + w / 2 - (m.running ? 2 : 0));
     if (label.text !== text) label.setText(text);
     seen.add(m.id);
+  }
+
+  private powerBadge(cx: number, cy: number, k: number, color: number, blink: boolean): void {
+    const g = this.g;
+    const alpha = blink && Math.floor(this.time.now / 400) % 2 === 1 ? 0.35 : 1;
+    g.fillStyle(0x101216, 0.85 * alpha).fillCircle(cx, cy, 7 * k);
+    g.lineStyle(1, color, alpha).strokeCircle(cx, cy, 7 * k);
+    // A lightning bolt in a 10×14 box centred on (cx, cy).
+    const pts = [[6, 0], [1, 8], [5, 8], [4, 14], [9, 5], [5, 5], [7, 0]].map(
+      ([px, py]) => new Phaser.Math.Vector2(cx + (px! - 5) * k, cy + (py! - 7) * k),
+    );
+    g.fillStyle(color, alpha).fillPoints(pts, true);
   }
 
   private sideMarker(m: MachineEntity, side: Dir, color: number): void {
