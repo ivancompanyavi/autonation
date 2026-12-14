@@ -1,4 +1,5 @@
 import {
+  FlowRates,
   Sim,
   TICKS_PER_SECOND,
   basicLineActions,
@@ -32,6 +33,8 @@ export class Controller {
   hover: { x: number; y: number } | null = null;
   selected: { x: number; y: number } | null = null;
   log: SimEvent[] = [];
+  /** rolling per-minute input/output averages, sampled from the sim */
+  readonly rates = new FlowRates();
   private acc = 0;
   private listeners: Array<() => void> = [];
 
@@ -60,6 +63,7 @@ export class Controller {
     while (this.acc >= tickMs) {
       this.acc -= tickMs;
       this.record(this.sim.step());
+      this.rates.sample(this.sim);
       ran = true;
     }
     if (!ran && this.sim.state.pending.length) this.record(this.sim.applyPending());

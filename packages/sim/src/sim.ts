@@ -244,6 +244,11 @@ export class Sim {
     this.nets = { powerLine: [], computeLine: [] };
   }
 
+  private count(m: MachineEntity, dir: 'in' | 'out', key: string, n = 1): void {
+    const flow = (m.flow ??= { in: {}, out: {} });
+    flow[dir][key] = (flow[dir][key] ?? 0) + n;
+  }
+
   private newItem(kind: Item['kind'], extra: Partial<Item> = {}): Item {
     this.state.stats.produced[kind] = (this.state.stats.produced[kind] ?? 0) + 1;
     return { id: this.state.nextId++, kind, ...extra };
@@ -602,14 +607,17 @@ export class Sim {
       target.progress = 0;
       b.item = null;
       b.progress = 0;
+      b.passed = (b.passed ?? 0) + 1;
       return;
     }
     const m = target as MachineEntity;
     const side = sideOf(m.x, m.y, sizeOf(m.type), b.x, b.y);
     if (side === null) return;
     if (this.accept(m, b.item, side)) {
+      this.count(m, 'in', b.item.kind);
       b.item = null;
       b.progress = 0;
+      b.passed = (b.passed ?? 0) + 1;
     }
   }
 
@@ -679,8 +687,8 @@ export class Sim {
       }
     }
     for (const m of layout.machines) {
-      this.pushOut(m, m.output, m.dir, layout);
-      if (m.type === 'reviewer') this.pushOut(m, m.rejects, rotateCW(m.dir), layout);
+      this.pushOut(m, m.output, m.dir, layout, null);
+      if (m.type === 'reviewer') this.pushOut(m, m.rejects, rotateCW(m.dir), layout, 'reject');
     }
   }
 
@@ -730,7 +738,7 @@ export class Sim {
   }
 
   /** Move finished items onto empty belts on `side`, round-robin, never onto a belt pointing back in. */
-  private pushOut(m: MachineEntity, items: Item[], side: Dir, layout: Layout): void {
+  private pushOut(m: MachineEntity, items: Item[], side: Dir, layout: Layout, key: string | null): void {
     if (items.length === 0) return;
     const cells = sideCells(m.x, m.y, sizeOf(m.type), side);
     const belts: BeltEntity[] = [];
@@ -746,6 +754,7 @@ export class Sim {
       if (b.item) continue;
       b.item = items.shift()!;
       b.progress = 0;
+      this.count(m, 'out', key ?? b.item.kind);
       m.rr = (m.rr + i + 1) % belts.length;
       break;
     }

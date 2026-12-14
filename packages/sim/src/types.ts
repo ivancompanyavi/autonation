@@ -48,6 +48,8 @@ export interface BeltEntity extends Base {
   item: Item | null;
   /** ticks the current item has spent on this cell */
   progress: number;
+  /** cumulative items that left this belt cell (for throughput stats) */
+  passed?: number;
 }
 
 export interface LineEntity extends Base {
@@ -76,6 +78,17 @@ export interface MachineEntity extends Base {
   rr: number;
   /** true while the assembler refuses a defective block at its input */
   jammed: boolean;
+  /** cumulative items taken in and put out, by flow key (for throughput stats) */
+  flow?: Flow;
+}
+
+/**
+ * Flow keys are item kinds, plus 'reject' for a reviewer's reject output.
+ * Counts only ever grow; rates come from differences over a time window.
+ */
+export interface Flow {
+  in: Record<string, number>;
+  out: Record<string, number>;
 }
 
 export type Entity = BeltEntity | LineEntity | MachineEntity;

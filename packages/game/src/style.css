@@ -48,3 +48,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; margin: 0; }
 dt { color: var(--muted); }
 dd { margin: 0; }
 #banner { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); background: #1d2026ee; border: 1px solid var(--accent); padding: 8px 16px; border-radius: 6px; display: none; pointer-events: none; }
+table.flow { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+table.flow td { padding: 1px 4px 1px 0; }
+table.flow td.num { text-align: right; }
+table.flow td.muted, .muted { color: var(--muted); }

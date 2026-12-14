@@ -6,7 +6,9 @@ import {
   inputCapacity,
   isAgent,
   isLine,
+  maxRates,
   powerDemand,
+  type Entity,
   type EntityType,
   type MachineEntity,
 } from '@autonation/sim';
@@ -40,6 +42,42 @@ const TOOLS: ToolButton[] = [
   { label: 'Clear jam', key: 'J', tool: { kind: 'clearJam' } },
   { label: 'Upgrade agent', key: 'U', tool: { kind: 'upgrade' } },
 ];
+
+const FLOW_LABELS: Record<string, string> = {
+  coal: 'Coal',
+  data: 'Data',
+  code: 'Code blocks',
+  feature: 'Features',
+  reject: 'Rejects',
+  item: 'Items',
+};
+
+/**
+ * Throughput table: average items/min over the last 60 game seconds, next to the full-speed maximum.
+ * For a reviewer, "Code blocks" out are the validated ones and rejects are listed apart.
+ */
+function throughput(ctl: Controller, e: Entity): string {
+  const sim = ctl.sim;
+  const r = ctl.rates.rates(sim, e.id);
+  const max = maxRates(e);
+  const rows: string[] = [];
+  for (const dir of ['in', 'out'] as const) {
+    const keys = new Set([...Object.keys(max?.[dir] ?? {}), ...Object.keys(r?.[dir] ?? {})]);
+    if (e.type === 'reviewer' && dir === 'out') keys.add('reject');
+    for (const k of keys) {
+      const actual = r ? Math.round(r[dir][k] ?? 0) : null;
+      const cap = max?.[dir][k];
+      rows.push(
+        `<tr><td>${dir === 'in' ? 'In' : 'Out'}</td><td>${FLOW_LABELS[k] ?? k}</td>` +
+          `<td class="num">${actual ?? '…'}</td><td class="num muted">${cap === undefined ? '' : `/ ${Math.round(cap)}`}</td></tr>`,
+      );
+    }
+  }
+  if (!rows.length) return '';
+  const span = r ? `last ${Math.round(r.seconds)} s` : 'collecting…';
+  return `<h3 style="margin-top:10px">Throughput · items/min (${span})</h3><table class="flow">${rows.join('')}</table>` +
+    `<p class="hint">Average actual rate / maximum at full speed.</p>`;
+}
 
 const $ = (id: string) => document.getElementById(id)!;
 
@@ -187,7 +225,7 @@ export function mountUI(ctl: Controller): void {
       const it = e.item;
       // Fake-green blocks are reported as good on purpose: the player has to find out the hard way.
       const desc = it ? (it.kind === 'code' ? `code block (${it.defective && !it.fakeGreen ? 'defective' : 'looks good'}${it.validated ? ', validated' : ''})` : it.kind) : 'empty';
-      insp.innerHTML = `<h3>Belt</h3><dl><dt>Carrying</dt><dd>${desc}</dd><dt>Speed</dt><dd>5 items/s</dd></dl>`;
+      insp.innerHTML = `<h3>Belt</h3><dl><dt>Carrying</dt><dd>${desc}</dd></dl>${throughput(ctl, e)}`;
     } else if (isLine(e.type)) {
       insp.innerHTML = `<h3>${e.type === 'powerLine' ? 'Power line' : 'Compute line'}</h3><p class="hint">Simple tier: ${e.type === 'powerLine' ? '100 MW' : '200 tok/s'}</p>`;
     } else {
@@ -203,10 +241,10 @@ export function mountUI(ctl: Controller): void {
       if (m.type === 'generator') rows.push(`<dt>Burning</dt><dd>${m.burn > 0 ? 'yes, 10 MW' : 'no coal'}</dd>`);
       if (m.type === 'server') rows.push(`<dt>Supplies</dt><dd>${Math.round(40 * (sim.networkOf(m.id, 'powerLine')?.ratio ?? 0))} tok/s</dd>`);
       const cap = inputCapacity(m);
-      if (cap) rows.push(`<dt>Input</dt><dd>${m.input.length}/${cap}</dd>`);
+      if (cap) rows.push(`<dt>Buffered</dt><dd>${m.input.length}/${cap} waiting</dd>`);
       if (m.type === 'assembler' && m.jammed) rows.push(`<dt>Status</dt><dd style="color:var(--bad)">JAMMED: a defective block is stuck at the input. Use Clear jam.</dd>`);
       const title = m.type.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
-      insp.innerHTML = `<h3>${title}${isAgent(m.type) ? ' agent' : ''}</h3><dl>${rows.join('')}</dl>`;
+      insp.innerHTML = `<h3>${title}${isAgent(m.type) ? ' agent' : ''}</h3><dl>${rows.join('')}</dl>${throughput(ctl, m)}`;
     }
 
     // Log
