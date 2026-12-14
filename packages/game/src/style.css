@@ -52,3 +52,7 @@ table.flow { width: 100%; border-collapse: collapse; font-variant-numeric: tabul
 table.flow td { padding: 1px 4px 1px 0; }
 table.flow td.num { text-align: right; }
 table.flow td.muted, .muted { color: var(--muted); }
+.flowrow { margin-bottom: 7px; }
+.flowhead { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.flowbar { height: 8px; margin-top: 2px; }
+.flowbar > div { transition: width 0.3s; }

@@ -65,18 +65,24 @@ function throughput(ctl: Controller, e: Entity): string {
     const keys = new Set([...Object.keys(max?.[dir] ?? {}), ...Object.keys(r?.[dir] ?? {})]);
     if (e.type === 'reviewer' && dir === 'out') keys.add('reject');
     for (const k of keys) {
-      const actual = r ? Math.round(r[dir][k] ?? 0) : null;
+      const actual = r ? (r[dir][k] ?? 0) : null;
       const cap = max?.[dir][k];
+      const value = actual === null ? '…' : String(Math.round(actual));
+      const pct = actual !== null && cap ? Math.min(100, (100 * actual) / cap) : null;
       rows.push(
-        `<tr><td>${dir === 'in' ? 'In' : 'Out'}</td><td>${FLOW_LABELS[k] ?? k}</td>` +
-          `<td class="num">${actual ?? '…'}</td><td class="num muted">${cap === undefined ? '' : `/ ${Math.round(cap)}`}</td></tr>`,
+        `<div class="flowrow"><div class="flowhead"><span><span class="muted">${dir === 'in' ? 'In' : 'Out'}</span> ${FLOW_LABELS[k] ?? k}</span>` +
+          `<span class="num">${value}${cap === undefined ? '' : `<span class="muted"> / ${Math.round(cap)}</span>`}</span></div>` +
+          (cap === undefined
+            ? ''
+            : `<div class="bar flowbar" title="${pct === null ? '' : `${Math.round(pct)}% of maximum`}"><div style="width:${pct ?? 0}%"></div></div>`) +
+          `</div>`,
       );
     }
   }
   if (!rows.length) return '';
   const span = r ? `last ${Math.round(r.seconds)} s` : 'collecting…';
-  return `<h3 style="margin-top:10px">Throughput · items/min (${span})</h3><table class="flow">${rows.join('')}</table>` +
-    `<p class="hint">Average actual rate / maximum at full speed.</p>`;
+  return `<h3 style="margin-top:10px">Throughput · items/min (${span})</h3>${rows.join('')}` +
+    `<p class="hint">Bar = actual average against the maximum at full speed.</p>`;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
