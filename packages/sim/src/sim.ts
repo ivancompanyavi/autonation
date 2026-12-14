@@ -11,6 +11,7 @@ import {
   SERVER,
   STARTING_MODELS,
   getModel,
+  UNDO_LIMIT,
   modelOrder,
   type ModelId,
 } from './config';
@@ -121,6 +122,11 @@ export class Sim {
   private layout: Layout | null = null;
   private nets: Record<LineType, NetworkInfo[]> = { powerLine: [], computeLine: [] };
   private events: SimEvent[] = [];
+  /**
+   * Undo steps, newest last. Each maps an entity id to how it was before the step (null = it did not
+   * exist). Player history, not game state: it is not saved, so loading a game starts with no undo.
+   */
+  private undoSteps: Array<{ group: number | undefined; before: Map<number, Entity | null> }> = [];
 
   constructor(state: GameState) {
     this.state = state;
@@ -421,7 +427,54 @@ export class Sim {
   private applyActions(): void {
     const actions = this.state.pending;
     this.state.pending = [];
-    for (const a of actions) this.applyAction(a);
+    for (const a of actions) {
+      if (a.kind === 'undo') this.undo();
+      else if (UNDOABLE.has(a.kind)) this.recordUndo(a, () => this.applyAction(a));
+      else this.applyAction(a);
+    }
+  }
+
+  /** Steps that `undo` can revert right now. */
+  undoDepth(): number {
+    return this.undoSteps.length;
+  }
+
+  /** Apply a build action and remember what it changed, merging into the last step if it shares a group. */
+  private recordUndo(a: Action, apply: () => void): void {
+    const before = new Map<number, Entity>();
+    for (const [k, e] of Object.entries(this.state.entities)) before.set(Number(k), structuredClone(e));
+    apply();
+    const changed = new Map<number, Entity | null>();
+    for (const [id, old] of before) {
+      const now = this.state.entities[id];
+      if (!now || !samePlacement(old, now)) changed.set(id, old);
+    }
+    for (const k of Object.keys(this.state.entities)) if (!before.has(Number(k))) changed.set(Number(k), null);
+    if (changed.size === 0) return;
+    const last = this.undoSteps[this.undoSteps.length - 1];
+    if (last && a.group !== undefined && last.group === a.group) {
+      // The earliest state of each entity in the step wins.
+      for (const [id, old] of changed) if (!last.before.has(id)) last.before.set(id, old);
+      return;
+    }
+    this.undoSteps.push({ group: a.group, before: changed });
+    if (this.undoSteps.length > UNDO_LIMIT) this.undoSteps.shift();
+  }
+
+  private undo(): void {
+    const step = this.undoSteps.pop();
+    if (!step) return this.emit('info', 'Nothing to undo.');
+    for (const [id, old] of step.before) {
+      if (old === null) {
+        delete this.state.entities[id];
+        continue;
+      }
+      const now = this.state.entities[id];
+      // An entity that only changed gets its placement back and keeps what it is carrying.
+      if (now) Object.assign(now, placementOf(old));
+      else this.state.entities[id] = old;
+    }
+    this.invalidate();
   }
 
   private applyAction(a: Action): void {
@@ -1151,3 +1204,26 @@ export class Sim {
   }
 }
 
+
+const UNDOABLE = new Set<Action['kind']>(['place', 'remove', 'rotate', 'setModel', 'upgrade', 'upgradeAll', 'move']);
+
+/** The fields a build action can change: where an entity is and what it is. */
+function placementOf(e: Entity): Pick<Entity, 'type' | 'x' | 'y'> & { dir?: Dir; tier?: number; model?: ModelId } {
+  const out: Pick<Entity, 'type' | 'x' | 'y'> & { dir?: Dir; tier?: number; model?: ModelId } = {
+    type: e.type,
+    x: e.x,
+    y: e.y,
+  };
+  if ('dir' in e) out.dir = e.dir;
+  if ('tier' in e) out.tier = e.tier;
+  if ('model' in e) out.model = e.model;
+  return out;
+}
+
+function samePlacement(a: Entity, b: Entity): boolean {
+  const pa = placementOf(a);
+  const pb = placementOf(b);
+  return (
+    pa.type === pb.type && pa.x === pb.x && pa.y === pb.y && pa.dir === pb.dir && pa.tier === pb.tier && pa.model === pb.model
+  );
+}

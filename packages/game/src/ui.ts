@@ -140,7 +140,7 @@ export function mountUI(ctl: Controller): void {
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.innerHTML =
-    'Left click: use tool<br>Right click: remove<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>WASD / middle drag: pan<br>Wheel: zoom';
+    'Left click: use tool<br>Right click: remove<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>Ctrl/Cmd+Z: undo<br>WASD / middle drag: pan<br>Wheel: zoom';
   toolbar.append(modelHeading, modelSelect, hint);
 
   // Side actions
@@ -184,6 +184,14 @@ export function mountUI(ctl: Controller): void {
   window.addEventListener('keydown', (e) => {
     if (e.target instanceof HTMLSelectElement) return;
     const k = e.key.toUpperCase();
+    // Ctrl+Z (Cmd+Z on macOS) undoes the last build step; it must not also pick the Power line tool.
+    if (e.ctrlKey || e.metaKey) {
+      if (k === 'Z' && !e.shiftKey) {
+        e.preventDefault();
+        ctl.undo();
+      }
+      return;
+    }
     const t = TOOLS.find((t) => t.key === k);
     if (t) return ctl.setTool(t.tool);
     if (k === 'R') ctl.rotate();

@@ -86,6 +86,7 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
     this.input.on('pointerup', () => {
+      this.ctl.endGesture();
       if (this.ctl.tool.kind === 'move' && !this.panning) this.ctl.moveRelease();
       this.dragging = null;
       this.panning = null;
@@ -112,6 +113,7 @@ export class GameScene extends Phaser.Scene {
     }
     const c = this.cellAt(p);
     if (!c) return;
+    this.ctl.beginGesture();
     if (this.ctl.tool.kind === 'move') {
       if (p.rightButtonDown()) this.ctl.clearSelection();
       else this.ctl.movePress(c.x, c.y);

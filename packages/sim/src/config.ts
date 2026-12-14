@@ -189,3 +189,6 @@ export const PORTS: Record<
     { kind: 'in', x: 0, y: 0, side: 3 },
   ],
 };
+
+/** How many undo steps the simulation remembers. */
+export const UNDO_LIMIT = 100;

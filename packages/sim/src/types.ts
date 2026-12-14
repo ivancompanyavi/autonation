@@ -93,7 +93,7 @@ export interface Flow {
 
 export type Entity = BeltEntity | LineEntity | MachineEntity;
 
-export type Action =
+export type Action = (
   | { kind: 'place'; type: EntityType; x: number; y: number; dir?: Dir; model?: ModelId }
   | { kind: 'remove'; x: number; y: number; layer?: 'building' | LineType }
   | { kind: 'rotate'; x: number; y: number }
@@ -113,7 +113,16 @@ export type Action =
       dy: number;
       /** re-lay belts and lines that cross the selection edge (default true) */
       reconnect?: boolean;
-    };
+    }
+  /** Revert the last undo step: the map goes back to how it was before that step's build actions. */
+  | { kind: 'undo' }
+) & {
+  /**
+   * Build actions that share a group (e.g. every cell of one belt drag) form one undo step.
+   * Without a group, each action is its own step.
+   */
+  group?: number;
+};
 
 export interface TrainingRun {
   research: string;

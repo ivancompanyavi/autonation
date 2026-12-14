@@ -89,7 +89,21 @@ export class Controller {
   }
 
   act(action: Action): void {
-    this.sim.queue(action);
+    this.sim.queue(this.gesture === null || action.kind === 'undo' ? action : { ...action, group: this.gesture });
+  }
+
+  /** Build actions between pointer down and up (one drag) share a group, so one undo reverts them all. */
+  private gesture: number | null = null;
+  private gestures = 0;
+  beginGesture(): void {
+    this.gesture = ++this.gestures;
+  }
+  endGesture(): void {
+    this.gesture = null;
+  }
+
+  undo(): void {
+    this.act({ kind: 'undo' });
   }
 
   private record(events: SimEvent[]): void {
