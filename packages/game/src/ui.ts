@@ -2,13 +2,14 @@ import {
   MODELS,
   RESEARCH,
   TICKS_PER_SECOND,
-  computeDemand,
-  inputCapacity,
+  describeMachine,
   isAgent,
   isLine,
+  lineCapacity,
   maxRates,
-  powerDemand,
+  networkUsage,
   type Entity,
+  type LineEntity,
   type EntityType,
   type MachineEntity,
   type NetworkInfo,
@@ -83,35 +84,27 @@ function throughput(ctl: Controller, e: Entity): string {
   }
   if (!rows.length) return '';
   const span = r ? `last ${Math.round(r.seconds)} s` : 'collecting…';
-  return `<h3 style="margin-top:10px">Throughput · items/min (${span})</h3>${rows.join('')}` +
-    `<p class="hint">Bar = actual average against the maximum at full speed.</p>`;
+  return `<h3 style="margin-top:10px">Throughput · items/min (${span})</h3>${rows.join('')}`;
 }
 
 /**
  * Network panel for a power or compute line: what the network produces against what it consumes.
  * Consumption is capped by supply; when demand exceeds it, the bar turns red and every machine slows.
  */
-function networkBars(ctl: Controller, kind: 'powerLine' | 'computeLine', net: NetworkInfo): string {
-  const unit = kind === 'powerLine' ? 'MW' : 'tok/s';
-  const title = kind === 'powerLine' ? 'Power network' : 'Compute network';
-  const usable = Math.min(net.supply, net.capacity);
-  const consumed = Math.min(net.demand, usable);
-  const short = net.demand > usable + 1e-9;
-  const pct = usable > 0 ? Math.min(100, (100 * consumed) / usable) : short ? 100 : 0;
-  const t = ctl.sim.state.training;
-  const training =
-    kind === 'computeLine' && t && ctl.sim.computeNetworkAt(t.x, t.y)?.index === net.index
-      ? RESEARCH.find((r) => r.id === t.research)!.computeDemand
-      : 0;
-  const rows = [
-    `<div class="flowrow"><div class="flowhead"><span>Consumed / produced</span><span class="num">${fmt(consumed)}<span class="muted"> / ${fmt(usable)} ${unit}</span></span></div>` +
-      `<div class="bar flowbar${short ? ' short' : ''}"><div style="width:${pct}%"></div></div></div>`,
-    `<dl><dt>Demand</dt><dd>${fmt(net.demand)} ${unit}${training ? ` (incl. ${training} training run)` : ''}</dd>` +
-      `<dt>Satisfied</dt><dd class="${short ? 'bad' : ''}">${Math.round(net.ratio * 100)}%${short ? ` · short ${fmt(net.demand - usable)} ${unit}` : ''}</dd>` +
-      `<dt>Machines</dt><dd>${net.machines.length}</dd>` +
-      `<dt>Line limit</dt><dd>${fmt(net.capacity)} ${unit}${net.supply > net.capacity ? ' (binding)' : ''}</dd></dl>`,
-  ];
-  return `<h3 style="margin-top:10px">${title} #${net.index + 1}</h3>${rows.join('')}`;
+function networkBars(ctl: Controller, net: NetworkInfo): string {
+  const u = networkUsage(ctl.sim, net);
+  const title = u.kind === 'powerLine' ? 'Power network' : 'Compute network';
+  const short = u.shortfall > 1e-9;
+  const pct = u.produced > 0 ? Math.min(100, (100 * u.consumed) / u.produced) : short ? 100 : 0;
+  return (
+    `<h3 style="margin-top:10px">${title} #${net.index + 1}</h3>` +
+    `<div class="flowrow"><div class="flowhead"><span>Consumed / produced</span><span class="num">${fmt(u.consumed)}<span class="muted"> / ${fmt(u.produced)} ${u.unit}</span></span></div>` +
+    `<div class="bar flowbar${short ? ' short' : ''}"><div style="width:${pct}%"></div></div></div>` +
+    `<dl><dt>Demand</dt><dd>${fmt(u.demand)} ${u.unit}${u.trainingDemand ? ` (incl. ${u.trainingDemand} training run)` : ''}</dd>` +
+    `<dt>Satisfied</dt><dd class="${short ? 'bad' : ''}">${Math.round(u.satisfied * 100)}%${short ? ` · short ${fmt(u.shortfall)} ${u.unit}` : ''}</dd>` +
+    `<dt>Machines</dt><dd>${u.machines}</dd>` +
+    `<dt>Line limit</dt><dd>${fmt(u.capacity)} ${u.unit}${u.capacityBound ? ' (binding)' : ''}</dd></dl>`
+  );
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -273,22 +266,21 @@ export function mountUI(ctl: Controller): void {
       const desc = it ? (it.kind === 'code' ? `code block (${it.defective && !it.fakeGreen ? 'defective' : 'looks good'}${it.validated ? ', validated' : ''})` : it.kind) : 'empty';
       insp.innerHTML = `<h3>Belt</h3><dl><dt>Carrying</dt><dd>${desc}</dd></dl>${throughput(ctl, e)}`;
     } else if (isLine(e.type)) {
-      insp.innerHTML = `<h3>${e.type === 'powerLine' ? 'Power line' : 'Compute line'}</h3><p class="hint">Simple tier: ${e.type === 'powerLine' ? '100 MW' : '200 tok/s'}</p>`;
+      const t = lineCapacity(e as LineEntity);
+      insp.innerHTML = `<h3>${e.type === 'powerLine' ? 'Power line' : 'Compute line'}</h3><p class="hint">${t.tier} tier: carries up to ${t.capacity} ${t.unit}</p>`;
     } else {
       const m = e as MachineEntity;
-      const speed = sim.machineSpeed(m.id);
+      const v = describeMachine(sim, m.id)!;
       const rows: string[] = [];
       if (m.model) rows.push(`<dt>Model</dt><dd>${m.model}</dd>`);
-      rows.push(`<dt>Speed</dt><dd>${Math.round(speed * 100)}%</dd>`);
-      const p = powerDemand(m);
-      if (p) rows.push(`<dt>Power</dt><dd>${p} MW ${sim.networkOf(m.id, 'powerLine') ? '' : '(not connected)'}</dd>`);
-      const c = computeDemand(m);
-      if (c) rows.push(`<dt>Compute</dt><dd>${c} tok/s ${sim.networkOf(m.id, 'computeLine') ? '' : '(not connected)'}</dd>`);
-      if (m.type === 'generator') rows.push(`<dt>Burning</dt><dd>${m.burn > 0 ? 'yes, 10 MW' : 'no coal'}</dd>`);
-      if (m.type === 'server') rows.push(`<dt>Supplies</dt><dd>${Math.round(40 * (sim.networkOf(m.id, 'powerLine')?.ratio ?? 0))} tok/s</dd>`);
-      const cap = inputCapacity(m);
-      if (cap) rows.push(`<dt>Buffered</dt><dd>${m.input.length}/${cap} waiting</dd>`);
-      if (m.type === 'assembler' && m.jammed) rows.push(`<dt>Status</dt><dd style="color:var(--bad)">JAMMED: a defective block is stuck at the input. Use Clear jam.</dd>`);
+      if (v.failureRate !== undefined) rows.push(`<dt>Failure rate</dt><dd>${fmt(v.failureRate * 100)}% (spec sheet)</dd>`);
+      rows.push(`<dt>Speed</dt><dd>${Math.round(v.speed * 100)}%</dd>`);
+      if (v.power) rows.push(`<dt>Power</dt><dd>${v.power.demand} MW ${v.power.connected ? '' : '(not connected)'}</dd>`);
+      if (v.compute) rows.push(`<dt>Compute</dt><dd>${v.compute.demand} tok/s ${v.compute.connected ? '' : '(not connected)'}</dd>`);
+      if (v.burning !== undefined) rows.push(`<dt>Burning</dt><dd>${v.burning ? `yes, ${v.supplies!.amount} MW` : 'no coal'}</dd>`);
+      else if (v.supplies) rows.push(`<dt>Supplies</dt><dd>${fmt(v.supplies.amount)} ${v.supplies.unit}</dd>`);
+      if (v.buffer) rows.push(`<dt>Buffered</dt><dd>${v.buffer.count}/${v.buffer.capacity} waiting</dd>`);
+      if (v.jammed) rows.push(`<dt>Status</dt><dd style="color:var(--bad)">JAMMED: a defective block is stuck at the input. Use Clear jam.</dd>`);
       const title = m.type.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
       insp.innerHTML = `<h3>${title}${isAgent(m.type) ? ' agent' : ''}</h3><dl>${rows.join('')}</dl>${throughput(ctl, m)}`;
     }
@@ -297,7 +289,7 @@ export function mountUI(ctl: Controller): void {
     if (at) {
       for (const kind of ['powerLine', 'computeLine'] as const) {
         const net = sim.lineNetworkAt(at.x, at.y, kind);
-        if (net) insp.insertAdjacentHTML('beforeend', networkBars(ctl, kind, net));
+        if (net) insp.insertAdjacentHTML('beforeend', networkBars(ctl, net));
       }
     }
 

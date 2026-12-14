@@ -6,6 +6,8 @@ import {
   DY,
   isAgent,
   needsPower,
+  needsCompute,
+  inputPerCycle,
   isLine,
   rotateCW,
   sizeOf,
@@ -281,7 +283,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Shortfall: amber when slowed, red when stopped.
-    const needs = isAgent(m.type) || ['dataMine', 'server', 'assembler'].includes(m.type);
+    const needs = needsPower(m.type) || needsCompute(m.type);
     if (needs && speed < 1) {
       g.lineStyle(2, speed === 0 ? 0xef5d5d : 0xf6b04d, 1).strokeRect(x + 2, y + 2, w - 4, w - 4);
     }
@@ -302,7 +304,7 @@ export class GameScene extends Phaser.Scene {
 
     let text = LABELS[m.type] ?? m.type;
     if (m.model) text += `\n${m.model}`;
-    if (m.type === 'assembler') text += `\n${m.input.length}/5${m.jammed ? '\nJAMMED' : ''}`;
+    if (m.type === 'assembler') text += `\n${m.input.length}/${inputPerCycle(m)}${m.jammed ? '\nJAMMED' : ''}`;
     let label = this.labels.get(m.id);
     if (!label) {
       label = this.add

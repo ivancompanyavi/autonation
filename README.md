@@ -25,6 +25,12 @@ Requires Node 20.19+ (22 recommended).
 
 All tunable numbers live in `packages/sim/src/config.ts`. Models (defect rate, quirks, speeds) are data in the `MODELS` table.
 
+Keeping logic out of the graphics:
+- Every game rule, and every number the player sees, comes from `packages/sim`. The game only draws it.
+  Inspector numbers come from `describeMachine`, `networkUsage` and `lineCapacity` (`inspect.ts`); throughput from `FlowRates` and `maxRates` (`rates.ts`); moves and auto-reconnect from the `move` action and `previewMove`.
+- The game changes the world only by queueing actions (`sim.queue`), never by editing state.
+- `test/architecture.test.ts` fails if the simulation imports anything outside itself, touches the browser or uses `Math.random`.
+
 ## Controls
 
 | Input | Action |
