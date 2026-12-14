@@ -131,6 +131,12 @@ export interface PortDef {
 }
 
 
+/**
+ * How long (ticks) a machine must stay stalled for the same reason before UIs flag it. Waiting
+ * briefly for the next item is normal on a healthy line, so starving needs longer to count.
+ */
+export const STALL_ALERT_TICKS = { jammed: 0, 'no-power': 0, 'no-compute': 0, blocked: 100, starved: 200 } as const;
+
 /** How many undo steps the simulation remembers. */
 export const UNDO_LIMIT = 100;
 

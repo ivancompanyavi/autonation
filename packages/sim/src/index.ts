@@ -8,6 +8,8 @@ export { basicLine, basicLineActions, BASIC_LINE, type BasicLineOptions } from '
 export { FlowRates, maxRates, TICKS_PER_MINUTE, type Rates } from './rates';
 export {
   describeMachine,
+  machineStatus,
+  type MachineStatus,
   describePorts,
   describeBuildingType,
   type BuildingTypeView,

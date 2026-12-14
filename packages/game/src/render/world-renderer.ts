@@ -8,6 +8,7 @@ import {
   describePorts,
   inputPerCycle,
   isLine,
+  machineStatus,
   needsCompute,
   needsPower,
   sizeOf,
@@ -19,6 +20,9 @@ import {
 } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { CELL, COLORS, COMPUTE_COLOR, LABELS, LINE_OFFSET, POWER_COLOR, cablePort, isCablePort, itemPort } from './style';
+
+/** Stall badge colours; power and jams have their own markers (bolt, blinking outline). */
+const STALL_BADGES: Record<string, number> = { starved: 0x9aa3b2, blocked: 0xf6b04d, 'no-compute': COMPUTE_COLOR };
 
 export class WorldRenderer {
   private readonly g: Phaser.GameObjects.Graphics;
@@ -149,7 +153,15 @@ export class WorldRenderer {
       }
     }
 
-    if (m.type === 'assembler' && m.jammed) {
+    // Stall badge (bottom-left, clear of the power badge and most ports): why a machine has stopped,
+    // once the sim says it is worth flagging.
+    const status = machineStatus(this.ctl.sim, m.id);
+    if (status?.alert && STALL_BADGES[status.state]) {
+      const k = size === 1 ? 0.7 : 1;
+      this.stallBadge(x + 9 * k - (size === 1 ? 2 : 0), y + w - 9 * k + (size === 1 ? 2 : 0), k, status.state);
+    }
+
+    if (m.jammed) {
       const blink = Math.floor(this.scene.time.now / 300) % 2 === 0;
       g.lineStyle(3, 0xef5d5d, blink ? 1 : 0.3).strokeRect(x, y, w, w);
     }
@@ -181,6 +193,21 @@ export class WorldRenderer {
       ([px, py]) => new Phaser.Math.Vector2(cx + (px! - 5) * k, cy + (py! - 7) * k),
     );
     g.fillStyle(color, alpha).fillPoints(pts, true);
+  }
+
+  /** A round badge with a glyph: '…' waiting for input, '■' output blocked, '!' no compute. */
+  private stallBadge(cx: number, cy: number, k: number, state: string): void {
+    const g = this.g;
+    const color = STALL_BADGES[state]!;
+    g.fillStyle(0x101216, 0.9).fillCircle(cx, cy, 7 * k);
+    g.lineStyle(1.5, color, 1).strokeCircle(cx, cy, 7 * k);
+    g.fillStyle(color, 1);
+    if (state === 'starved') for (const dx of [-3, 0, 3]) g.fillCircle(cx + dx * k, cy, 1.2 * k);
+    else if (state === 'blocked') g.fillRect(cx - 3 * k, cy - 3 * k, 6 * k, 6 * k);
+    else {
+      g.fillRect(cx - 1 * k, cy - 4 * k, 2 * k, 5 * k);
+      g.fillCircle(cx, cy + 3 * k, 1.1 * k);
+    }
   }
 
   private drawLine(e: Entity): void {

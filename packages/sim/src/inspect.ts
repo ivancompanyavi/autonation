@@ -9,7 +9,9 @@ import {
   COMPUTE_LINE_TIERS,
   POWER_LINE_TIERS,
   RESEARCH,
+  STALL_ALERT_TICKS,
   STARTING_MODELS,
+  TICKS_PER_SECOND,
   getModel,
   type ModelId,
   type PortKind,
@@ -31,7 +33,7 @@ import { opposite } from './grid';
 import { portsOf, type Port } from './ports';
 import type { NetworkInfo, Sim } from './sim';
 import { maxRates } from './rates';
-import type { EntityType, LineEntity, LineType, MachineEntity } from './types';
+import type { EntityType, ItemKind, LineEntity, LineType, MachineEntity, StallReason } from './types';
 
 export interface MachineView {
   speed: number;
@@ -196,3 +198,69 @@ export function describeBuildingType(type: EntityType, model: ModelId = STARTING
   for (const p of portsOf(m)) view.ports[p.kind] = (view.ports[p.kind] ?? 0) + 1;
   return view;
 }
+
+export interface MachineStatus {
+  /** `working` and `slow` are live; the others are stall reasons tracked by the simulation */
+  state: StallReason | 'working' | 'slow';
+  /** one line for the player: what is wrong and what to do */
+  message: string;
+  /** how long it has been in this state, in game seconds (stalls only) */
+  seconds: number;
+  /** a UI should flag it on the map: stalled long enough that it is not just waiting for the next item */
+  alert: boolean;
+}
+
+/** Why a machine is (not) working: the answer to "why is this idle?". */
+export function machineStatus(sim: Sim, id: number): MachineStatus | null {
+  const e = sim.entity(id);
+  if (!e || e.type === 'belt' || isLine(e.type)) return null;
+  const m = e as MachineEntity;
+  const def = BUILDINGS[m.type];
+  if (m.stall) {
+    const ticks = m.stallTicks ?? 0;
+    return {
+      state: m.stall,
+      message: stallMessage(sim, m, m.stall),
+      seconds: ticks / TICKS_PER_SECOND,
+      alert: ticks >= STALL_ALERT_TICKS[m.stall],
+    };
+  }
+  const speed = sim.machineSpeed(id);
+  if (speed < 1) {
+    const short = [
+      needsPower(m.type) && (sim.networkOf(id, 'powerLine')?.ratio ?? 0) < 1 ? 'power' : null,
+      needsCompute(m.type) && (sim.networkOf(id, 'computeLine')?.ratio ?? 0) < 1 ? 'compute' : null,
+    ].filter(Boolean);
+    return {
+      state: 'slow',
+      message: `Running at ${Math.round(speed * 100)}%: its network is short of ${short.join(' and ')}.`,
+      seconds: 0,
+      alert: false,
+    };
+  }
+  return { state: 'working', message: def.sink ? 'Ready.' : 'Working.', seconds: 0, alert: false };
+}
+
+function stallMessage(sim: Sim, m: MachineEntity, reason: StallReason): string {
+  const def = BUILDINGS[m.type];
+  switch (reason) {
+    case 'jammed':
+      return 'Jammed: a defective block is stuck at its input. Use Clear jam.';
+    case 'no-power':
+      return sim.networkOf(m.id, 'powerLine')
+        ? 'No power: its power network has no supply.'
+        : 'No power: connect a power line to its power port.';
+    case 'no-compute':
+      return sim.networkOf(m.id, 'computeLine')
+        ? 'No compute: its compute network has no supply.'
+        : 'No compute: connect a compute line to its compute port.';
+    case 'blocked':
+      return m.rejects.length > 0
+        ? 'Rejects blocked: no free belt on its reject port. Run one to a trash.'
+        : 'Output blocked: no free belt on its output port.';
+    case 'starved':
+      return def.input ? `Waiting for input: not enough ${KIND_NAMES[def.input.kind]} arriving.` : 'Waiting for input.';
+  }
+}
+
+const KIND_NAMES: Record<ItemKind, string> = { coal: 'coal', data: 'data', code: 'code blocks', feature: 'features' };

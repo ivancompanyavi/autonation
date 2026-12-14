@@ -58,3 +58,4 @@ table.flow td.muted, .muted { color: var(--muted); }
 .flowbar > div { transition: width 0.3s; }
 .flowbar.short > div { background: var(--bad); }
 dd.bad { color: var(--bad); }
+dd.ok { color: var(--accent); }

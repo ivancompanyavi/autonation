@@ -80,7 +80,14 @@ export interface MachineEntity extends Base {
   jammed: boolean;
   /** cumulative items taken in and put out, by flow key (for throughput stats) */
   flow?: Flow;
+  /** why it is not working right now, if it isn't (set at the end of stage 4) */
+  stall?: StallReason;
+  /** consecutive ticks with the same `stall` reason */
+  stallTicks?: number;
 }
+
+/** Why a machine is not working: the answer to "why is this idle?". */
+export type StallReason = 'jammed' | 'no-power' | 'no-compute' | 'blocked' | 'starved';
 
 /**
  * Flow keys are item kinds, plus 'reject' for a reviewer's reject output.

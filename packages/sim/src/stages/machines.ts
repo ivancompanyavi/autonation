@@ -6,6 +6,7 @@ import type { Layout } from '../layout';
 import { nextRandom } from '../rng';
 import type { BeltEntity, Item, MachineEntity } from '../types';
 import type { World } from '../world';
+import { trackStalls } from './status';
 
 /**
  * What a cycle makes, for buildings that do more than make one item of their output kind.
@@ -36,6 +37,7 @@ export function stageMachines(w: World, layout: Layout): void {
     pushOut(w, m, m.output, 'out', layout, null);
     pushOut(w, m, m.rejects, 'reject', layout, 'reject');
   }
+  trackStalls(w, layout);
 }
 
 export function codeBlock(w: World, model: ModelId): Item {

@@ -6,6 +6,7 @@ import {
   isAgent,
   isLine,
   lineCapacity,
+  machineStatus,
   maxRates,
   networkUsage,
   type Entity,
@@ -137,7 +138,12 @@ export function renderInspector(ctl: Controller): void {
     if (v.burning !== undefined) rows.push(`<dt>Burning</dt><dd>${v.burning ? `yes, ${v.supplies!.amount} MW` : 'no coal'}</dd>`);
     else if (v.supplies) rows.push(`<dt>Supplies</dt><dd>${fmt(v.supplies.amount)} ${v.supplies.unit}</dd>`);
     if (v.buffer) rows.push(`<dt>Buffered</dt><dd>${v.buffer.count}/${v.buffer.capacity} waiting</dd>`);
-    if (v.jammed) rows.push(`<dt>Status</dt><dd style="color:var(--bad)">JAMMED: a defective block is stuck at the input. Use Clear jam.</dd>`);
+    const st = machineStatus(sim, m.id);
+    if (st) {
+      const cls = st.alert ? 'bad' : st.state === 'working' ? 'ok' : 'muted';
+      const time = st.seconds >= 1 ? ` <span class="muted">(${Math.floor(st.seconds)} s)</span>` : '';
+      rows.unshift(`<dt>Status</dt><dd class="${cls}">${st.message}${time}</dd>`);
+    }
     insp.innerHTML = `<h3>${entityName(m.type)}</h3><dl>${rows.join('')}</dl>${throughput(ctl, m)}`;
   }
 
