@@ -178,6 +178,41 @@ export class Sim {
     return idx === undefined ? undefined : this.networks(kind)[idx];
   }
 
+  /** Ids of every entity (buildings, belts, lines) with at least one cell in the rectangle, inclusive. */
+  entitiesInRect(x0: number, y0: number, x1: number, y1: number): number[] {
+    const [ax, bx] = [Math.min(x0, x1), Math.max(x0, x1)];
+    const [ay, by] = [Math.min(y0, y1), Math.max(y0, y1)];
+    const ids: number[] = [];
+    for (const e of Object.values(this.state.entities)) {
+      const size = sizeOf(e.type);
+      if (e.x <= bx && e.x + size - 1 >= ax && e.y <= by && e.y + size - 1 >= ay) ids.push(e.id);
+    }
+    return ids;
+  }
+
+  /** Whether the entities in the rectangle can shift by (dx, dy): in bounds, and only onto free cells or their own. */
+  canMove(x0: number, y0: number, x1: number, y1: number, dx: number, dy: number): boolean {
+    const ids = this.entitiesInRect(x0, y0, x1, y1);
+    if (ids.length === 0) return false;
+    const moving = new Set(ids);
+    const layout = this.getLayout();
+    for (const id of ids) {
+      const e = this.state.entities[id]!;
+      const size = sizeOf(e.type);
+      const layer = isLine(e.type) ? e.type : 'building';
+      for (let oy = 0; oy < size; oy++) {
+        for (let ox = 0; ox < size; ox++) {
+          const x = e.x + ox + dx;
+          const y = e.y + oy + dy;
+          if (!this.inBounds(x, y)) return false;
+          const occupant = layout[layer][this.cell(x, y)]!;
+          if (occupant && !moving.has(occupant)) return false;
+        }
+      }
+    }
+    return true;
+  }
+
   /** The network of the power or compute line on cell (x, y), if there is one. */
   lineNetworkAt(x: number, y: number, kind: LineType): NetworkInfo | undefined {
     if (!this.inBounds(x, y)) return undefined;
@@ -405,6 +440,29 @@ export class Sim {
       }
       case 'startTraining': return this.startTraining(a.research, a.x, a.y);
       case 'clearJam': return this.clearJam(a.x, a.y);
+      case 'move': {
+        if (a.dx === 0 && a.dy === 0) return;
+        if (!this.canMove(a.x0, a.y0, a.x1, a.y1, a.dx, a.dy))
+          return this.emit('warn', "Can't move there: it's blocked or off the map.");
+        // Items on belts and in machine buffers travel with their entity.
+        for (const id of this.entitiesInRect(a.x0, a.y0, a.x1, a.y1)) {
+          const e = this.state.entities[id]!;
+          e.x += a.dx;
+          e.y += a.dy;
+        }
+        const t = this.state.training;
+        if (t && this.inBounds(t.x, t.y)) {
+          const [ax, bx] = [Math.min(a.x0, a.x1), Math.max(a.x0, a.x1)];
+          const [ay, by] = [Math.min(a.y0, a.y1), Math.max(a.y0, a.y1)];
+          // Keep the training run pointed at its network if the marked cell moved.
+          if (t.x >= ax && t.x <= bx && t.y >= ay && t.y <= by) {
+            t.x += a.dx;
+            t.y += a.dy;
+          }
+        }
+        this.invalidate();
+        return;
+      }
     }
   }
 

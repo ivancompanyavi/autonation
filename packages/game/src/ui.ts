@@ -39,6 +39,7 @@ const PLACE_TOOLS: Array<[EntityType, string, string]> = [
 const TOOLS: ToolButton[] = [
   { label: 'Inspect', key: 'Q', tool: { kind: 'inspect' } },
   ...PLACE_TOOLS.map(([type, label, key]) => ({ label, key, tool: { kind: 'place', type } as Tool })),
+  { label: 'Move', key: 'M', tool: { kind: 'move' } },
   { label: 'Remove', key: 'X', tool: { kind: 'remove' } },
   { label: 'Clear jam', key: 'J', tool: { kind: 'clearJam' } },
   { label: 'Upgrade agent', key: 'U', tool: { kind: 'upgrade' } },
@@ -146,7 +147,7 @@ export function mountUI(ctl: Controller): void {
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.innerHTML =
-    'Left click: use tool<br>Right click: remove<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>WASD / middle drag: pan<br>Wheel: zoom';
+    'Left click: use tool<br>Right click: remove<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>WASD / middle drag: pan<br>Wheel: zoom';
   toolbar.append(modelHeading, modelSelect, hint);
 
   // Side actions
@@ -197,7 +198,18 @@ export function mountUI(ctl: Controller): void {
       ctl.speed = ctl.speed === 0 ? 1 : 0;
       ctl.changed();
     }
-    if (k === 'ESCAPE') ctl.setTool({ kind: 'inspect' });
+    if (k === 'ESCAPE') {
+      if (ctl.tool.kind === 'move' && ctl.selection) ctl.clearSelection();
+      else ctl.setTool({ kind: 'inspect' });
+    }
+    if (ctl.tool.kind === 'move' && ctl.selection) {
+      const arrows: Record<string, [number, number]> = { ARROWUP: [0, -1], ARROWDOWN: [0, 1], ARROWLEFT: [-1, 0], ARROWRIGHT: [1, 0] };
+      const d = arrows[k];
+      if (d) {
+        e.preventDefault();
+        ctl.nudge(d[0], d[1]);
+      }
+    }
   });
 
   let lastLog: unknown = null;

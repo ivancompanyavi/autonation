@@ -77,6 +77,7 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
     this.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
     this.input.on('pointerup', () => {
+      if (this.ctl.tool.kind === 'move' && !this.panning) this.ctl.moveRelease();
       this.dragging = null;
       this.panning = null;
       this.lastPainted = null;
@@ -102,6 +103,11 @@ export class GameScene extends Phaser.Scene {
     }
     const c = this.cellAt(p);
     if (!c) return;
+    if (this.ctl.tool.kind === 'move') {
+      if (p.rightButtonDown()) this.ctl.clearSelection();
+      else this.ctl.movePress(c.x, c.y);
+      return;
+    }
     this.ctl.click(c.x, c.y, p.rightButtonDown());
     this.dragging = c;
     this.lastPainted = `${c.x},${c.y}`;
@@ -116,6 +122,10 @@ export class GameScene extends Phaser.Scene {
     }
     const c = this.cellAt(p);
     this.ctl.hover = c;
+    if (c && p.isDown && this.ctl.tool.kind === 'move') {
+      this.ctl.moveDragTo(c.x, c.y);
+      return;
+    }
     if (!c || !this.dragging || !p.isDown) return;
     const key = `${c.x},${c.y}`;
     if (key === this.lastPainted) return;
@@ -152,7 +162,10 @@ export class GameScene extends Phaser.Scene {
     if (!kb) return;
     const cam = this.cameras.main;
     const v = (0.6 * delta) / cam.zoom;
-    const k = (name: string) => kb.checkDown(kb.addKey(name, false));
+    // Arrow keys nudge the move selection instead of panning while one exists.
+    const arrowsFree = !(this.ctl.tool.kind === 'move' && this.ctl.selection);
+    const k = (name: string) =>
+      (arrowsFree || !['LEFT', 'RIGHT', 'UP', 'DOWN'].includes(name)) && kb.checkDown(kb.addKey(name, false));
     if (k('A') || k('LEFT')) cam.scrollX -= v;
     if (k('D') || k('RIGHT')) cam.scrollX += v;
     if (k('W') || k('UP')) cam.scrollY -= v;
@@ -303,6 +316,38 @@ export class GameScene extends Phaser.Scene {
     seen.add(m.id);
   }
 
+  /** Selection box, and a ghost of the selection where it would land while dragging. */
+  private drawMoveOverlay(): void {
+    const o = this.overlay;
+    const ctl = this.ctl;
+    const s = ctl.selection;
+    const h = ctl.hover;
+    if (!s) {
+      if (h) o.lineStyle(2, 0x56ccf2, 0.6).strokeRect(h.x * CELL, h.y * CELL, CELL, CELL);
+      return;
+    }
+    const ids = ctl.selectedIds();
+    const ents = ids.map((id) => ctl.sim.state.entities[id]!);
+    // Highlight what is selected.
+    for (const e of ents) {
+      const size = sizeOf(e.type);
+      o.fillStyle(0x56ccf2, isLine(e.type) ? 0.12 : 0.22).fillRect(e.x * CELL, e.y * CELL, size * CELL, size * CELL);
+    }
+    o.lineStyle(2, 0x56ccf2, 0.9).strokeRect(s.x0 * CELL, s.y0 * CELL, (s.x1 - s.x0 + 1) * CELL, (s.y1 - s.y0 + 1) * CELL);
+    const g = ctl.grab;
+    if (g && (g.dx || g.dy)) {
+      const ok = ctl.sim.canMove(s.x0, s.y0, s.x1, s.y1, g.dx, g.dy);
+      const color = ok ? 0x6ee7a8 : 0xef5d5d;
+      for (const e of ents) {
+        const size = sizeOf(e.type);
+        const x = (e.x + g.dx) * CELL;
+        const y = (e.y + g.dy) * CELL;
+        o.fillStyle(color, isLine(e.type) ? 0.15 : 0.35).fillRect(x + 1, y + 1, size * CELL - 2, size * CELL - 2);
+        if (!isLine(e.type) && e.type !== 'belt') o.lineStyle(1, color, 0.9).strokeRect(x + 1, y + 1, size * CELL - 2, size * CELL - 2);
+      }
+    }
+  }
+
   private powerBadge(cx: number, cy: number, k: number, color: number, blink: boolean): void {
     const g = this.g;
     const alpha = blink && Math.floor(this.time.now / 400) % 2 === 1 ? 0.35 : 1;
@@ -349,6 +394,7 @@ export class GameScene extends Phaser.Scene {
   private drawOverlay(): void {
     const o = this.overlay;
     o.clear();
+    if (this.ctl.tool.kind === 'move') return this.drawMoveOverlay();
     const h = this.ctl.hover;
     if (!h) return;
     const tool = this.ctl.tool;

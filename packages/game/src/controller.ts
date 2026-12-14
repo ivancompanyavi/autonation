@@ -3,6 +3,7 @@ import {
   Sim,
   TICKS_PER_SECOND,
   basicLineActions,
+  sizeOf,
   type Action,
   type Dir,
   type EntityType,
@@ -16,7 +17,15 @@ export type Tool =
   | { kind: 'remove' }
   | { kind: 'clearJam' }
   | { kind: 'upgrade' }
-  | { kind: 'train' };
+  | { kind: 'train' }
+  | { kind: 'move' };
+
+export interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
 
 const SAVE_KEY = 'autonation-save';
 
@@ -32,6 +41,10 @@ export class Controller {
   speed = 1;
   hover: { x: number; y: number } | null = null;
   selected: { x: number; y: number } | null = null;
+  /** Move tool: the selected area, a box being dragged out, and a selection being dragged. */
+  selection: Rect | null = null;
+  box: { x: number; y: number } | null = null;
+  grab: { x: number; y: number; dx: number; dy: number } | null = null;
   log: SimEvent[] = [];
   /** rolling per-minute input/output averages, sampled from the sim */
   readonly rates = new FlowRates();
@@ -118,7 +131,87 @@ export class Controller {
 
   setTool(tool: Tool): void {
     this.tool = tool;
+    if (tool.kind !== 'move') this.clearSelection();
     this.changed();
+  }
+
+  // ------------------------------------------------------------------ move tool
+
+  clearSelection(): void {
+    this.selection = null;
+    this.box = null;
+    this.grab = null;
+  }
+
+  selectedIds(): number[] {
+    const s = this.selection;
+    return s ? this.sim.entitiesInRect(s.x0, s.y0, s.x1, s.y1) : [];
+  }
+
+  private inSelection(x: number, y: number): boolean {
+    const s = this.selection;
+    return !!s && x >= s.x0 && x <= s.x1 && y >= s.y0 && y <= s.y1;
+  }
+
+  /** Press: grab the selection if the press is inside it, otherwise start a new box. */
+  movePress(x: number, y: number): void {
+    if (this.inSelection(x, y)) {
+      this.grab = { x, y, dx: 0, dy: 0 };
+    } else {
+      this.selection = null;
+      this.box = { x, y };
+      this.selection = { x0: x, y0: y, x1: x, y1: y };
+    }
+  }
+
+  moveDragTo(x: number, y: number): void {
+    if (this.grab) {
+      this.grab.dx = x - this.grab.x;
+      this.grab.dy = y - this.grab.y;
+    } else if (this.box) {
+      this.selection = {
+        x0: Math.min(this.box.x, x),
+        y0: Math.min(this.box.y, y),
+        x1: Math.max(this.box.x, x),
+        y1: Math.max(this.box.y, y),
+      };
+    }
+  }
+
+  /** Release: drop a dragged selection, or finish a box (a single click selects the building under it). */
+  moveRelease(): void {
+    const s = this.selection;
+    if (this.grab && s) {
+      const { dx, dy } = this.grab;
+      this.grab = null;
+      if (dx === 0 && dy === 0) return;
+      if (!this.sim.canMove(s.x0, s.y0, s.x1, s.y1, dx, dy)) {
+        this.say("Can't move there: it's blocked or off the map.", 'warn');
+        return;
+      }
+      this.act({ kind: 'move', ...s, dx, dy });
+      this.selection = { x0: s.x0 + dx, y0: s.y0 + dy, x1: s.x1 + dx, y1: s.y1 + dy };
+      return;
+    }
+    if (this.box && s) {
+      this.box = null;
+      if (s.x0 === s.x1 && s.y0 === s.y1) {
+        const e = this.sim.entityAt(s.x0, s.y0);
+        if (e && e.type !== 'belt') {
+          const size = sizeOf(e.type);
+          this.selection = { x0: e.x, y0: e.y, x1: e.x + size - 1, y1: e.y + size - 1 };
+        }
+      }
+      if (this.selectedIds().length === 0) this.selection = null;
+    }
+  }
+
+  /** Nudge the selection one cell with the arrow keys. */
+  nudge(dx: number, dy: number): void {
+    const s = this.selection;
+    if (!s) return;
+    this.grab = { x: 0, y: 0, dx, dy };
+    this.moveRelease();
   }
 
   /** Handle a click on cell (x, y) with the current tool. */
