@@ -41,15 +41,65 @@ describe('moving buildings', () => {
     expect(sim.entityAt(BASIC_LINE.coder.x + 1, BASIC_LINE.coder.y)?.type).toBe('coder');
   });
 
-  it('moves a building alone, carrying the line cells under it but not belts outside the selection', () => {
+  it('without reconnect, moving a building alone leaves it disconnected', () => {
     const sim = basicLine();
-    const { x, y } = BASIC_LINE.server; // 2x2 server
-    expect(sim.canMove(x, y, x + 1, y + 1, 0, -3)).toBe(true);
-    sim.queue({ kind: 'move', x0: x, y0: y, x1: x + 1, y1: y + 1, dx: 0, dy: -3 });
+    const { x, y } = BASIC_LINE.server;
+    sim.queue({ kind: 'move', x0: x, y0: y, x1: x + 1, y1: y + 1, dx: 0, dy: -3, reconnect: false });
     sim.applyPending();
     expect(sim.entityAt(x, y - 3)?.type).toBe('server');
     sim.run(50);
-    // Now disconnected from both networks: no compute for the agents.
     expect(sim.machineSpeed(sim.entityAt(BASIC_LINE.coder.x, BASIC_LINE.coder.y)!.id)).toBe(0);
+  });
+
+  it('reconnects power and compute lines to a moved server', () => {
+    const sim = basicLine({ seed: 42 });
+    const { x, y } = BASIC_LINE.server;
+    sim.queue({ kind: 'move', x0: x, y0: y, x1: x + 1, y1: y + 1, dx: 0, dy: -3 });
+    const events = sim.applyPending();
+    expect(events.some((e) => e.text.startsWith('Reconnected'))).toBe(true);
+    const server = sim.entityAt(x, y - 3)!;
+    const coder = sim.entityAt(BASIC_LINE.coder.x, BASIC_LINE.coder.y)!;
+    expect(sim.networkOf(server.id, 'computeLine')!.index).toBe(sim.networkOf(coder.id, 'computeLine')!.index);
+    expect(sim.networkOf(server.id, 'powerLine')!.index).toBe(sim.networkOf(coder.id, 'powerLine')!.index);
+    expect(sim.networks('powerLine')).toHaveLength(1);
+    expect(sim.networks('computeLine')).toHaveLength(1);
+    sim.run(4000);
+    expect(sim.state.milestonesReached).toContain(1);
+  });
+
+  it('re-lays the belts into and out of a moved assembler, and the line keeps shipping', () => {
+    const sim = basicLine({ seed: 42 });
+    const { x, y } = BASIC_LINE.assembler; // 3x3
+    sim.queue({ kind: 'move', x0: x, y0: y, x1: x + 2, y1: y + 2, dx: 1, dy: 4 });
+    const events = sim.applyPending();
+    expect(events.filter((e) => e.level === 'warn')).toEqual([]);
+    expect(sim.entityAt(x + 1, y + 4)?.type).toBe('assembler');
+    expect(sim.networks('powerLine')).toHaveLength(1);
+    sim.run(4000);
+    expect(sim.state.milestonesReached).toContain(1);
+  });
+
+  it('re-lays belts around a moved coder', () => {
+    const sim = basicLine({ seed: 42 });
+    const { x, y } = BASIC_LINE.coder;
+    sim.queue({ kind: 'move', x0: x, y0: y, x1: x, y1: y, dx: 0, dy: 3 });
+    const events = sim.applyPending();
+    expect(events.filter((e) => e.level === 'warn')).toEqual([]);
+    sim.run(4000);
+    expect(sim.state.milestonesReached).toContain(1);
+  });
+
+  it('warns and still moves when a connection cannot be re-laid', () => {
+    const sim = basicLine();
+    // Wall the coder's new spot in with trash bins so no belt can reach it.
+    const nx = 40, ny = 40;
+    for (const [tx, ty] of [[nx - 1, ny], [nx + 1, ny], [nx, ny - 1], [nx, ny + 1]] as const)
+      sim.queue({ kind: 'place', type: 'trash', x: tx, y: ty });
+    sim.applyPending();
+    const { x, y } = BASIC_LINE.coder;
+    sim.queue({ kind: 'move', x0: x, y0: y, x1: x, y1: y, dx: nx - x, dy: ny - y });
+    const events = sim.applyPending();
+    expect(sim.entityAt(nx, ny)?.type).toBe('coder');
+    expect(events.some((e) => e.level === 'warn' && e.text.includes("Couldn't reconnect"))).toBe(true);
   });
 });

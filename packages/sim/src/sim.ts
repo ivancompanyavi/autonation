@@ -74,6 +74,20 @@ interface Layout {
   netOfMachine: Record<LineType, Map<number, number>>;
 }
 
+interface BeltLink {
+  /** the cell the source feeds after the move: the run starts here */
+  start: [number, number];
+  /** the entity that should receive from the run's last belt */
+  target: number;
+}
+
+interface LineLink {
+  kind: LineType;
+  from: [number, number];
+  toCell?: [number, number];
+  toMachine?: number;
+}
+
 export function createState(seed: number, width = MAP_WIDTH, height = MAP_HEIGHT): GameState {
   return {
     version: 1,
@@ -211,6 +225,20 @@ export class Sim {
       }
     }
     return true;
+  }
+
+  /**
+   * Dry-run a move on a copy of the state: whether it is allowed, and the belts and lines
+   * auto-reconnect would lay. Used for the move preview; never touches this sim.
+   */
+  previewMove(x0: number, y0: number, x1: number, y1: number, dx: number, dy: number): { ok: boolean; added: Entity[]; failed: boolean } {
+    if (!this.canMove(x0, y0, x1, y1, dx, dy)) return { ok: false, added: [], failed: false };
+    const copy = new Sim({ ...(JSON.parse(JSON.stringify(this.state)) as GameState), pending: [] });
+    copy.queue({ kind: 'move', x0, y0, x1, y1, dx, dy });
+    const events = copy.applyPending();
+    const firstNew = this.state.nextId;
+    const added = Object.values(copy.state.entities).filter((e) => e.id >= firstNew);
+    return { ok: true, added, failed: events.some((e) => e.level === 'warn') };
   }
 
   /** The network of the power or compute line on cell (x, y), if there is one. */
@@ -440,30 +468,312 @@ export class Sim {
       }
       case 'startTraining': return this.startTraining(a.research, a.x, a.y);
       case 'clearJam': return this.clearJam(a.x, a.y);
-      case 'move': {
-        if (a.dx === 0 && a.dy === 0) return;
-        if (!this.canMove(a.x0, a.y0, a.x1, a.y1, a.dx, a.dy))
-          return this.emit('warn', "Can't move there: it's blocked or off the map.");
-        // Items on belts and in machine buffers travel with their entity.
-        for (const id of this.entitiesInRect(a.x0, a.y0, a.x1, a.y1)) {
-          const e = this.state.entities[id]!;
-          e.x += a.dx;
-          e.y += a.dy;
-        }
-        const t = this.state.training;
-        if (t && this.inBounds(t.x, t.y)) {
-          const [ax, bx] = [Math.min(a.x0, a.x1), Math.max(a.x0, a.x1)];
-          const [ay, by] = [Math.min(a.y0, a.y1), Math.max(a.y0, a.y1)];
-          // Keep the training run pointed at its network if the marked cell moved.
-          if (t.x >= ax && t.x <= bx && t.y >= ay && t.y <= by) {
-            t.x += a.dx;
-            t.y += a.dy;
-          }
-        }
-        this.invalidate();
-        return;
+      case 'move': return this.move(a);
+    }
+  }
+
+  // ---------------------------------------------------------------- move + auto-reconnect
+
+  private move(a: Action & { kind: 'move' }): void {
+    const { dx, dy } = a;
+    if (dx === 0 && dy === 0) return;
+    if (!this.canMove(a.x0, a.y0, a.x1, a.y1, dx, dy))
+      return this.emit('warn', "Can't move there: it's blocked or off the map.");
+    const ids = this.entitiesInRect(a.x0, a.y0, a.x1, a.y1);
+    const moving = new Set(ids);
+    const reconnect = a.reconnect ?? true;
+    const beltLinks = reconnect ? this.brokenBeltLinks(moving, dx, dy) : [];
+    const lineLinks = reconnect ? this.brokenLineLinks(moving, dx, dy) : [];
+
+    // Items on belts and in machine buffers travel with their entity.
+    for (const id of ids) {
+      const e = this.state.entities[id]!;
+      e.x += dx;
+      e.y += dy;
+    }
+    const t = this.state.training;
+    if (t) {
+      const inRect = t.x >= Math.min(a.x0, a.x1) && t.x <= Math.max(a.x0, a.x1) && t.y >= Math.min(a.y0, a.y1) && t.y <= Math.max(a.y0, a.y1);
+      // Keep the training run pointed at its network if the marked cell moved.
+      if (inRect) {
+        t.x += dx;
+        t.y += dy;
       }
     }
+    this.invalidate();
+
+    let belts = 0;
+    let lines = 0;
+    let failed = 0;
+    for (const link of beltLinks) {
+      const n = this.layBeltPath(link);
+      if (n < 0) failed++;
+      else belts += n;
+    }
+    for (const link of lineLinks) {
+      const n = this.layLinePath(link);
+      if (n < 0) failed++;
+      else lines += n;
+    }
+    if (belts || lines) this.emit('info', `Reconnected: laid ${belts} belt(s) and ${lines} line cell(s).`);
+    if (failed) this.emit('warn', `Couldn't reconnect ${failed} connection(s): no free path. Reconnect them by hand.`);
+  }
+
+  /**
+   * Belt connections that cross the edge of the moved set. Each becomes a belt run to lay after the
+   * move, from `start` (the cell the source now feeds) to any cell that feeds `target` correctly.
+   * If the target already sits on `start`, nothing is needed.
+   */
+  private brokenBeltLinks(moving: Set<number>, dx: number, dy: number): BeltLink[] {
+    const layout = this.getLayout();
+    const links: BeltLink[] = [];
+    const at = (x: number, y: number) => (this.inBounds(x, y) ? layout.building[this.cell(x, y)]! : 0);
+    for (const b of layout.belts) {
+      const tx = b.x + DX[b.dir]!;
+      const ty = b.y + DY[b.dir]!;
+      const tid = at(tx, ty);
+      if (!tid) continue;
+      const target = this.state.entities[tid]!;
+      if (target.type === 'belt' && target.dir === opposite(b.dir)) continue;
+      if (!moving.has(b.id) && moving.has(tid)) {
+        // An outside belt fed something that moved: run from where it points to the target's new side.
+        links.push({ start: [tx, ty], target: tid });
+      } else if (moving.has(b.id) && !moving.has(tid)) {
+        // A moved belt fed something that stayed: run from where it now points back to its old cell.
+        links.push({ start: [tx + dx, ty + dy], target: tid });
+      }
+    }
+    for (const m of layout.machines) {
+      if (!moving.has(m.id)) continue;
+      const sides: Dir[] = [m.dir];
+      if (m.type === 'reviewer') sides.push(rotateCW(m.dir));
+      if (isSink(m.type) || m.type === 'generator' || m.type === 'server') continue;
+      for (const side of sides) {
+        for (const [cx, cy] of sideCells(m.x, m.y, sizeOf(m.type), side)) {
+          const id = at(cx, cy);
+          const e = id ? this.state.entities[id]! : undefined;
+          if (!e || e.type !== 'belt' || moving.has(id) || e.dir === opposite(side)) continue;
+          // A moved machine output onto a belt that stayed: run from its new side cell back to that belt.
+          links.push({ start: [cx + dx, cy + dy], target: id });
+        }
+      }
+    }
+    return links;
+  }
+
+  /** Line connections that cross the edge: an outside line cell that must reach a moved line cell or machine. */
+  private brokenLineLinks(moving: Set<number>, dx: number, dy: number): LineLink[] {
+    const layout = this.getLayout();
+    const links: LineLink[] = [];
+    for (const kind of ['powerLine', 'computeLine'] as const) {
+      const seen = new Set<string>();
+      for (const id of moving) {
+        const e = this.state.entities[id]!;
+        if (e.type !== kind) continue;
+        for (let d = 0; d < 4; d++) {
+          const nx = e.x + DX[d]!;
+          const ny = e.y + DY[d]!;
+          if (!this.inBounds(nx, ny)) continue;
+          const nid = layout[kind][this.cell(nx, ny)]!;
+          if (!nid || moving.has(nid)) continue;
+          const key = `${nx},${ny}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          links.push({ kind, from: [nx, ny], toCell: [e.x + dx, e.y + dy] });
+        }
+      }
+      // Machines that moved away from a line that stayed.
+      for (const m of layout.machines) {
+        if (!moving.has(m.id)) continue;
+        const size = sizeOf(m.type);
+        let from: [number, number] | null = null;
+        for (let oy = -1; oy <= size && !from; oy++) {
+          for (let ox = -1; ox <= size && !from; ox++) {
+            const corner = (ox === -1 || ox === size) && (oy === -1 || oy === size);
+            const x = m.x + ox;
+            const y = m.y + oy;
+            if (corner || !this.inBounds(x, y)) continue;
+            const lid = layout[kind][this.cell(x, y)]!;
+            if (lid && !moving.has(lid)) from = [x, y];
+          }
+        }
+        if (from) links.push({ kind, from, toMachine: m.id });
+      }
+    }
+    return links;
+  }
+
+  private addEntity(e: Entity): void {
+    this.state.entities[e.id] = e;
+    this.invalidate();
+  }
+
+  /** Cells (with the direction their belt must face) from which a belt feeds entity `id` correctly. */
+  private feedCells(id: number): Array<[number, Dir]> {
+    const e = this.state.entities[id]!;
+    const out: Array<[number, Dir]> = [];
+    if (e.type === 'belt') {
+      for (let d = 0; d < 4; d++) {
+        if (d === opposite(e.dir)) continue; // would be head-on
+        const x = e.x - DX[d]!;
+        const y = e.y - DY[d]!;
+        if (this.inBounds(x, y)) out.push([this.cell(x, y), d as Dir]);
+      }
+      return out;
+    }
+    if (isLine(e.type)) return out;
+    const m = e as MachineEntity;
+    const sides: Dir[] = isSink(m.type) ? [0, 1, 2, 3] : inputKind(m.type) ? [opposite(m.dir)] : [];
+    for (const side of sides)
+      for (const [x, y] of sideCells(m.x, m.y, sizeOf(m.type), side))
+        if (this.inBounds(x, y)) out.push([this.cell(x, y), opposite(side)]);
+    return out;
+  }
+
+  /** Lay a belt run for a broken link. Returns belts laid, or -1 if no path. */
+  private layBeltPath(link: BeltLink): number {
+    const layout = this.getLayout();
+    const [sx, sy] = link.start;
+    if (!this.inBounds(sx, sy) || !this.state.entities[link.target]) return -1;
+    const startC = this.cell(sx, sy);
+    const startOcc = layout.building[startC]!;
+    if (startOcc === link.target) return 0; // still connected after the move
+    if (startOcc) return -1;
+
+    // Cells a new belt must avoid: fed by some other belt, or on a machine's output side.
+    const W = this.state.width;
+    const forbidden = new Uint8Array(W * this.state.height);
+    for (const b of layout.belts) {
+      const x = b.x + DX[b.dir]!;
+      const y = b.y + DY[b.dir]!;
+      if (this.inBounds(x, y)) forbidden[this.cell(x, y)] = 1;
+    }
+    for (const m of layout.machines) {
+      const sides: Dir[] = [m.dir];
+      if (m.type === 'reviewer') sides.push(rotateCW(m.dir));
+      for (const side of sides)
+        for (const [x, y] of sideCells(m.x, m.y, sizeOf(m.type), side))
+          if (this.inBounds(x, y)) forbidden[this.cell(x, y)] = 1;
+    }
+    const free = (c: number) => c === startC || (!layout.building[c] && !forbidden[c]);
+    const goalDir = new Map<number, Dir>();
+    for (const [c, d] of this.feedCells(link.target)) if (free(c)) goalDir.set(c, d);
+    if (goalDir.size === 0) return -1;
+
+    const prev = new Int32Array(W * this.state.height).fill(-2);
+    prev[startC] = -1;
+    const queue = [startC];
+    let hit = goalDir.has(startC) ? startC : -1;
+    for (let qi = 0; qi < queue.length && hit < 0; qi++) {
+      const c = queue[qi]!;
+      const x = c % W;
+      const y = (c - x) / W;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX[d]!;
+        const ny = y + DY[d]!;
+        if (!this.inBounds(nx, ny)) continue;
+        const nc = this.cell(nx, ny);
+        if (prev[nc] !== -2 || !free(nc)) continue;
+        prev[nc] = c;
+        if (goalDir.has(nc)) {
+          hit = nc;
+          break;
+        }
+        queue.push(nc);
+      }
+    }
+    if (hit < 0) return -1;
+    const path: number[] = [];
+    for (let c = hit; c !== -1; c = prev[c]!) path.push(c);
+    path.reverse();
+    for (let i = 0; i < path.length; i++) {
+      const c = path[i]!;
+      const x = c % W;
+      const y = (c - x) / W;
+      let dir = goalDir.get(hit)!;
+      if (i < path.length - 1) {
+        const n = path[i + 1]!;
+        const nx = n % W;
+        dir = (nx > x ? 1 : nx < x ? 3 : n > c ? 2 : 0) as Dir;
+      }
+      this.addEntity({ id: this.state.nextId++, type: 'belt', x, y, dir, tier: 0, item: null, progress: 0 });
+    }
+    return path.length;
+  }
+
+  /** Lay line cells so an outside line reaches a moved line cell or machine again. Returns cells laid, or -1. */
+  private layLinePath(link: LineLink): number {
+    const kind = link.kind;
+    const layout = this.getLayout();
+    const W = this.state.width;
+    const [fx, fy] = link.from;
+    const fromC = this.cell(fx, fy);
+    const fromNet = layout.netOfCell[kind][fromC]!;
+    if (fromNet < 0) return -1;
+    // Goal cells, and whether we are already connected.
+    const goal = new Set<number>();
+    if (link.toCell) {
+      const [tx, ty] = link.toCell;
+      if (layout.netOfCell[kind][this.cell(tx, ty)] === fromNet) return 0;
+      goal.add(this.cell(tx, ty));
+    } else {
+      const m = this.state.entities[link.toMachine!] as MachineEntity;
+      if (layout.netOfMachine[kind].get(m.id) === fromNet) return 0;
+      if (layout.netOfMachine[kind].has(m.id)) return 0; // it joined another network of this kind
+      const size = sizeOf(m.type);
+      for (let oy = -1; oy <= size; oy++)
+        for (let ox = -1; ox <= size; ox++) {
+          const corner = (ox === -1 || ox === size) && (oy === -1 || oy === size);
+          if (!corner && this.inBounds(m.x + ox, m.y + oy)) goal.add(this.cell(m.x + ox, m.y + oy));
+        }
+    }
+    const targetNet = link.toCell ? layout.netOfCell[kind][[...goal][0]!]! : -1;
+    // Avoid touching unrelated networks, so a reconnect never merges them.
+    const touchesOther = (x: number, y: number) => {
+      for (let d = -1; d < 4; d++) {
+        const nx = d < 0 ? x : x + DX[d]!;
+        const ny = d < 0 ? y : y + DY[d]!;
+        if (!this.inBounds(nx, ny)) continue;
+        const net = layout.netOfCell[kind][this.cell(nx, ny)]!;
+        if (net >= 0 && net !== fromNet && net !== targetNet) return true;
+      }
+      return false;
+    };
+    const prev = new Int32Array(W * this.state.height).fill(-2);
+    prev[fromC] = -1;
+    const queue = [fromC];
+    let hit = -1;
+    for (let qi = 0; qi < queue.length && hit < 0; qi++) {
+      const c = queue[qi]!;
+      const x = c % W;
+      const y = (c - x) / W;
+      for (let d = 0; d < 4; d++) {
+        const nx = x + DX[d]!;
+        const ny = y + DY[d]!;
+        if (!this.inBounds(nx, ny)) continue;
+        const nc = this.cell(nx, ny);
+        if (prev[nc] !== -2) continue;
+        if (goal.has(nc)) {
+          prev[nc] = c;
+          hit = nc;
+          break;
+        }
+        if (layout[kind][nc] || touchesOther(nx, ny)) continue;
+        prev[nc] = c;
+        queue.push(nc);
+      }
+    }
+    if (hit < 0) return -1;
+    let laid = 0;
+    for (let c = hit; c !== fromC; c = prev[c]!) {
+      if (layout[kind][c]) continue; // the goal line cell itself
+      const x = c % W;
+      this.state.entities[this.state.nextId] = { id: this.state.nextId, type: kind, x, y: (c - x) / W, dir: 1, tier: 0 };
+      this.state.nextId++;
+      laid++;
+    }
+    this.invalidate();
+    return laid;
   }
 
   private nextModel(current: ModelId): ModelId | undefined {

@@ -103,7 +103,17 @@ export type Action =
   | { kind: 'startTraining'; research: string; x: number; y: number }
   | { kind: 'clearJam'; x: number; y: number }
   /** Move everything touching the rectangle (x0,y0)-(x1,y1), inclusive, by (dx, dy). */
-  | { kind: 'move'; x0: number; y0: number; x1: number; y1: number; dx: number; dy: number };
+  | {
+      kind: 'move';
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+      dx: number;
+      dy: number;
+      /** re-lay belts and lines that cross the selection edge (default true) */
+      reconnect?: boolean;
+    };
 
 export interface TrainingRun {
   research: string;

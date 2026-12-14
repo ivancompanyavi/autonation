@@ -54,6 +54,7 @@ export class GameScene extends Phaser.Scene {
   private dragging: { x: number; y: number } | null = null;
   private panning: { x: number; y: number; sx: number; sy: number } | null = null;
   private lastPainted: string | null = null;
+  private preview: { key: string; ok: boolean; added: Entity[]; failed: boolean } | null = null;
 
   constructor() {
     super('game');
@@ -336,8 +337,22 @@ export class GameScene extends Phaser.Scene {
     o.lineStyle(2, 0x56ccf2, 0.9).strokeRect(s.x0 * CELL, s.y0 * CELL, (s.x1 - s.x0 + 1) * CELL, (s.y1 - s.y0 + 1) * CELL);
     const g = ctl.grab;
     if (g && (g.dx || g.dy)) {
-      const ok = ctl.sim.canMove(s.x0, s.y0, s.x1, s.y1, g.dx, g.dy);
+      // Dry-run the move (cached per offset) to preview the belts and lines auto-reconnect would lay.
+      const key = `${s.x0},${s.y0},${s.x1},${s.y1},${g.dx},${g.dy},${ctl.sim.state.nextId}`;
+      if (this.preview?.key !== key) this.preview = { key, ...ctl.sim.previewMove(s.x0, s.y0, s.x1, s.y1, g.dx, g.dy) };
+      const { ok, added, failed } = this.preview;
       const color = ok ? 0x6ee7a8 : 0xef5d5d;
+      for (const e of added) {
+        const cx = e.x * CELL + CELL / 2;
+        const cy = e.y * CELL + CELL / 2;
+        if (e.type === 'belt') {
+          o.fillStyle(0xf2c94c, 0.35).fillRect(e.x * CELL + 3, e.y * CELL + 3, CELL - 6, CELL - 6);
+          o.lineStyle(2, 0xf2c94c, 0.9).lineBetween(cx - DX[e.dir] * 8, cy - DY[e.dir] * 8, cx + DX[e.dir] * 10, cy + DY[e.dir] * 10);
+        } else {
+          o.fillStyle(e.type === 'powerLine' ? 0xf2c94c : 0x56ccf2, 0.8).fillCircle(cx + (e.type === 'powerLine' ? -5 : 5), cy + (e.type === 'powerLine' ? -5 : 5), 3);
+        }
+      }
+      if (failed) o.lineStyle(2, 0xf6b04d, 0.9).strokeRect((s.x0 + g.dx) * CELL - 3, (s.y0 + g.dy) * CELL - 3, (s.x1 - s.x0 + 1) * CELL + 6, (s.y1 - s.y0 + 1) * CELL + 6);
       for (const e of ents) {
         const size = sizeOf(e.type);
         const x = (e.x + g.dx) * CELL;
