@@ -13,6 +13,8 @@ import {
   needsPower,
   powerDemand,
 } from './entities';
+import { opposite } from './grid';
+import { portsOf, type Port } from './ports';
 import type { NetworkInfo, Sim } from './sim';
 import type { LineEntity, LineType, MachineEntity } from './types';
 
@@ -104,4 +106,24 @@ export function lineCapacity(line: LineEntity): { capacity: number; tier: string
   const tiers = line.type === 'powerLine' ? POWER_LINE_TIERS : COMPUTE_LINE_TIERS;
   const tier = tiers[line.tier]!;
   return { capacity: tier.capacity, tier: tier.id, unit: line.type === 'powerLine' ? 'MW' : 'tok/s' };
+}
+
+export interface PortView extends Port {
+  /** a belt or line of the right kind is on the outside cell, facing the right way */
+  connected: boolean;
+}
+
+/** A machine's ports, and whether each one has a belt or line plugged in. */
+export function describePorts(sim: Sim, m: MachineEntity): PortView[] {
+  return portsOf(m).map((p) => {
+    let connected: boolean;
+    if (p.kind === 'power' || p.kind === 'compute') {
+      connected = !!sim.entityAt(p.ox, p.oy, p.kind === 'power' ? 'powerLine' : 'computeLine');
+    } else {
+      const b = sim.entityAt(p.ox, p.oy);
+      const inward = opposite(p.side);
+      connected = b?.type === 'belt' && (p.kind === 'in' ? b.dir === inward : b.dir !== inward);
+    }
+    return { ...p, connected };
+  });
 }

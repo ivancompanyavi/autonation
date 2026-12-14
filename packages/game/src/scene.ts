@@ -9,13 +9,15 @@ import {
   needsCompute,
   inputPerCycle,
   isLine,
-  rotateCW,
+  describePorts,
+  portsOf,
   sizeOf,
   type BeltEntity,
   type Dir,
   type Entity,
   type Item,
   type MachineEntity,
+  type PortView,
 } from '@autonation/sim';
 import type { Controller } from './controller';
 
@@ -47,6 +49,10 @@ const LABELS: Record<string, string> = {
 
 const POWER_COLOR = 0xf2c94c;
 const COMPUTE_COLOR = 0x56ccf2;
+/** Power and compute lines are drawn off-centre so both fit in one cell. */
+const LINE_OFFSET = { powerLine: -5, computeLine: 5 } as const;
+const PORT_COLORS = { in: 0xb8bec9, out: 0xffffff, reject: 0xef5d5d, power: POWER_COLOR, compute: COMPUTE_COLOR } as const;
+const isCablePort = (p: PortView) => p.kind === 'power' || p.kind === 'compute';
 
 export class GameScene extends Phaser.Scene {
   private ctl!: Controller;
@@ -194,6 +200,9 @@ export class GameScene extends Phaser.Scene {
     for (const e of entities) if (e.type === 'belt') this.drawBelt(e);
     for (const e of entities) if (e.type !== 'belt' && !isLine(e.type)) this.drawMachine(e as MachineEntity, seen);
     for (const e of entities) if (isLine(e.type)) this.drawLine(e);
+    for (const e of entities)
+      if (e.type !== 'belt' && !isLine(e.type))
+        for (const p of describePorts(sim, e as MachineEntity)) if (isCablePort(p)) this.cablePort(p);
     for (const e of entities) if (e.type === 'belt' && e.item) this.drawBeltItem(e);
     for (const [id, t] of this.labels) if (!seen.has(id)) (t.destroy(), this.labels.delete(id));
 
@@ -264,11 +273,8 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(color, speed > 0 || m.type === 'generator' ? 1 : 0.45).fillRect(x + 1, y + 1, w - 2, w - 2);
     g.lineStyle(1, 0x000000, 0.5).strokeRect(x + 1, y + 1, w - 2, w - 2);
 
-    // Output side marker (and reject side for reviewers)
-    if (!['shipIt', 'trash', 'server', 'generator'].includes(m.type)) this.sideMarker(m, m.dir, 0xffffff);
-    if (m.type === 'generator' || m.type === 'coder' || m.type === 'reviewer' || m.type === 'assembler')
-      this.sideMarker(m, ((m.dir + 2) % 4) as Dir, 0x777777);
-    if (m.type === 'reviewer') this.sideMarker(m, rotateCW(m.dir), 0xef5d5d);
+    // Item ports (belts) are drawn here; power and compute ports after the lines, with their cables.
+    for (const p of describePorts(this.ctl.sim, m)) if (!isCablePort(p)) this.itemPort(p);
 
     // Generator flame
     if (m.type === 'generator' && m.burn > 0) {
@@ -377,26 +383,60 @@ export class GameScene extends Phaser.Scene {
     g.fillStyle(color, alpha).fillPoints(pts, true);
   }
 
-  private sideMarker(m: MachineEntity, side: Dir, color: number): void {
-    const size = sizeOf(m.type);
-    const cx = m.x * CELL + (size * CELL) / 2;
-    const cy = m.y * CELL + (size * CELL) / 2;
-    const half = (size * CELL) / 2 - 4;
-    const mx = cx + DX[side] * half;
-    const my = cy + DY[side] * half;
-    const s = 4;
-    const px = -DY[side], py = DX[side];
-    this.g.fillStyle(color, 0.9).fillTriangle(
-      mx + DX[side] * s, my + DY[side] * s,
-      mx + px * s, my + py * s,
-      mx - px * s, my - py * s,
+  /** Belt port: a socket on the cell edge with an arrow pointing in (input) or out (output, reject). */
+  private itemPort(p: PortView): void {
+    const g = this.g;
+    const cx = p.x * CELL + CELL / 2;
+    const cy = p.y * CELL + CELL / 2;
+    const fx = DX[p.side], fy = DY[p.side];
+    const px = -fy, py = fx;
+    const ex = cx + (fx * CELL) / 2;
+    const ey = cy + (fy * CELL) / 2;
+    const alpha = p.connected ? 1 : 0.5;
+    // Socket: a dark tab straddling the edge, as wide as most of the cell.
+    const w = CELL * 0.6, d = 8;
+    g.fillStyle(0x0d0f12, 0.85 * alpha).fillRect(
+      ex - Math.abs(px) * (w / 2) - Math.abs(fx) * (d / 2),
+      ey - Math.abs(py) * (w / 2) - Math.abs(fy) * (d / 2),
+      Math.abs(px) * w + Math.abs(fx) * d,
+      Math.abs(py) * w + Math.abs(fy) * d,
     );
+    const color = PORT_COLORS[p.kind];
+    const s = 5;
+    const dir = p.kind === 'in' ? -1 : 1; // arrow points into the building for inputs
+    const tipX = ex + fx * dir * s * 0.8, tipY = ey + fy * dir * s * 0.8;
+    const baseX = ex - fx * dir * s * 0.8, baseY = ey - fy * dir * s * 0.8;
+    g.fillStyle(color, alpha).fillTriangle(tipX, tipY, baseX + px * s, baseY + py * s, baseX - px * s, baseY - py * s);
+  }
+
+  /**
+   * Power or compute port: a coloured socket on the cell edge. When a line sits on the cell outside,
+   * a thick cable runs from the line's node straight into the socket.
+   */
+  private cablePort(p: PortView): void {
+    const g = this.g;
+    const color = PORT_COLORS[p.kind];
+    const off = p.kind === 'power' ? LINE_OFFSET.powerLine : LINE_OFFSET.computeLine;
+    const fx = DX[p.side], fy = DY[p.side];
+    // On the edge, shifted along it by the same offset its lines use, so the cable is straight.
+    const sx = p.x * CELL + CELL / 2 + (fx === 0 ? off : (fx * CELL) / 2);
+    const sy = p.y * CELL + CELL / 2 + (fy === 0 ? off : (fy * CELL) / 2);
+    if (p.connected) {
+      const nx = p.ox * CELL + CELL / 2 + off;
+      const ny = p.oy * CELL + CELL / 2 + off;
+      g.lineStyle(3, color, 1).lineBetween(nx, ny, sx, sy);
+      g.fillStyle(color).fillCircle(nx, ny, 3.5);
+    }
+    const r = 4;
+    g.fillStyle(0x0d0f12, 0.9).fillRect(sx - r - 1, sy - r - 1, (r + 1) * 2, (r + 1) * 2);
+    if (p.connected) g.fillStyle(color, 1).fillRect(sx - r, sy - r, r * 2, r * 2);
+    else g.lineStyle(1.5, color, 0.8).strokeRect(sx - r + 0.75, sy - r + 0.75, r * 2 - 1.5, r * 2 - 1.5);
   }
 
   private drawLine(e: Entity): void {
     const sim = this.ctl.sim;
     const color = e.type === 'powerLine' ? POWER_COLOR : COMPUTE_COLOR;
-    const off = e.type === 'powerLine' ? -5 : 5;
+    const off = LINE_OFFSET[e.type as 'powerLine' | 'computeLine'];
     const cx = e.x * CELL + CELL / 2 + off;
     const cy = e.y * CELL + CELL / 2 + off;
     const g = this.g;
@@ -419,11 +459,20 @@ export class GameScene extends Phaser.Scene {
       const size = sizeOf(tool.type);
       o.fillStyle(0x6ee7a8, 0.18).fillRect(h.x * CELL, h.y * CELL, size * CELL, size * CELL);
       o.lineStyle(1, 0x6ee7a8, 0.8).strokeRect(h.x * CELL, h.y * CELL, size * CELL, size * CELL);
-      if (!isLine(tool.type)) {
+      if (!isLine(tool.type) && tool.type !== 'belt') {
+        // Show where the ports will be with the current rotation.
+        for (const p of portsOf({ type: tool.type, x: h.x, y: h.y, dir: this.ctl.dir })) {
+          const off = p.kind === 'power' ? LINE_OFFSET.powerLine : p.kind === 'compute' ? LINE_OFFSET.computeLine : 0;
+          const fx = DX[p.side], fy = DY[p.side];
+          const px = p.x * CELL + CELL / 2 + (fx === 0 ? off : (fx * CELL) / 2);
+          const py = p.y * CELL + CELL / 2 + (fy === 0 ? off : (fy * CELL) / 2);
+          o.fillStyle(PORT_COLORS[p.kind], 0.95).fillCircle(px, py, 4);
+        }
+      } else if (tool.type === 'belt') {
         const d = this.ctl.dir;
-        const cx = h.x * CELL + (size * CELL) / 2;
-        const cy = h.y * CELL + (size * CELL) / 2;
-        o.lineStyle(2, 0xffffff, 0.9).lineBetween(cx, cy, cx + DX[d] * size * CELL * 0.45, cy + DY[d] * size * CELL * 0.45);
+        const cx = h.x * CELL + CELL / 2;
+        const cy = h.y * CELL + CELL / 2;
+        o.lineStyle(2, 0xffffff, 0.9).lineBetween(cx, cy, cx + DX[d] * CELL * 0.45, cy + DY[d] * CELL * 0.45);
       }
     } else {
       const color = tool.kind === 'remove' ? 0xef5d5d : tool.kind === 'inspect' ? 0xffffff : 0xf6b04d;

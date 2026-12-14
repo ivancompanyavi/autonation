@@ -22,13 +22,13 @@ import {
   inputPerCycle,
   isAgent,
   isLine,
-  isSink,
   needsCompute,
   needsPower,
   powerDemand,
   sizeOf,
 } from './entities';
-import { DX, DY, opposite, rotateCW, sideCells, sideOf } from './grid';
+import { DX, DY, opposite, rotateCW } from './grid';
+import { portsOf, type Port } from './ports';
 import { nextRandom } from './rng';
 import type {
   Action,
@@ -72,6 +72,8 @@ interface Layout {
   netOfCell: Record<LineType, Int32Array>;
   /** machine id -> network index per line layer (-1 = none) */
   netOfMachine: Record<LineType, Map<number, number>>;
+  /** machine id -> its ports in world coordinates */
+  ports: Map<number, Port[]>;
 }
 
 interface BeltLink {
@@ -337,6 +339,7 @@ export class Sim {
       networks: { powerLine: [], computeLine: [] },
       netOfCell: { powerLine: new Int32Array(n).fill(-1), computeLine: new Int32Array(n).fill(-1) },
       netOfMachine: { powerLine: new Map(), computeLine: new Map() },
+      ports: new Map(),
     };
     const ids = Object.keys(this.state.entities)
       .map(Number)
@@ -348,7 +351,10 @@ export class Sim {
       for (let dy = 0; dy < size; dy++)
         for (let dx = 0; dx < size; dx++) layout[layer][this.cell(e.x + dx, e.y + dy)] = id;
       if (e.type === 'belt') layout.belts.push(e);
-      else if (!isLine(e.type)) layout.machines.push(e as MachineEntity);
+      else if (!isLine(e.type)) {
+        layout.machines.push(e as MachineEntity);
+        layout.ports.set(e.id, portsOf(e as MachineEntity));
+      }
     }
     for (const kind of ['powerLine', 'computeLine'] as const) this.buildNetworks(layout, kind);
     this.layout = layout;
@@ -386,20 +392,14 @@ export class Sim {
       }
       layout.networks[kind].push(net);
     }
-    // A machine joins the lowest-index network of a line on or orthogonally next to its footprint.
+    // A machine joins the lowest-index network of a line on the outside cell of one of its ports of this kind.
+    const portKind = kind === 'powerLine' ? 'power' : 'compute';
     for (const m of layout.machines) {
-      const size = sizeOf(m.type);
       let best = -1;
-      for (let dy = -1; dy <= size; dy++) {
-        for (let dx = -1; dx <= size; dx++) {
-          const corner = (dx === -1 || dx === size) && (dy === -1 || dy === size);
-          if (corner) continue;
-          const x = m.x + dx;
-          const y = m.y + dy;
-          if (!this.inBounds(x, y)) continue;
-          const idx = netOf[this.cell(x, y)]!;
-          if (idx >= 0 && (best < 0 || idx < best)) best = idx;
-        }
+      for (const p of layout.ports.get(m.id)!) {
+        if (p.kind !== portKind || !this.inBounds(p.ox, p.oy)) continue;
+        const idx = netOf[this.cell(p.ox, p.oy)]!;
+        if (idx >= 0 && (best < 0 || idx < best)) best = idx;
       }
       if (best >= 0) {
         layout.netOfMachine[kind].set(m.id, best);
@@ -545,17 +545,13 @@ export class Sim {
     }
     for (const m of layout.machines) {
       if (!moving.has(m.id)) continue;
-      const sides: Dir[] = [m.dir];
-      if (m.type === 'reviewer') sides.push(rotateCW(m.dir));
-      if (isSink(m.type) || m.type === 'generator' || m.type === 'server') continue;
-      for (const side of sides) {
-        for (const [cx, cy] of sideCells(m.x, m.y, sizeOf(m.type), side)) {
-          const id = at(cx, cy);
-          const e = id ? this.state.entities[id]! : undefined;
-          if (!e || e.type !== 'belt' || moving.has(id) || e.dir === opposite(side)) continue;
-          // A moved machine output onto a belt that stayed: run from its new side cell back to that belt.
-          links.push({ start: [cx + dx, cy + dy], target: id });
-        }
+      for (const p of layout.ports.get(m.id)!) {
+        if (p.kind !== 'out' && p.kind !== 'reject') continue;
+        const id = at(p.ox, p.oy);
+        const e = id ? this.state.entities[id]! : undefined;
+        if (!e || e.type !== 'belt' || moving.has(id) || e.dir === opposite(p.side)) continue;
+        // A moved machine output onto a belt that stayed: run from the port's new outside cell back to that belt.
+        links.push({ start: [p.ox + dx, p.oy + dy], target: id });
       }
     }
     return links;
@@ -585,17 +581,12 @@ export class Sim {
       // Machines that moved away from a line that stayed.
       for (const m of layout.machines) {
         if (!moving.has(m.id)) continue;
-        const size = sizeOf(m.type);
+        const portKind = kind === 'powerLine' ? 'power' : 'compute';
         let from: [number, number] | null = null;
-        for (let oy = -1; oy <= size && !from; oy++) {
-          for (let ox = -1; ox <= size && !from; ox++) {
-            const corner = (ox === -1 || ox === size) && (oy === -1 || oy === size);
-            const x = m.x + ox;
-            const y = m.y + oy;
-            if (corner || !this.inBounds(x, y)) continue;
-            const lid = layout[kind][this.cell(x, y)]!;
-            if (lid && !moving.has(lid)) from = [x, y];
-          }
+        for (const p of layout.ports.get(m.id)!) {
+          if (from || p.kind !== portKind || !this.inBounds(p.ox, p.oy)) continue;
+          const lid = layout[kind][this.cell(p.ox, p.oy)]!;
+          if (lid && !moving.has(lid)) from = [p.ox, p.oy];
         }
         if (from) links.push({ kind, from, toMachine: m.id });
       }
@@ -623,10 +614,8 @@ export class Sim {
     }
     if (isLine(e.type)) return out;
     const m = e as MachineEntity;
-    const sides: Dir[] = isSink(m.type) ? [0, 1, 2, 3] : inputKind(m.type) ? [opposite(m.dir)] : [];
-    for (const side of sides)
-      for (const [x, y] of sideCells(m.x, m.y, sizeOf(m.type), side))
-        if (this.inBounds(x, y)) out.push([this.cell(x, y), opposite(side)]);
+    for (const p of portsOf(m))
+      if (p.kind === 'in' && this.inBounds(p.ox, p.oy)) out.push([this.cell(p.ox, p.oy), opposite(p.side)]);
     return out;
   }
 
@@ -640,7 +629,7 @@ export class Sim {
     if (startOcc === link.target) return 0; // still connected after the move
     if (startOcc) return -1;
 
-    // Cells a new belt must avoid: fed by some other belt, or on a machine's output side.
+    // Cells a new belt must avoid: fed by some other belt, or outside a machine's output port.
     const W = this.state.width;
     const forbidden = new Uint8Array(W * this.state.height);
     for (const b of layout.belts) {
@@ -648,13 +637,10 @@ export class Sim {
       const y = b.y + DY[b.dir]!;
       if (this.inBounds(x, y)) forbidden[this.cell(x, y)] = 1;
     }
-    for (const m of layout.machines) {
-      const sides: Dir[] = [m.dir];
-      if (m.type === 'reviewer') sides.push(rotateCW(m.dir));
-      for (const side of sides)
-        for (const [x, y] of sideCells(m.x, m.y, sizeOf(m.type), side))
-          if (this.inBounds(x, y)) forbidden[this.cell(x, y)] = 1;
-    }
+    for (const m of layout.machines)
+      for (const p of layout.ports.get(m.id)!)
+        if ((p.kind === 'out' || p.kind === 'reject') && this.inBounds(p.ox, p.oy))
+          forbidden[this.cell(p.ox, p.oy)] = 1;
     const free = (c: number) => c === startC || (!layout.building[c] && !forbidden[c]);
     const goalDir = new Map<number, Dir>();
     for (const [c, d] of this.feedCells(link.target)) if (free(c)) goalDir.set(c, d);
@@ -720,12 +706,9 @@ export class Sim {
       const m = this.state.entities[link.toMachine!] as MachineEntity;
       if (layout.netOfMachine[kind].get(m.id) === fromNet) return 0;
       if (layout.netOfMachine[kind].has(m.id)) return 0; // it joined another network of this kind
-      const size = sizeOf(m.type);
-      for (let oy = -1; oy <= size; oy++)
-        for (let ox = -1; ox <= size; ox++) {
-          const corner = (ox === -1 || ox === size) && (oy === -1 || oy === size);
-          if (!corner && this.inBounds(m.x + ox, m.y + oy)) goal.add(this.cell(m.x + ox, m.y + oy));
-        }
+      const portKind = kind === 'powerLine' ? 'power' : 'compute';
+      for (const p of layout.ports.get(m.id)!)
+        if (p.kind === portKind && this.inBounds(p.ox, p.oy)) goal.add(this.cell(p.ox, p.oy));
     }
     const targetNet = link.toCell ? layout.netOfCell[kind][[...goal][0]!]! : -1;
     // Avoid touching unrelated networks, so a reconnect never merges them.
@@ -859,13 +842,10 @@ export class Sim {
     const belts: BeltEntity[] = [];
     if (e.type === 'belt') belts.push(e);
     else if (e.type === 'assembler' || !isLine(e.type)) {
-      const m = e as MachineEntity;
-      const side = isSink(m.type) ? null : opposite(m.dir);
-      for (const s of side === null ? ([0, 1, 2, 3] as Dir[]) : [side]) {
-        for (const [cx, cy] of sideCells(m.x, m.y, sizeOf(m.type), s)) {
-          const b = this.entityAt(cx, cy);
-          if (b && b.type === 'belt' && b.item && b.dir === opposite(s)) belts.push(b);
-        }
+      for (const p of portsOf(e as MachineEntity)) {
+        if (p.kind !== 'in') continue;
+        const b = this.entityAt(p.ox, p.oy);
+        if (b && b.type === 'belt' && b.item && b.dir === opposite(p.side)) belts.push(b);
       }
     }
     for (const b of belts) {
@@ -986,9 +966,12 @@ export class Sim {
       return;
     }
     const m = target as MachineEntity;
-    const side = sideOf(m.x, m.y, sizeOf(m.type), b.x, b.y);
-    if (side === null) return;
-    if (this.accept(m, b.item, side)) {
+    // Only a belt on the outside cell of an input port, pointing into it, delivers.
+    const port = layout.ports
+      .get(m.id)!
+      .find((p) => p.kind === 'in' && p.ox === b.x && p.oy === b.y && b.dir === opposite(p.side));
+    if (!port) return;
+    if (this.accept(m, b.item)) {
       this.count(m, 'in', b.item.kind);
       b.item = null;
       b.progress = 0;
@@ -996,8 +979,8 @@ export class Sim {
     }
   }
 
-  /** A machine takes an item from a belt on `side`, or refuses it (the belt then waits: a jam). */
-  private accept(m: MachineEntity, item: Item, side: Dir): boolean {
+  /** A machine takes an item from a belt at one of its input ports, or refuses it (the belt then waits: a jam). */
+  private accept(m: MachineEntity, item: Item): boolean {
     if (m.type === 'trash') {
       this.state.stats.trashed++;
       return true;
@@ -1007,7 +990,6 @@ export class Sim {
       this.ship();
       return true;
     }
-    if (side !== opposite(m.dir)) return false;
     if (inputKind(m.type) !== item.kind) return false;
     if (m.type === 'assembler' && item.defective) {
       // The assembler refuses defective blocks, fake-green ones included: the line jams.
@@ -1062,8 +1044,8 @@ export class Sim {
       }
     }
     for (const m of layout.machines) {
-      this.pushOut(m, m.output, m.dir, layout, null);
-      if (m.type === 'reviewer') this.pushOut(m, m.rejects, rotateCW(m.dir), layout, 'reject');
+      this.pushOut(m, m.output, 'out', layout, null);
+      if (m.type === 'reviewer') this.pushOut(m, m.rejects, 'reject', layout, 'reject');
     }
   }
 
@@ -1112,16 +1094,15 @@ export class Sim {
     }
   }
 
-  /** Move finished items onto empty belts on `side`, round-robin, never onto a belt pointing back in. */
-  private pushOut(m: MachineEntity, items: Item[], side: Dir, layout: Layout, key: string | null): void {
+  /** Move finished items onto empty belts at ports of `kind`, round-robin, never onto a belt pointing back in. */
+  private pushOut(m: MachineEntity, items: Item[], kind: 'out' | 'reject', layout: Layout, key: string | null): void {
     if (items.length === 0) return;
-    const cells = sideCells(m.x, m.y, sizeOf(m.type), side);
     const belts: BeltEntity[] = [];
-    for (const [cx, cy] of cells) {
-      if (!this.inBounds(cx, cy)) continue;
-      const id = layout.building[this.cell(cx, cy)]!;
+    for (const p of layout.ports.get(m.id)!) {
+      if (p.kind !== kind || !this.inBounds(p.ox, p.oy)) continue;
+      const id = layout.building[this.cell(p.ox, p.oy)]!;
       const e = id ? this.state.entities[id] : undefined;
-      if (e && e.type === 'belt' && e.dir !== opposite(side)) belts.push(e);
+      if (e && e.type === 'belt' && e.dir !== opposite(p.side)) belts.push(e);
     }
     if (belts.length === 0) return;
     for (let i = 0; i < belts.length && items.length > 0; i++) {

@@ -6,4 +6,13 @@ export { nextRandom } from './rng';
 export { Sim, createState, type SimEvent, type NetworkInfo } from './sim';
 export { basicLine, basicLineActions, BASIC_LINE, type BasicLineOptions } from './scenarios';
 export { FlowRates, maxRates, TICKS_PER_MINUTE, type Rates } from './rates';
-export { describeMachine, networkUsage, lineCapacity, type MachineView, type NetworkUsage } from './inspect';
+export {
+  describeMachine,
+  describePorts,
+  networkUsage,
+  lineCapacity,
+  type MachineView,
+  type NetworkUsage,
+  type PortView,
+} from './inspect';
+export { portsOf, type Port } from './ports';

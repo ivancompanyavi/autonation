@@ -122,3 +122,70 @@ export const MILESTONES: readonly MilestoneDef[] = [
   { index: 1, name: 'Ship 10 features', features: 10 },
   { index: 2, name: 'Ship 20 features on model 2.0', features: 20, afterModel: '2.0' },
 ];
+
+/**
+ * Where each building connects, on specific cells. Defined for a building facing east (dir 1);
+ * rotating the building rotates its ports. (x, y) is the cell inside the footprint, `side` the
+ * edge of that cell the port sits on: a belt or line must be on the neighbouring cell outside.
+ * - in / out / reject: items, via belts (reject = the reviewer's second output)
+ * - power / compute: the cell where a power or compute line plugs in
+ */
+export type PortKind = 'in' | 'out' | 'reject' | 'power' | 'compute';
+export interface PortDef {
+  kind: PortKind;
+  x: number;
+  y: number;
+  /** 0 = north, 1 = east, 2 = south, 3 = west (for an east-facing building) */
+  side: 0 | 1 | 2 | 3;
+}
+
+export const PORTS: Record<
+  'coalMine' | 'generator' | 'dataMine' | 'server' | 'coder' | 'reviewer' | 'assembler' | 'shipIt' | 'trash',
+  readonly PortDef[]
+> = {
+  coalMine: [
+    { kind: 'out', x: 1, y: 0, side: 1 },
+    { kind: 'out', x: 1, y: 1, side: 1 },
+  ],
+  generator: [
+    { kind: 'in', x: 0, y: 0, side: 3 },
+    { kind: 'power', x: 1, y: 1, side: 1 },
+  ],
+  dataMine: [
+    { kind: 'out', x: 1, y: 0, side: 1 },
+    { kind: 'out', x: 1, y: 1, side: 1 },
+    { kind: 'power', x: 0, y: 0, side: 0 },
+  ],
+  server: [
+    { kind: 'power', x: 0, y: 1, side: 2 },
+    { kind: 'compute', x: 1, y: 1, side: 2 },
+  ],
+  coder: [
+    { kind: 'in', x: 0, y: 0, side: 3 },
+    { kind: 'out', x: 0, y: 0, side: 1 },
+    { kind: 'power', x: 0, y: 0, side: 0 },
+    { kind: 'compute', x: 0, y: 0, side: 0 },
+  ],
+  reviewer: [
+    { kind: 'in', x: 0, y: 0, side: 3 },
+    { kind: 'out', x: 0, y: 0, side: 1 },
+    { kind: 'reject', x: 0, y: 0, side: 2 },
+    { kind: 'power', x: 0, y: 0, side: 0 },
+    { kind: 'compute', x: 0, y: 0, side: 0 },
+  ],
+  assembler: [
+    { kind: 'in', x: 0, y: 1, side: 3 },
+    { kind: 'out', x: 2, y: 1, side: 1 },
+    { kind: 'power', x: 0, y: 0, side: 3 },
+  ],
+  shipIt: [
+    { kind: 'in', x: 0, y: 0, side: 3 },
+    { kind: 'in', x: 0, y: 1, side: 3 },
+  ],
+  trash: [
+    { kind: 'in', x: 0, y: 0, side: 0 },
+    { kind: 'in', x: 0, y: 0, side: 1 },
+    { kind: 'in', x: 0, y: 0, side: 2 },
+    { kind: 'in', x: 0, y: 0, side: 3 },
+  ],
+};

@@ -120,6 +120,7 @@ describe('acceptance criteria', () => {
       for (let y = 0; y < 20; y++) a.push({ kind: 'place', type: 'powerLine', x: 5, y });
       for (let i = 0; i < 4; i++) a.push({ kind: 'place', type: 'assembler', x: 6, y: i * 3, dir: 1 });
       a.push({ kind: 'place', type: 'dataMine', x: 6, y: 13, dir: 1 });
+      a.push({ kind: 'place', type: 'powerLine', x: 6, y: 12 }); // its power port faces north
       a.push({ kind: 'place', type: 'belt', x: 8, y: 13, dir: 1 });
       a.push({ kind: 'place', type: 'trash', x: 9, y: 13, dir: 1 });
       a.forEach((x) => sim.queue(x));

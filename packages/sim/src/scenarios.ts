@@ -18,7 +18,7 @@ export interface BasicLineOptions {
 export const BASIC_LINE = {
   coalMine: { x: 2, y: 2 },
   generatorA: { x: 6, y: 2 },
-  generatorB: { x: 4, y: 6 },
+  generatorB: { x: 3, y: 6 },
   dataMine: { x: 10, y: 9 },
   server: { x: 14, y: 6 },
   coder: { x: 14, y: 9 },
@@ -51,15 +51,15 @@ export function basicLineActions(opts: BasicLineOptions = {}): Action[] {
   const L = BASIC_LINE;
   const withReviewer = opts.reviewer ?? true;
   const actions: Action[] = [
-    // Coal: the mine's east side has two cells, it alternates between their belts.
+    // Coal: the mine has two output ports on its east side, it alternates between their belts.
     { kind: 'place', type: 'coalMine', ...L.coalMine, dir: E },
     ...belts([[4, 2, E], [5, 2, E]]),
     { kind: 'place', type: 'generator', ...L.generatorA, dir: E },
     ...belts([[4, 3, S], [4, 4, S], [4, 5, S]]),
     { kind: 'place', type: 'generator', ...L.generatorB, dir: S },
-    // Power: a spur from generator A down to a trunk along row 8.
+    // Power: each line touches a power port. A spur from generator A down to a trunk along row 8.
     ...line('powerLine', 8, 2, 8, 7),
-    ...line('powerLine', 4, 8, 22, 8),
+    ...line('powerLine', 3, 8, 18, 8),
     // Data and compute.
     { kind: 'place', type: 'dataMine', ...L.dataMine, dir: E },
     { kind: 'place', type: 'server', ...L.server, dir: E },
@@ -71,7 +71,7 @@ export function basicLineActions(opts: BasicLineOptions = {}): Action[] {
   if (withReviewer) {
     actions.push(
       { kind: 'place', type: 'reviewer', ...L.reviewer, dir: E, model: opts.reviewerModel ?? '1.0' },
-      // Rejects leave by the reviewer's right-hand side (south when facing east).
+      // Rejects leave by the reviewer's reject port (south when facing east).
       ...belts([[16, 10, S], [16, 11, S]]),
       { kind: 'place', type: 'trash', ...L.trash, dir: S },
     );
