@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASIC_LINE, basicLine, describeMachine, networkUsage } from '../src/index';
+import { BUILDINGS, BASIC_LINE, basicLine, describeMachine, networkUsage } from '../src/index';
 
 describe('inspector views', () => {
   it('describes a coder with its spec-sheet failure rate (quirks hidden)', () => {
@@ -10,7 +10,9 @@ describe('inspector views', () => {
     sim.queue({ kind: 'upgrade', ...BASIC_LINE.coder });
     sim.step();
     expect(describeMachine(sim, coder.id)!.failureRate).toBe(0.02);
-    expect(describeMachine(sim, coder.id)!.compute).toEqual({ demand: 30, connected: true, ratio: 1 });
+    // A 2.0 coder needs more compute than one server gives this line: the network runs short.
+    const server = BUILDINGS.server.supplies!.amount;
+    expect(describeMachine(sim, coder.id)!.compute).toEqual({ demand: 30, connected: true, ratio: Math.min(1, server / 40) });
   });
 
   it('reports network usage, including a training run and its shortfall', () => {
@@ -19,13 +21,14 @@ describe('inspector views', () => {
     sim.queue({ kind: 'startTraining', research: 'train-2.0', ...BASIC_LINE.computeCell });
     sim.run(5);
     const net = sim.computeNetworkAt(BASIC_LINE.computeCell.x, BASIC_LINE.computeCell.y)!;
+    const server = BUILDINGS.server.supplies!.amount;
     expect(networkUsage(sim, net)).toMatchObject({
-      produced: 40,
-      consumed: 40,
+      produced: server,
+      consumed: server,
       demand: 50,
       trainingDemand: 20,
-      shortfall: 10,
-      satisfied: 0.8,
+      shortfall: 50 - server,
+      satisfied: server / 50,
     });
   });
 });

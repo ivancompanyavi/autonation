@@ -193,7 +193,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     power: 0,
     cycleTicks: 40,
     input: { kind: 'coal', perCycle: 1, buffer: 2 },
-    supplies: { amount: 10, unit: 'MW' },
+    supplies: { amount: 6, unit: 'MW' },
     ports: [
       { kind: 'in', x: 0, y: 0, side: 3 },
       { kind: 'power', x: 1, y: 1, side: 1 },
@@ -218,7 +218,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     size: 2,
     power: 3,
     cycleTicks: 0,
-    supplies: { amount: 40, unit: 'tok/s' },
+    supplies: { amount: 30, unit: 'tok/s' },
     ports: [
       { kind: 'power', x: 0, y: 1, side: 2 },
       { kind: 'compute', x: 1, y: 1, side: 2 },

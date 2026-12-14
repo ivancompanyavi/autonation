@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   BASIC_LINE,
+  BUILDINGS,
   basicLine,
   basicLineActions,
   Sim,
@@ -93,7 +94,7 @@ describe('acceptance criteria', () => {
     sim.run(10);
     const net = sim.networkOf(coder.id, 'computeLine')!;
     expect(net.demand).toBe(20 + 10 + 20); // coder + reviewer + training run
-    expect(net.ratio).toBeCloseTo(40 / 50);
+    expect(net.ratio).toBeCloseTo(BUILDINGS.server.supplies!.amount / 50); // one server
     expect(sim.machineSpeed(coder.id)).toBeCloseTo(net.ratio);
     expect(sim.machineSpeed(reviewer.id)).toBeCloseTo(net.ratio);
 
