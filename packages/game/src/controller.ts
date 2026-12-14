@@ -7,6 +7,7 @@ import {
   type Action,
   type Dir,
   type EntityType,
+  type LineType,
   type ModelId,
   type SimEvent,
 } from '@autonation/sim';
@@ -33,14 +34,21 @@ const SAVE_KEY = 'autonation-save';
  * Owns the Sim and the clock. The renderer and the UI read from it and only change the game
  * by queueing actions, so the simulation stays the single source of truth.
  */
+export type Layer = 'building' | LineType;
+export interface Cell {
+  x: number;
+  y: number;
+  layer?: Layer;
+}
+
 export class Controller {
   sim: Sim;
   tool: Tool = { kind: 'inspect' };
   dir: Dir = 1;
   model: ModelId = '1.0';
   speed = 1;
-  hover: { x: number; y: number } | null = null;
-  selected: { x: number; y: number } | null = null;
+  hover: Cell | null = null;
+  selected: Cell | null = null;
   /** Move tool: the selected area, a box being dragged out, and a selection being dragged. */
   selection: Rect | null = null;
   box: { x: number; y: number } | null = null;
@@ -229,22 +237,23 @@ export class Controller {
   }
 
   /** Handle a click on cell (x, y) with the current tool. */
-  click(x: number, y: number, right: boolean): void {
+  /** `layer` is what the pointer is on when a cell holds several things (e.g. a power and a compute line). */
+  click(x: number, y: number, right: boolean, layer?: Layer): void {
     if (right) {
-      this.act({ kind: 'remove', x, y });
+      this.act({ kind: 'remove', x, y, ...(layer ? { layer } : {}) });
       return;
     }
     const t = this.tool;
     switch (t.kind) {
       case 'inspect':
-        this.selected = { x, y };
+        this.selected = { x, y, ...(layer ? { layer } : {}) };
         this.changed();
         break;
       case 'place':
         this.act({ kind: 'place', type: t.type, x, y, dir: this.dir, model: this.model });
         break;
       case 'remove':
-        this.act({ kind: 'remove', x, y });
+        this.act({ kind: 'remove', x, y, ...(layer ? { layer } : {}) });
         break;
       case 'clearJam':
         this.act({ kind: 'clearJam', x, y });

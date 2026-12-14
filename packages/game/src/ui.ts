@@ -265,7 +265,10 @@ export function mountUI(ctl: Controller): void {
     // Inspector
     const insp = $('inspector');
     const at = ctl.selected ?? ctl.hover;
-    const e = at && (sim.entityAt(at.x, at.y) ?? sim.entityAt(at.x, at.y, 'computeLine') ?? sim.entityAt(at.x, at.y, 'powerLine'));
+    const e =
+      at &&
+      ((at.layer && sim.entityAt(at.x, at.y, at.layer)) ||
+        (sim.entityAt(at.x, at.y) ?? sim.entityAt(at.x, at.y, 'computeLine') ?? sim.entityAt(at.x, at.y, 'powerLine')));
     if (!e) {
       insp.innerHTML = '<h3>Inspector</h3><p class="hint">Hover or click something.</p>';
     } else if (e.type === 'belt') {

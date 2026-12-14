@@ -19,7 +19,7 @@ import {
   type MachineEntity,
   type PortView,
 } from '@autonation/sim';
-import type { Controller } from './controller';
+import type { Cell, Controller, Layer } from './controller';
 
 export const CELL = 32;
 
@@ -97,12 +97,38 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private cellAt(p: Phaser.Input.Pointer): { x: number; y: number } | null {
+  private cellAt(p: Phaser.Input.Pointer): Cell | null {
     const wp = this.cameras.main.getWorldPoint(p.x, p.y);
     const x = Math.floor(wp.x / CELL);
     const y = Math.floor(wp.y / CELL);
     const { width, height } = this.ctl.sim.state;
-    return x >= 0 && y >= 0 && x < width && y < height ? { x, y } : null;
+    if (x < 0 || y < 0 || x >= width || y >= height) return null;
+    const layer = this.layerAt(x, y, wp.x, wp.y);
+    return layer ? { x, y, layer } : { x, y };
+  }
+
+  /**
+   * What the pointer is on in cell (x, y): a belt or building wins; otherwise the line whose
+   * drawing (its node and the segments to its neighbours) is closest to the pointer.
+   */
+  private layerAt(x: number, y: number, wx: number, wy: number): Layer | undefined {
+    const sim = this.ctl.sim;
+    if (sim.entityAt(x, y)) return 'building';
+    let best: Layer | undefined;
+    let bestD = Infinity;
+    for (const kind of ['powerLine', 'computeLine'] as const) {
+      if (!sim.entityAt(x, y, kind)) continue;
+      const off = LINE_OFFSET[kind];
+      const nx = x * CELL + CELL / 2 + off;
+      const ny = y * CELL + CELL / 2 + off;
+      let d = Math.hypot(wx - nx, wy - ny);
+      for (let dir = 0; dir < 4; dir++) {
+        if (!sim.entityAt(x + DX[dir]!, y + DY[dir]!, kind)) continue;
+        d = Math.min(d, distToSegment(wx, wy, nx, ny, nx + (DX[dir]! * CELL) / 2, ny + (DY[dir]! * CELL) / 2));
+      }
+      if (d < bestD) (bestD = d), (best = kind);
+    }
+    return best;
   }
 
   private onDown(p: Phaser.Input.Pointer): void {
@@ -119,7 +145,7 @@ export class GameScene extends Phaser.Scene {
       else this.ctl.movePress(c.x, c.y);
       return;
     }
-    this.ctl.click(c.x, c.y, p.rightButtonDown());
+    this.ctl.click(c.x, c.y, p.rightButtonDown(), c.layer);
     this.dragging = c;
     this.lastPainted = `${c.x},${c.y}`;
   }
@@ -143,7 +169,7 @@ export class GameScene extends Phaser.Scene {
     const tool = this.ctl.tool;
     // Dragging paints belts and lines; belts face the drag direction.
     if (p.rightButtonDown()) {
-      this.ctl.click(c.x, c.y, true);
+      this.ctl.click(c.x, c.y, true, c.layer);
     } else if (tool.kind === 'place' && (tool.type === 'belt' || isLine(tool.type))) {
       const dx = c.x - this.dragging.x;
       const dy = c.y - this.dragging.y;
@@ -156,7 +182,7 @@ export class GameScene extends Phaser.Scene {
       }
       this.ctl.click(c.x, c.y, false);
     } else if (tool.kind === 'remove' || tool.kind === 'clearJam') {
-      this.ctl.click(c.x, c.y, false);
+      this.ctl.click(c.x, c.y, false, c.layer);
     }
     this.dragging = c;
     this.lastPainted = key;
@@ -479,8 +505,19 @@ export class GameScene extends Phaser.Scene {
     } else {
       const color = tool.kind === 'remove' ? 0xef5d5d : tool.kind === 'inspect' ? 0xffffff : 0xf6b04d;
       o.lineStyle(2, color, 0.8).strokeRect(h.x * CELL, h.y * CELL, CELL, CELL);
+      // Ring the line the pointer is on, so it is clear which one a click removes or inspects.
+      if (h.layer === 'powerLine' || h.layer === 'computeLine') {
+        const off = LINE_OFFSET[h.layer];
+        o.lineStyle(2, color, 1).strokeCircle(h.x * CELL + CELL / 2 + off, h.y * CELL + CELL / 2 + off, 6);
+      }
     }
     const s = this.ctl.selected;
     if (s) o.lineStyle(2, 0x56ccf2, 0.9).strokeRect(s.x * CELL, s.y * CELL, CELL, CELL);
   }
+}
+
+function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  const vx = bx - ax, vy = by - ay;
+  const t = Math.max(0, Math.min(1, ((px - ax) * vx + (py - ay) * vy) / (vx * vx + vy * vy || 1)));
+  return Math.hypot(px - (ax + t * vx), py - (ay + t * vy));
 }
