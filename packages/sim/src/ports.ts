@@ -1,4 +1,4 @@
-import { PORTS, type PortKind } from './config';
+import { BUILDINGS, type PortKind } from './config';
 import { sizeOf } from './entities';
 import { DX, DY } from './grid';
 import type { Dir, MachineEntity } from './types';
@@ -17,7 +17,7 @@ export interface Port {
 
 /** A machine's ports in world coordinates, rotated with the machine. */
 export function portsOf(m: Pick<MachineEntity, 'type' | 'x' | 'y' | 'dir'>): Port[] {
-  const defs = PORTS[m.type as keyof typeof PORTS] ?? [];
+  const defs = BUILDINGS[m.type as keyof typeof BUILDINGS]?.ports ?? [];
   const s = sizeOf(m.type);
   const turns = (m.dir - 1 + 4) % 4; // ports are defined facing east
   return defs.map((p) => {

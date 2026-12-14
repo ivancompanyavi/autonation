@@ -1,40 +1,40 @@
 /** Stage 4: agents, data mines and assemblers run their cycles and push items out of their ports. */
-import { getModel, type ModelId } from '../config';
-import { cycleTicks, inputPerCycle } from '../entities';
+import { BUILDINGS, getModel, type MachineType, type ModelId } from '../config';
+import { cycleTicks, inputPerCycle, needsPower } from '../entities';
 import { opposite } from '../grid';
 import type { Layout } from '../layout';
 import { nextRandom } from '../rng';
 import type { BeltEntity, Item, MachineEntity } from '../types';
 import type { World } from '../world';
 
+/**
+ * What a cycle makes, for buildings that do more than make one item of their output kind.
+ * Everything else with an output just makes `BUILDINGS[type].output`.
+ */
+const PRODUCERS: Partial<Record<MachineType, (w: World, m: MachineEntity, consumed: Item[]) => Item[]>> = {
+  coder: (w, m) => [codeBlock(w, m.model!)],
+  reviewer: (w, m, consumed) => {
+    const block = consumed[0]!;
+    if (reviewerRejects(m.model!, block)) {
+      w.state.stats.rejected++;
+      m.rejects.push(block);
+      return [];
+    }
+    return [{ ...block, validated: true }];
+  },
+};
+
 export function stageMachines(w: World, layout: Layout): void {
   for (const m of layout.machines) {
-    switch (m.type) {
-      case 'dataMine':
-        advanceCycle(w, m, w.speedOf(m), () => [w.newItem('data')]);
-        break;
-      case 'coder':
-        advanceCycle(w, m, w.speedOf(m), () => [codeBlock(w, m.model!)]);
-        break;
-      case 'reviewer':
-        advanceCycle(w, m, w.speedOf(m), (consumed) => {
-          const block = consumed[0]!;
-          if (reviewerRejects(m.model!, block)) {
-            w.state.stats.rejected++;
-            m.rejects.push(block);
-            return [];
-          }
-          return [{ ...block, validated: true }];
-        });
-        break;
-      case 'assembler':
-        advanceCycle(w, m, w.speedOf(m), () => [w.newItem('feature')]);
-        break;
-    }
+    const def = BUILDINGS[m.type];
+    // Producers that need no power already ran in stage 1.
+    if (!def.output || !needsPower(m.type)) continue;
+    const produce = PRODUCERS[m.type] ?? (() => [w.newItem(def.output!)]);
+    advanceCycle(w, m, w.speedOf(m), (consumed) => produce(w, m, consumed));
   }
   for (const m of layout.machines) {
     pushOut(w, m, m.output, 'out', layout, null);
-    if (m.type === 'reviewer') pushOut(w, m, m.rejects, 'reject', layout, 'reject');
+    pushOut(w, m, m.rejects, 'reject', layout, 'reject');
   }
 }
 

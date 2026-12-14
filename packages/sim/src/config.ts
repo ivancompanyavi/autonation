@@ -66,15 +66,6 @@ export function modelOrder(id: ModelId): number {
   return MODELS.findIndex((m) => m.id === id);
 }
 
-export const COAL_MINE = { size: 2, cycleTicks: 20 } as const;
-export const GENERATOR = { size: 2, burnTicks: 40, supplyMW: 10, coalBuffer: 2 } as const;
-export const DATA_MINE = { size: 2, cycleTicks: 10, power: 1 } as const;
-export const SERVER = { size: 2, supplyTokS: 40, power: 3 } as const;
-export const ASSEMBLER = { size: 3, blocksPerFeature: 5, cycleTicks: 100, power: 5 } as const;
-export const SHIP_IT = { size: 2 } as const;
-export const TRASH = { size: 1 } as const;
-export const AGENT = { size: 1 } as const;
-
 export interface TierDef {
   id: string;
   capacity: number;
@@ -139,56 +130,182 @@ export interface PortDef {
   side: 0 | 1 | 2 | 3;
 }
 
-export const PORTS: Record<
-  'coalMine' | 'generator' | 'dataMine' | 'server' | 'coder' | 'reviewer' | 'assembler' | 'shipIt' | 'trash',
-  readonly PortDef[]
-> = {
-  coalMine: [
-    { kind: 'out', x: 1, y: 0, side: 1 },
-    { kind: 'out', x: 1, y: 1, side: 1 },
-  ],
-  generator: [
-    { kind: 'in', x: 0, y: 0, side: 3 },
-    { kind: 'power', x: 1, y: 1, side: 1 },
-  ],
-  dataMine: [
-    { kind: 'out', x: 1, y: 0, side: 1 },
-    { kind: 'out', x: 1, y: 1, side: 1 },
-    { kind: 'power', x: 0, y: 0, side: 0 },
-  ],
-  server: [
-    { kind: 'power', x: 0, y: 1, side: 2 },
-    { kind: 'compute', x: 1, y: 1, side: 2 },
-  ],
-  coder: [
-    { kind: 'in', x: 0, y: 0, side: 3 },
-    { kind: 'out', x: 0, y: 0, side: 1 },
-    { kind: 'power', x: 0, y: 0, side: 0 },
-    { kind: 'compute', x: 0, y: 0, side: 0 },
-  ],
-  reviewer: [
-    { kind: 'in', x: 0, y: 0, side: 3 },
-    { kind: 'out', x: 0, y: 0, side: 1 },
-    { kind: 'reject', x: 0, y: 0, side: 2 },
-    { kind: 'power', x: 0, y: 0, side: 0 },
-    { kind: 'compute', x: 0, y: 0, side: 0 },
-  ],
-  assembler: [
-    { kind: 'in', x: 0, y: 1, side: 3 },
-    { kind: 'out', x: 2, y: 1, side: 1 },
-    { kind: 'power', x: 0, y: 0, side: 3 },
-  ],
-  shipIt: [
-    { kind: 'in', x: 0, y: 0, side: 3 },
-    { kind: 'in', x: 0, y: 1, side: 3 },
-  ],
-  trash: [
-    { kind: 'in', x: 0, y: 0, side: 0 },
-    { kind: 'in', x: 0, y: 0, side: 1 },
-    { kind: 'in', x: 0, y: 0, side: 2 },
-    { kind: 'in', x: 0, y: 0, side: 3 },
-  ],
-};
 
 /** How many undo steps the simulation remembers. */
 export const UNDO_LIMIT = 100;
+
+export type MachineType = 'coalMine' | 'generator' | 'dataMine' | 'server' | 'coder' | 'reviewer' | 'assembler' | 'shipIt' | 'trash';
+type ItemKindName = 'coal' | 'data' | 'code' | 'feature';
+
+/**
+ * Buildings are data, like models: a new building is a new entry here (plus, only if it does
+ * something new, a producer in stages/machines.ts). Agents take their power, compute, cycle and
+ * inputs from their model's numbers for `agent`.
+ */
+export interface BuildingDef {
+  name: string;
+  /** what it does, for the build card */
+  summary: string;
+  size: number;
+  /** MW drawn from its power network (0 = needs no power) */
+  power: number;
+  /** ticks per cycle at full speed; generators: ticks one piece of coal burns */
+  cycleTicks: number;
+  /** what it takes on its input ports and how many per cycle; `buffer` overrides the default buffer */
+  input?: { kind: ItemKindName; perCycle: number; buffer?: number };
+  /** what one cycle makes */
+  output?: ItemKindName;
+  agent?: AgentRole;
+  /** what it supplies to its network while running */
+  supplies?: { amount: number; unit: 'MW' | 'tok/s' };
+  /** refuses defective code blocks, which jams its input belt */
+  refusesDefective?: boolean;
+  /** end of a line: `ship` counts features shipped, `destroy` takes anything */
+  sink?: 'ship' | 'destroy';
+  ports: readonly PortDef[];
+}
+
+const FEATURE_BLOCKS = 5;
+
+export const BUILDINGS: Record<MachineType, BuildingDef> = {
+  coalMine: {
+    name: 'Coal mine',
+    summary: 'Digs coal forever. Needs no power. Alternates between the belts on its output ports.',
+    size: 2,
+    power: 0,
+    cycleTicks: 20,
+    output: 'coal',
+    ports: [
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+    ],
+  },
+  generator: {
+    name: 'Generator',
+    summary: 'Burns coal to power its network. Feed it coal on its input port and run a power line from its power port.',
+    size: 2,
+    power: 0,
+    cycleTicks: 40,
+    input: { kind: 'coal', perCycle: 1, buffer: 2 },
+    supplies: { amount: 10, unit: 'MW' },
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'power', x: 1, y: 1, side: 1 },
+    ],
+  },
+  dataMine: {
+    name: 'Data mine',
+    summary: 'Scrapes data for coder agents. Needs power.',
+    size: 2,
+    power: 1,
+    cycleTicks: 10,
+    output: 'data',
+    ports: [
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+      { kind: 'power', x: 0, y: 0, side: 0 },
+    ],
+  },
+  server: {
+    name: 'Server',
+    summary: 'Turns power into compute (tokens) for the agents on its compute network.',
+    size: 2,
+    power: 3,
+    cycleTicks: 0,
+    supplies: { amount: 40, unit: 'tok/s' },
+    ports: [
+      { kind: 'power', x: 0, y: 1, side: 2 },
+      { kind: 'compute', x: 1, y: 1, side: 2 },
+    ],
+  },
+  coder: {
+    name: 'Coder agent',
+    summary: 'An AI agent that turns data into code blocks. Some come out defective, so review them before they reach an assembler.',
+    size: 1,
+    power: 0,
+    cycleTicks: 0,
+    input: { kind: 'data', perCycle: 0 },
+    output: 'code',
+    agent: 'coder',
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'out', x: 0, y: 0, side: 1 },
+      { kind: 'power', x: 0, y: 0, side: 0 },
+      { kind: 'compute', x: 0, y: 0, side: 0 },
+    ],
+  },
+  reviewer: {
+    name: 'Reviewer agent',
+    summary:
+      'An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.',
+    size: 1,
+    power: 0,
+    cycleTicks: 0,
+    input: { kind: 'code', perCycle: 1 },
+    output: 'code',
+    agent: 'reviewer',
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'out', x: 0, y: 0, side: 1 },
+      { kind: 'reject', x: 0, y: 0, side: 2 },
+      { kind: 'power', x: 0, y: 0, side: 0 },
+      { kind: 'compute', x: 0, y: 0, side: 0 },
+    ],
+  },
+  assembler: {
+    name: 'Assembler',
+    summary: `Builds a feature from ${FEATURE_BLOCKS} code blocks. A defective block jams it until you clear the jam.`,
+    size: 3,
+    power: 5,
+    cycleTicks: 100,
+    input: { kind: 'code', perCycle: FEATURE_BLOCKS },
+    output: 'feature',
+    refusesDefective: true,
+    ports: [
+      { kind: 'in', x: 0, y: 1, side: 3 },
+      { kind: 'out', x: 2, y: 1, side: 1 },
+      { kind: 'power', x: 0, y: 0, side: 3 },
+    ],
+  },
+  shipIt: {
+    name: 'Ship it',
+    summary: 'Ships features. Each one counts towards the current milestone.',
+    size: 2,
+    power: 0,
+    cycleTicks: 0,
+    input: { kind: 'feature', perCycle: 0 },
+    sink: 'ship',
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'in', x: 0, y: 1, side: 3 },
+    ],
+  },
+  trash: {
+    name: 'Trash',
+    summary: 'Destroys whatever a belt brings it, from any side.',
+    size: 1,
+    power: 0,
+    cycleTicks: 0,
+    sink: 'destroy',
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 0 },
+      { kind: 'in', x: 0, y: 0, side: 1 },
+      { kind: 'in', x: 0, y: 0, side: 2 },
+      { kind: 'in', x: 0, y: 0, side: 3 },
+    ],
+  },
+};
+
+/** Belts and lines: what the build card says about them. */
+export const CONNECTIONS = {
+  belt: { name: 'Belt', summary: 'Carries items one cell at a time in the direction it faces. Drag to lay a run.' },
+  powerLine: {
+    name: 'Power line',
+    summary: 'Carries power. Touching power lines form one network; a machine joins it through its power port.',
+  },
+  computeLine: {
+    name: 'Compute line',
+    summary:
+      'Carries tokens from servers to agents. Touching compute lines form one network; an agent joins it through its compute port.',
+  },
+} as const;

@@ -144,7 +144,7 @@ export function clearJam(w: World, x: number, y: number): void {
   if (!e) return;
   const belts: BeltEntity[] = [];
   if (e.type === 'belt') belts.push(e);
-  else if (e.type === 'assembler' || !isLine(e.type)) {
+  else if (!isLine(e.type)) {
     for (const p of portsOf(e as MachineEntity)) {
       if (p.kind !== 'in') continue;
       const b = w.entityAt(p.ox, p.oy);
@@ -158,5 +158,5 @@ export function clearJam(w: World, x: number, y: number): void {
       w.state.stats.trashed++;
     }
   }
-  if (e.type === 'assembler') (e as MachineEntity).jammed = false;
+  if (!isLine(e.type)) (e as MachineEntity).jammed = false;
 }

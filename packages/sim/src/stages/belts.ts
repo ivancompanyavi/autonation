@@ -1,5 +1,5 @@
 /** Stage 3: belts move items, and deliver them to machines at their input ports. */
-import { BELT_TIERS } from '../config';
+import { BELT_TIERS, BUILDINGS } from '../config';
 import { inputCapacity, inputKind } from '../entities';
 import { DX, DY, opposite } from '../grid';
 import type { Layout } from '../layout';
@@ -7,7 +7,7 @@ import type { BeltEntity, Item, MachineEntity } from '../types';
 import type { World } from '../world';
 
 export function stageBelts(w: World, layout: Layout): void {
-  for (const m of layout.machines) if (m.type === 'assembler') m.jammed = false;
+  for (const m of layout.machines) if (BUILDINGS[m.type].refusesDefective) m.jammed = false;
   for (const b of layout.belts) {
     const tpc = BELT_TIERS[b.tier]!.ticksPerCell;
     if (b.item && b.progress < tpc) b.progress++;
@@ -53,18 +53,18 @@ export function advanceBelt(w: World, b: BeltEntity, layout: Layout, visited: Se
 
 /** A machine takes an item from a belt at one of its input ports, or refuses it (the belt then waits: a jam). */
 export function accept(w: World, m: MachineEntity, item: Item): boolean {
-  if (m.type === 'trash') {
+  const def = BUILDINGS[m.type];
+  if (def.sink === 'destroy') {
     w.state.stats.trashed++;
     return true;
   }
-  if (m.type === 'shipIt') {
-    if (item.kind !== 'feature') return false;
+  if (inputKind(m.type) !== item.kind) return false;
+  if (def.sink === 'ship') {
     ship(w);
     return true;
   }
-  if (inputKind(m.type) !== item.kind) return false;
-  if (m.type === 'assembler' && item.defective) {
-    // The assembler refuses defective blocks, fake-green ones included: the line jams.
+  if (def.refusesDefective && item.defective) {
+    // An assembler refuses defective blocks, fake-green ones included: the line jams.
     m.jammed = true;
     if (!item.refused) {
       item.refused = true;

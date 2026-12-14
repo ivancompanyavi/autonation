@@ -3,7 +3,7 @@
  * (layout, networks) and the events of the current step. The stage and action modules all work on
  * a World; `Sim` is the public face that owns one.
  */
-import { modelOrder, type ModelId } from './config';
+import { BUILDINGS, modelOrder, type ModelId } from './config';
 import { isLine, needsCompute, needsPower } from './entities';
 import { buildLayout, type Layout } from './layout';
 import { stageNetworks, trainingNetworkIndex } from './stages/networks';
@@ -78,7 +78,7 @@ export class World {
     const idx = this.layout().netOfCell.computeLine[this.cell(x, y)]!;
     if (idx >= 0) return this.networks('computeLine')[idx];
     const b = this.entityAt(x, y);
-    if (b && b.type === 'server') return this.networkOf(b.id, 'computeLine');
+    if (b && this.isMachine(b) && BUILDINGS[b.type].supplies?.unit === 'tok/s') return this.networkOf(b.id, 'computeLine');
     return undefined;
   }
 

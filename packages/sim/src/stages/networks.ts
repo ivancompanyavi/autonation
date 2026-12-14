@@ -1,9 +1,10 @@
 /** Stage 2: each power and compute network's supply, demand and ratio for this tick. */
-import { GENERATOR, RESEARCH, SERVER } from '../config';
-import { computeDemand, powerDemand } from '../entities';
+import { BUILDINGS, RESEARCH } from '../config';
+import { computeDemand, isLine, powerDemand } from '../entities';
 import type { Layout } from '../layout';
 import type { LineType, MachineEntity } from '../types';
 import type { NetworkInfo, World } from '../world';
+import { isBurner } from './generation';
 
 export function stageNetworks(w: World, layout: Layout): void {
   const ent = w.state.entities;
@@ -12,7 +13,7 @@ export function stageNetworks(w: World, layout: Layout): void {
     let demand = 0;
     for (const id of n.machines) {
       const m = ent[id] as MachineEntity;
-      if (m.type === 'generator' && m.burn > 0) supply += GENERATOR.supplyMW;
+      if (isBurner(m.type) && m.burn > 0) supply += BUILDINGS[m.type].supplies!.amount;
       demand += powerDemand(m);
     }
     return netInfo('powerLine', index, n, supply, demand);
@@ -27,10 +28,12 @@ export function stageNetworks(w: World, layout: Layout): void {
     let demand = index === trainingNet ? trainingDemand : 0;
     for (const id of n.machines) {
       const m = ent[id] as MachineEntity;
-      if (m.type === 'server') {
+      const supplies = BUILDINGS[m.type].supplies;
+      if (supplies?.unit === 'tok/s') {
+        // Servers turn power into compute: they supply in proportion to their own power ratio.
         const pIdx = layout.netOfMachine.powerLine.get(m.id);
         const pRatio = pIdx === undefined ? 0 : power[pIdx]!.ratio;
-        supply += SERVER.supplyTokS * pRatio;
+        supply += supplies.amount * pRatio;
       }
       demand += computeDemand(m);
     }
@@ -57,6 +60,6 @@ export function trainingNetworkIndex(w: World, layout: Layout): number {
   if (idx >= 0) return idx;
   const id = layout.building[w.cell(t.x, t.y)]!;
   const e = id ? w.state.entities[id] : undefined;
-  if (e && e.type === 'server') return layout.netOfMachine.computeLine.get(e.id) ?? -1;
+  if (e && e.type !== 'belt' && !isLine(e.type) && BUILDINGS[e.type].supplies?.unit === 'tok/s') return layout.netOfMachine.computeLine.get(e.id) ?? -1;
   return -1;
 }

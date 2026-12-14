@@ -1,9 +1,10 @@
 /** Stage 5: generators burn down, the training run advances, milestones are checked. */
 import { MILESTONES, RESEARCH } from '../config';
 import type { World } from '../world';
+import { isBurner } from './generation';
 
 export function stageConsumption(w: World): void {
-  for (const m of w.layout().machines) if (m.type === 'generator' && m.burn > 0) m.burn--;
+  for (const m of w.layout().machines) if (isBurner(m.type) && m.burn > 0) m.burn--;
 
   const t = w.state.training;
   if (t) {

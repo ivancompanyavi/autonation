@@ -23,7 +23,8 @@ The graphics will be replaced over time, so no behaviour may live in them.
 ## Simulation conventions
 
 - All tunable numbers live in `packages/sim/src/config.ts`. No magic constants elsewhere.
-- Models, quirks and research are data tables (`MODELS`, `RESEARCH`, `MILESTONES`): adding model 3.0 means adding an entry, not new branches.
+- Models, buildings, quirks and research are data tables (`MODELS`, `BUILDINGS`, `RESEARCH`, `MILESTONES`): adding model 3.0 or a new building means adding an entry, not new `if (type === ...)` branches. A building that does something new gets a producer in `stages/machines.ts`, keyed by type.
+- Where things live in `packages/sim/src`: `sim.ts` is the public facade only; `world.ts` is the shared context (state, layout cache, networks, events); `layout.ts` indexes the grid and finds networks; `actions.ts`, `move.ts` and `undo.ts` handle player actions; `stages/` holds one file per tick stage; `inspect.ts` and `rates.ts` are the read-only views for UIs. Put new code in the module it belongs to, not in `sim.ts`.
 - Deterministic: fixed 20 ticks/s, no `Math.random()` (use the seeded RNG in state), no clock. Same seed + same actions = same result.
 - `GameState` stays plain JSON (save = `JSON.stringify`). Derived data (layouts, networks, rates) is rebuilt, never saved.
 - The per-tick stage order in `Sim.step()` is part of the contract; don't reorder it.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSEMBLER, GENERATOR, PLACEABLE, describeBuildingType, getModel, Sim } from '../src/index';
+import { BUILDINGS, PLACEABLE, describeBuildingType, getModel, Sim } from '../src/index';
 
 describe('describeBuildingType', () => {
   it('describes every placeable type', () => {
@@ -12,12 +12,12 @@ describe('describeBuildingType', () => {
 
   it('gives full-speed rates, demand and ports from the config', () => {
     const asm = describeBuildingType('assembler');
-    expect(asm.size).toBe(ASSEMBLER.size);
+    expect(asm.size).toBe(BUILDINGS.assembler.size);
     expect(asm.takes).toEqual([{ kind: 'code', perMinute: 60 }]);
     expect(asm.makes).toEqual([{ kind: 'feature', perMinute: 12 }]);
-    expect(asm.power).toBe(ASSEMBLER.power);
+    expect(asm.power).toBe(BUILDINGS.assembler.power);
     expect(asm.ports).toEqual({ in: 1, out: 1, power: 1 });
-    expect(describeBuildingType('generator').supplies).toEqual({ amount: GENERATOR.supplyMW, unit: 'MW' });
+    expect(describeBuildingType('generator').supplies).toEqual(BUILDINGS.generator.supplies);
     expect(describeBuildingType('coalMine').power).toBeNull();
   });
 
@@ -40,5 +40,18 @@ describe('canPlace', () => {
     expect(sim.canPlace('trash', 8, 8).ok).toBe(true);
     expect(sim.canPlace('assembler', 62, 0).ok).toBe(false);
     expect(sim.canPlace('powerLine', 6, 6).ok).toBe(true);
+  });
+});
+
+describe('BUILDINGS table', () => {
+  it('drives every machine type: entries are complete and ports sit inside the footprint', () => {
+    for (const [type, def] of Object.entries(BUILDINGS)) {
+      expect(def.name, type).not.toBe('');
+      expect(def.summary, type).not.toBe('');
+      for (const p of def.ports) {
+        expect(p.x, type).toBeLessThan(def.size);
+        expect(p.y, type).toBeLessThan(def.size);
+      }
+    }
   });
 });

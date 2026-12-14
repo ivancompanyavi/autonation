@@ -3,13 +3,12 @@
  * network is computed here, so a new renderer only has to draw these, never re-derive game rules.
  */
 import {
-  ASSEMBLER,
   BELT_TIERS,
+  BUILDINGS,
+  CONNECTIONS,
   COMPUTE_LINE_TIERS,
-  GENERATOR,
   POWER_LINE_TIERS,
   RESEARCH,
-  SERVER,
   STARTING_MODELS,
   getModel,
   type ModelId,
@@ -23,6 +22,8 @@ import {
   isLine,
   needsCompute,
   needsPower,
+  entityName,
+  isMachineType,
   powerDemand,
   sizeOf,
 } from './entities';
@@ -60,16 +61,17 @@ export function describeMachine(sim: Sim, id: number): MachineView | null {
     : null;
   const capacity = inputCapacity(m);
   let supplies: MachineView['supplies'] = null;
-  if (m.type === 'generator') supplies = { amount: m.burn > 0 ? GENERATOR.supplyMW : 0, unit: 'MW' };
-  if (m.type === 'server') supplies = { amount: SERVER.supplyTokS * (net('powerLine')?.ratio ?? 0), unit: 'tok/s' };
+  const rated = BUILDINGS[m.type].supplies;
+  if (rated?.unit === 'MW') supplies = { amount: m.burn > 0 ? rated.amount : 0, unit: 'MW' };
+  if (rated?.unit === 'tok/s') supplies = { amount: rated.amount * (net('powerLine')?.ratio ?? 0), unit: 'tok/s' };
   return {
     speed: sim.machineSpeed(m.id),
     power,
     compute,
     buffer: capacity ? { count: m.input.length, capacity, perCycle: inputPerCycle(m) } : null,
     supplies,
-    ...(m.type === 'generator' ? { burning: m.burn > 0 } : {}),
-    ...(isAgent(m.type) && m.type === 'coder' ? { failureRate: getModel(m.model!).defectRate } : {}),
+    ...(rated?.unit === 'MW' ? { burning: m.burn > 0 } : {}),
+    ...(BUILDINGS[m.type].agent === 'coder' ? { failureRate: getModel(m.model!).defectRate } : {}),
     jammed: m.jammed,
   };
 }
@@ -161,44 +163,11 @@ export interface BuildingTypeView {
   ports: Partial<Record<PortKind, number>>;
 }
 
-const NAMES: Record<EntityType, string> = {
-  belt: 'Belt',
-  powerLine: 'Power line',
-  computeLine: 'Compute line',
-  coalMine: 'Coal mine',
-  generator: 'Generator',
-  dataMine: 'Data mine',
-  server: 'Server',
-  coder: 'Coder agent',
-  reviewer: 'Reviewer agent',
-  assembler: 'Assembler',
-  shipIt: 'Ship it',
-  trash: 'Trash',
-};
-
-const SUMMARIES: Record<EntityType, string> = {
-  belt: 'Carries items one cell at a time in the direction it faces. Drag to lay a run.',
-  powerLine:
-    'Carries power. Touching power lines form one network; a machine joins it through its power port.',
-  computeLine:
-    'Carries tokens from servers to agents. Touching compute lines form one network; an agent joins it through its compute port.',
-  coalMine: 'Digs coal forever. Needs no power. Alternates between the belts on its output ports.',
-  generator: 'Burns coal to power its network. Feed it coal on its input port and run a power line from its power port.',
-  dataMine: 'Scrapes data for coder agents. Needs power.',
-  server: 'Turns power into compute (tokens) for the agents on its compute network.',
-  coder: 'An AI agent that turns data into code blocks. Some come out defective, so review them before they reach an assembler.',
-  reviewer:
-    'An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.',
-  assembler: `Builds a feature from ${ASSEMBLER.blocksPerFeature} code blocks. A defective block jams it until you clear the jam.`,
-  shipIt: 'Ships features. Each one counts towards the current milestone.',
-  trash: 'Destroys whatever a belt brings it, from any side.',
-};
-
 /** What a building type does, for a build menu or a placement preview: no instance needed. */
 export function describeBuildingType(type: EntityType, model: ModelId = STARTING_MODELS[0]!): BuildingTypeView {
   const view: BuildingTypeView = {
-    name: NAMES[type],
-    summary: SUMMARIES[type],
+    name: entityName(type),
+    summary: isMachineType(type) ? BUILDINGS[type].summary : CONNECTIONS[type].summary,
     size: sizeOf(type),
     takes: [],
     makes: [],
@@ -221,9 +190,9 @@ export function describeBuildingType(type: EntityType, model: ModelId = STARTING
   }
   if (needsPower(type)) view.power = powerDemand(m);
   if (needsCompute(type)) view.compute = computeDemand(m);
-  if (type === 'generator') view.supplies = { amount: GENERATOR.supplyMW, unit: 'MW' };
-  if (type === 'server') view.supplies = { amount: SERVER.supplyTokS, unit: 'tok/s' };
-  if (type === 'coder') view.failureRate = getModel(model).defectRate;
+  const def = BUILDINGS[m.type];
+  if (def.supplies) view.supplies = { ...def.supplies };
+  if (def.agent === 'coder') view.failureRate = getModel(model).defectRate;
   for (const p of portsOf(m)) view.ports[p.kind] = (view.ports[p.kind] ?? 0) + 1;
   return view;
 }

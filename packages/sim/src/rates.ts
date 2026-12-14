@@ -1,5 +1,5 @@
-import { ASSEMBLER, BELT_TIERS, COAL_MINE, DATA_MINE, GENERATOR, TICKS_PER_SECOND, getModel } from './config';
-import { isLine } from './entities';
+import { BELT_TIERS, BUILDINGS, TICKS_PER_SECOND } from './config';
+import { cycleTicks, inputKind, inputPerCycle, isLine } from './entities';
 import type { Sim } from './sim';
 import type { Entity, MachineEntity } from './types';
 
@@ -86,29 +86,15 @@ export class FlowRates {
 /** Rates at full speed with inputs never short: what a machine can do at best, per minute. */
 export function maxRates(e: Entity): { in: Record<string, number>; out: Record<string, number> } | null {
   const per = (cycle: number, n = 1) => (n * TICKS_PER_MINUTE) / cycle;
-  switch (e.type) {
-    case 'belt':
-      return { in: {}, out: { item: per(BELT_TIERS[e.tier]!.ticksPerCell) } };
-    case 'coalMine':
-      return { in: {}, out: { coal: per(COAL_MINE.cycleTicks) } };
-    case 'generator':
-      return { in: { coal: per(GENERATOR.burnTicks) }, out: {} };
-    case 'dataMine':
-      return { in: {}, out: { data: per(DATA_MINE.cycleTicks) } };
-    case 'coder': {
-      const c = getModel(e.model!).coder;
-      return { in: { data: per(c.cycleTicks, c.dataPerBlock) }, out: { code: per(c.cycleTicks) } };
-    }
-    case 'reviewer': {
-      const r = getModel(e.model!).reviewer;
-      return { in: { code: per(r.cycleTicks) }, out: { code: per(r.cycleTicks) } };
-    }
-    case 'assembler':
-      return {
-        in: { code: per(ASSEMBLER.cycleTicks, ASSEMBLER.blocksPerFeature) },
-        out: { feature: per(ASSEMBLER.cycleTicks) },
-      };
-    default:
-      return null;
-  }
+  if (e.type === 'belt') return { in: {}, out: { item: per(BELT_TIERS[e.tier]!.ticksPerCell) } };
+  if (isLine(e.type)) return null;
+  const m = e as MachineEntity;
+  const cycle = cycleTicks(m);
+  if (cycle <= 0) return null; // sinks and servers run no cycle
+  const kind = inputKind(m.type);
+  const output = BUILDINGS[m.type].output;
+  return {
+    in: kind ? { [kind]: per(cycle, inputPerCycle(m)) } : {},
+    out: output ? { [output]: per(cycle) } : {},
+  };
 }
