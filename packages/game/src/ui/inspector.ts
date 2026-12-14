@@ -1,0 +1,151 @@
+/** Right sidebar: the inspector (hovered/selected thing) and the build card while placing. */
+import {
+  describeBuildingType,
+  describeMachine,
+  entityName,
+  isAgent,
+  isLine,
+  lineCapacity,
+  maxRates,
+  networkUsage,
+  type Entity,
+  type EntityType,
+  type LineEntity,
+  type MachineEntity,
+  type ModelId,
+  type NetworkInfo,
+} from '@autonation/sim';
+import type { Controller } from '../controller';
+import { $, FLOW_LABELS, fmt } from './format';
+
+/**
+ * Throughput table: average items/min over the last 60 game seconds, next to the full-speed maximum.
+ * For a reviewer, "Code blocks" out are the validated ones and rejects are listed apart.
+ */
+function throughput(ctl: Controller, e: Entity): string {
+  const sim = ctl.sim;
+  const r = ctl.rates.rates(sim, e.id);
+  const max = maxRates(e);
+  const rows: string[] = [];
+  for (const dir of ['in', 'out'] as const) {
+    const keys = new Set([...Object.keys(max?.[dir] ?? {}), ...Object.keys(r?.[dir] ?? {})]);
+    if (e.type === 'reviewer' && dir === 'out') keys.add('reject');
+    for (const k of keys) {
+      const actual = r ? (r[dir][k] ?? 0) : null;
+      const cap = max?.[dir][k];
+      const value = actual === null ? '…' : String(Math.round(actual));
+      const pct = actual !== null && cap ? Math.min(100, (100 * actual) / cap) : null;
+      rows.push(
+        `<div class="flowrow"><div class="flowhead"><span><span class="muted">${dir === 'in' ? 'In' : 'Out'}</span> ${FLOW_LABELS[k] ?? k}</span>` +
+          `<span class="num">${value}${cap === undefined ? '' : `<span class="muted"> / ${Math.round(cap)}</span>`}</span></div>` +
+          (cap === undefined
+            ? ''
+            : `<div class="bar flowbar" title="${pct === null ? '' : `${Math.round(pct)}% of maximum`}"><div style="width:${pct ?? 0}%"></div></div>`) +
+          `</div>`,
+      );
+    }
+  }
+  if (!rows.length) return '';
+  const span = r ? `last ${Math.round(r.seconds)} s` : 'collecting…';
+  return `<h3 style="margin-top:10px">Throughput · items/min (${span})</h3>${rows.join('')}`;
+}
+
+/**
+ * Network panel for a power or compute line: what the network produces against what it consumes.
+ * Consumption is capped by supply; when demand exceeds it, the bar turns red and every machine slows.
+ */
+function networkBars(ctl: Controller, net: NetworkInfo): string {
+  const u = networkUsage(ctl.sim, net);
+  const title = u.kind === 'powerLine' ? 'Power network' : 'Compute network';
+  const short = u.shortfall > 1e-9;
+  const pct = u.produced > 0 ? Math.min(100, (100 * u.consumed) / u.produced) : short ? 100 : 0;
+  return (
+    `<h3 style="margin-top:10px">${title} #${net.index + 1}</h3>` +
+    `<div class="flowrow"><div class="flowhead"><span>Consumed / produced</span><span class="num">${fmt(u.consumed)}<span class="muted"> / ${fmt(u.produced)} ${u.unit}</span></span></div>` +
+    `<div class="bar flowbar${short ? ' short' : ''}"><div style="width:${pct}%"></div></div></div>` +
+    `<dl><dt>Demand</dt><dd>${fmt(u.demand)} ${u.unit}${u.trainingDemand ? ` (incl. ${u.trainingDemand} training run)` : ''}</dd>` +
+    `<dt>Satisfied</dt><dd class="${short ? 'bad' : ''}">${Math.round(u.satisfied * 100)}%${short ? ` · short ${fmt(u.shortfall)} ${u.unit}` : ''}</dd>` +
+    `<dt>Machines</dt><dd>${u.machines}</dd>` +
+    `<dt>Line limit</dt><dd>${fmt(u.capacity)} ${u.unit}${u.capacityBound ? ' (binding)' : ''}</dd></dl>`
+  );
+}
+
+const PORT_NAMES: Record<string, [string, string]> = {
+  in: ['input', 'inputs'],
+  out: ['output', 'outputs'],
+  reject: ['reject output', 'reject outputs'],
+  power: ['power input', 'power inputs'],
+  compute: ['compute input', 'compute inputs'],
+};
+
+/** The build-mode card: everything the sim says about a building type. */
+function buildingInfo(type: EntityType, model: ModelId): string {
+  const v = describeBuildingType(type, model);
+  const rows: string[] = [];
+  const list = (xs: Array<{ kind: string; perMinute: number }>) =>
+    xs.map((x) => `${fmt(x.perMinute)} ${x.kind}/min`).join(', ');
+  rows.push(`<dt>Size</dt><dd>${v.size}×${v.size}</dd>`);
+  if (isAgent(type)) rows.push(`<dt>Model</dt><dd>${model}</dd>`);
+  if (v.failureRate !== undefined) rows.push(`<dt>Failure rate</dt><dd>${fmt(v.failureRate * 100)}% (spec sheet)</dd>`);
+  if (v.takes.length) rows.push(`<dt>Takes</dt><dd>${list(v.takes)}</dd>`);
+  if (v.makes.length) rows.push(`<dt>Makes</dt><dd>${list(v.makes)}</dd>`);
+  if (v.supplies) rows.push(`<dt>Supplies</dt><dd>${fmt(v.supplies.amount)} ${v.supplies.unit}</dd>`);
+  if (v.carries) rows.push(`<dt>Carries</dt><dd>up to ${fmt(v.carries.amount)} ${v.carries.unit}</dd>`);
+  rows.push(`<dt>Power</dt><dd>${v.power === null ? 'none' : `${fmt(v.power)} MW`}</dd>`);
+  if (v.compute !== null) rows.push(`<dt>Compute</dt><dd>${fmt(v.compute)} tok/s</dd>`);
+  const ports = Object.entries(v.ports).map(([k, n]) => `${n} ${PORT_NAMES[k]![n === 1 ? 0 : 1]}`);
+  if (ports.length) rows.push(`<dt>Ports</dt><dd>${ports.join(', ')}</dd>`);
+  return (
+    `<h3>${v.name}</h3><p class="hint">${v.summary}</p><dl>${rows.join('')}</dl>` +
+    `<p class="hint">R: rotate · Right click: stop building</p>`
+  );
+}
+
+export function renderInspector(ctl: Controller): void {
+  const sim = ctl.sim;
+  // Inspector
+  const insp = $('inspector');
+  if (ctl.tool.kind === 'place') {
+    // While building: what the chosen building does, before it is placed.
+    insp.innerHTML = buildingInfo(ctl.tool.type, ctl.model);
+    return;
+  }
+  const at = ctl.selected ?? ctl.hover;
+  const e =
+    at &&
+    ((at.layer && sim.entityAt(at.x, at.y, at.layer)) ||
+      (sim.entityAt(at.x, at.y) ?? sim.entityAt(at.x, at.y, 'computeLine') ?? sim.entityAt(at.x, at.y, 'powerLine')));
+  if (!e) {
+    insp.innerHTML = '<h3>Inspector</h3><p class="hint">Hover or click something.</p>';
+  } else if (e.type === 'belt') {
+    const it = e.item;
+    // Fake-green blocks are reported as good on purpose: the player has to find out the hard way.
+    const desc = it ? (it.kind === 'code' ? `code block (${it.defective && !it.fakeGreen ? 'defective' : 'looks good'}${it.validated ? ', validated' : ''})` : it.kind) : 'empty';
+    insp.innerHTML = `<h3>Belt</h3><dl><dt>Carrying</dt><dd>${desc}</dd></dl>${throughput(ctl, e)}`;
+  } else if (isLine(e.type)) {
+    const t = lineCapacity(e as LineEntity);
+    insp.innerHTML = `<h3>${entityName(e.type)}</h3><p class="hint">${t.tier} tier: carries up to ${t.capacity} ${t.unit}</p>`;
+  } else {
+    const m = e as MachineEntity;
+    const v = describeMachine(sim, m.id)!;
+    const rows: string[] = [];
+    if (m.model) rows.push(`<dt>Model</dt><dd>${m.model}</dd>`);
+    if (v.failureRate !== undefined) rows.push(`<dt>Failure rate</dt><dd>${fmt(v.failureRate * 100)}% (spec sheet)</dd>`);
+    rows.push(`<dt>Speed</dt><dd>${Math.round(v.speed * 100)}%</dd>`);
+    if (v.power) rows.push(`<dt>Power</dt><dd>${v.power.demand} MW ${v.power.connected ? '' : '(not connected)'}</dd>`);
+    if (v.compute) rows.push(`<dt>Compute</dt><dd>${v.compute.demand} tok/s ${v.compute.connected ? '' : '(not connected)'}</dd>`);
+    if (v.burning !== undefined) rows.push(`<dt>Burning</dt><dd>${v.burning ? `yes, ${v.supplies!.amount} MW` : 'no coal'}</dd>`);
+    else if (v.supplies) rows.push(`<dt>Supplies</dt><dd>${fmt(v.supplies.amount)} ${v.supplies.unit}</dd>`);
+    if (v.buffer) rows.push(`<dt>Buffered</dt><dd>${v.buffer.count}/${v.buffer.capacity} waiting</dd>`);
+    if (v.jammed) rows.push(`<dt>Status</dt><dd style="color:var(--bad)">JAMMED: a defective block is stuck at the input. Use Clear jam.</dd>`);
+    insp.innerHTML = `<h3>${entityName(m.type)}</h3><dl>${rows.join('')}</dl>${throughput(ctl, m)}`;
+  }
+
+  // Lines on the inspected cell (also when they run under a belt or machine): network bars.
+  if (at) {
+    for (const kind of ['powerLine', 'computeLine'] as const) {
+      const net = sim.lineNetworkAt(at.x, at.y, kind);
+      if (net) insp.insertAdjacentHTML('beforeend', networkBars(ctl, net));
+    }
+  }
+}
