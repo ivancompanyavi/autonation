@@ -11,6 +11,7 @@ import {
   type Entity,
   type EntityType,
   type MachineEntity,
+  type NetworkInfo,
 } from '@autonation/sim';
 import type { Controller, Tool } from './controller';
 
@@ -83,6 +84,33 @@ function throughput(ctl: Controller, e: Entity): string {
   const span = r ? `last ${Math.round(r.seconds)} s` : 'collecting…';
   return `<h3 style="margin-top:10px">Throughput · items/min (${span})</h3>${rows.join('')}` +
     `<p class="hint">Bar = actual average against the maximum at full speed.</p>`;
+}
+
+/**
+ * Network panel for a power or compute line: what the network produces against what it consumes.
+ * Consumption is capped by supply; when demand exceeds it, the bar turns red and every machine slows.
+ */
+function networkBars(ctl: Controller, kind: 'powerLine' | 'computeLine', net: NetworkInfo): string {
+  const unit = kind === 'powerLine' ? 'MW' : 'tok/s';
+  const title = kind === 'powerLine' ? 'Power network' : 'Compute network';
+  const usable = Math.min(net.supply, net.capacity);
+  const consumed = Math.min(net.demand, usable);
+  const short = net.demand > usable + 1e-9;
+  const pct = usable > 0 ? Math.min(100, (100 * consumed) / usable) : short ? 100 : 0;
+  const t = ctl.sim.state.training;
+  const training =
+    kind === 'computeLine' && t && ctl.sim.computeNetworkAt(t.x, t.y)?.index === net.index
+      ? RESEARCH.find((r) => r.id === t.research)!.computeDemand
+      : 0;
+  const rows = [
+    `<div class="flowrow"><div class="flowhead"><span>Consumed / produced</span><span class="num">${fmt(consumed)}<span class="muted"> / ${fmt(usable)} ${unit}</span></span></div>` +
+      `<div class="bar flowbar${short ? ' short' : ''}"><div style="width:${pct}%"></div></div></div>`,
+    `<dl><dt>Demand</dt><dd>${fmt(net.demand)} ${unit}${training ? ` (incl. ${training} training run)` : ''}</dd>` +
+      `<dt>Satisfied</dt><dd class="${short ? 'bad' : ''}">${Math.round(net.ratio * 100)}%${short ? ` · short ${fmt(net.demand - usable)} ${unit}` : ''}</dd>` +
+      `<dt>Machines</dt><dd>${net.machines.length}</dd>` +
+      `<dt>Line limit</dt><dd>${fmt(net.capacity)} ${unit}${net.supply > net.capacity ? ' (binding)' : ''}</dd></dl>`,
+  ];
+  return `<h3 style="margin-top:10px">${title} #${net.index + 1}</h3>${rows.join('')}`;
 }
 
 const $ = (id: string) => document.getElementById(id)!;
@@ -251,6 +279,14 @@ export function mountUI(ctl: Controller): void {
       if (m.type === 'assembler' && m.jammed) rows.push(`<dt>Status</dt><dd style="color:var(--bad)">JAMMED: a defective block is stuck at the input. Use Clear jam.</dd>`);
       const title = m.type.replace(/([A-Z])/g, ' $1').replace(/^./, (s) => s.toUpperCase());
       insp.innerHTML = `<h3>${title}${isAgent(m.type) ? ' agent' : ''}</h3><dl>${rows.join('')}</dl>${throughput(ctl, m)}`;
+    }
+
+    // Lines on the inspected cell (also when they run under a belt or machine): network bars.
+    if (at) {
+      for (const kind of ['powerLine', 'computeLine'] as const) {
+        const net = sim.lineNetworkAt(at.x, at.y, kind);
+        if (net) insp.insertAdjacentHTML('beforeend', networkBars(ctl, kind, net));
+      }
     }
 
     // Log

@@ -178,6 +178,13 @@ export class Sim {
     return idx === undefined ? undefined : this.networks(kind)[idx];
   }
 
+  /** The network of the power or compute line on cell (x, y), if there is one. */
+  lineNetworkAt(x: number, y: number, kind: LineType): NetworkInfo | undefined {
+    if (!this.inBounds(x, y)) return undefined;
+    const idx = this.getLayout().netOfCell[kind][this.cell(x, y)]!;
+    return idx >= 0 ? this.networks(kind)[idx] : undefined;
+  }
+
   /** The compute network identified by a compute-line cell or a server cell. */
   computeNetworkAt(x: number, y: number): NetworkInfo | undefined {
     if (!this.inBounds(x, y)) return undefined;

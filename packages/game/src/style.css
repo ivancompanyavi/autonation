@@ -56,3 +56,5 @@ table.flow td.muted, .muted { color: var(--muted); }
 .flowhead { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
 .flowbar { height: 8px; margin-top: 2px; }
 .flowbar > div { transition: width 0.3s; }
+.flowbar.short > div { background: var(--bad); }
+dd.bad { color: var(--bad); }
