@@ -1,0 +1,35 @@
+/** Stage 5: generators burn down, the training run advances, milestones are checked. */
+import { MILESTONES, RESEARCH } from '../config';
+import type { World } from '../world';
+
+export function stageConsumption(w: World): void {
+  for (const m of w.layout().machines) if (m.type === 'generator' && m.burn > 0) m.burn--;
+
+  const t = w.state.training;
+  if (t) {
+    const r = RESEARCH.find((r) => r.id === t.research)!;
+    const idx = w.trainingNetwork();
+    const ratio = idx >= 0 ? w.nets.computeLine[idx]!.ratio : 0;
+    t.progress += ratio;
+    if (t.progress >= r.ticks) {
+      w.state.training = null;
+      w.state.completedResearch.push(r.id);
+      if (!w.state.unlockedModels.includes(r.unlocksModel)) {
+        w.state.unlockedModels.push(r.unlocksModel);
+        w.state.stats.shippedSince[r.unlocksModel] = 0;
+      }
+      w.emit('success', `Model ${r.unlocksModel} is ready: the smartest model ever created.`);
+    }
+  }
+
+  for (const ms of MILESTONES) {
+    if (w.state.milestonesReached.includes(ms.index)) continue;
+    const count = ms.afterModel
+      ? w.state.stats.shippedSince[ms.afterModel]
+      : w.state.stats.shipped;
+    if (count !== undefined && count >= ms.features) {
+      w.state.milestonesReached.push(ms.index);
+      w.emit('success', `Milestone ${ms.index} reached: ${ms.name}.`);
+    }
+  }
+}
