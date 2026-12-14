@@ -819,16 +819,23 @@ export class Sim {
       .sort((a, b) => modelOrder(a) - modelOrder(b))[0];
   }
 
-  private place(type: EntityType, x: number, y: number, dir: Dir, model?: ModelId): void {
+  /** Whether `type` fits with its top-left cell at (x, y): inside the map and on free cells of its layer. */
+  canPlace(type: EntityType, x: number, y: number): { ok: boolean; reason?: string } {
     const size = sizeOf(type);
     const layer = isLine(type) ? type : 'building';
     const layout = this.getLayout();
     for (let dy = 0; dy < size; dy++) {
       for (let dx = 0; dx < size; dx++) {
-        if (!this.inBounds(x + dx, y + dy)) return this.emit('warn', 'Out of the map.');
-        if (layout[layer][this.cell(x + dx, y + dy)]) return this.emit('warn', 'That space is taken.');
+        if (!this.inBounds(x + dx, y + dy)) return { ok: false, reason: 'Out of the map.' };
+        if (layout[layer][this.cell(x + dx, y + dy)]) return { ok: false, reason: 'That space is taken.' };
       }
     }
+    return { ok: true };
+  }
+
+  private place(type: EntityType, x: number, y: number, dir: Dir, model?: ModelId): void {
+    const fit = this.canPlace(type, x, y);
+    if (!fit.ok) return this.emit('warn', fit.reason!);
     const id = this.state.nextId++;
     let entity: Entity;
     if (type === 'belt') {

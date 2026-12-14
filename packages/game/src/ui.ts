@@ -2,6 +2,7 @@ import {
   MODELS,
   RESEARCH,
   TICKS_PER_SECOND,
+  describeBuildingType,
   describeMachine,
   isAgent,
   isLine,
@@ -12,6 +13,7 @@ import {
   type LineEntity,
   type EntityType,
   type MachineEntity,
+  type ModelId,
   type NetworkInfo,
 } from '@autonation/sim';
 import type { Controller, Tool } from './controller';
@@ -113,6 +115,37 @@ function sameTool(a: Tool, b: Tool): boolean {
   return a.kind === b.kind && (a.kind !== 'place' || (b.kind === 'place' && a.type === b.type));
 }
 
+const PORT_NAMES: Record<string, [string, string]> = {
+  in: ['input', 'inputs'],
+  out: ['output', 'outputs'],
+  reject: ['reject output', 'reject outputs'],
+  power: ['power input', 'power inputs'],
+  compute: ['compute input', 'compute inputs'],
+};
+
+/** The build-mode card: everything the sim says about a building type. */
+function buildingInfo(type: EntityType, model: ModelId): string {
+  const v = describeBuildingType(type, model);
+  const rows: string[] = [];
+  const list = (xs: Array<{ kind: string; perMinute: number }>) =>
+    xs.map((x) => `${fmt(x.perMinute)} ${x.kind}/min`).join(', ');
+  rows.push(`<dt>Size</dt><dd>${v.size}×${v.size}</dd>`);
+  if (isAgent(type)) rows.push(`<dt>Model</dt><dd>${model}</dd>`);
+  if (v.failureRate !== undefined) rows.push(`<dt>Failure rate</dt><dd>${fmt(v.failureRate * 100)}% (spec sheet)</dd>`);
+  if (v.takes.length) rows.push(`<dt>Takes</dt><dd>${list(v.takes)}</dd>`);
+  if (v.makes.length) rows.push(`<dt>Makes</dt><dd>${list(v.makes)}</dd>`);
+  if (v.supplies) rows.push(`<dt>Supplies</dt><dd>${fmt(v.supplies.amount)} ${v.supplies.unit}</dd>`);
+  if (v.carries) rows.push(`<dt>Carries</dt><dd>up to ${fmt(v.carries.amount)} ${v.carries.unit}</dd>`);
+  rows.push(`<dt>Power</dt><dd>${v.power === null ? 'none' : `${fmt(v.power)} MW`}</dd>`);
+  if (v.compute !== null) rows.push(`<dt>Compute</dt><dd>${fmt(v.compute)} tok/s</dd>`);
+  const ports = Object.entries(v.ports).map(([k, n]) => `${n} ${PORT_NAMES[k]![n === 1 ? 0 : 1]}`);
+  if (ports.length) rows.push(`<dt>Ports</dt><dd>${ports.join(', ')}</dd>`);
+  return (
+    `<h3>${v.name}</h3><p class="hint">${v.summary}</p><dl>${rows.join('')}</dl>` +
+    `<p class="hint">R: rotate · Right click: stop building</p>`
+  );
+}
+
 function fmt(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
 }
@@ -140,7 +173,7 @@ export function mountUI(ctl: Controller): void {
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.innerHTML =
-    'Left click: use tool<br>Right click: remove<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>Ctrl/Cmd+Z: undo<br>WASD / middle drag: pan<br>Wheel: zoom';
+    'Left click: use tool<br>Right click: remove (while building: stop building)<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>Ctrl/Cmd+Z: undo<br>WASD / middle drag: pan<br>Wheel: zoom';
   toolbar.append(modelHeading, modelSelect, hint);
 
   // Side actions
@@ -262,8 +295,23 @@ export function mountUI(ctl: Controller): void {
     if (lines.length === 1) lines.push('<p class="hint">No power or compute lines yet.</p>');
     nets.innerHTML = lines.join('');
 
+    // Log
+    if (ctl.log[ctl.log.length - 1] !== lastLog) {
+      lastLog = ctl.log[ctl.log.length - 1];
+      const log = $('log');
+      log.innerHTML = ctl.log
+        .slice(-60)
+        .map((ev) => `<div class="${ev.level}"><span class="tick">[${Math.floor(ev.tick / TICKS_PER_SECOND)}s]</span>${ev.text}</div>`)
+        .join('');
+      log.scrollTop = log.scrollHeight;
+    }
     // Inspector
     const insp = $('inspector');
+    if (ctl.tool.kind === 'place') {
+      // While building: what the chosen building does, before it is placed.
+      insp.innerHTML = buildingInfo(ctl.tool.type, ctl.model);
+      return;
+    }
     const at = ctl.selected ?? ctl.hover;
     const e =
       at &&
@@ -304,16 +352,6 @@ export function mountUI(ctl: Controller): void {
       }
     }
 
-    // Log
-    if (ctl.log[ctl.log.length - 1] !== lastLog) {
-      lastLog = ctl.log[ctl.log.length - 1];
-      const log = $('log');
-      log.innerHTML = ctl.log
-        .slice(-60)
-        .map((ev) => `<div class="${ev.level}"><span class="tick">[${Math.floor(ev.tick / TICKS_PER_SECOND)}s]</span>${ev.text}</div>`)
-        .join('');
-      log.scrollTop = log.scrollHeight;
-    }
   };
 
   ctl.onChange(render);

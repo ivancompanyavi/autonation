@@ -9,6 +9,8 @@ export { FlowRates, maxRates, TICKS_PER_MINUTE, type Rates } from './rates';
 export {
   describeMachine,
   describePorts,
+  describeBuildingType,
+  type BuildingTypeView,
   networkUsage,
   lineCapacity,
   type MachineView,

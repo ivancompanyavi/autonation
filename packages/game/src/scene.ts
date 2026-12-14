@@ -59,6 +59,8 @@ export class GameScene extends Phaser.Scene {
   private g!: Phaser.GameObjects.Graphics;
   private overlay!: Phaser.GameObjects.Graphics;
   private labels = new Map<number, Phaser.GameObjects.Text>();
+  /** Name on the ghost of the building being placed. */
+  private ghostLabel!: Phaser.GameObjects.Text;
   private dragging: { x: number; y: number } | null = null;
   private panning: { x: number; y: number; sx: number; sy: number } | null = null;
   private lastPainted: string | null = null;
@@ -76,6 +78,12 @@ export class GameScene extends Phaser.Scene {
     const { width, height } = this.ctl.sim.state;
     this.g = this.add.graphics();
     this.overlay = this.add.graphics().setDepth(10);
+    this.ghostLabel = this.add
+      .text(0, 0, '', { fontFamily: 'system-ui, sans-serif', fontSize: '9px', color: '#e8eaf0', align: 'center' })
+      .setOrigin(0.5)
+      .setDepth(11)
+      .setResolution(3)
+      .setVisible(false);
     const cam = this.cameras.main;
     cam.setBackgroundColor('#101216');
     cam.setBounds(-CELL * 8, -CELL * 8, width * CELL + CELL * 16, height * CELL + CELL * 16);
@@ -140,6 +148,11 @@ export class GameScene extends Phaser.Scene {
     const c = this.cellAt(p);
     if (!c) return;
     this.ctl.beginGesture();
+    if (this.ctl.tool.kind === 'place' && p.rightButtonDown()) {
+      // Right-click while building leaves building mode instead of removing.
+      this.ctl.setTool({ kind: 'inspect' });
+      return;
+    }
     if (this.ctl.tool.kind === 'move') {
       if (p.rightButtonDown()) this.ctl.clearSelection();
       else this.ctl.movePress(c.x, c.y);
@@ -412,8 +425,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Belt port: a socket on the cell edge with an arrow pointing in (input) or out (output, reject). */
-  private itemPort(p: PortView): void {
-    const g = this.g;
+  private itemPort(p: PortView, g: Phaser.GameObjects.Graphics = this.g): void {
     const cx = p.x * CELL + CELL / 2;
     const cy = p.y * CELL + CELL / 2;
     const fx = DX[p.side], fy = DY[p.side];
@@ -441,8 +453,7 @@ export class GameScene extends Phaser.Scene {
    * Power or compute port: a coloured socket on the cell edge. When a line sits on the cell outside,
    * a thick cable runs from the line's node straight into the socket.
    */
-  private cablePort(p: PortView): void {
-    const g = this.g;
+  private cablePort(p: PortView, g: Phaser.GameObjects.Graphics = this.g): void {
     const color = PORT_COLORS[p.kind];
     const off = p.kind === 'power' ? LINE_OFFSET.powerLine : LINE_OFFSET.computeLine;
     const fx = DX[p.side], fy = DY[p.side];
@@ -479,28 +490,45 @@ export class GameScene extends Phaser.Scene {
   private drawOverlay(): void {
     const o = this.overlay;
     o.clear();
-    if (this.ctl.tool.kind === 'move') return this.drawMoveOverlay();
+    const label = this.drawToolShapes(o);
+    this.ghostLabel.setVisible(label !== '');
+    if (label && this.ghostLabel.text !== label) this.ghostLabel.setText(label);
+  }
+
+  /** Draws the current tool's hover shapes; returns the ghost's name, if a building is being placed. */
+  private drawToolShapes(o: Phaser.GameObjects.Graphics): string {
+    let label = '';
+    if (this.ctl.tool.kind === 'move') {
+      this.drawMoveOverlay();
+      return '';
+    }
     const h = this.ctl.hover;
-    if (!h) return;
+    if (!h) return '';
     const tool = this.ctl.tool;
     if (tool.kind === 'place') {
       const size = sizeOf(tool.type);
-      o.fillStyle(0x6ee7a8, 0.18).fillRect(h.x * CELL, h.y * CELL, size * CELL, size * CELL);
-      o.lineStyle(1, 0x6ee7a8, 0.8).strokeRect(h.x * CELL, h.y * CELL, size * CELL, size * CELL);
+      const fits = this.ctl.sim.canPlace(tool.type, h.x, h.y).ok;
+      const x = h.x * CELL, y = h.y * CELL, w = size * CELL;
       if (!isLine(tool.type) && tool.type !== 'belt') {
-        // Show where the ports will be with the current rotation.
-        for (const p of portsOf({ type: tool.type, x: h.x, y: h.y, dir: this.ctl.dir })) {
-          const off = p.kind === 'power' ? LINE_OFFSET.powerLine : p.kind === 'compute' ? LINE_OFFSET.computeLine : 0;
-          const fx = DX[p.side], fy = DY[p.side];
-          const px = p.x * CELL + CELL / 2 + (fx === 0 ? off : (fx * CELL) / 2);
-          const py = p.y * CELL + CELL / 2 + (fy === 0 ? off : (fy * CELL) / 2);
-          o.fillStyle(PORT_COLORS[p.kind], 0.95).fillCircle(px, py, 4);
+        // Ghost: the building as it will look, with its ports for the current rotation. Red if it does not fit.
+        o.fillStyle(fits ? COLORS[tool.type] ?? 0x555555 : 0xef5d5d, fits ? 0.6 : 0.35).fillRect(x + 1, y + 1, w - 2, w - 2);
+        o.lineStyle(2, fits ? 0x6ee7a8 : 0xef5d5d, 0.9).strokeRect(x + 1, y + 1, w - 2, w - 2);
+        const ghost = { type: tool.type, x: h.x, y: h.y, dir: this.ctl.dir } as MachineEntity;
+        for (const p of describePorts(this.ctl.sim, ghost)) {
+          if (isCablePort(p)) this.cablePort(p, o);
+          else this.itemPort(p, o);
         }
-      } else if (tool.type === 'belt') {
-        const d = this.ctl.dir;
-        const cx = h.x * CELL + CELL / 2;
-        const cy = h.y * CELL + CELL / 2;
-        o.lineStyle(2, 0xffffff, 0.9).lineBetween(cx, cy, cx + DX[d] * CELL * 0.45, cy + DY[d] * CELL * 0.45);
+        label = (LABELS[tool.type] ?? tool.type) + (isAgent(tool.type) ? `\n${this.ctl.model}` : '');
+        this.ghostLabel.setPosition(x + w / 2, y + w / 2);
+      } else {
+        o.fillStyle(fits ? 0x6ee7a8 : 0xef5d5d, 0.18).fillRect(x, y, w, w);
+        o.lineStyle(1, fits ? 0x6ee7a8 : 0xef5d5d, 0.8).strokeRect(x, y, w, w);
+        if (tool.type === 'belt') {
+          const d = this.ctl.dir;
+          const cx = x + CELL / 2;
+          const cy = y + CELL / 2;
+          o.lineStyle(2, 0xffffff, 0.9).lineBetween(cx, cy, cx + DX[d] * CELL * 0.45, cy + DY[d] * CELL * 0.45);
+        }
       }
     } else {
       const color = tool.kind === 'remove' ? 0xef5d5d : tool.kind === 'inspect' ? 0xffffff : 0xf6b04d;
@@ -513,6 +541,7 @@ export class GameScene extends Phaser.Scene {
     }
     const s = this.ctl.selected;
     if (s) o.lineStyle(2, 0x56ccf2, 0.9).strokeRect(s.x * CELL, s.y * CELL, CELL, CELL);
+    return label;
   }
 }
 
