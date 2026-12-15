@@ -4,6 +4,7 @@ import { MapInput } from './input';
 import { OverlayRenderer } from './render/overlay-renderer';
 import { CELL } from './render/style';
 import { WorldRenderer } from './render/world-renderer';
+import { mountZoomControls } from './ui/zoom-controls';
 
 export { CELL } from './render/style';
 
@@ -32,11 +33,13 @@ export class GameScene extends Phaser.Scene {
     this.world = new WorldRenderer(this, this.ctl);
     this.overlay = new OverlayRenderer(this, this.ctl);
     this.input2 = new MapInput(this, this.ctl);
+    mountZoomControls(this.game.canvas.parentElement!, this.input2);
   }
 
   override update(_time: number, delta: number): void {
     this.ctl.update(delta);
     this.input2.panKeys(delta);
+    this.input2.update(delta);
     this.world.draw();
     this.overlay.draw();
   }
