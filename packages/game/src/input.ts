@@ -1,4 +1,7 @@
-/** Pointer and pan-key input on the map: turns clicks and drags into controller calls. */
+/**
+ * Pointer and pan-key input on the map: turns clicks and drags into controller calls.
+ * Touch: one finger uses the tool (with Inspect it pans), two fingers pan and pinch-zoom.
+ */
 import Phaser from 'phaser';
 import { DX, DY, isLine, type Dir } from '@autonation/sim';
 import type { Cell, Controller, Layer } from './controller';
@@ -8,6 +11,11 @@ export class MapInput {
   private dragging: { x: number; y: number } | null = null;
   private panning: { x: number; y: number; sx: number; sy: number } | null = null;
   private lastPainted: string | null = null;
+  /** A touch that has not yet become a tap, a drag or a pinch. */
+  private pendingTouch: { x: number; y: number; cell: Cell | null } | null = null;
+  private pinch: { worldX: number; worldY: number; dist: number; zoom: number } | null = null;
+  /** After a pinch, ignore the remaining finger until every finger is lifted. */
+  private touchCancelled = false;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -15,9 +23,11 @@ export class MapInput {
   ) {
     const cam = scene.cameras.main;
     scene.input.mouse?.disableContextMenu();
-    scene.input.on('pointermove', (p: Phaser.Input.Pointer) => this.onMove(p));
-    scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => this.onDown(p));
-    scene.input.on('pointerup', () => {
+    scene.input.addPointer(1);
+    scene.input.on('pointermove', (p: Phaser.Input.Pointer) => (p.wasTouch ? this.onTouchMove(p) : this.onMove(p)));
+    scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => (p.wasTouch ? this.onTouchDown(p) : this.onDown(p)));
+    scene.input.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (p.wasTouch && !this.onTouchUp()) return;
       this.ctl.endGesture();
       if (this.ctl.tool.kind === 'move' && !this.panning) this.ctl.moveRelease();
       this.dragging = null;
@@ -70,19 +80,23 @@ export class MapInput {
       return;
     }
     const c = this.cellAt(p);
-    if (!c) return;
+    if (c) this.press(c, p.rightButtonDown());
+  }
+
+  /** Starts a tool use on cell c: a click, or the start of a drag. */
+  private press(c: Cell, right: boolean): void {
     this.ctl.beginGesture();
-    if (this.ctl.tool.kind === 'place' && p.rightButtonDown()) {
+    if (this.ctl.tool.kind === 'place' && right) {
       // Right-click while building leaves building mode instead of removing.
       this.ctl.setTool({ kind: 'inspect' });
       return;
     }
     if (this.ctl.tool.kind === 'move') {
-      if (p.rightButtonDown()) this.ctl.clearSelection();
+      if (right) this.ctl.clearSelection();
       else this.ctl.movePress(c.x, c.y);
       return;
     }
-    this.ctl.click(c.x, c.y, p.rightButtonDown(), c.layer);
+    this.ctl.click(c.x, c.y, right, c.layer);
     this.dragging = c;
     this.lastPainted = `${c.x},${c.y}`;
   }
@@ -123,6 +137,87 @@ export class MapInput {
     }
     this.dragging = c;
     this.lastPainted = key;
+  }
+
+  // ------------------------------------------------------------------ touch
+
+  private touches(): Phaser.Input.Pointer[] {
+    return this.scene.input.manager.pointers.filter((q) => q.isDown && q.wasTouch);
+  }
+
+  private onTouchDown(p: Phaser.Input.Pointer): void {
+    if (this.touchCancelled) return;
+    const fingers = this.touches();
+    if (fingers.length >= 2) {
+      // A second finger turns whatever the first one started into a pinch.
+      this.pendingTouch = null;
+      this.dragging = null;
+      this.panning = null;
+      this.ctl.endGesture();
+      if (this.ctl.tool.kind === 'move') this.ctl.moveRelease();
+      this.startPinch(fingers[0]!, fingers[1]!);
+      return;
+    }
+    // Wait to see whether this is a tap, a drag or the start of a pinch.
+    this.pendingTouch = { x: p.x, y: p.y, cell: this.cellAt(p) };
+    this.ctl.hover = this.pendingTouch.cell;
+  }
+
+  private onTouchMove(p: Phaser.Input.Pointer): void {
+    if (this.pinch) {
+      const [a, b] = this.touches();
+      if (a && b) this.updatePinch(a, b);
+      return;
+    }
+    if (this.touchCancelled) return;
+    const pending = this.pendingTouch;
+    if (pending) {
+      if (Math.hypot(p.x - pending.x, p.y - pending.y) < 10) return;
+      this.pendingTouch = null;
+      if (this.ctl.tool.kind === 'inspect') {
+        // With Inspect, one finger pans the map.
+        const cam = this.scene.cameras.main;
+        this.panning = { x: pending.x, y: pending.y, sx: cam.scrollX, sy: cam.scrollY };
+      } else if (pending.cell) {
+        this.press(pending.cell, false);
+      }
+    }
+    this.onMove(p);
+  }
+
+  /** Returns true when the lift should end the gesture like a mouse button release. */
+  private onTouchUp(): boolean {
+    const left = this.touches().length;
+    if (this.pinch || this.touchCancelled) {
+      this.pinch = null;
+      this.touchCancelled = left > 0;
+      return false;
+    }
+    if (this.pendingTouch) {
+      // A tap: use the tool once.
+      if (this.pendingTouch.cell) this.press(this.pendingTouch.cell, false);
+      this.pendingTouch = null;
+    }
+    return true;
+  }
+
+  private startPinch(a: Phaser.Input.Pointer, b: Phaser.Input.Pointer): void {
+    const cam = this.scene.cameras.main;
+    const mid = cam.getWorldPoint((a.x + b.x) / 2, (a.y + b.y) / 2);
+    this.pinch = { worldX: mid.x, worldY: mid.y, dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), zoom: cam.zoom };
+    this.touchCancelled = true;
+  }
+
+  /** Zooms by the change in finger distance and keeps the world point under the fingers there. */
+  private updatePinch(a: Phaser.Input.Pointer, b: Phaser.Input.Pointer): void {
+    const pinch = this.pinch!;
+    const cam = this.scene.cameras.main;
+    const zoom = Phaser.Math.Clamp((pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / pinch.dist, 0.4, 3);
+    cam.setZoom(zoom);
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    cam.scrollX = pinch.worldX - cam.width / 2 - (mx - cam.width / 2) / zoom;
+    cam.scrollY = pinch.worldY - cam.height / 2 - (my - cam.height / 2) / zoom;
   }
 
   panKeys(delta: number): void {

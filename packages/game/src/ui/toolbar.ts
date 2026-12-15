@@ -8,11 +8,24 @@ import { TOOLS, sameTool } from './tools';
 export function mountToolbar(ctl: Controller): () => void {
   const toolbar = $('toolbar');
   const buttons: Array<[HTMLButtonElement, Tool]> = [];
+  // Buttons for what is otherwise only a key, so touch screens can do it too.
+  const quick = document.createElement('div');
+  quick.className = 'row quick';
+  const mk = (label: string, title: string, fn: () => void) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.title = title;
+    b.onclick = fn;
+    quick.append(b);
+  };
+  mk('⟳ Rotate', 'Rotate the building you are placing, or the one last pointed at (R)', () => ctl.rotate());
+  mk('↶ Undo', 'Undo the last build step (Ctrl/Cmd+Z)', () => ctl.undo());
   const heading = document.createElement('h3');
   heading.textContent = 'Build';
-  toolbar.append(heading);
+  toolbar.append(quick, heading);
   for (const t of TOOLS) {
     const b = document.createElement('button');
+    b.className = 'tool';
     b.innerHTML = `${t.label}<span class="key">${t.key}</span>`;
     b.onclick = () => ctl.setTool(t.tool);
     toolbar.append(b);
@@ -27,8 +40,9 @@ export function mountToolbar(ctl: Controller): () => void {
   };
   const hint = document.createElement('p');
   hint.className = 'hint';
-  hint.innerHTML =
-    'Left click: use tool<br>Right click: remove (while building: stop building)<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>Ctrl/Cmd+Z: undo<br>WASD / middle drag: pan<br>Wheel: zoom';
+  hint.innerHTML = matchMedia('(pointer: coarse)').matches
+    ? 'Tap: use tool<br>Drag: paint belts and lines<br>Inspect: drag to pan<br>Two fingers: pan and pinch to zoom<br>Remove tool: delete things'
+    : 'Left click: use tool<br>Right click: remove (while building: stop building)<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>Ctrl/Cmd+Z: undo<br>WASD / middle drag: pan<br>Wheel: zoom';
   toolbar.append(modelHeading, modelSelect, hint);
 
 
