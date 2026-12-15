@@ -1,8 +1,9 @@
 /** The DOM side panels around the map. Each panel lives in ui/; this wires them to the controller. */
 import type { Controller } from './controller';
 import { mountCompany } from './ui/company';
-import { renderInspector } from './ui/inspector';
+import { mountInspectorClicks, renderInspector } from './ui/inspector';
 import { mountKeyboard } from './ui/keyboard';
+import { mountOverlay } from './ui/overlay';
 import { logRenderer, renderNetworks } from './ui/networks';
 import { mountToolbar } from './ui/toolbar';
 import { mountTopbar } from './ui/topbar';
@@ -15,8 +16,10 @@ export function mountUI(ctl: Controller): void {
     () => renderNetworks(ctl),
     logRenderer(ctl),
     () => renderInspector(ctl),
+    mountOverlay(ctl),
   ];
   mountKeyboard(ctl);
+  mountInspectorClicks(ctl);
   const render = () => panels.forEach((p) => p());
   ctl.onChange(render);
   setInterval(render, 150);

@@ -145,7 +145,8 @@ export function renderInspector(ctl: Controller): void {
       const time = st.seconds >= 1 ? ` <span class="muted">(${Math.floor(st.seconds)} s)</span>` : '';
       rows.unshift(`<dt>Status</dt><dd class="${cls}">${st.message}${time}</dd>`);
     }
-    insp.innerHTML = `<h3>${entityName(m.type)}</h3><dl>${rows.join('')}</dl>${throughput(ctl, m)}`;
+    const open = m.model ? `<button class="openmodel" data-model="${m.model}">🔬 Open model ${m.model}</button>` : '';
+    insp.innerHTML = `<h3>${entityName(m.type)}</h3><dl>${rows.join('')}</dl>${open}${throughput(ctl, m)}`;
   }
 
   // Lines on the inspected cell (also when they run under a belt or machine): network bars.
@@ -155,4 +156,12 @@ export function renderInspector(ctl: Controller): void {
       if (net) insp.insertAdjacentHTML('beforeend', networkBars(ctl, net));
     }
   }
+}
+
+/** The inspector is redrawn several times a second, so its buttons act on pointer down. */
+export function mountInspectorClicks(ctl: Controller): void {
+  $('inspector').addEventListener('pointerdown', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>('button.openmodel');
+    if (b?.dataset.model) ctl.openDesigner(b.dataset.model);
+  });
 }

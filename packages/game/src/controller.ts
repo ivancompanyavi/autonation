@@ -10,6 +10,8 @@ import {
   type LineType,
   type ModelId,
   type SimEvent,
+  isAgent,
+  modelDesignerUnlocked,
 } from '@autonation/sim';
 
 export type Tool =
@@ -54,6 +56,11 @@ export class Controller {
   box: { x: number; y: number } | null = null;
   grab: { x: number; y: number; dx: number; dy: number } | null = null;
   log: SimEvent[] = [];
+  /** Which window is open over the map, if any. */
+  overlay: { kind: 'rounds' } | { kind: 'designer'; model: ModelId } | null = null;
+  /** model designer: the piece the next tap places (null: tap removes) */
+  designerPiece: string | null = 'prefill';
+  private lastTap: { x: number; y: number; at: number } | null = null;
   /** rolling per-minute input/output averages, sampled from the sim */
   readonly rates = new FlowRates();
   private acc = 0;
@@ -128,6 +135,7 @@ export class Controller {
   newGame(): void {
     this.sim = Sim.create(Date.now() >>> 0);
     this.log = [];
+    this.overlay = null;
     this.say('New game. The board wants AI. Build a coal line first.');
   }
 
@@ -136,6 +144,7 @@ export class Controller {
     for (const a of basicLineActions()) this.sim.queue(a);
     this.sim.applyPending();
     this.log = [];
+    this.overlay = null;
     this.say('Loaded the sample line from the design doc (coal → power, data → coder → reviewer → assembler → Ship it).');
   }
 
@@ -148,6 +157,7 @@ export class Controller {
     const json = localStorage.getItem(SAVE_KEY);
     if (!json) return this.say('No saved game yet.', 'warn');
     this.sim = Sim.deserialize(json);
+    this.overlay = null;
     this.say('Game loaded.', 'success');
   }
 
@@ -245,10 +255,17 @@ export class Controller {
     }
     const t = this.tool;
     switch (t.kind) {
-      case 'inspect':
+      case 'inspect': {
         this.selected = { x, y, ...(layer ? { layer } : {}) };
+        // Double-click (or double-tap) an agent: open its model's blueprint.
+        const now = performance.now();
+        const again = this.lastTap && this.lastTap.x === x && this.lastTap.y === y && now - this.lastTap.at < 400;
+        this.lastTap = again ? null : { x, y, at: now };
+        const e = this.sim.entityAt(x, y);
+        if (again && e && isAgent(e.type) && 'model' in e && e.model) this.openDesigner(e.model);
         this.changed();
         break;
+      }
       case 'place':
         this.act({ kind: 'place', type: t.type, x, y, dir: this.dir, model: this.model });
         break;
@@ -272,6 +289,21 @@ export class Controller {
         break;
       }
     }
+  }
+
+  /** Open the model designer for `model`, or explain when it unlocks. */
+  openDesigner(model: ModelId): void {
+    if (!modelDesignerUnlocked(this.sim.state)) {
+      this.say('The model designer opens when you close the Series A round. Until then, models are black boxes.', 'warn');
+      return;
+    }
+    this.overlay = { kind: 'designer', model };
+    this.changed();
+  }
+
+  closeOverlay(): void {
+    this.overlay = null;
+    this.changed();
   }
 
   rotate(): void {
