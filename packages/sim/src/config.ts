@@ -101,17 +101,147 @@ export const RESEARCH: readonly ResearchDef[] = [
   },
 ];
 
+/**
+ * Progression is a series of funding rounds (Design doc: "Progression: funding rounds"). Each round
+ * closes with a milestone, its pitch: a shipping target. Closing it unlocks what `unlocks` lists.
+ * Research says which milestone it needs (`requiresMilestone`); other unlocks are flags here.
+ */
 export interface MilestoneDef {
   index: number;
+  /** the funding round this milestone closes */
+  round: string;
+  /** the pitch, for the player */
   name: string;
   features: number;
   /** if set, only features shipped after this model was unlocked count */
   afterModel?: ModelId;
+  /** what closing the round unlocks, one line each, for the player */
+  unlocks: readonly string[];
+  /** closing this round opens the model designer (Design doc: "Inside the agent") */
+  unlocksModelDesigner?: boolean;
 }
 
+/** Where every game starts, before any funding. */
+export const STARTING_ROUND = 'Garage';
+
 export const MILESTONES: readonly MilestoneDef[] = [
-  { index: 1, name: 'Ship 10 features', features: 10 },
-  { index: 2, name: 'Ship 20 features on model 2.0', features: 20, afterModel: '2.0' },
+  { index: 1, round: 'Seed', name: 'Ship 10 features', features: 10, unlocks: ['Model 2.0 training run'] },
+  {
+    index: 2,
+    round: 'Series A',
+    name: 'Ship 20 features on model 2.0',
+    features: 20,
+    afterModel: '2.0',
+    unlocks: ['Model designer: open a model and rebuild how it runs'],
+    unlocksModelDesigner: true,
+  },
+];
+
+/** Rounds in the design that this build does not have yet; UIs list them as coming soon. */
+export const FUTURE_ROUNDS: readonly string[] = ['Series B', 'Series C', 'IPO'];
+
+// ------------------------------------------------------------------ inside the agent
+
+/**
+ * A model's blueprint: how its agents run, laid out on a small grid of real inference pieces
+ * (Design doc: "Inside the agent"). One blueprint per model, shared by every agent running it.
+ * Inference pieces change speed and cost, never the defect rate: smarter comes from training.
+ */
+export type PieceType = 'tokenizer' | 'prefill' | 'kvCache' | 'decode' | 'draftModel' | 'sampler';
+
+export interface PieceDef {
+  name: string;
+  /** what it does in the game */
+  summary: string;
+  /** how the real thing works, in a sentence or two */
+  reality: string;
+  /** most of this piece a blueprint can use */
+  max: number;
+  /** a working blueprint needs at least one */
+  required: boolean;
+}
+
+export const PIECES: Record<PieceType, PieceDef> = {
+  tokenizer: {
+    name: 'Tokenizer',
+    summary: 'Turns the task into tokens. Every blueprint starts here; it must touch a prefill.',
+    reality: 'Models read tokens, not letters: chunks of text such as "auto" or "nation", each mapped to a number.',
+    max: 1,
+    required: true,
+  },
+  prefill: {
+    name: 'Prefill',
+    summary: 'Reads the whole prompt at once. Each extra prefill touching the blueprint splits the work: faster, but more compute.',
+    reality:
+      'Before writing anything, the model processes every prompt token in one parallel pass. It is compute-heavy, which is why long prompts are slow to start.',
+    max: 3,
+    required: true,
+  },
+  kvCache: {
+    name: 'KV cache',
+    summary: 'Touching the decode loop, it halves decode time. Memory chips draw extra power.',
+    reality:
+      'Each new token attends to every earlier one. The KV cache keeps those earlier results so they are not recomputed for every token: faster, but it fills GPU memory.',
+    max: 1,
+    required: false,
+  },
+  decode: {
+    name: 'Decode loop',
+    summary: 'Writes the answer one token at a time. Needs a prefill (or a chain to one) and a sampler touching it. Only one: decoding is sequential.',
+    reality:
+      'Generation is a loop: predict one token, append it, predict the next. Each step depends on the previous one, so it cannot be split across parallel units.',
+    max: 1,
+    required: true,
+  },
+  draftModel: {
+    name: 'Draft model',
+    summary: 'Speculative decoding: touching the decode loop, it makes decode faster for some extra compute.',
+    reality:
+      'A small, fast model guesses the next few tokens and the big model checks them all in one pass. Right guesses come almost free; wrong ones are thrown away.',
+    max: 1,
+    required: false,
+  },
+  sampler: {
+    name: 'Sampler',
+    summary: 'Picks each next token. Must touch the decode loop.',
+    reality:
+      'The model outputs a probability for every possible token; the sampler picks one. Temperature sets how adventurous the pick is.',
+    max: 1,
+    required: true,
+  },
+};
+
+export const BLUEPRINT_WIDTH = 6;
+export const BLUEPRINT_HEIGHT = 3;
+
+/** What a blueprint does to an agent's numbers (all relative to the model's spec sheet). */
+export const BLUEPRINT_TUNING = {
+  /** share of a cycle spent in prefill and in decode, with the default blueprint */
+  prefillShare: 0.4,
+  decodeShare: 0.6,
+  /** decode time multiplier with a KV cache, and with a draft model (they stack) */
+  kvCacheDecode: 0.5,
+  draftModelDecode: 0.6,
+  /** MW added per agent by a KV cache */
+  kvCachePower: 1,
+  /** compute added per extra prefill, as a share of the model's compute */
+  extraPrefillCompute: 0.25,
+  /** compute added by a draft model, as a share of the model's compute */
+  draftModelCompute: 0.3,
+} as const;
+
+export interface PlacedPiece {
+  piece: PieceType;
+  x: number;
+  y: number;
+}
+
+/** Every model starts with the plainest working pipeline: tokenizer → prefill → decode → sampler. */
+export const DEFAULT_BLUEPRINT: readonly PlacedPiece[] = [
+  { piece: 'tokenizer', x: 0, y: 1 },
+  { piece: 'prefill', x: 1, y: 1 },
+  { piece: 'decode', x: 2, y: 1 },
+  { piece: 'sampler', x: 3, y: 1 },
 ];
 
 /**

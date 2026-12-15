@@ -1,5 +1,5 @@
 /** Top bar: speed controls, clock, milestone, models and training progress. */
-import { RESEARCH, TICKS_PER_SECOND } from '@autonation/sim';
+import { RESEARCH, TICKS_PER_SECOND, currentRound } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { $ } from './format';
 
@@ -18,6 +18,14 @@ export function mountTopbar(ctl: Controller): () => void {
     speedEl.append(b);
   }
 
+  const roundEl = $('milestone');
+  roundEl.classList.add('clickable');
+  roundEl.title = 'Funding rounds';
+  roundEl.onclick = () => {
+    ctl.overlay = { kind: 'rounds' };
+    ctl.changed();
+  };
+
   return () => {
     const sim = ctl.sim;
     const st = sim.state;
@@ -27,9 +35,9 @@ export function mountTopbar(ctl: Controller): () => void {
     const secs = Math.floor(st.tick / TICKS_PER_SECOND);
     $('clock').textContent = `⏱ ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     const ms = sim.milestoneProgress();
-    $('milestone').textContent = ms
-      ? `🎯 Milestone ${ms.index}: ${ms.name} (${ms.count}/${ms.target})`
-      : '🏆 MVP complete. Investors are thrilled. They want more AI.';
+    roundEl.textContent = ms
+      ? `💼 ${ms.round} pitch: ${ms.name} (${ms.count}/${ms.target})`
+      : `🏆 ${currentRound(sim)} closed. Investors are thrilled. They want more AI.`;
     $('models').textContent = `🤖 Models: ${unlocked.join(', ')} · Shipped: ${st.stats.shipped}`;
     if (st.training) {
       const r = RESEARCH.find((r) => r.id === st.training!.research)!;

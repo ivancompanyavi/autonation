@@ -133,7 +133,7 @@ export class WorldRenderer {
 
     // Cycle progress bar
     if (m.running) {
-      const frac = Math.min(1, m.progress / Math.max(1, cycleTicks(m)));
+      const frac = Math.min(1, m.progress / Math.max(1, cycleTicks(m, this.ctl.sim.state)));
       g.fillStyle(0x000000, 0.5).fillRect(x + 3, y + w - 6, w - 6, 3);
       g.fillStyle(0x6ee7a8).fillRect(x + 3, y + w - 6, (w - 6) * frac, 3);
     }

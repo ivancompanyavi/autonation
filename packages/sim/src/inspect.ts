@@ -3,6 +3,15 @@
  * network is computed here, so a new renderer only has to draw these, never re-derive game rules.
  */
 import {
+  BLUEPRINT_HEIGHT,
+  BLUEPRINT_WIDTH,
+  FUTURE_ROUNDS,
+  MILESTONES,
+  PIECES,
+  STARTING_ROUND,
+  type AgentRole,
+  type PieceType,
+  type PlacedPiece,
   BELT_TIERS,
   BUILDINGS,
   CONNECTIONS,
@@ -31,8 +40,18 @@ import {
 } from './entities';
 import { opposite } from './grid';
 import { portsOf, type Port } from './ports';
+import {
+  appliedBlueprint,
+  blueprintEffect,
+  checkBlueprint,
+  draftBlueprint,
+  modelDesignerUnlocked,
+  withBlueprint,
+  type BlueprintCheck,
+  type BlueprintSource,
+} from './blueprint';
 import type { NetworkInfo, Sim } from './sim';
-import { maxRates } from './rates';
+import { maxRates, TICKS_PER_MINUTE } from './rates';
 import type { EntityType, ItemKind, LineEntity, LineType, MachineEntity, StallReason } from './types';
 
 export interface MachineView {
@@ -56,10 +75,10 @@ export function describeMachine(sim: Sim, id: number): MachineView | null {
   const m = e as MachineEntity;
   const net = (kind: LineType) => sim.networkOf(m.id, kind);
   const power = needsPower(m.type)
-    ? { demand: powerDemand(m), connected: !!net('powerLine'), ratio: net('powerLine')?.ratio ?? 0 }
+    ? { demand: powerDemand(m, sim.state), connected: !!net('powerLine'), ratio: net('powerLine')?.ratio ?? 0 }
     : null;
   const compute = needsCompute(m.type)
-    ? { demand: computeDemand(m), connected: !!net('computeLine'), ratio: net('computeLine')?.ratio ?? 0 }
+    ? { demand: computeDemand(m, sim.state), connected: !!net('computeLine'), ratio: net('computeLine')?.ratio ?? 0 }
     : null;
   const capacity = inputCapacity(m);
   let supplies: MachineView['supplies'] = null;
@@ -165,8 +184,15 @@ export interface BuildingTypeView {
   ports: Partial<Record<PortKind, number>>;
 }
 
-/** What a building type does, for a build menu or a placement preview: no instance needed. */
-export function describeBuildingType(type: EntityType, model: ModelId = STARTING_MODELS[0]!): BuildingTypeView {
+/**
+ * What a building type does, for a build menu or a placement preview: no instance needed.
+ * Agents use `model`'s blueprint from `src` (null: the plain spec sheet).
+ */
+export function describeBuildingType(
+  type: EntityType,
+  model: ModelId = STARTING_MODELS[0]!,
+  src: BlueprintSource = null,
+): BuildingTypeView {
   const view: BuildingTypeView = {
     name: entityName(type),
     summary: isMachineType(type) ? BUILDINGS[type].summary : CONNECTIONS[type].summary,
@@ -185,13 +211,13 @@ export function describeBuildingType(type: EntityType, model: ModelId = STARTING
 
   // A stand-in instance, so the per-instance helpers give the type's numbers.
   const m = { type, x: 0, y: 0, dir: 1, model: isAgent(type) ? model : undefined } as MachineEntity;
-  const rates = maxRates(m);
+  const rates = maxRates(m, src);
   if (rates) {
     view.takes = Object.entries(rates.in).map(([kind, perMinute]) => ({ kind, perMinute }));
     view.makes = Object.entries(rates.out).map(([kind, perMinute]) => ({ kind, perMinute }));
   }
-  if (needsPower(type)) view.power = powerDemand(m);
-  if (needsCompute(type)) view.compute = computeDemand(m);
+  if (needsPower(type)) view.power = powerDemand(m, src);
+  if (needsCompute(type)) view.compute = computeDemand(m, src);
   const def = BUILDINGS[m.type];
   if (def.supplies) view.supplies = { ...def.supplies };
   if (def.agent === 'coder') view.failureRate = getModel(model).defectRate;
@@ -264,3 +290,105 @@ function stallMessage(sim: Sim, m: MachineEntity, reason: StallReason): string {
 }
 
 const KIND_NAMES: Record<ItemKind, string> = { coal: 'coal', data: 'data', code: 'code blocks', feature: 'features' };
+
+// ------------------------------------------------------------------ funding rounds
+
+export interface FundingRoundView {
+  round: string;
+  /** closed: pitch met · current: the pitch to work on now · locked: a later pitch · coming-soon: not in this build */
+  status: 'closed' | 'current' | 'locked' | 'coming-soon';
+  /** the pitch (none for the starting round and rounds coming soon) */
+  pitch?: string;
+  count?: number;
+  target?: number;
+  unlocks: readonly string[];
+}
+
+/** Every funding round in order, from the starting garage to the rounds this build doesn't have yet. */
+export function fundingRounds(sim: Sim): FundingRoundView[] {
+  const st = sim.state;
+  const current = MILESTONES.find((m) => !st.milestonesReached.includes(m.index));
+  const rounds: FundingRoundView[] = [{ round: STARTING_ROUND, status: 'closed', unlocks: [] }];
+  for (const m of MILESTONES) {
+    const closed = st.milestonesReached.includes(m.index);
+    const count = m.afterModel ? (st.stats.shippedSince[m.afterModel] ?? 0) : st.stats.shipped;
+    rounds.push({
+      round: m.round,
+      status: closed ? 'closed' : m === current ? 'current' : 'locked',
+      pitch: m.name,
+      count: closed ? m.features : Math.min(count, m.features),
+      target: m.features,
+      unlocks: m.unlocks,
+    });
+  }
+  for (const round of FUTURE_ROUNDS) rounds.push({ round, status: 'coming-soon', unlocks: [] });
+  return rounds;
+}
+
+/** The round the company is in: the last one closed, or the garage. */
+export function currentRound(sim: Sim): string {
+  const closed = MILESTONES.filter((m) => sim.state.milestonesReached.includes(m.index));
+  return closed.length ? closed[closed.length - 1]!.round : STARTING_ROUND;
+}
+
+// ------------------------------------------------------------------ model designer
+
+export interface AgentNumbers {
+  cycleTicks: number;
+  /** items made per minute at full speed */
+  perMinute: number;
+  compute: number;
+  power: number;
+}
+
+export interface ModelDesignerView {
+  model: ModelId;
+  unlocked: boolean;
+  width: number;
+  height: number;
+  /** the draft being edited, with display names */
+  pieces: Array<PlacedPiece & { name: string }>;
+  draft: BlueprintCheck;
+  /** the draft differs from what agents run now */
+  changed: boolean;
+  /** per agent role: what agents run now, and what they would run with the draft */
+  roles: Array<{ role: AgentRole; name: string; now: AgentNumbers; draft: AgentNumbers | null }>;
+  /** the model's defect rate: blueprints never change it */
+  failureRate: number;
+  palette: Array<{ piece: PieceType; name: string; summary: string; reality: string; max: number; used: number }>;
+}
+
+function agentNumbers(stats: { cycleTicks: number; compute: number; power: number }): AgentNumbers {
+  return { ...stats, perMinute: TICKS_PER_MINUTE / stats.cycleTicks };
+}
+
+/** Everything the model designer shows for `model`: the draft grid, its problems and its effect on agents. */
+export function modelDesigner(sim: Sim, model: ModelId): ModelDesignerView {
+  const draftPieces = draftBlueprint(sim.state, model);
+  const applied = appliedBlueprint(sim.state, model);
+  const draft = checkBlueprint(draftPieces);
+  const key = (ps: readonly PlacedPiece[]) => ps.map((p) => `${p.piece}@${p.x},${p.y}`).sort().join('|');
+  const spec = getModel(model);
+  const roles = (['coder', 'reviewer'] as const).map((role) => ({
+    role,
+    name: BUILDINGS[role].name,
+    now: agentNumbers(withBlueprint(spec[role], blueprintEffect(applied))),
+    draft: draft.valid ? agentNumbers(withBlueprint(spec[role], blueprintEffect(draftPieces))) : null,
+  }));
+  return {
+    model,
+    unlocked: modelDesignerUnlocked(sim.state),
+    width: BLUEPRINT_WIDTH,
+    height: BLUEPRINT_HEIGHT,
+    pieces: draftPieces.map((p) => ({ ...p, name: PIECES[p.piece].name })),
+    draft,
+    changed: key(draftPieces) !== key(applied),
+    roles,
+    failureRate: spec.defectRate,
+    palette: (Object.keys(PIECES) as PieceType[]).map((piece) => ({
+      piece,
+      ...PIECES[piece],
+      used: draftPieces.filter((p) => p.piece === piece).length,
+    })),
+  };
+}

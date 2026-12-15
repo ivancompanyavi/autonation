@@ -30,7 +30,8 @@ export function stageConsumption(w: World): void {
       : w.state.stats.shipped;
     if (count !== undefined && count >= ms.features) {
       w.state.milestonesReached.push(ms.index);
-      w.emit('success', `Milestone ${ms.index} reached: ${ms.name}.`);
+      const unlocks = ms.unlocks.length ? ` Unlocked: ${ms.unlocks.join(', ')}.` : '';
+      w.emit('success', `${ms.round} round closed: ${ms.name}.${unlocks}`);
     }
   }
 }

@@ -1,4 +1,5 @@
 import { BUILDINGS, CONNECTIONS, INPUT_BUFFER_CYCLES, getModel, type BuildingDef, type MachineType } from './config';
+import { appliedBlueprint, blueprintEffect, withBlueprint, type BlueprintSource } from './blueprint';
 import type { BuildingType, EntityType, Item, LineType, MachineEntity } from './types';
 
 /*
@@ -42,22 +43,27 @@ export function needsCompute(type: BuildingType): boolean {
   return isAgent(type);
 }
 
-function agentStats(m: MachineEntity) {
+/**
+ * An agent's numbers: its model's spec sheet, changed by the model's applied blueprint in `src`
+ * (pass null for the plain spec sheet).
+ */
+function agentStats(m: MachineEntity, src: BlueprintSource) {
   const role = BUILDINGS[m.type].agent;
-  return role ? getModel(m.model!)[role] : undefined;
+  if (!role) return undefined;
+  return withBlueprint(getModel(m.model!)[role], blueprintEffect(appliedBlueprint(src, m.model!)));
 }
 
-export function powerDemand(m: MachineEntity): number {
-  return agentStats(m)?.power ?? BUILDINGS[m.type].power;
+export function powerDemand(m: MachineEntity, src: BlueprintSource): number {
+  return agentStats(m, src)?.power ?? BUILDINGS[m.type].power;
 }
 
-export function computeDemand(m: MachineEntity): number {
-  return agentStats(m)?.compute ?? 0;
+export function computeDemand(m: MachineEntity, src: BlueprintSource): number {
+  return agentStats(m, src)?.compute ?? 0;
 }
 
 /** Ticks per cycle at full speed (0 for machines that run no cycle). */
-export function cycleTicks(m: MachineEntity): number {
-  return agentStats(m)?.cycleTicks ?? BUILDINGS[m.type].cycleTicks;
+export function cycleTicks(m: MachineEntity, src: BlueprintSource): number {
+  return agentStats(m, src)?.cycleTicks ?? BUILDINGS[m.type].cycleTicks;
 }
 
 /** How many input items one cycle consumes. */

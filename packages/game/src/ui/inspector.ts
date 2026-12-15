@@ -15,6 +15,7 @@ import {
   type MachineEntity,
   type ModelId,
   type NetworkInfo,
+  type Sim,
 } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { $, FLOW_LABELS, fmt } from './format';
@@ -26,7 +27,7 @@ import { $, FLOW_LABELS, fmt } from './format';
 function throughput(ctl: Controller, e: Entity): string {
   const sim = ctl.sim;
   const r = ctl.rates.rates(sim, e.id);
-  const max = maxRates(e);
+  const max = maxRates(e, sim.state);
   const rows: string[] = [];
   for (const dir of ['in', 'out'] as const) {
     const keys = new Set([...Object.keys(max?.[dir] ?? {}), ...Object.keys(r?.[dir] ?? {})]);
@@ -80,8 +81,8 @@ const PORT_NAMES: Record<string, [string, string]> = {
 };
 
 /** The build-mode card: everything the sim says about a building type. */
-function buildingInfo(type: EntityType, model: ModelId): string {
-  const v = describeBuildingType(type, model);
+function buildingInfo(sim: Sim, type: EntityType, model: ModelId): string {
+  const v = describeBuildingType(type, model, sim.state);
   const rows: string[] = [];
   const list = (xs: Array<{ kind: string; perMinute: number }>) =>
     xs.map((x) => `${fmt(x.perMinute)} ${x.kind}/min`).join(', ');
@@ -108,7 +109,7 @@ export function renderInspector(ctl: Controller): void {
   const insp = $('inspector');
   if (ctl.tool.kind === 'place') {
     // While building: what the chosen building does, before it is placed.
-    insp.innerHTML = buildingInfo(ctl.tool.type, ctl.model);
+    insp.innerHTML = buildingInfo(sim, ctl.tool.type, ctl.model);
     return;
   }
   const at = ctl.selected ?? ctl.hover;
@@ -144,7 +145,8 @@ export function renderInspector(ctl: Controller): void {
       const time = st.seconds >= 1 ? ` <span class="muted">(${Math.floor(st.seconds)} s)</span>` : '';
       rows.unshift(`<dt>Status</dt><dd class="${cls}">${st.message}${time}</dd>`);
     }
-    insp.innerHTML = `<h3>${entityName(m.type)}</h3><dl>${rows.join('')}</dl>${throughput(ctl, m)}`;
+    const open = m.model ? `<button class="openmodel" data-model="${m.model}">🔬 Open model ${m.model}</button>` : '';
+    insp.innerHTML = `<h3>${entityName(m.type)}</h3><dl>${rows.join('')}</dl>${open}${throughput(ctl, m)}`;
   }
 
   // Lines on the inspected cell (also when they run under a belt or machine): network bars.
@@ -154,4 +156,12 @@ export function renderInspector(ctl: Controller): void {
       if (net) insp.insertAdjacentHTML('beforeend', networkBars(ctl, net));
     }
   }
+}
+
+/** The inspector is redrawn several times a second, so its buttons act on pointer down. */
+export function mountInspectorClicks(ctl: Controller): void {
+  $('inspector').addEventListener('pointerdown', (ev) => {
+    const b = (ev.target as HTMLElement).closest<HTMLElement>('button.openmodel');
+    if (b?.dataset.model) ctl.openDesigner(b.dataset.model);
+  });
 }

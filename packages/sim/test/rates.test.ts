@@ -42,9 +42,9 @@ describe('flow rates', () => {
   it('gives the full-speed maximum from the config', () => {
     const sim = basicLine({ unlock: ['2.0'] });
     const coder = sim.entityAt(BASIC_LINE.coder.x, BASIC_LINE.coder.y) as MachineEntity;
-    expect(maxRates(coder)).toEqual({ in: { data: 60 }, out: { code: 30 } });
+    expect(maxRates(coder, sim.state)).toEqual({ in: { data: 60 }, out: { code: 30 } });
     coder.model = '2.0';
-    expect(maxRates(coder)).toEqual({ in: { data: 120 }, out: { code: 60 } });
+    expect(maxRates(coder, sim.state)).toEqual({ in: { data: 120 }, out: { code: 60 } });
   });
 
   it('resets when the sim is replaced', () => {

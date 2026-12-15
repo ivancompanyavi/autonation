@@ -1,5 +1,6 @@
 import { BELT_TIERS, BUILDINGS, TICKS_PER_SECOND } from './config';
 import { cycleTicks, inputKind, inputPerCycle, isLine } from './entities';
+import type { BlueprintSource } from './blueprint';
 import type { Sim } from './sim';
 import type { Entity, MachineEntity } from './types';
 
@@ -84,12 +85,12 @@ export class FlowRates {
 }
 
 /** Rates at full speed with inputs never short: what a machine can do at best, per minute. */
-export function maxRates(e: Entity): { in: Record<string, number>; out: Record<string, number> } | null {
+export function maxRates(e: Entity, src: BlueprintSource): { in: Record<string, number>; out: Record<string, number> } | null {
   const per = (cycle: number, n = 1) => (n * TICKS_PER_MINUTE) / cycle;
   if (e.type === 'belt') return { in: {}, out: { item: per(BELT_TIERS[e.tier]!.ticksPerCell) } };
   if (isLine(e.type)) return null;
   const m = e as MachineEntity;
-  const cycle = cycleTicks(m);
+  const cycle = cycleTicks(m, src);
   if (cycle <= 0) return null; // sinks and servers run no cycle
   const kind = inputKind(m.type);
   const output = BUILDINGS[m.type].output;

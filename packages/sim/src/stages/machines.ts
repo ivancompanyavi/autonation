@@ -77,7 +77,7 @@ export function advanceCycle(w: World, m: MachineEntity, speed: number, produce:
     m.progress = 0;
   }
   m.progress += speed;
-  if (m.progress >= cycleTicks(m)) {
+  if (m.progress >= cycleTicks(m, w.state)) {
     m.output.push(...produce(m.working));
     m.working = [];
     m.running = false;
