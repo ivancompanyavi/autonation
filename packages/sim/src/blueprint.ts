@@ -1,7 +1,9 @@
 /**
  * Inside the agent: model blueprints (Design doc: "Inside the agent").
  *
- * A blueprint is a small grid of inference pieces. Pieces connect when they touch side by side.
+ * A blueprint is a small grid of inference pieces and cables. As with power and compute lines on
+ * the map, touching cables form one link and every piece beside a link joins it; pieces that only
+ * touch each other are not connected.
  * Every agent running a model uses that model's applied blueprint; the player edits a draft and
  * applies it once it works. The blueprint changes speed, power and compute, never the defect rate.
  */
@@ -50,20 +52,46 @@ export function inBlueprint(x: number, y: number): boolean {
   return x >= 0 && y >= 0 && x < BLUEPRINT_WIDTH && y < BLUEPRINT_HEIGHT;
 }
 
-function touching(a: PlacedPiece, b: PlacedPiece): boolean {
+function touching(a: { x: number; y: number }, b: { x: number; y: number }): boolean {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
+}
+
+/** For each piece (not cable), the cable links (groups of touching cables) it sits beside. */
+function cableLinks(pieces: readonly PlacedPiece[]): Map<PlacedPiece, Set<number>> {
+  const cables = pieces.filter((p) => p.piece === 'cable');
+  const link = new Map<PlacedPiece, number>();
+  let next = 0;
+  for (const c of cables) {
+    if (link.has(c)) continue;
+    const id = next++;
+    const queue = [c];
+    link.set(c, id);
+    while (queue.length) {
+      const a = queue.shift()!;
+      for (const b of cables) if (!link.has(b) && touching(a, b)) (link.set(b, id), queue.push(b));
+    }
+  }
+  const out = new Map<PlacedPiece, Set<number>>();
+  for (const p of pieces) {
+    if (p.piece === 'cable') continue;
+    out.set(p, new Set(cables.filter((c) => touching(c, p)).map((c) => link.get(c)!)));
+  }
+  return out;
 }
 
 /** Whether a layout works, and what each optional piece contributes. */
 export function checkBlueprint(pieces: readonly PlacedPiece[]): BlueprintCheck {
   const errors: string[] = [];
   const notes: string[] = [];
-  const of = (t: PieceType) => pieces.filter((p) => p.piece === t);
+  const links = cableLinks(pieces);
+  const parts = [...links.keys()];
+  const of = (t: PieceType) => parts.filter((p) => p.piece === t);
   for (const [type, def] of Object.entries(PIECES) as [PieceType, (typeof PIECES)[PieceType]][]) {
     if (def.required && of(type).length === 0) errors.push(`Needs a ${def.name.toLowerCase()}.`);
   }
+  const linked = (a: PlacedPiece, b: PlacedPiece) => [...links.get(a)!].some((l) => links.get(b)!.has(l));
 
-  // Everything that touches the tokenizer, directly or through other pieces.
+  // Everything cabled to the tokenizer, directly or through other pieces.
   const group = new Set<PlacedPiece>();
   const start = of('tokenizer')[0];
   if (start) {
@@ -71,27 +99,29 @@ export function checkBlueprint(pieces: readonly PlacedPiece[]): BlueprintCheck {
     group.add(start);
     while (queue.length) {
       const p = queue.shift()!;
-      for (const q of pieces) if (!group.has(q) && touching(p, q)) (group.add(q), queue.push(q));
+      for (const q of parts) if (!group.has(q) && linked(p, q)) (group.add(q), queue.push(q));
     }
   }
-  const touches = (a: PieceType, b: PieceType) =>
-    pieces.some((p) => p.piece === a && group.has(p) && pieces.some((q) => q.piece === b && group.has(q) && touching(p, q)));
+  const cabled = (a: PieceType, b: PieceType) =>
+    parts.some((p) => p.piece === a && group.has(p) && parts.some((q) => q.piece === b && group.has(q) && linked(p, q)));
 
   if (errors.length === 0) {
-    if (!touches('tokenizer', 'prefill')) errors.push('The tokenizer must touch a prefill.');
-    if (!touches('decode', 'prefill')) errors.push('The decode loop must touch a prefill connected to the tokenizer.');
-    if (!touches('sampler', 'decode')) errors.push('The sampler must touch the decode loop.');
+    if (!cabled('tokenizer', 'prefill')) errors.push('Cable the tokenizer to a prefill.');
+    if (!cabled('decode', 'prefill')) errors.push('Cable the decode loop to a prefill that is cabled to the tokenizer.');
+    if (!cabled('sampler', 'decode')) errors.push('Cable the sampler to the decode loop.');
   }
 
-  for (const p of pieces) {
-    if (!group.has(p) && p.piece !== 'tokenizer') notes.push(`${PIECES[p.piece].name} isn't connected, so it does nothing.`);
+  for (const p of parts) {
+    if (!group.has(p) && p.piece !== 'tokenizer') notes.push(`${PIECES[p.piece].name} isn't cabled to the rest, so it does nothing.`);
   }
-  const kvCache = touches('kvCache', 'decode');
-  const draftModel = touches('draftModel', 'decode');
+  if (parts.some((p) => parts.some((q) => touching(p, q) && !linked(p, q))))
+    notes.push('Pieces that only touch each other are not connected: run a cable beside both.');
+  const kvCache = cabled('kvCache', 'decode');
+  const draftModel = cabled('draftModel', 'decode');
   for (const [t, on] of [['kvCache', kvCache], ['draftModel', draftModel]] as const) {
-    if (!on && of(t).some((p) => group.has(p))) notes.push(`${PIECES[t].name} must touch the decode loop to help.`);
+    if (!on && of(t).some((p) => group.has(p))) notes.push(`${PIECES[t].name} must be cabled to the decode loop to help.`);
   }
-  const prefillLanes = pieces.filter((p) => p.piece === 'prefill' && group.has(p)).length;
+  const prefillLanes = of('prefill').filter((p) => group.has(p)).length;
   return { valid: errors.length === 0, errors, notes: [...new Set(notes)], prefillLanes, kvCache, draftModel };
 }
 

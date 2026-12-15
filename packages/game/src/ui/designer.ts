@@ -39,8 +39,9 @@ export function designerHtml(ctl: Controller, model: string): string {
   for (let y = 0; y < v.height; y++) {
     for (let x = 0; x < v.width; x++) {
       const p = byCell.get(`${x},${y}`);
+      const label = !p ? '' : p.piece === 'cable' ? cableSvg(byCell, x, y) : p.name;
       cells.push(
-        `<button class="bpcell${p ? ` piece-${p.piece}` : ''}" data-x="${x}" data-y="${y}" title="${p ? p.name : 'Empty'}">${p ? p.name : ''}</button>`,
+        `<div class="bpcell${p ? ` piece-${p.piece}` : ''}" data-x="${x}" data-y="${y}" title="${p ? p.name : 'Empty'}">${label}</div>`,
       );
     }
   }
@@ -48,23 +49,23 @@ export function designerHtml(ctl: Controller, model: string): string {
     .map(
       (p) =>
         `<button data-piece="${p.piece}" class="piece-${p.piece}${ctl.designerPiece === p.piece ? ' active' : ''}">` +
-        `${p.name} <span class="muted">${p.used}/${p.max}</span></button>`,
+        `${p.name} <span class="muted">${p.piece === 'cable' ? p.used : `${p.used}/${p.max}`}</span></button>`,
     )
     .join('');
   const eraser = `<button data-piece="" class="${ctl.designerPiece === null ? 'active' : ''}">🧽 Remove</button>`;
   const chosen = v.palette.find((p) => p.piece === ctl.designerPiece);
   const about = chosen
     ? `<h3>${chosen.name}</h3><p>${chosen.summary}</p><p class="hint"><strong>How it really works:</strong> ${chosen.reality}</p>`
-    : `<p class="hint">Tap a piece in the blueprint to remove it.</p>`;
+    : `<p class="hint">Tap or drag over pieces and cables to remove them.</p>`;
   const problems = [
     ...v.draft.errors.map((e) => `<li class="bad">${e}</li>`),
     ...v.draft.notes.map((n) => `<li class="muted">${n}</li>`),
   ];
   return (
     `<div class="modalhead"><h2>Inside the agent</h2><div class="row">${tabs}</div><button data-close>✕</button></div>` +
-    `<p class="hint">One blueprint per model: every agent running model ${model} uses it. Pieces connect when they touch. Pick a piece, then tap a cell.</p>` +
+    `<p class="hint">One blueprint per model: every agent running model ${model} uses it. Pieces connect only through cables, like lines on the map. Pick a piece or Cable, then tap or drag across cells.</p>` +
     `<div class="designer"><div class="palette">${palette}${eraser}</div>` +
-    `<div class="bpwrap"><div class="bpgrid" style="grid-template-columns: repeat(${v.width}, 1fr)">${cells.join('')}</div>` +
+    `<div class="bpwrap"><div class="bpgrid" style="grid-template-columns: repeat(${v.width}, minmax(0, 1fr))">${cells.join('')}</div>` +
     `<div class="bpflow muted">task → tokens → … → code</div>` +
     (problems.length ? `<ul class="bpissues">${problems.join('')}</ul>` : `<p class="ok bpissues">Blueprint works.</p>`) +
     statsTable(v) +
@@ -82,12 +83,6 @@ export function designerClick(ctl: Controller, model: string, t: HTMLElement): v
     ctl.overlay = { kind: 'designer', model: b.dataset.model };
   } else if (b.dataset.piece !== undefined) {
     ctl.designerPiece = b.dataset.piece || null;
-  } else if (b.dataset.x !== undefined) {
-    const x = Number(b.dataset.x);
-    const y = Number(b.dataset.y);
-    const occupied = b.classList.length > 1;
-    if (ctl.designerPiece) ctl.act({ kind: 'blueprintPlace', model, piece: ctl.designerPiece as PieceType, x, y });
-    else if (occupied) ctl.act({ kind: 'blueprintRemove', model, x, y });
   } else if ('apply' in b.dataset) {
     ctl.act({ kind: 'blueprintApply', model });
   } else if ('discard' in b.dataset) {
@@ -96,9 +91,36 @@ export function designerClick(ctl: Controller, model: string, t: HTMLElement): v
   ctl.changed();
 }
 
+/** Draw a cable cell: a line from its centre towards every neighbouring cable or piece. */
+function cableSvg(byCell: Map<string, { piece: string }>, x: number, y: number): string {
+  const arms = [
+    [0, -1, '50,50 50,0'],
+    [1, 0, '50,50 100,50'],
+    [0, 1, '50,50 50,100'],
+    [-1, 0, '50,50 0,50'],
+  ] as const;
+  const lines = arms
+    .filter(([dx, dy]) => byCell.has(`${x + dx},${y + dy}`))
+    .map(([, , pts]) => `<polyline points="${pts}"/>`)
+    .join('');
+  return `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}<circle cx="50" cy="50" r="9"/></svg>`;
+}
+
+/** Place the chosen piece (or remove, with the eraser) on the cell under a pointer. */
+export function designerPaint(ctl: Controller, model: string, cell: HTMLElement): void {
+  const x = Number(cell.dataset.x);
+  const y = Number(cell.dataset.y);
+  const occupied = cell.classList.length > 1;
+  if (ctl.designerPiece) {
+    if (cell.classList.contains(`piece-${ctl.designerPiece}`)) return;
+    ctl.act({ kind: 'blueprintPlace', model, piece: ctl.designerPiece as PieceType, x, y });
+  } else if (occupied) ctl.act({ kind: 'blueprintRemove', model, x, y });
+  ctl.changed();
+}
+
 /** Right-click a placed piece to remove it, as on the map. */
 export function designerContext(ctl: Controller, model: string, t: HTMLElement): boolean {
-  const b = t.closest<HTMLElement>('button[data-x]');
+  const b = t.closest<HTMLElement>('.bpcell');
   if (!b) return false;
   ctl.act({ kind: 'blueprintRemove', model, x: Number(b.dataset.x), y: Number(b.dataset.y) });
   ctl.changed();

@@ -147,7 +147,7 @@ export const FUTURE_ROUNDS: readonly string[] = ['Series B', 'Series C', 'IPO'];
  * (Design doc: "Inside the agent"). One blueprint per model, shared by every agent running it.
  * Inference pieces change speed and cost, never the defect rate: smarter comes from training.
  */
-export type PieceType = 'tokenizer' | 'prefill' | 'kvCache' | 'decode' | 'draftModel' | 'sampler';
+export type PieceType = 'tokenizer' | 'prefill' | 'kvCache' | 'decode' | 'draftModel' | 'sampler' | 'cable';
 
 export interface PieceDef {
   name: string;
@@ -164,14 +164,14 @@ export interface PieceDef {
 export const PIECES: Record<PieceType, PieceDef> = {
   tokenizer: {
     name: 'Tokenizer',
-    summary: 'Turns the task into tokens. Every blueprint starts here; it must touch a prefill.',
+    summary: 'Turns the task into tokens. Every blueprint starts here; cable it to a prefill.',
     reality: 'Models read tokens, not letters: chunks of text such as "auto" or "nation", each mapped to a number.',
     max: 1,
     required: true,
   },
   prefill: {
     name: 'Prefill',
-    summary: 'Reads the whole prompt at once. Each extra prefill touching the blueprint splits the work: faster, but more compute.',
+    summary: 'Reads the whole prompt at once. Each extra prefill cabled into the blueprint splits the work: faster, but more compute.',
     reality:
       'Before writing anything, the model processes every prompt token in one parallel pass. It is compute-heavy, which is why long prompts are slow to start.',
     max: 3,
@@ -179,7 +179,7 @@ export const PIECES: Record<PieceType, PieceDef> = {
   },
   kvCache: {
     name: 'KV cache',
-    summary: 'Touching the decode loop, it halves decode time. Memory chips draw extra power.',
+    summary: 'Cabled to the decode loop, it halves decode time. Memory chips draw extra power.',
     reality:
       'Each new token attends to every earlier one. The KV cache keeps those earlier results so they are not recomputed for every token: faster, but it fills GPU memory.',
     max: 1,
@@ -187,7 +187,7 @@ export const PIECES: Record<PieceType, PieceDef> = {
   },
   decode: {
     name: 'Decode loop',
-    summary: 'Writes the answer one token at a time. Needs a prefill (or a chain to one) and a sampler touching it. Only one: decoding is sequential.',
+    summary: 'Writes the answer one token at a time. Cable it to a prefill and to the sampler. Only one: decoding is sequential.',
     reality:
       'Generation is a loop: predict one token, append it, predict the next. Each step depends on the previous one, so it cannot be split across parallel units.',
     max: 1,
@@ -195,7 +195,7 @@ export const PIECES: Record<PieceType, PieceDef> = {
   },
   draftModel: {
     name: 'Draft model',
-    summary: 'Speculative decoding: touching the decode loop, it makes decode faster for some extra compute.',
+    summary: 'Speculative decoding: cabled to the decode loop, it makes decode faster for some extra compute.',
     reality:
       'A small, fast model guesses the next few tokens and the big model checks them all in one pass. Right guesses come almost free; wrong ones are thrown away.',
     max: 1,
@@ -203,16 +203,25 @@ export const PIECES: Record<PieceType, PieceDef> = {
   },
   sampler: {
     name: 'Sampler',
-    summary: 'Picks each next token. Must touch the decode loop.',
+    summary: 'Picks each next token. Cable it to the decode loop.',
     reality:
       'The model outputs a probability for every possible token; the sampler picks one. Temperature sets how adventurous the pick is.',
     max: 1,
     required: true,
   },
+  cable: {
+    name: 'Cable',
+    summary:
+      'Connects pieces, like power and compute lines outside: touching cables form one link, and every piece next to it joins. Pieces that only touch each other are not connected.',
+    reality:
+      'Inside a real model server, each stage hands its tensors to the next through GPU memory and the links between chips. Moving data is often the real bottleneck, not the maths.',
+    max: 40,
+    required: false,
+  },
 };
 
-export const BLUEPRINT_WIDTH = 6;
-export const BLUEPRINT_HEIGHT = 3;
+export const BLUEPRINT_WIDTH = 8;
+export const BLUEPRINT_HEIGHT = 5;
 
 /** What a blueprint does to an agent's numbers (all relative to the model's spec sheet). */
 export const BLUEPRINT_TUNING = {
@@ -236,12 +245,15 @@ export interface PlacedPiece {
   y: number;
 }
 
-/** Every model starts with the plainest working pipeline: tokenizer → prefill → decode → sampler. */
+/** Every model starts with the plainest working pipeline, cabled in a row: tokenizer → prefill → decode → sampler. */
 export const DEFAULT_BLUEPRINT: readonly PlacedPiece[] = [
-  { piece: 'tokenizer', x: 0, y: 1 },
-  { piece: 'prefill', x: 1, y: 1 },
-  { piece: 'decode', x: 2, y: 1 },
-  { piece: 'sampler', x: 3, y: 1 },
+  { piece: 'tokenizer', x: 0, y: 2 },
+  { piece: 'cable', x: 1, y: 2 },
+  { piece: 'prefill', x: 2, y: 2 },
+  { piece: 'cable', x: 3, y: 2 },
+  { piece: 'decode', x: 4, y: 2 },
+  { piece: 'cable', x: 5, y: 2 },
+  { piece: 'sampler', x: 6, y: 2 },
 ];
 
 /**

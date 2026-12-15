@@ -91,7 +91,7 @@ dd.ok { color: var(--accent); }
 /* Windows over the map: funding rounds, model designer */
 #modal { position: fixed; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
 #modal[hidden] { display: none; }
-.modalbox { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; width: min(860px, 100%); max-height: 100%; overflow-y: auto; }
+.modalbox { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; width: min(980px, 100%); max-height: 100%; overflow-y: auto; }
 .modalhead { display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 .modalhead h2 { margin: 0; font-size: 16px; flex: 1; }
 .modalhead .row { flex: 2; }
@@ -108,13 +108,20 @@ ol.rounds { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-d
 .round .pitch { margin-top: 3px; }
 .round .pitch .num { float: right; font-variant-numeric: tabular-nums; }
 .round .unlocks { color: var(--muted); font-size: 12px; margin-top: 3px; }
-.designer { display: grid; grid-template-columns: 150px 1fr 220px; gap: 14px; margin-top: 8px; }
+.designer { display: grid; grid-template-columns: 150px minmax(0, 1fr) 210px; gap: 14px; margin-top: 8px; }
 .palette { display: flex; flex-direction: column; gap: 4px; }
 .palette button .muted { float: right; margin-left: 6px; }
 .designer > * { min-width: 0; }
 .bpgrid { display: grid; gap: 4px; }
-.bpcell { aspect-ratio: 1.4; min-height: 44px; text-align: center; font-size: 11px; padding: 2px; background: #181b20; border-style: dashed; }
+.bpgrid { touch-action: none; user-select: none; }
+.bpcell { aspect-ratio: 1.15; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; padding: 2px; background: #181b20; border: 1px dashed var(--border); border-radius: 4px; cursor: pointer; }
 .bpcell[class*='piece-'] { border-style: solid; color: #111; font-weight: 600; }
+.bpcell.piece-cable { background: #181b20; border-style: dashed; padding: 0; }
+.bpcell.piece-cable svg { width: 100%; height: 100%; }
+.bpcell.piece-cable polyline { stroke: #6ec3e7; stroke-width: 10; fill: none; vector-effect: non-scaling-stroke; stroke-width: 4px; }
+.bpcell.piece-cable circle { fill: #6ec3e7; }
+.palette button.piece-cable { background: #233746; color: var(--text); }
+.palette button.piece-cable .muted { color: var(--muted); }
 .bpflow { font-size: 11px; margin-top: 4px; }
 .bpissues { margin: 8px 0; padding-left: 18px; }
 p.bpissues { padding-left: 0; }
@@ -135,7 +142,8 @@ table.bpstats td { padding: 2px 6px 2px 0; }
   .designer { grid-template-columns: minmax(0, 1fr); }
   .modalbox { padding: 10px; }
   table.bpstats { font-size: 11px; }
-  .bpcell { min-height: 38px; font-size: 10px; }
+  .bpcell { font-size: 9px; }
   .palette { flex-direction: row; flex-wrap: wrap; }
   .modalhead { flex-wrap: wrap; }
 }
+.palette button.piece-cable, .palette button.piece-cable .muted { color: var(--text); }
