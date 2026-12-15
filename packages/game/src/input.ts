@@ -42,6 +42,10 @@ export class MapInput {
     const cam = scene.cameras.main;
     scene.input.mouse?.disableContextMenu();
     scene.input.addPointer(1);
+    // Runs before Phaser sees a new touch: frees pointers whose lift Phaser never saw.
+    const sync = (ev: TouchEvent) => this.dropStaleTouches(ev);
+    window.addEventListener('touchstart', sync, { capture: true, passive: true });
+    scene.events.once('shutdown', () => window.removeEventListener('touchstart', sync, { capture: true }));
     scene.input.on('pointermove', (p: Phaser.Input.Pointer) => (p.wasTouch ? this.onTouchMove(p) : this.onMove(p)));
     scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => (p.wasTouch ? this.onTouchDown(p) : this.onDown(p)));
     scene.input.on('pointerup', (p: Phaser.Input.Pointer) => {
@@ -225,6 +229,33 @@ export class MapInput {
     const tool = this.ctl.tool;
     if (tool.kind === 'place') return tool.type === 'belt' || isLine(tool.type);
     return tool.kind === 'remove' || tool.kind === 'clearJam' || tool.kind === 'move';
+  }
+
+  /**
+   * A finger lifted from a part of the page that was rebuilt while it was down (a panel or window
+   * redrawn under the finger) never reports its lift to Phaser, so Phaser thinks it is still down.
+   * That ghost finger turns every later tap into a pinch and, with two ghosts, Phaser has no free
+   * pointer left. On each new touch, drop every pointer the browser no longer lists as touching.
+   */
+  private dropStaleTouches(ev: TouchEvent): void {
+    const live = new Set(Array.from(ev.touches, (t) => t.identifier));
+    let dropped = false;
+    for (const q of this.scene.input.manager.pointers) {
+      if (!q.active || !q.wasTouch || live.has(q.identifier)) continue;
+      q.active = false;
+      q.isDown = false;
+      q.primaryDown = false;
+      q.buttons = 0;
+      dropped = true;
+    }
+    if (dropped && this.touches().length === 0) {
+      if (this.dragging || this.pinch || this.panning) this.ctl.endGesture();
+      this.pendingTouch = null;
+      this.pinch = null;
+      this.panning = null;
+      this.dragging = null;
+      this.lastPainted = null;
+    }
   }
 
   private onTouchDown(p: Phaser.Input.Pointer): void {

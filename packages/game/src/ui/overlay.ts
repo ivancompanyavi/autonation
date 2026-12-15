@@ -50,8 +50,31 @@ export function mountOverlay(ctl: Controller): () => void {
     const html = !o ? '' : o.kind === 'rounds' ? roundsHtml(ctl) : designerHtml(ctl, o.model);
     el.hidden = !o;
     if (html !== shown) {
-      el.innerHTML = `<div class="modalbox">${html}</div>`;
+      patch(el, `<div class="modalbox">${html}</div>`);
       shown = html;
     }
   };
+}
+
+/**
+ * Updates `el` to `html` but keeps every top-level part of the window that did not change, so a
+ * button under a finger (such as ✕) is not swapped out while the window's numbers tick.
+ */
+function patch(el: HTMLElement, html: string): void {
+  const next = document.createElement('div');
+  next.innerHTML = html;
+  const oldBox = el.firstElementChild;
+  const newBox = next.firstElementChild!;
+  if (!oldBox || oldBox.className !== newBox.className) {
+    el.replaceChildren(newBox);
+    return;
+  }
+  const olds = Array.from(oldBox.children);
+  const news = Array.from(newBox.children);
+  news.forEach((n, i) => {
+    const o = olds[i];
+    if (!o) oldBox.append(n);
+    else if (!o.isEqualNode(n)) o.replaceWith(n);
+  });
+  olds.slice(news.length).forEach((o) => o.remove());
 }
