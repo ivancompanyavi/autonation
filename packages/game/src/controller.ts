@@ -59,7 +59,7 @@ export class Controller {
   /** Which window is open over the map, if any. */
   overlay: { kind: 'rounds' } | { kind: 'designer'; model: ModelId } | null = null;
   /** model designer: the piece the next tap places (null: tap removes) */
-  designerPiece: string | null = 'prefill';
+  designerPiece: string | null = 'cable';
   private lastTap: { x: number; y: number; at: number } | null = null;
   /** rolling per-minute input/output averages, sampled from the sim */
   readonly rates = new FlowRates();
