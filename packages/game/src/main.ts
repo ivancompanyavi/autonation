@@ -6,7 +6,7 @@ import { mountUI } from './ui';
 const controller = new Controller();
 controller.say('Welcome to Autonation. Investors want AI. Start with a coal mine, or press "Sample line".');
 if (matchMedia('(pointer: coarse)').matches)
-  controller.say('On touch: tap to use a tool, two fingers to pan and zoom. Rotate and Undo are at the start of the tool bar.');
+  controller.say('On touch: tap to use a tool, drag to pan, pinch to zoom (or the + − buttons). Rotate and Undo are at the start of the tool bar.');
 mountUI(controller);
 
 const parent = document.getElementById('game')!;

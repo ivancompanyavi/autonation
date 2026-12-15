@@ -147,3 +147,8 @@ table.bpstats td { padding: 2px 6px 2px 0; }
   .modalhead { flex-wrap: wrap; }
 }
 .palette button.piece-cable, .palette button.piece-cable .muted { color: var(--text); }
+
+/* Zoom buttons over the map */
+.zoomctl { position: absolute; right: 8px; bottom: 8px; display: flex; flex-direction: column; gap: 6px; z-index: 2; }
+.zoomctl button { width: 36px; height: 36px; padding: 0; text-align: center; font-size: 18px; line-height: 1; background: #262a32dd; }
+@media (pointer: coarse) { .zoomctl button { width: 44px; height: 44px; font-size: 20px; } }

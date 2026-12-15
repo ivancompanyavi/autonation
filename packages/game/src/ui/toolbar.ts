@@ -41,8 +41,8 @@ export function mountToolbar(ctl: Controller): () => void {
   const hint = document.createElement('p');
   hint.className = 'hint';
   hint.innerHTML = matchMedia('(pointer: coarse)').matches
-    ? 'Tap: use tool<br>Drag: paint belts and lines<br>Inspect: drag to pan<br>Two fingers: pan and pinch to zoom<br>Remove tool: delete things'
-    : 'Left click: use tool<br>Right click: remove (while building: stop building)<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>Ctrl/Cmd+Z: undo<br>WASD / middle drag: pan<br>Wheel: zoom';
+    ? 'Tap: use tool<br>Drag: pan the map (paints with belts, lines, Remove and Move)<br>Two fingers: pan and pinch to zoom<br>Flick to glide · + − ⤢ buttons zoom<br>Remove tool: delete things'
+    : 'Left click: use tool<br>Right click: remove (while building: stop building)<br>Move (M): drag a box or click a building, then drag it; arrows nudge<br>Drag: paint belts and lines<br>R: rotate · P: pause<br>Ctrl/Cmd+Z: undo<br>WASD / middle drag: pan<br>Wheel or trackpad pinch: zoom at the pointer';
   toolbar.append(modelHeading, modelSelect, hint);
 
 
