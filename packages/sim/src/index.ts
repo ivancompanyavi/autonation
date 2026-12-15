@@ -18,5 +18,18 @@ export {
   type MachineView,
   type NetworkUsage,
   type PortView,
+  fundingRounds,
+  currentRound,
+  type FundingRoundView,
+  modelDesigner,
+  type ModelDesignerView,
+  type AgentNumbers,
 } from './inspect';
+export {
+  checkBlueprint,
+  blueprintEffect,
+  modelDesignerUnlocked,
+  type BlueprintCheck,
+  type BlueprintEffect,
+} from './blueprint';
 export { portsOf, type Port } from './ports';

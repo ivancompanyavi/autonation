@@ -1,4 +1,4 @@
-import type { ModelId } from './config';
+import type { ModelId, PieceType, PlacedPiece } from './config';
 
 /** 0 = north, 1 = east, 2 = south, 3 = west */
 export type Dir = 0 | 1 | 2 | 3;
@@ -123,6 +123,12 @@ export type Action = (
     }
   /** Revert the last undo step: the map goes back to how it was before that step's build actions. */
   | { kind: 'undo' }
+  /** Model designer: edit a model's draft blueprint, then apply it to every agent running that model. */
+  | { kind: 'blueprintPlace'; model: ModelId; piece: PieceType; x: number; y: number }
+  | { kind: 'blueprintRemove'; model: ModelId; x: number; y: number }
+  | { kind: 'blueprintApply'; model: ModelId }
+  /** Throw the draft away: it goes back to the applied blueprint. */
+  | { kind: 'blueprintDiscard'; model: ModelId }
 ) & {
   /**
    * Build actions that share a group (e.g. every cell of one belt drag) form one undo step.
@@ -150,6 +156,14 @@ export interface Stats {
   defectiveProduced: number;
 }
 
+/** How a model's agents run (Design doc: "Inside the agent"). */
+export interface ModelBlueprint {
+  /** what every agent running the model uses */
+  applied: PlacedPiece[];
+  /** the player's edits, not yet applied (absent: same as applied) */
+  draft?: PlacedPiece[];
+}
+
 /** The whole game state. Plain JSON: saving = JSON.stringify, loading = JSON.parse. */
 export interface GameState {
   version: 1;
@@ -164,5 +178,7 @@ export interface GameState {
   completedResearch: string[];
   training: TrainingRun | null;
   milestonesReached: number[];
+  /** blueprints the player has edited, by model; a model missing here runs the default blueprint */
+  blueprints: Record<ModelId, ModelBlueprint>;
   stats: Stats;
 }

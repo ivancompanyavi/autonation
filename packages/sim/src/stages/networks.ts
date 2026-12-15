@@ -14,7 +14,7 @@ export function stageNetworks(w: World, layout: Layout): void {
     for (const id of n.machines) {
       const m = ent[id] as MachineEntity;
       if (isBurner(m.type) && m.burn > 0) supply += BUILDINGS[m.type].supplies!.amount;
-      demand += powerDemand(m);
+      demand += powerDemand(m, w.state);
     }
     return netInfo('powerLine', index, n, supply, demand);
   });
@@ -35,7 +35,7 @@ export function stageNetworks(w: World, layout: Layout): void {
         const pRatio = pIdx === undefined ? 0 : power[pIdx]!.ratio;
         supply += supplies.amount * pRatio;
       }
-      demand += computeDemand(m);
+      demand += computeDemand(m, w.state);
     }
     return netInfo('computeLine', index, n, supply, demand);
   });

@@ -1,5 +1,6 @@
 /** Player actions other than move and undo: build, remove, rotate, models, training, clearing jams. */
-import { MODELS, RESEARCH, modelOrder, type ModelId } from './config';
+import { MILESTONES, MODELS, PIECES, RESEARCH, modelOrder, type ModelId, type PieceType } from './config';
+import { checkBlueprint, editableBlueprint, inBlueprint, modelDesignerUnlocked } from './blueprint';
 import { isAgent, isLine, sizeOf } from './entities';
 import { opposite, rotateCW } from './grid';
 import { move } from './move';
@@ -52,7 +53,63 @@ export function applyAction(w: World, a: Action): void {
     case 'startTraining': return startTraining(w, a.research, a.x, a.y);
     case 'clearJam': return clearJam(w, a.x, a.y);
     case 'move': return move(w, a);
+    case 'blueprintPlace': return blueprintPlace(w, a.model, a.piece, a.x, a.y);
+    case 'blueprintRemove': {
+      if (!designerReady(w, a.model)) return;
+      const bp = editableBlueprint(w.state, a.model);
+      bp.draft = bp.draft!.filter((p) => p.x !== a.x || p.y !== a.y);
+      return;
+    }
+    case 'blueprintApply': return blueprintApply(w, a.model);
+    case 'blueprintDiscard': {
+      if (!designerReady(w, a.model)) return;
+      const bp = editableBlueprint(w.state, a.model);
+      delete bp.draft;
+      return;
+    }
   }
+}
+
+function designerReady(w: World, model: ModelId): boolean {
+  if (!modelDesignerUnlocked(w.state)) {
+    w.emit('warn', 'The model designer opens when you close the Series A round.');
+    return false;
+  }
+  if (!w.state.unlockedModels.includes(model)) {
+    w.emit('warn', `Model ${model} is not available yet.`);
+    return false;
+  }
+  return true;
+}
+
+function blueprintPlace(w: World, model: ModelId, piece: PieceType, x: number, y: number): void {
+  if (!designerReady(w, model)) return;
+  const def = PIECES[piece];
+  if (!def) return w.emit('warn', `Unknown piece ${piece}.`);
+  if (!inBlueprint(x, y)) return w.emit('warn', 'Outside the blueprint.');
+  const bp = editableBlueprint(w.state, model);
+  const draft = bp.draft!.filter((p) => p.x !== x || p.y !== y);
+  const same = draft.filter((p) => p.piece === piece).length;
+  if (same >= def.max) {
+    return w.emit(
+      'warn',
+      piece === 'decode'
+        ? 'Only one decode loop: decoding is sequential, each token waits for the one before, so a second loop cannot help.'
+        : `A blueprint holds at most ${def.max} ${def.name.toLowerCase()}${def.max > 1 ? 's' : ''}.`,
+    );
+  }
+  draft.push({ piece, x, y });
+  bp.draft = draft;
+}
+
+function blueprintApply(w: World, model: ModelId): void {
+  if (!designerReady(w, model)) return;
+  const bp = editableBlueprint(w.state, model);
+  const check = checkBlueprint(bp.draft!);
+  if (!check.valid) return w.emit('warn', `Model ${model} can't run this blueprint: ${check.errors[0]}`);
+  bp.applied = bp.draft!;
+  delete bp.draft;
+  w.emit('success', `Model ${model} redeployed with the new blueprint. Same model, new speed: no training needed.`);
 }
 
 export function nextModel(w: World, current: ModelId): ModelId | undefined {
@@ -132,11 +189,15 @@ export function startTraining(w: World, researchId: string, x: number, y: number
   if (w.state.training) return w.emit('warn', 'A training run is already in progress.');
   if (w.state.completedResearch.includes(r.id)) return w.emit('warn', `${r.name} is already done.`);
   if (!w.state.milestonesReached.includes(r.requiresMilestone))
-    return w.emit('warn', `${r.name} needs milestone ${r.requiresMilestone} first.`);
+    return w.emit('warn', `${r.name} needs the ${roundOf(r.requiresMilestone)} round closed first.`);
   if (!w.computeNetworkAt(x, y))
     return w.emit('warn', 'Pick a compute line or server to train on.');
   w.state.training = { research: r.id, x, y, progress: 0 };
   w.emit('info', `${r.name} started. Production will slow while the GPUs dream.`);
+}
+
+function roundOf(milestone: number): string {
+  return MILESTONES.find((m) => m.index === milestone)?.round ?? `milestone ${milestone}`;
 }
 
 export function clearJam(w: World, x: number, y: number): void {

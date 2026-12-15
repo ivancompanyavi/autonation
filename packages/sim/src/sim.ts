@@ -31,6 +31,7 @@ export function createState(seed: number, width = MAP_WIDTH, height = MAP_HEIGHT
     completedResearch: [],
     training: null,
     milestonesReached: [],
+    blueprints: {},
     stats: {
       produced: {},
       shipped: 0,
@@ -62,7 +63,9 @@ export class Sim {
   }
 
   static deserialize(json: string): Sim {
-    return new Sim(JSON.parse(json) as GameState);
+    const state = JSON.parse(json) as GameState;
+    state.blueprints ??= {}; // saves from before the model designer
+    return new Sim(state);
   }
 
   // ---------------------------------------------------------------- time
@@ -189,11 +192,12 @@ export class Sim {
     return this.w.newestModel();
   }
 
-  milestoneProgress(): { index: number; name: string; count: number; target: number } | null {
+  /** The pitch of the next funding round to close, or null when every round in this build is closed. */
+  milestoneProgress(): { index: number; round: string; name: string; count: number; target: number } | null {
     const next = MILESTONES.find((m) => !this.state.milestonesReached.includes(m.index));
     if (!next) return null;
     const count = next.afterModel ? (this.state.stats.shippedSince[next.afterModel] ?? 0) : this.state.stats.shipped;
-    return { index: next.index, name: next.name, count, target: next.features };
+    return { index: next.index, round: next.round, name: next.name, count, target: next.features };
   }
 
   availableResearch(): string[] {
