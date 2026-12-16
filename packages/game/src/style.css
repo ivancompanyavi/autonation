@@ -287,5 +287,9 @@ dt { color: var(--muted); }
   #toolbar { margin: 4px 6px; padding: 6px; }
   #toolbar::before { display: none; }
   #side > section { transform: none; }
-  #log { margin: 0 6px 4px; }
+  #log { margin: 0 6px 4px; padding: 4px 10px 4px 30px; font-size: 14px; line-height: 17px; }
+  #log .tick { font-size: 13px; }
+}
+@media (max-width: 820px) and (min-height: 501px) {
+  #app { grid-template-rows: auto 1fr auto 52px 32vh; }
 }
