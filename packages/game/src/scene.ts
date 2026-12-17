@@ -26,7 +26,7 @@ export class GameScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.ctl.sim.state;
     const cam = this.cameras.main;
-    cam.setBackgroundColor('#101216');
+    cam.setBackgroundColor('#c4aa80');
     cam.setBounds(-CELL * 8, -CELL * 8, width * CELL + CELL * 16, height * CELL + CELL * 16);
     cam.setZoom(1.2);
     cam.centerOn(14 * CELL, 9 * CELL);
