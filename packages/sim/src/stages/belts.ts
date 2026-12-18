@@ -1,7 +1,7 @@
 /** Stage 3: belts move items, and deliver them to machines at their input ports. */
-import { BELT_TIERS, BUILDINGS, FAKE_GREEN_NARRATION } from '../config';
+import { BELT_TIERS, BUILDINGS, FAKE_GREEN_NARRATION, HUMANS } from '../config';
 import { narrateOnce } from '../tutorial';
-import { inputCapacity, inputKind } from '../entities';
+import { acceptsKind, inputCapacity } from '../entities';
 import { DX, DY, opposite } from '../grid';
 import type { Layout } from '../layout';
 import type { BeltEntity, Item, MachineEntity } from '../types';
@@ -39,12 +39,12 @@ export function advanceBelt(w: World, b: BeltEntity, layout: Layout, visited: Se
     return;
   }
   const m = target as MachineEntity;
-  // Only a belt on the outside cell of an input port, pointing into it, delivers.
+  // Only a belt on the outside cell of an input (or coffee) port, pointing into it, delivers.
   const port = layout.ports
     .get(m.id)!
-    .find((p) => p.kind === 'in' && p.ox === b.x && p.oy === b.y && b.dir === opposite(p.side));
+    .find((p) => (p.kind === 'in' || p.kind === 'coffee') && p.ox === b.x && p.oy === b.y && b.dir === opposite(p.side));
   if (!port) return;
-  if (accept(w, m, b.item)) {
+  if (port.kind === 'coffee' ? acceptCoffee(m, b.item) : accept(w, m, b.item)) {
     w.count(m, 'in', b.item.kind);
     b.item = null;
     b.progress = 0;
@@ -59,7 +59,7 @@ export function accept(w: World, m: MachineEntity, item: Item): boolean {
     w.state.stats.trashed++;
     return true;
   }
-  if (inputKind(m.type) !== item.kind) return false;
+  if (!acceptsKind(m.type, item.kind)) return false;
   if (def.sink === 'ship') {
     ship(w);
     return true;
@@ -81,6 +81,13 @@ export function accept(w: World, m: MachineEntity, item: Item): boolean {
   }
   if (m.input.length >= inputCapacity(m)) return false;
   m.input.push(item);
+  return true;
+}
+
+/** A desk takes coffee at its coffee port while it has room for another cup. */
+function acceptCoffee(m: MachineEntity, item: Item): boolean {
+  if (item.kind !== 'coffee' || !m.coffee || m.coffee.length >= HUMANS.coffeeBuffer) return false;
+  m.coffee.push(item);
   return true;
 }
 

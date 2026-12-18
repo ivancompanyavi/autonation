@@ -3,7 +3,7 @@ import type { ModelId, PieceType, PlacedPiece } from './config';
 /** 0 = north, 1 = east, 2 = south, 3 = west */
 export type Dir = 0 | 1 | 2 | 3;
 
-export type ItemKind = 'coal' | 'data' | 'code' | 'feature';
+export type ItemKind = 'coal' | 'data' | 'code' | 'feature' | 'ticket' | 'coffee';
 
 export interface Item {
   id: number;
@@ -29,6 +29,12 @@ export type BuildingType =
   | 'assembler'
   | 'shipIt'
   | 'trash'
+  | 'consultancy'
+  | 'coffeeMachine'
+  | 'ticketBoard'
+  | 'devDesk'
+  | 'copilotDesk'
+  | 'seniorDesk'
   | 'belt';
 
 export type LineType = 'powerLine' | 'computeLine';
@@ -72,8 +78,12 @@ export interface MachineEntity extends Base {
   running: boolean;
   /** items consumed by the current cycle */
   working: Item[];
-  /** generator: ticks of burn left */
+  /** generator: ticks of burn left; human desks: ticks of coffee left */
   burn: number;
+  /** coffee waiting to be drunk (human desks only) */
+  coffee?: Item[];
+  /** an agent with a human approver: a person signs off every item it makes (Design: humans to AI) */
+  approver?: boolean;
   /** round-robin cursor over output belts */
   rr: number;
   /** true while the assembler refuses a defective block at its input */
@@ -87,7 +97,7 @@ export interface MachineEntity extends Base {
 }
 
 /** Why a machine is not working: the answer to "why is this idle?". */
-export type StallReason = 'jammed' | 'no-power' | 'no-compute' | 'blocked' | 'starved';
+export type StallReason = 'jammed' | 'no-staff' | 'no-power' | 'no-compute' | 'blocked' | 'starved';
 
 /**
  * Flow keys are item kinds, plus 'reject' for a reviewer's reject output.
@@ -106,7 +116,10 @@ export type Action = (
   | { kind: 'rotate'; x: number; y: number }
   | { kind: 'setModel'; x: number; y: number; model: ModelId }
   | { kind: 'upgrade'; x: number; y: number }
-  | { kind: 'upgradeAll' }
+  /** Climb one step of the human-to-AI ladder (LADDERS): the next step replaces this building in place. */
+  | { kind: 'automate'; x: number; y: number }
+  /** Go back down one step of the ladder: a human takes the job again. */
+  | { kind: 'rehire'; x: number; y: number }
   | { kind: 'startTraining'; research: string; x: number; y: number }
   | { kind: 'clearJam'; x: number; y: number }
   /** Move everything touching the rectangle (x0,y0)-(x1,y1), inclusive, by (dx, dy). */
@@ -158,6 +171,13 @@ export interface Stats {
   rejected: number;
   fakeGreenProduced: number;
   defectiveProduced: number;
+  /**
+   * Share of recent code written by humans, 0..1: a moving average over code blocks, each counted
+   * by how human its maker is (HUMAN_SHARE). Absent in saves from before humans.
+   */
+  humanWork?: number;
+  /** cups of coffee drunk */
+  coffeeDrunk?: number;
 }
 
 /** How a model's agents run (Design doc: "Inside the agent"). */
@@ -197,6 +217,11 @@ export interface GameState {
   /** blueprints the player has edited, by model; a model missing here runs the default blueprint */
   blueprints: Record<ModelId, ModelBlueprint>;
   tutorial: TutorialState;
+  /**
+   * A campaign game: buildings unlock round by round (BuildingDef.requiresMilestone). Absent: a
+   * sandbox, where everything the tutorial allows is buildable (tests, scenarios, old saves).
+   */
+  campaign?: boolean;
   stats: Stats;
   /** valuation, growth history and benchmarks (absent in saves from before them: filled on load) */
   company: CompanyState;

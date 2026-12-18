@@ -9,7 +9,7 @@ export function roundsHtml(ctl: Controller): string {
   const rows = fundingRounds(ctl.sim).map((r) => {
     const pct = r.target ? Math.round((100 * (r.count ?? 0)) / r.target) : 0;
     const pitch = r.pitch
-      ? `<div class="pitch">${r.pitch} <span class="num">${r.count}/${r.target}</span></div>` +
+      ? `<div class="pitch">${r.pitch}${r.maxHumans !== undefined ? `, with at most ${r.maxHumans} human${r.maxHumans === 1 ? '' : 's'} at work` : ''} <span class="num">${r.count}/${r.target}</span></div>` +
         (r.status === 'current' ? `<div class="bar"><div style="width:${pct}%"></div></div>` : '')
       : r.status === 'closed'
         ? '<div class="pitch muted">Where every company starts.</div>'
@@ -19,7 +19,7 @@ export function roundsHtml(ctl: Controller): string {
   });
   return (
     `<div class="modalhead"><h2>Funding rounds</h2><button data-close>✕</button></div>` +
-    `<p class="hint">Each round closes with a pitch: ship what the investors ask for. No deadlines; they will wait. They always do.</p>` +
+    `<p class="hint">Each round closes with a pitch: ship what the investors ask for. Later term sheets also cap how many humans may still work here. No deadlines; they will wait. They always do.</p>` +
     `<ol class="rounds">${rows.join('')}</ol>`
   );
 }

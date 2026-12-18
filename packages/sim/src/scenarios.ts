@@ -2,7 +2,7 @@ import type { ModelId } from './config';
 import { Sim } from './sim';
 import type { Action, Dir, LineType } from './types';
 
-const N: Dir = 0, E: Dir = 1, S: Dir = 2;
+const N: Dir = 0, E: Dir = 1, S: Dir = 2, W: Dir = 3;
 
 export interface BasicLineOptions {
   seed?: number;
@@ -100,7 +100,87 @@ export function basicLine(opts: BasicLineOptions = {}): Sim {
   return sim;
 }
 
-export { N, E, S };
+export { N, E, S, W };
+
+// ------------------------------------------------------------------ the Garage: humans only
+
+/** Grid positions of the Garage line's key machines: two developers, a senior reviewer, no AI, no power. */
+export const GARAGE_LINE = {
+  consultancy: { x: 2, y: 14 },
+  ticketBoard: { x: 2, y: 4 },
+  deskA: { x: 8, y: 4 },
+  deskB: { x: 8, y: 9 },
+  coffeeA: { x: 5, y: 5 },
+  coffeeB: { x: 5, y: 10 },
+  coffeeSenior: { x: 13, y: 6 },
+  senior: { x: 12, y: 9 },
+  trash: { x: 12, y: 12 },
+  assembler: { x: 15, y: 8 },
+  shipIt: { x: 20, y: 9 },
+} as const;
+
+export interface GarageLineOptions {
+  seed?: number;
+  /** false leaves out the coffee machines: the developers work tired */
+  coffee?: boolean;
+  /** false belts the developers straight to the assembler, without a senior reviewer */
+  reviewer?: boolean;
+}
+
+/**
+ * The Garage from the design doc ("From humans to AI"): a ticket board feeds two developer desks,
+ * each with its own coffee machine; a senior reviewer checks their code before the assembler.
+ */
+export function garageLineActions(opts: GarageLineOptions = {}): Action[] {
+  const G = GARAGE_LINE;
+  const coffee = opts.coffee ?? true;
+  const reviewer = opts.reviewer ?? true;
+  const a: Action[] = [
+    { kind: 'place', type: 'consultancy', ...G.consultancy, dir: E },
+    { kind: 'place', type: 'ticketBoard', ...G.ticketBoard, dir: E },
+    // Tickets: the board's top port feeds desk A along row 4; its bottom port runs down to desk B on row 9.
+    ...belts([[4, 4, E], [5, 4, E], [6, 4, E], [7, 4, E]]),
+    { kind: 'place', type: 'devDesk', ...G.deskA, dir: E },
+    ...belts([[4, 5, S], [4, 6, S], [4, 7, S], [4, 8, S], [4, 9, E], [5, 9, E], [6, 9, E], [7, 9, E]]),
+    { kind: 'place', type: 'devDesk', ...G.deskB, dir: E },
+  ];
+  if (coffee) {
+    a.push(
+      // Each desk's coffee port is on its south side: a belt pointing north brings the cups.
+      { kind: 'place', type: 'coffeeMachine', ...G.coffeeA, dir: E },
+      ...belts([[7, 5, E], [8, 5, N]]),
+      { kind: 'place', type: 'coffeeMachine', ...G.coffeeB, dir: E },
+      ...belts([[7, 10, E], [8, 10, N]]),
+    );
+  }
+  // Code: both desks join a trunk down column 10, then east along row 9.
+  a.push(...belts([[9, 4, E], [10, 4, S], [10, 5, S], [10, 6, S], [10, 7, S], [10, 8, S], [9, 9, E], [10, 9, E], [11, 9, E]]));
+  if (reviewer) {
+    a.push(
+      { kind: 'place', type: 'seniorDesk', ...G.senior, dir: E },
+      // Rejects leave south to a trash; the senior's coffee comes in from the north.
+      ...belts([[12, 10, S], [12, 11, S]]),
+      { kind: 'place', type: 'trash', ...G.trash, dir: S },
+    );
+    if (coffee) a.push({ kind: 'place', type: 'coffeeMachine', ...G.coffeeSenior, dir: W }, ...belts([[12, 7, S], [12, 8, S]]));
+  } else {
+    a.push(...belts([[12, 9, E]]));
+  }
+  a.push(
+    ...belts([[13, 9, E], [14, 9, E]]),
+    { kind: 'place', type: 'assembler', ...G.assembler, dir: E },
+    ...belts([[18, 9, E], [19, 9, E]]),
+    { kind: 'place', type: 'shipIt', ...G.shipIt, dir: E },
+  );
+  return a;
+}
+
+export function garageLine(opts: GarageLineOptions = {}): Sim {
+  const sim = Sim.create(opts.seed ?? 42);
+  for (const a of garageLineActions(opts)) sim.queue(a);
+  sim.applyPending();
+  return sim;
+}
 
 /** Copies of the basic line stacked 12 rows apart: a mid-size factory (5 copies ≈ 225 entities) for scale tests and the benchmark. */
 export function bigFactory(seed: number, copies = 5): Sim {

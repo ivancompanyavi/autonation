@@ -33,10 +33,10 @@ function runUntil(sim: Sim, max: number, pred: () => boolean): number {
   return -1;
 }
 
-/** Basic line → milestone 1 → model 2.0 training run → done. */
+/** Basic line → Series A (milestone 2, which unlocks the training run) → model 2.0 training run → done. */
 function trainedLine(): Sim {
   const sim = basicLine({ seed: 42 });
-  expect(runUntil(sim, 4000, () => sim.state.milestonesReached.includes(1))).toBeGreaterThan(0);
+  expect(runUntil(sim, 16_000, () => sim.state.milestonesReached.includes(2))).toBeGreaterThan(0);
   sim.queue({ kind: 'startTraining', research: 'train-2.0', ...L.computeCell });
   expect(runUntil(sim, 5000, () => sim.state.unlockedModels.includes('2.0'))).toBeGreaterThan(0);
   return sim;
@@ -57,9 +57,11 @@ describe('acceptance criteria', () => {
     expect(assemblerInputItem(sim)?.defective).toBe(true);
   });
 
-  it('after the 2.0 training run, "Upgrade all" jams the assembler on a fake-green block within 2,000 ticks', () => {
+  it('after the 2.0 training run, upgrading every agent to 2.0 jams the assembler on a fake-green block within 2,000 ticks', () => {
     const sim = trainedLine();
-    sim.queue({ kind: 'upgradeAll' });
+    // "Upgrade all" is gone (Ivan, Dec 18): upgrades are manual, one agent at a time.
+    sim.queue({ kind: 'upgrade', ...L.coder });
+    sim.queue({ kind: 'upgrade', ...L.reviewer });
     sim.step();
     expect((sim.entityAt(L.coder.x, L.coder.y) as MachineEntity).model).toBe('2.0');
     expect((sim.entityAt(L.reviewer.x, L.reviewer.y) as MachineEntity).model).toBe('2.0');
@@ -85,7 +87,7 @@ describe('acceptance criteria', () => {
 
   it('during the training run every agent on that compute network slows to its supply ratio, and recovers after', () => {
     const sim = basicLine({ seed: 42 });
-    runUntil(sim, 4000, () => sim.state.milestonesReached.includes(1));
+    runUntil(sim, 16_000, () => sim.state.milestonesReached.includes(2));
     const coder = sim.entityAt(L.coder.x, L.coder.y)!;
     const reviewer = sim.entityAt(L.reviewer.x, L.reviewer.y)!;
     expect(sim.machineSpeed(coder.id)).toBe(1);
@@ -105,7 +107,7 @@ describe('acceptance criteria', () => {
   });
 
   it("halving a power network's supply doubles every machine's cycle time; the coal mine is unaffected", () => {
-    // Each generator has its own coal mine. Demand: 4 assemblers (20 MW) + 1 data mine (1 MW).
+    // Each generator has its own coal mine. Demand: 4 servers (12 MW) + 1 data mine (1 MW).
     function build(generators: number): Sim {
       const sim = Sim.create(1);
       const a: Action[] = [];
@@ -119,7 +121,8 @@ describe('acceptance criteria', () => {
         a.push({ kind: 'place', type: 'trash', x: 2, y: y + 3, dir: 2 });
       }
       for (let y = 0; y < 20; y++) a.push({ kind: 'place', type: 'powerLine', x: 5, y });
-      for (let i = 0; i < 4; i++) a.push({ kind: 'place', type: 'assembler', x: 6, y: i * 3, dir: 1 });
+      // Facing south, a server's power port is on its west side, on the line.
+      for (let i = 0; i < 4; i++) a.push({ kind: 'place', type: 'server', x: 6, y: i * 3, dir: 2 });
       a.push({ kind: 'place', type: 'dataMine', x: 6, y: 13, dir: 1 });
       a.push({ kind: 'place', type: 'powerLine', x: 6, y: 12 }); // its power port faces north
       a.push({ kind: 'place', type: 'belt', x: 8, y: 13, dir: 1 });

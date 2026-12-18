@@ -6,10 +6,14 @@ import { MILESTONES, RESEARCH } from '../config';
 import type { World } from '../world';
 import { checkTutorial } from '../tutorial';
 import { updateCompany } from '../company';
+import { burnCoffee } from '../humans';
 import { isBurner } from './generation';
 
 export function stageConsumption(w: World): void {
-  for (const m of w.layout().machines) if (isBurner(m.type) && m.burn > 0) m.burn--;
+  for (const m of w.layout().machines) {
+    if (isBurner(m.type) && m.burn > 0) m.burn--;
+    burnCoffee(m);
+  }
 
   const t = w.state.training;
   if (t) {
@@ -34,7 +38,9 @@ export function stageConsumption(w: World): void {
     const count = ms.afterModel
       ? w.state.stats.shippedSince[ms.afterModel]
       : w.state.stats.shipped;
-    if (count !== undefined && count >= ms.features) {
+    // The term sheet: the round only closes once few enough humans are at work.
+    const humansOk = ms.maxHumans === undefined || humansAtWork(w) <= ms.maxHumans;
+    if (count !== undefined && count >= ms.features && humansOk) {
       w.state.milestonesReached.push(ms.index);
       const unlocks = ms.unlocks.length ? ` Unlocked: ${ms.unlocks.join(', ')}.` : '';
       w.emit('success', `${ms.round} round closed: ${ms.name}.${unlocks}`);
@@ -44,4 +50,9 @@ export function stageConsumption(w: World): void {
 
   checkTutorial(w);
   updateCompany(w);
+}
+
+/** Humans with a seat right now: what an investor's term sheet counts. */
+export function humansAtWork(w: World): number {
+  return w.staffing().seated.size;
 }

@@ -1,4 +1,4 @@
-/** Company actions: upgrade all, training run, save/load, sample line, new game. */
+/** Company actions: training run, save/load, sample line, new game. Upgrades are manual, one agent at a time (Ivan, Dec 18). */
 import { modelDesignerUnlocked } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { $ } from './format';
@@ -17,8 +17,6 @@ export function mountCompany(ctl: Controller): () => void {
     row.append(b);
     return b;
   };
-  const upgradeAll = mk('Upgrade all', () => ctl.act({ kind: 'upgradeAll' }));
-  upgradeAll.title = 'Switch every agent to the newest model. Surely fine.';
   const train = mk('Start training run…', () => {
     ctl.setTool({ kind: 'train' });
     ctl.say('Click a compute line or server: that network will train the next model.');

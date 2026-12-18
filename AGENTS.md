@@ -28,7 +28,7 @@ The graphics will be replaced over time, so no behaviour may live in them.
 - Deterministic: fixed 20 ticks/s, no `Math.random()` (use the seeded RNG in state), no clock. Same seed + same actions = same result.
 - `GameState` stays plain JSON (save = `JSON.stringify`). Derived data (layouts, networks, rates) is rebuilt, never saved.
 - The per-tick stage order in `Sim.step()` is part of the contract; don't reorder it.
-- Out of MVP scope unless the design doc says otherwise: solar, wind, nuclear, batteries, water, higher tiers, startups, humans, lawsuits, extra quirks.
+- Out of MVP scope unless the design doc says otherwise: solar, wind, nuclear, batteries, water, higher tiers, startups, lawsuits, extra quirks. (Humans are in: the game starts all-human and hands jobs to AI round by round.)
 
 ## Working
 

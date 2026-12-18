@@ -41,7 +41,7 @@ describe('undo', () => {
     const L = BASIC_LINE;
     sim.queue({ kind: 'remove', x: L.trash.x, y: L.trash.y });
     sim.queue({ kind: 'rotate', x: L.coder.x, y: L.coder.y });
-    sim.queue({ kind: 'upgradeAll' });
+    sim.queue({ kind: 'upgrade', x: L.reviewer.x, y: L.reviewer.y });
     sim.queue({ kind: 'move', x0: L.server.x, y0: L.server.y, x1: L.server.x, y1: L.server.y, dx: 0, dy: -2 });
     sim.applyPending();
     expect(layout(sim)).not.toEqual(original);

@@ -3,7 +3,7 @@
  * it changes no item, cycle or network, so it never alters what the line produces.
  */
 import { BUILDINGS } from '../config';
-import { inputPerCycle, needsCompute, needsPower } from '../entities';
+import { hasHuman, inputPerCycle, needsCompute, needsPower } from '../entities';
 import type { Layout } from '../layout';
 import type { MachineEntity, StallReason } from '../types';
 import type { World } from '../world';
@@ -13,6 +13,7 @@ export function stallReason(w: World, m: MachineEntity): StallReason | undefined
   const def = BUILDINGS[m.type];
   if (def.sink) return undefined; // sinks just wait, that is their job
   if (m.jammed) return 'jammed';
+  if (hasHuman(m) && !w.staffing().seated.has(m.id)) return 'no-staff';
   if (needsPower(m.type) && (w.networkOf(m.id, 'powerLine')?.ratio ?? 0) === 0) return 'no-power';
   if (needsCompute(m.type) && (w.networkOf(m.id, 'computeLine')?.ratio ?? 0) === 0) return 'no-compute';
   if (m.output.length > 0 || m.rejects.length > 0) return 'blocked';

@@ -3,7 +3,8 @@
  * completing as soon as the map shows it is done. The steps are the TUTORIAL table in config;
  * this module holds the goal checks and the building lock.
  */
-import { BUILDINGS, TUTORIAL, TUTORIAL_SKIPPED, type MachineType, type TutorialGoal } from './config';
+import { BUILDINGS, CONNECTIONS, TUTORIAL, TUTORIAL_SKIPPED, type MachineType, type TutorialGoal } from './config';
+import { isLine } from './entities';
 import type { EntityType, GameState, MachineEntity, TutorialState } from './types';
 import type { World } from './world';
 
@@ -19,11 +20,21 @@ export function newTutorial(): TutorialState {
   return { step: 0, done: false, tipsSeen: [], narrated: [] };
 }
 
-/** What the player may build right now. */
+/** What the player may build right now: what onboarding has shown so far, and, in a campaign, what the funding rounds unlocked. */
 export function unlockedTypes(state: GameState): EntityType[] {
   const t = state.tutorial;
-  if (t.done) return [...ALL_TYPES];
-  return TUTORIAL.slice(0, t.step + 1).flatMap((s) => s.unlocks);
+  const shown = t.done ? [...ALL_TYPES] : TUTORIAL.slice(0, t.step + 1).flatMap((s) => s.unlocks);
+  if (!state.campaign) return shown;
+  return shown.filter((type) => {
+    const needs = requiredMilestone(type);
+    return !needs || state.milestonesReached.includes(needs);
+  });
+}
+
+/** The milestone a campaign needs before `type` can be built (0 = from the Garage). */
+export function requiredMilestone(type: EntityType): number {
+  if (type === 'belt') return 0;
+  return (isLine(type) ? CONNECTIONS[type].requiresMilestone : BUILDINGS[type as MachineType].requiresMilestone) ?? 0;
 }
 
 export function isUnlocked(state: GameState, type: EntityType): boolean {
@@ -35,11 +46,10 @@ const machines = (w: World, type: MachineType): MachineEntity[] =>
 
 /** Whether the map shows a step's goal is met. Read at the end of the tick (stage 5). */
 const GOALS: Record<TutorialGoal, (w: World) => boolean> = {
-  power: (w) => machines(w, 'generator').some((m) => m.burn > 0),
-  compute: (w) => machines(w, 'server').some((m) => (w.networkOf(m.id, 'powerLine')?.ratio ?? 0) > 0),
-  codeBlock: (w) => (w.state.stats.produced.code ?? 0) > 0,
+  code: (w) => (w.state.stats.produced.code ?? 0) > 0,
+  coffee: (w) => (w.state.stats.coffeeDrunk ?? 0) > 0,
   ship: (w) => w.state.stats.shipped > 0,
-  review: (w) => machines(w, 'reviewer').some((m) => (m.flow?.out.code ?? 0) + (m.flow?.out.reject ?? 0) > 0),
+  review: (w) => machines(w, 'seniorDesk').some((m) => (m.flow?.out.code ?? 0) + (m.flow?.out.reject ?? 0) > 0),
   seed: (w) => w.state.milestonesReached.includes(1),
 };
 
@@ -55,7 +65,7 @@ export function checkTutorial(w: World): void {
   if (!advanced) return;
   if (t.step >= TUTORIAL.length) {
     t.done = true;
-    w.emit('success', 'Onboarding complete: every building is unlocked.');
+    w.emit('success', 'Onboarding complete: every Garage building is unlocked. Funding rounds unlock the rest.');
     return;
   }
   const next = TUTORIAL[t.step]!;

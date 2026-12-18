@@ -4,7 +4,17 @@ export * from './entities';
 export * from './grid';
 export { nextRandom } from './rng';
 export { Sim, createState, type SimEvent, type NetworkInfo } from './sim';
-export { basicLine, basicLineActions, bigFactory, BASIC_LINE, type BasicLineOptions } from './scenarios';
+export {
+  basicLine,
+  basicLineActions,
+  bigFactory,
+  BASIC_LINE,
+  type BasicLineOptions,
+  garageLine,
+  garageLineActions,
+  GARAGE_LINE,
+  type GarageLineOptions,
+} from './scenarios';
 export { FlowRates, maxRates, slowestLink, TICKS_PER_MINUTE, type LinkView, type Rates } from './rates';
 export { featureValue, hypeMultiple } from './company';
 export {
@@ -34,7 +44,13 @@ export {
   growthView,
   type GrowthPoint,
   benchmarks,
+  ladderView,
+  type LadderView,
+  workforce,
+  type WorkforceView,
+  type HumanView,
 } from './inspect';
+export { humanName, ladderPosition } from './humans';
 export { isUnlocked, unlockedTypes } from './tutorial';
 export {
   checkBlueprint,

@@ -20,6 +20,7 @@ export type Tool =
   | { kind: 'remove' }
   | { kind: 'clearJam' }
   | { kind: 'upgrade' }
+  | { kind: 'automate' }
   | { kind: 'train' }
   | { kind: 'move' };
 
@@ -136,7 +137,7 @@ export class Controller {
     this.sim = Sim.create(Date.now() >>> 0, { tutorial: true });
     this.log = [];
     this.overlay = null;
-    this.say('New game. The board wants AI. Build a coal line first.');
+    this.say('New game. A garage, a backlog and some humans. Hire a consultancy first.');
   }
 
   loadSampleLine(): void {
@@ -281,6 +282,9 @@ export class Controller {
         break;
       case 'upgrade':
         this.act({ kind: 'upgrade', x, y });
+        break;
+      case 'automate':
+        this.act({ kind: 'automate', x, y });
         break;
       case 'train': {
         const research = this.sim.availableResearch()[0];

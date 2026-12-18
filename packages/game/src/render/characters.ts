@@ -5,7 +5,7 @@
  */
 import Phaser from 'phaser';
 import * as sk from './sketch';
-import { BLUE_INK, INK, PAPER, RED_INK } from './sketch';
+import { BLUE_INK, INK, PAPER, PENCIL, RED_INK } from './sketch';
 
 type G = Phaser.GameObjects.Graphics;
 
@@ -316,4 +316,96 @@ export function trashCan(g: G, x: number, y: number, size: number, mood: Mood, s
   const mx = (lx + ex) / 2, my2 = (ly + ey) / 2;
   curve(g, [[mx - 2, my2 - 1], [mx - 1.5, my2 - 3.5], [mx + 1.5, my2 - 4], [mx + 2, my2 - 1.5]], 1.2);
   if (mood === 'sleepy') zzz(g, cx + hw - 1, top - 8, 0.45, t, seed);
+}
+
+// ------------------------------------------------------------------ humans (Design doc: "From humans to AI")
+
+const HAIR = [0x3b2a1e, 0x7a4a24, 0xd9a441, 0x1e1e26, 0xa33b2a, 0x8a8a8a];
+const MUG = 0xf4f1ea;
+const COFFEE = 0x6b4226;
+
+/** A mug, with steam while full. */
+export function mug(g: G, x: number, y: number, s: number, seed: number, full: boolean, t: number): void {
+  const w = 5 * s, h = 5.5 * s;
+  sk.blob(g, [[x, y], [x + w, y], [x + w, y + h], [x, y + h]], seed, MUG, 1, 0.2);
+  sk.rect(g, x, y, w, h, seed + 1, { width: 0.9, color: INK, rough: 0.3, passes: 1 });
+  curve(g, arcPts(x + w, y + h / 2, 1.8 * s, 1.6 * s, -Math.PI / 2, Math.PI / 2, 5), 0.9);
+  if (full) {
+    g.fillStyle(COFFEE, 1).fillRect(x + 0.6, y + 0.6, w - 1.2, 1.4 * s);
+    const k = Math.sin(t / 300 + seed);
+    curve(g, [[x + w * 0.3, y - 1], [x + w * 0.3 + k, y - 3 * s], [x + w * 0.3 - k, y - 5 * s]], 0.8, PENCIL, 0.7);
+  }
+}
+
+/**
+ * A person at a desk: hair by seed, a keyboard, a mug that empties when they run out of coffee.
+ * `extra` adds what their job holds: a Copilot sparkle, or a senior's glasses and red pen.
+ */
+export function human(
+  g: G,
+  x: number,
+  y: number,
+  size: number,
+  color: number,
+  mood: Mood,
+  seed: number,
+  t: number,
+  o: { coffee: boolean; extra?: 'copilot' | 'senior' },
+): void {
+  const cx = x + size / 2;
+  const hy = y + size * 0.36, r = size * 0.25;
+  shoulders(g, cx, y + size * 0.57, y + size - 4, size * 0.34, color, seed);
+  head(g, cx, hy, r, seed + 2);
+  const hair = o.extra === 'senior' ? 0xb8b8b8 : HAIR[seed % HAIR.length]!;
+  curve(g, arcPts(cx, hy, r, r, Math.PI * 1.05, Math.PI * 1.95, 8), 2.6, hair);
+  const look: sk.Pt = [Math.sin(t / 700 + seed) * 0.4, 0.8];
+  face(g, cx, hy + 0.8, 0.5, mood, seed, t, { dots: true, look, noZ: true });
+  if (mood === 'sleepy') zzz(g, cx + r + 1, hy - r, 0.45, t, seed);
+  if (o.extra === 'senior') {
+    const ex = 5.6 * 0.5;
+    for (const side of [-1, 1]) g.lineStyle(0.8, INK, 1).strokeCircle(cx + side * ex, hy + 0.8, 2.4);
+    const tap = mood === 'work' ? Math.sin(t / 140 + seed) * 1.2 : 0;
+    const px = cx + size * 0.26, py = y + size * 0.8;
+    sk.line(g, px, py, px + 2.5, py - 8 + tap, seed + 7, { width: 2.2, color: RED_INK, rough: 0.2, passes: 1 });
+  } else {
+    // Keyboard, with a typing jiggle while working.
+    const jig = mood === 'work' ? (Math.floor(t / 160 + seed) % 2) * 0.5 : 0;
+    const kx = cx - size * 0.24, ky = y + size * 0.7 + jig;
+    sk.rect(g, kx, ky, size * 0.36, size * 0.1, seed + 5, { width: 1, color: INK, rough: 0.3, passes: 1 });
+  }
+  mug(g, x + size * 0.68, y + size * 0.64, size / 28, seed + 9, o.coffee, t);
+  if (o.extra === 'copilot') {
+    // A little AI sparkle whispering in their ear.
+    const sx = cx - r - 3, sy = hy - r + Math.sin(t / 250 + seed) * 1.2;
+    const k = 2.6;
+    curve(g, [[sx, sy - k], [sx, sy + k]], 1.2, BLUE_INK);
+    curve(g, [[sx - k, sy], [sx + k, sy]], 1.2, BLUE_INK);
+  }
+}
+
+/** A tiny human head peeking beside an agent: their approver, holding an APPROVED stamp. */
+export function approver(g: G, x: number, y: number, size: number, seed: number, t: number, seated: boolean): void {
+  const hx = x + size * 0.14, hy = y + size * 0.2, r = size * 0.13;
+  g.fillStyle(seated ? SKIN : 0xe0e0e0, 1).fillCircle(hx, hy, r);
+  sk.ellipse(g, hx, hy, r, r, seed, { width: 0.9, color: INK, passes: 1 });
+  curve(g, arcPts(hx, hy, r, r, Math.PI * 1.05, Math.PI * 1.95, 6), 1.6, HAIR[seed % HAIR.length]!);
+  const bob = Math.abs(Math.sin(t / 260 + seed)) * 1.5;
+  g.fillStyle(0x2fb45a, 1).fillRect(hx - 2, hy + r + 1 - bob, 4, 2.2);
+}
+
+/** Consultancy: a face in a suit and tie. */
+export function tie(g: G, cx: number, ty: number, s: number, seed: number): void {
+  const pts: sk.Pt[] = [[cx - 2.5 * s, ty], [cx + 2.5 * s, ty], [cx + 1.5 * s, ty + 3 * s], [cx + 3 * s, ty + 11 * s], [cx, ty + 14 * s], [cx - 3 * s, ty + 11 * s], [cx - 1.5 * s, ty + 3 * s]];
+  sk.blob(g, pts, seed, RED_INK, 1, 0.3);
+  sk.polyline(g, pts, seed + 1, { width: 1, color: INK, rough: 0.3, passes: 1 }, true);
+}
+
+/** Ticket board: a hat of sticky tickets. */
+export function ticketHat(g: G, cx: number, by: number, s: number, seed: number): void {
+  const colors = [0xfff07a, 0x9fd4ff, 0xff9fc8];
+  for (let i = 0; i < 3; i++) {
+    const x = cx - 10 * s + i * 7 * s, y = by - 8 * s + (i % 2) * 2 * s;
+    sk.blob(g, [[x, y], [x + 6 * s, y], [x + 6 * s, y + 6 * s], [x, y + 6 * s]], seed + i, colors[i]!, 1, 0.3);
+    sk.rect(g, x, y, 6 * s, 6 * s, seed + 10 + i, { width: 0.8, color: INK, rough: 0.3, passes: 1 });
+  }
 }

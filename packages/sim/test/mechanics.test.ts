@@ -63,13 +63,13 @@ describe('agents and models', () => {
     expect(sim.state.stats.shipped).toBeGreaterThan(shipped);
   });
 
-  it('the full MVP can be completed: milestone 2 after the training run', () => {
+  it('an all-agent line can close every round up to the IPO: Series A, the training run, then the rest', () => {
     const sim = basicLine({ seed: 42 });
-    for (let i = 0; i < 4000 && !sim.state.milestonesReached.includes(1); i++) sim.step();
+    for (let i = 0; i < 16_000 && !sim.state.milestonesReached.includes(2); i++) sim.step();
     sim.queue({ kind: 'startTraining', research: 'train-2.0', ...BASIC_LINE.computeCell });
     for (let i = 0; i < 5000 && sim.state.training; i++) sim.step();
     sim.queue({ kind: 'upgrade', ...BASIC_LINE.coder }); // 2.0 coder, keep the 1.0 reviewer
-    for (let i = 0; i < 20000 && !sim.isComplete(); i++) sim.step();
+    for (let i = 0; i < 100_000 && !sim.isComplete(); i++) sim.step();
     expect(sim.isComplete()).toBe(true);
   });
 });

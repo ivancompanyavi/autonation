@@ -1,6 +1,7 @@
 /** Stage 4: agents, data mines and assemblers run their cycles and push items out of their ports. */
 import { BUILDINGS, getModel, type MachineType, type ModelId } from '../config';
-import { cycleTicks, inputPerCycle, needsPower } from '../entities';
+import { cycleTicks, inputPerCycle, isExtractor } from '../entities';
+import { approverCatchChance, humanShareOf, recordWork } from '../humans';
 import { opposite } from '../grid';
 import type { Layout } from '../layout';
 import { nextRandom } from '../rng';
@@ -13,23 +14,52 @@ import { trackStalls } from './status';
  * Everything else with an output just makes `BUILDINGS[type].output`.
  */
 const PRODUCERS: Partial<Record<MachineType, (w: World, m: MachineEntity, consumed: Item[]) => Item[]>> = {
-  coder: (w, m) => [codeBlock(w, m.model!)],
-  reviewer: (w, m, consumed) => {
-    const block = consumed[0]!;
-    if (reviewerRejects(m.model!, block)) {
+  coder: (w, m) => {
+    const block = codeBlock(w, m.model!);
+    recordWork(w.state, humanShareOf(m));
+    // A human approver sends a defective block back, if they look closely enough: the cycle is wasted.
+    if (block.defective && m.approver && nextRandom(w.state) < approverCatchChance(cycleTicks(m, w.state))) {
       w.state.stats.rejected++;
-      m.rejects.push(block);
       return [];
     }
+    return [block];
+  },
+  reviewer: (w, m, consumed) => {
+    const block = consumed[0]!;
+    const approverCatches =
+      block.defective && m.approver && nextRandom(w.state) < approverCatchChance(cycleTicks(m, w.state));
+    if (reviewerRejects(m.model!, block) || approverCatches) return reject(w, m, block);
+    return [{ ...block, validated: true }];
+  },
+  devDesk: (w, m) => humanBlock(w, m),
+  copilotDesk: (w, m) => humanBlock(w, m),
+  // A senior reviewer reads every line: every defective block is rejected, fake-green ones included.
+  seniorDesk: (w, m, consumed) => {
+    const block = consumed[0]!;
+    if (block.defective) return reject(w, m, block);
     return [{ ...block, validated: true }];
   },
 };
 
+function reject(w: World, m: MachineEntity, block: Item): Item[] {
+  w.state.stats.rejected++;
+  m.rejects.push(block);
+  return [];
+}
+
+/** A code block written at a desk: defective at the desk's rate, never fake-green (humans don't delete tests). */
+function humanBlock(w: World, m: MachineEntity): Item[] {
+  const defective = nextRandom(w.state) < (BUILDINGS[m.type].defectRate ?? 0);
+  if (defective) w.state.stats.defectiveProduced++;
+  recordWork(w.state, humanShareOf(m));
+  return [w.newItem('code', defective ? { defective: true } : {})];
+}
+
 export function stageMachines(w: World, layout: Layout): void {
   for (const m of layout.machines) {
     const def = BUILDINGS[m.type];
-    // Producers that need no power already ran in stage 1.
-    if (!def.output || !needsPower(m.type)) continue;
+    // Extractors already ran in stage 1.
+    if (!def.output || isExtractor(m.type)) continue;
     const produce = PRODUCERS[m.type] ?? (() => [w.newItem(def.output!)]);
     advanceCycle(w, m, w.speedOf(m), (consumed) => produce(w, m, consumed));
   }

@@ -5,6 +5,7 @@ import {
   DX,
   DY,
   cycleTicks,
+  describeMachine,
   describePorts,
   inputPerCycle,
   isLine,
@@ -25,7 +26,7 @@ import { CELL, COLORS, COMPUTE_COLOR, LABELS, LABEL_STYLE, LINE_OFFSET, POWER_CO
 import { drawPaper } from './paper';
 
 /** Stall badge colours; power and jams have their own markers (bolt, blinking scribble). */
-const STALL_BADGES: Record<string, number> = { starved: PENCIL, blocked: 0xe8890c, 'no-compute': COMPUTE_COLOR };
+const STALL_BADGES: Record<string, number> = { starved: PENCIL, blocked: 0xe8890c, 'no-compute': COMPUTE_COLOR, 'no-staff': 0x7a4a24 };
 const ORANGE_MARKER = 0xf29a1f;
 /** Highlighter yellow as it looks on cream paper. */
 const HIGHLIGHTER = 0xfbe57c;
@@ -245,6 +246,10 @@ export class WorldRenderer {
     if (status?.alert && status.state === 'blocked') return 'sweat';
     if (status?.alert && status.state === 'starved') return 'sleepy';
     if (m.type === 'generator' && m.burn <= 0) return 'sleepy';
+    // Humans: asleep with no seat, drowsy out of coffee.
+    if (status?.state === 'no-staff') return 'sleepy';
+    const person = describeMachine(sim, m.id)?.human;
+    if (person?.coffee && person.coffee.left <= 0 && person.coffee.cups === 0) return 'sleepy';
     return 'work';
   }
 
@@ -256,9 +261,20 @@ export class WorldRenderer {
     const working = mood === 'work';
     switch (m.type) {
       case 'coder':
-        return ch.coder(g, x, y, w, color, mood, seed, t);
-      case 'reviewer':
-        return ch.reviewer(g, x, y, w, color, mood, seed, t);
+      case 'reviewer': {
+        const badge = (m.type === 'coder' ? ch.coder : ch.reviewer)(g, x, y, w, color, mood, seed, t);
+        if (m.approver) ch.approver(g, x, y, w, seed + 11, t, this.ctl.sim.isSeated(m.id));
+        return badge;
+      }
+      case 'devDesk':
+      case 'copilotDesk':
+      case 'seniorDesk': {
+        const person = describeMachine(this.ctl.sim, m.id)?.human;
+        const coffee = !!person?.coffee && (person.coffee.left > 0 || person.coffee.cups > 0);
+        const extra = m.type === 'copilotDesk' ? 'copilot' : m.type === 'seniorDesk' ? 'senior' : undefined;
+        ch.human(g, x, y, w, color, mood, seed, t, { coffee, ...(extra ? { extra } : {}) });
+        return null;
+      }
       case 'trash':
         ch.trashCan(g, x, y, w, mood, seed, t);
         return null;
@@ -291,6 +307,18 @@ export class WorldRenderer {
       case 'shipIt':
         ch.face(g, cx, fy + 2, s, mood, seed, t, { look: [0, -0.7] });
         ch.rocketHat(g, cx, hatY, 1, seed + 1, working, t);
+        break;
+      case 'consultancy':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [0.6, 0] });
+        ch.tie(g, cx, fy + 9, 0.9, seed + 1);
+        break;
+      case 'coffeeMachine':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [0, 0.6] });
+        ch.mug(g, cx - 6, hatY - 8, 2.2, seed + 1, true, t);
+        break;
+      case 'ticketBoard':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [0.7, 0] });
+        ch.ticketHat(g, cx, hatY, 1, seed + 1);
         break;
     }
     return null;

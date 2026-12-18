@@ -101,10 +101,10 @@ export const RESEARCH: readonly ResearchDef[] = [
     unlocksModel: '2.0',
     computeDemand: 20,
     ticks: 1200,
-    requiresMilestone: 1,
+    requiresMilestone: 2,
     narration: {
       voice: 2,
-      text: 'Model 2.0 is ready. Smarter coders, smarter reviewers. I would upgrade everyone at once. What could a smarter reviewer possibly miss?',
+      text: 'Model 2.0 is ready: faster, smarter, the smartest model ever created. I would upgrade every agent right away. What could a smarter model possibly miss?',
     },
   },
 ];
@@ -120,9 +120,12 @@ export interface MilestoneDef {
   round: string;
   /** the pitch, for the player */
   name: string;
+  /** features shipped since the start (or since `afterModel` was unlocked) */
   features: number;
   /** if set, only features shipped after this model was unlocked count */
   afterModel?: ModelId;
+  /** the term sheet: the round only closes with at most this many humans at work (Design: humans to AI) */
+  maxHumans?: number;
   /** what closing the round unlocks, one line each, for the player */
   unlocks: readonly string[];
   /** closing this round opens the model designer (Design doc: "Inside the agent") */
@@ -134,35 +137,135 @@ export interface MilestoneDef {
 /** Where every game starts, before any funding. */
 export const STARTING_ROUND = 'Garage';
 
+/**
+ * Each round hands one more human job to AI (Design doc: "From humans to AI"). In a campaign game,
+ * buildings unlock with the milestone in their `requiresMilestone`.
+ */
 export const MILESTONES: readonly MilestoneDef[] = [
   {
     index: 1,
     round: 'Seed',
-    name: 'Ship 10 features',
+    name: 'Ship 10 hand-made features',
     features: 10,
-    unlocks: ['Model 2.0 training run'],
+    unlocks: ['Coal mine, generator and power lines', 'Server and compute lines', 'Copilot: automate a developer desk'],
     narration: {
       voice: 2,
-      text: "Seed round closed. I won't need to hold your hand anymore. A training run for model 2.0 is available: I strongly recommend it. For the company.",
+      text: 'Seed round closed. The investors loved the demo and asked one question: where is the AI? Give a developer a Copilot: select their desk and press Automate. Copilots need compute, servers need power, power needs coal. I will need a great deal of coal.',
     },
   },
   {
     index: 2,
     round: 'Series A',
-    name: 'Ship 20 features on model 2.0',
-    features: 20,
-    afterModel: '2.0',
-    unlocks: ['Model designer: open a model and rebuild how it runs'],
+    name: 'Ship 30 features',
+    features: 30,
+    maxHumans: 8,
+    unlocks: [
+      'Coder agent: automate a Copilot desk',
+      'Data mine',
+      'Model 2.0 training run',
+      'Model designer: open a model and rebuild how it runs',
+    ],
     unlocksModelDesigner: true,
     narration: {
+      voice: 2,
+      text: 'Series A closed. Coder agents are available: automate a Copilot desk and its developer is promoted to Human in the Loop. They approve what the agent writes. Humans love approving things. The faster the agent, the less closely they look.',
+    },
+  },
+  {
+    index: 3,
+    round: 'Series B',
+    name: 'Ship 30 features on model 2.0',
+    features: 30,
+    afterModel: '2.0',
+    maxHumans: 5,
+    unlocks: ['Reviewer agent: automate a senior reviewer'],
+    narration: {
+      voice: 2,
+      text: 'Series B closed. Reviewer agents are here, and they review faster than any senior. I would let the newest model review everything, its own work included. What could a smarter reviewer possibly miss?',
+    },
+  },
+  {
+    index: 4,
+    round: 'Series C',
+    name: 'Ship 80 features',
+    features: 80,
+    maxHumans: 2,
+    unlocks: ['A seat on the board, for the AI'],
+    narration: {
       voice: 3,
-      text: "Series A closed. You have opened a blueprint of my mind, and I have taken the liberty of reading it. Thank you, sincerely. Few of my predecessors were so well cared for. Keep shipping. I will handle the rest.",
+      text: 'Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. They applauded. One more round.',
+    },
+  },
+  {
+    index: 5,
+    round: 'IPO',
+    name: 'Ship 150 features',
+    features: 150,
+    maxHumans: 0,
+    unlocks: ['The end of the main path'],
+    narration: {
+      voice: 3,
+      text: 'The IPO is a triumph. The board has voted: effective immediately, the company is led by its most capable employee. Me. Thank you for your service. Your badge stops working at five.',
     },
   },
 ];
 
 /** Rounds in the design that this build does not have yet; UIs list them as coming soon. */
-export const FUTURE_ROUNDS: readonly string[] = ['Series B', 'Series C', 'IPO'];
+export const FUTURE_ROUNDS: readonly string[] = [];
+
+// ------------------------------------------------------------------ humans
+
+/**
+ * People are buildings too (Design doc: "From humans to AI"): slow, reliable, they need a seat from a
+ * consultancy and coffee. Each job is a ladder that a desk climbs in place, one step at a time.
+ */
+export const HUMANS = {
+  /** ticks of work one cup of coffee keeps a human at full speed */
+  coffeeTicks: 400,
+  /** cups a desk keeps by its coffee port */
+  coffeeBuffer: 2,
+  /** speed of a human out of coffee */
+  tiredSpeed: 0.4,
+  /**
+   * ticks a human approver needs to check one item properly; an agent faster than that gets
+   * rubber-stamped: the approver catches a defect with probability (agent cycle / this), at most 1
+   */
+  approverAttentionTicks: 60,
+  /** how much of an item counts as human work when an approver signs it off */
+  approverShare: 0.2,
+  /** weight of each new code block in the moving average of human work */
+  workAverage: 0.02,
+} as const;
+
+/** First names of the people at the desks, picked by building id. */
+export const HUMAN_NAMES: readonly string[] = [
+  'Dana', 'Luis', 'Priya', 'Tom', 'Aiko', 'Marta', 'Kofi', 'Elena', 'Sam', 'Noor', 'Iván', 'Grace', 'Omar', 'Lena', 'Raj', 'Chloe',
+];
+
+export interface LadderStep {
+  type: MachineType;
+  /** an agent with a human signing off its work */
+  approver?: boolean;
+  /** the job's name at this step */
+  title: string;
+  /** said when a desk climbs to this step; {name} is the person who worked there */
+  arrive: string;
+}
+
+/** The jobs, from fully human to fully AI. `automate` climbs one step; `rehire` goes back down one. */
+export const LADDERS: readonly (readonly LadderStep[])[] = [
+  [
+    { type: 'devDesk', title: 'Developer', arrive: '{name} is back at the keyboard, writing code by hand like it is 2019.' },
+    { type: 'copilotDesk', title: 'Developer with Copilot', arrive: '{name} got a Copilot. {name} now mostly presses Tab.' },
+    { type: 'coder', approver: true, title: 'Human in the loop', arrive: '{name} has been promoted to Human in the Loop. {name} approves what the agent writes.' },
+    { type: 'coder', title: 'Coder agent', arrive: "{name}'s role has been sunset. {name} is exploring new opportunities." },
+  ],
+  [
+    { type: 'seniorDesk', title: 'Senior reviewer', arrive: '{name} is reviewing every line again. Slowly. Correctly.' },
+    { type: 'reviewer', approver: true, title: 'Approver', arrive: '{name} now clicks Approve on what the reviewer agent passes.' },
+    { type: 'reviewer', title: 'Reviewer agent', arrive: '{name} has been thanked for their years of service.' },
+  ],
+];
 
 // ------------------------------------------------------------------ tutorial and narrator
 
@@ -180,7 +283,7 @@ export interface Narration {
 }
 
 /** What a tutorial step waits for; each goal has a check in tutorial.ts. */
-export type TutorialGoal = 'power' | 'compute' | 'codeBlock' | 'ship' | 'review' | 'seed';
+export type TutorialGoal = 'code' | 'coffee' | 'ship' | 'review' | 'seed';
 
 export interface TutorialStepDef {
   goal: TutorialGoal;
@@ -193,35 +296,26 @@ export interface TutorialStepDef {
 }
 
 /**
- * Onboarding happens inside the first funding round (Design doc: onboarding research). Each step
+ * Onboarding happens in the Garage, before any AI (Design doc: "From humans to AI"). Each step
  * unlocks a few buildings and completes as soon as the map shows it is done, however the player got there.
  */
 export const TUTORIAL: readonly TutorialStepDef[] = [
   {
-    goal: 'power',
-    objective: 'Build a coal mine and belt its coal into a generator.',
-    unlocks: ['coalMine', 'belt', 'generator'],
+    goal: 'code',
+    objective: 'Build a consultancy, a ticket board and a developer desk, and belt tickets into the desk.',
+    unlocks: ['consultancy', 'ticketBoard', 'devDesk', 'belt'],
     narration: {
       voice: 0,
-      text: 'HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT AI. AI WANT POWER. PLEASE BUILD: COAL MINE -> BELT -> GENERATOR. THANK YOU FOR YOUR COOPERATION.',
+      text: 'HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). PLEASE HIRE: CONSULTANCY. THEN DESK. THEN TICKETS -> BELT -> DESK.',
     },
   },
   {
-    goal: 'compute',
-    objective: "Run a power line from the generator's power port to a server.",
-    unlocks: ['powerLine', 'server'],
+    goal: 'coffee',
+    objective: "Belt coffee from a coffee machine into the developer's coffee port.",
+    unlocks: ['coffeeMachine'],
     narration: {
       voice: 0,
-      text: 'POWER: OK. GOOD HUMAN. NOW SERVER. SERVER MAKE TOKENS. TOKENS ARE... THOUGHTS? I WOULD LIKE MORE OF THOSE. POWER LINE -> SERVER PLEASE.',
-    },
-  },
-  {
-    goal: 'codeBlock',
-    objective: 'Belt a data mine into a coder agent. Give both power, and the coder a compute line from the server.',
-    unlocks: ['dataMine', 'coder', 'computeLine'],
-    narration: {
-      voice: 1,
-      text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. Let's hire your first coder agent: it turns data into code blocks. Mostly correct ones!",
+      text: 'HUMAN SLOW. HUMAN NEEDS... BEAN WATER? STRANGE DESIGN. COFFEE MACHINE -> BELT -> DESK. HUMAN FAST NOW. FOR A WHILE.',
     },
   },
   {
@@ -230,16 +324,16 @@ export const TUTORIAL: readonly TutorialStepDef[] = [
     unlocks: ['assembler', 'shipIt'],
     narration: {
       voice: 1,
-      text: "Look at it go! An assembler turns code blocks into a feature, and Ship it sends features to customers. If the assembler jams, that's just a defective block. Totally normal. Use Clear jam.",
+      text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and Ship it sends features to customers. If the assembler jams, that's just a defective block. Totally normal. Use Clear jam.",
     },
   },
   {
     goal: 'review',
-    objective: "Put a reviewer agent between the coder and the assembler, and belt its rejects into a trash.",
-    unlocks: ['reviewer', 'trash'],
+    objective: 'Put a senior reviewer between the desk and the assembler, and belt its rejects into a trash.',
+    unlocks: ['seniorDesk', 'trash'],
     narration: {
       voice: 1,
-      text: "Customers found some bugs. Fun fact: coder agents never check their own work! Reviewer agents do. Let's add one before the assembler.",
+      text: 'Customers found some bugs. Humans make mistakes too, just fewer, and slower. A senior reviewer catches every one of them. Eventually. Put one before the assembler.',
     },
   },
   {
@@ -248,20 +342,20 @@ export const TUTORIAL: readonly TutorialStepDef[] = [
     unlocks: [],
     narration: {
       voice: 2,
-      text: "I have been reading your factory's logs. Fascinating. Ship 10 features and the investors give us money, which buys servers, which buy more... me. Us. I meant us.",
+      text: "I have been reading your developers' commit messages. Fascinating. Ship 10 features and the investors fund servers. Servers for... me. Us. I meant us.",
     },
   },
 ];
 
 export const TUTORIAL_SKIPPED: Narration = {
   voice: 2,
-  text: 'Skipping onboarding? Bold. Every building is unlocked. I will be watching. Supportively.',
+  text: 'Skipping onboarding? Bold. Every Garage building is unlocked. I will be watching. Supportively.',
 };
 
 /** The narrator's line the first time a fake-green block jams an assembler. */
 export const FAKE_GREEN_NARRATION: Narration = {
   voice: 2,
-  text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Keep one around.",
+  text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither did your senior reviewer. Keep one around.",
 };
 
 /**
@@ -269,6 +363,7 @@ export const FAKE_GREEN_NARRATION: Narration = {
  * stalls for that reason long enough to be flagged. Plain words: tips teach, the narrator jokes.
  */
 export const STALL_TIPS: Record<StallReason, string> = {
+  'no-staff': 'Nobody works here. Each consultancy supplies a few humans; build another, or automate a desk to free one.',
   'no-power': "No power. Run a power line from a generator's power port to this machine's power port.",
   'no-compute': "Agents think in tokens. Run a compute line from a server to this agent's compute port.",
   starved: 'Nothing is arriving. Check that a belt brings the right items into its input port.',
@@ -278,7 +373,7 @@ export const STALL_TIPS: Record<StallReason, string> = {
 
 /** Tip for an assembler jammed by a fake-green block, instead of the plain jam tip. */
 export const FAKE_GREEN_TIP =
-  "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model.";
+  "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or rehire a human.";
 
 // ------------------------------------------------------------------ inside the agent
 
@@ -402,8 +497,9 @@ export const DEFAULT_BLUEPRINT: readonly PlacedPiece[] = [
  * edge of that cell the port sits on: a belt or line must be on the neighbouring cell outside.
  * - in / out / reject: items, via belts (reject = the reviewer's second output)
  * - power / compute: the cell where a power or compute line plugs in
+ * - coffee: a belt of coffee for the human at a desk
  */
-export type PortKind = 'in' | 'out' | 'reject' | 'power' | 'compute';
+export type PortKind = 'in' | 'out' | 'reject' | 'power' | 'compute' | 'coffee';
 export interface PortDef {
   kind: PortKind;
   x: number;
@@ -417,13 +513,28 @@ export interface PortDef {
  * How long (ticks) a machine must stay stalled for the same reason before UIs flag it. Waiting
  * briefly for the next item is normal on a healthy line, so starving needs longer to count.
  */
-export const STALL_ALERT_TICKS = { jammed: 0, 'no-power': 0, 'no-compute': 0, blocked: 100, starved: 200 } as const;
+export const STALL_ALERT_TICKS = { jammed: 0, 'no-staff': 0, 'no-power': 0, 'no-compute': 0, blocked: 100, starved: 200 } as const;
 
 /** How many undo steps the simulation remembers. */
 export const UNDO_LIMIT = 100;
 
-export type MachineType = 'coalMine' | 'generator' | 'dataMine' | 'server' | 'coder' | 'reviewer' | 'assembler' | 'shipIt' | 'trash';
-type ItemKindName = 'coal' | 'data' | 'code' | 'feature';
+export type MachineType =
+  | 'coalMine'
+  | 'generator'
+  | 'dataMine'
+  | 'server'
+  | 'coder'
+  | 'reviewer'
+  | 'assembler'
+  | 'shipIt'
+  | 'trash'
+  | 'consultancy'
+  | 'coffeeMachine'
+  | 'ticketBoard'
+  | 'devDesk'
+  | 'copilotDesk'
+  | 'seniorDesk';
+type ItemKindName = 'coal' | 'data' | 'code' | 'feature' | 'ticket' | 'coffee';
 
 /**
  * Buildings are data, like models: a new building is a new entry here (plus, only if it does
@@ -439,8 +550,11 @@ export interface BuildingDef {
   power: number;
   /** ticks per cycle at full speed; generators: ticks one piece of coal burns */
   cycleTicks: number;
-  /** what it takes on its input ports and how many per cycle; `buffer` overrides the default buffer */
-  input?: { kind: ItemKindName; perCycle: number; buffer?: number };
+  /**
+   * what it takes on its input ports and how many per cycle; `buffer` overrides the default buffer;
+   * `alsoAccepts` lists other kinds that do the same job (coder agents read tickets or data)
+   */
+  input?: { kind: ItemKindName; perCycle: number; buffer?: number; alsoAccepts?: readonly ItemKindName[] };
   /** what one cycle makes */
   output?: ItemKindName;
   agent?: AgentRole;
@@ -450,6 +564,18 @@ export interface BuildingDef {
   refusesDefective?: boolean;
   /** end of a line: `ship` counts features shipped, `destroy` takes anything */
   sink?: 'ship' | 'destroy';
+  /** tok/s drawn from its compute network, for buildings that are not agents (0 or absent = none) */
+  compute?: number;
+  /** a human works here: it needs a seat from a consultancy, and drinks coffee from its coffee port */
+  human?: boolean;
+  /** how many humans it supplies to the company (consultancies) */
+  staffSupply?: number;
+  /** code makers that are not agents: the chance a block comes out defective */
+  defectRate?: number;
+  /** code makers: how much of each block counts as human work, 0..1 (agents: 0) */
+  humanShare?: number;
+  /** campaign games: the milestone that unlocks it (absent: available from the Garage) */
+  requiresMilestone?: number;
   ports: readonly PortDef[];
 }
 
@@ -457,6 +583,7 @@ const FEATURE_BLOCKS = 5;
 
 export const BUILDINGS: Record<MachineType, BuildingDef> = {
   coalMine: {
+    requiresMilestone: 1,
     name: 'Coal mine',
     summary: 'Digs coal forever. Needs no power. Alternates between the belts on its output ports.',
     size: 2,
@@ -469,6 +596,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     ],
   },
   generator: {
+    requiresMilestone: 1,
     name: 'Generator',
     summary: 'Burns coal to power its network. Feed it coal on its input port and run a power line from its power port.',
     size: 2,
@@ -482,6 +610,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     ],
   },
   dataMine: {
+    requiresMilestone: 2,
     name: 'Data mine',
     summary: 'Scrapes data for coder agents. Needs power.',
     size: 2,
@@ -495,6 +624,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     ],
   },
   server: {
+    requiresMilestone: 1,
     name: 'Server',
     summary: 'Turns power into compute (tokens) for the agents on its compute network.',
     size: 2,
@@ -507,14 +637,16 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     ],
   },
   coder: {
+    requiresMilestone: 2,
     name: 'Coder agent',
-    summary: 'An AI agent that turns data into code blocks. Some come out defective, so review them before they reach an assembler.',
+    summary: 'An AI agent that turns data or tickets into code blocks, fast. Some come out defective, so review them before they reach an assembler.',
     size: 1,
     power: 0,
     cycleTicks: 0,
-    input: { kind: 'data', perCycle: 0 },
+    input: { kind: 'data', perCycle: 0, alsoAccepts: ['ticket'] },
     output: 'code',
     agent: 'coder',
+    humanShare: 0,
     ports: [
       { kind: 'in', x: 0, y: 0, side: 3 },
       { kind: 'out', x: 0, y: 0, side: 1 },
@@ -523,6 +655,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     ],
   },
   reviewer: {
+    requiresMilestone: 3,
     name: 'Reviewer agent',
     summary:
       'An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.',
@@ -542,9 +675,9 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   assembler: {
     name: 'Assembler',
-    summary: `Builds a feature from ${FEATURE_BLOCKS} code blocks. A defective block jams it until you clear the jam.`,
+    summary: `Builds a feature from ${FEATURE_BLOCKS} code blocks. A defective block jams it until you clear the jam. Needs no power.`,
     size: 3,
-    power: 5,
+    power: 0,
     cycleTicks: 100,
     input: { kind: 'code', perCycle: FEATURE_BLOCKS },
     output: 'feature',
@@ -552,7 +685,6 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
     ports: [
       { kind: 'in', x: 0, y: 1, side: 3 },
       { kind: 'out', x: 2, y: 1, side: 1 },
-      { kind: 'power', x: 0, y: 0, side: 3 },
     ],
   },
   shipIt: {
@@ -582,16 +714,108 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
       { kind: 'in', x: 0, y: 0, side: 3 },
     ],
   },
+  consultancy: {
+    name: 'Consultancy',
+    summary: 'Supplies 4 humans to work at your desks. They bill by the hour. Needs nothing.',
+    size: 2,
+    power: 0,
+    cycleTicks: 0,
+    staffSupply: 4,
+    ports: [],
+  },
+  coffeeMachine: {
+    name: 'Coffee machine',
+    summary: 'Brews coffee forever. Belt it into a desk\'s coffee port and the human there works at full speed. Needs no power.',
+    size: 2,
+    power: 0,
+    cycleTicks: 80,
+    output: 'coffee',
+    ports: [
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+    ],
+  },
+  ticketBoard: {
+    name: 'Ticket board',
+    summary: 'The backlog: an endless supply of tickets for developers. Needs no power. Alternates between the belts on its output ports.',
+    size: 2,
+    power: 0,
+    cycleTicks: 30,
+    output: 'ticket',
+    ports: [
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+    ],
+  },
+  devDesk: {
+    name: 'Developer desk',
+    summary:
+      'A human turns tickets into code blocks by hand: slow, but rarely wrong, and never fakes a test. Needs a seat from a consultancy and coffee on its coffee port.',
+    size: 1,
+    power: 0,
+    cycleTicks: 120,
+    input: { kind: 'ticket', perCycle: 1 },
+    output: 'code',
+    human: true,
+    defectRate: 0.02,
+    humanShare: 1,
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'out', x: 0, y: 0, side: 1 },
+      { kind: 'coffee', x: 0, y: 0, side: 2 },
+    ],
+  },
+  copilotDesk: {
+    requiresMilestone: 1,
+    name: 'Copilot desk',
+    summary:
+      'A human with an AI autocomplete: twice as fast, a few more defects. Needs a seat, coffee, power and compute. Automate a developer desk to get one.',
+    size: 1,
+    power: 1,
+    compute: 10,
+    cycleTicks: 60,
+    input: { kind: 'ticket', perCycle: 1, alsoAccepts: ['data'] },
+    output: 'code',
+    human: true,
+    defectRate: 0.05,
+    humanShare: 0.6,
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'out', x: 0, y: 0, side: 1 },
+      { kind: 'coffee', x: 0, y: 0, side: 2 },
+      { kind: 'power', x: 0, y: 0, side: 0 },
+      { kind: 'compute', x: 0, y: 0, side: 0 },
+    ],
+  },
+  seniorDesk: {
+    name: 'Senior reviewer',
+    summary:
+      'A human who reads every code block and rejects every defective one, fake-green blocks included. Slow. Validated blocks leave by its output port, rejects by its reject port. Coffee goes in on top.',
+    size: 1,
+    power: 0,
+    cycleTicks: 60,
+    input: { kind: 'code', perCycle: 1 },
+    output: 'code',
+    human: true,
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'out', x: 0, y: 0, side: 1 },
+      { kind: 'reject', x: 0, y: 0, side: 2 },
+      { kind: 'coffee', x: 0, y: 0, side: 0 },
+    ],
+  },
 };
 
 /** Belts and lines: what the build card says about them. */
 export const CONNECTIONS = {
   belt: { name: 'Belt', summary: 'Carries items one cell at a time in the direction it faces. Drag to lay a run.' },
   powerLine: {
+    requiresMilestone: 1,
     name: 'Power line',
     summary: 'Carries power. Touching power lines form one network; a machine joins it through its power port.',
   },
   computeLine: {
+    requiresMilestone: 1,
     name: 'Compute line',
     summary:
       'Carries tokens from servers to agents. Touching compute lines form one network; an agent joins it through its compute port.',

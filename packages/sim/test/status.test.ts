@@ -60,6 +60,8 @@ describe('machine status', () => {
     const sim = basicLine();
     sim.run(400);
     sim.queue({ kind: 'remove', x: BASIC_LINE.generatorB.x, y: BASIC_LINE.generatorB.y });
+    // One generator (6 MW) exactly covers the line; another data mine on the power trunk tips it over.
+    sim.queue({ kind: 'place', type: 'dataMine', x: 5, y: 9, dir: 1 });
     sim.run(200);
     const coder = machineStatus(sim, at(sim, BASIC_LINE.coder).id)!;
     expect(coder.state).toBe('slow');
