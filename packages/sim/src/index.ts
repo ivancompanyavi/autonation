@@ -24,7 +24,12 @@ export {
   modelDesigner,
   type ModelDesignerView,
   type AgentNumbers,
+  tutorialView,
+  type TutorialView,
+  activeTip,
+  type TipView,
 } from './inspect';
+export { isUnlocked, unlockedTypes } from './tutorial';
 export {
   checkBlueprint,
   blueprintEffect,

@@ -12,6 +12,7 @@ import { stageGeneration } from './stages/generation';
 import { stageMachines } from './stages/machines';
 import { stageNetworks } from './stages/networks';
 import type { Action, Entity, EntityType, GameState, LineType, MachineEntity } from './types';
+import { finishedTutorial, newTutorial, unlockedTypes } from './tutorial';
 import { UNDOABLE, UndoHistory } from './undo';
 import { World, type NetworkInfo, type SimEvent } from './world';
 
@@ -32,6 +33,7 @@ export function createState(seed: number, width = MAP_WIDTH, height = MAP_HEIGHT
     training: null,
     milestonesReached: [],
     blueprints: {},
+    tutorial: finishedTutorial(),
     stats: {
       produced: {},
       shipped: 0,
@@ -54,8 +56,11 @@ export class Sim {
     this.w = new World(state);
   }
 
-  static create(seed: number): Sim {
-    return new Sim(createState(seed));
+  /** A new game. With `tutorial`, it starts with onboarding: only the first step's buildings are unlocked. */
+  static create(seed: number, opts: { tutorial?: boolean } = {}): Sim {
+    const state = createState(seed);
+    if (opts.tutorial) state.tutorial = newTutorial();
+    return new Sim(state);
   }
 
   serialize(): string {
@@ -65,6 +70,7 @@ export class Sim {
   static deserialize(json: string): Sim {
     const state = JSON.parse(json) as GameState;
     state.blueprints ??= {}; // saves from before the model designer
+    state.tutorial ??= finishedTutorial(); // saves from before the tutorial
     return new Sim(state);
   }
 
@@ -182,6 +188,11 @@ export class Sim {
   /** Steps that an `undo` action can revert right now. */
   undoDepth(): number {
     return this.history.depth;
+  }
+
+  /** Building and line types the player may place right now (the tutorial unlocks them step by step). */
+  buildableTypes(): EntityType[] {
+    return unlockedTypes(this.state);
   }
 
   modelsUnlocked(): ModelId[] {

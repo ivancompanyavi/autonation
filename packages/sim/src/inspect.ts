@@ -24,6 +24,10 @@ import {
   getModel,
   type ModelId,
   type PortKind,
+  FAKE_GREEN_TIP,
+  NARRATOR_VOICES,
+  STALL_TIPS,
+  TUTORIAL,
 } from './config';
 import {
   computeDemand,
@@ -391,4 +395,73 @@ export function modelDesigner(sim: Sim, model: ModelId): ModelDesignerView {
       used: draftPieces.filter((p) => p.piece === piece).length,
     })),
   };
+}
+
+// ------------------------------------------------------------------ tutorial, narrator and tips
+
+export interface TutorialView {
+  /** 1-based step number, and how many there are */
+  step: number;
+  total: number;
+  objective: string;
+  /** the narrator's line for this step, the name of the voice it speaks in, and that voice's index (0 = crudest) */
+  speaker: string;
+  voice: number;
+  narration: string;
+  /** what this step added to the toolbar */
+  unlocked: readonly EntityType[];
+}
+
+/** The onboarding step to do now, or null once onboarding is finished or skipped. */
+export function tutorialView(sim: Sim): TutorialView | null {
+  const t = sim.state.tutorial;
+  const def = t.done ? undefined : TUTORIAL[t.step];
+  if (!def) return null;
+  return {
+    step: t.step + 1,
+    total: TUTORIAL.length,
+    objective: def.objective,
+    speaker: NARRATOR_VOICES[def.narration.voice]!,
+    voice: def.narration.voice,
+    narration: def.narration.text,
+    unlocked: def.unlocks,
+  };
+}
+
+export interface TipView {
+  /** pass to the dismissTip action */
+  tip: string;
+  text: string;
+  /** the machine it is about */
+  machine: number;
+  x: number;
+  y: number;
+}
+
+/**
+ * The tip to show now: the first machine flagged as stalled for a reason whose tip the player has
+ * not dismissed. One at a time, so tips never pile up.
+ */
+export function activeTip(sim: Sim): TipView | null {
+  const seen = sim.state.tutorial.tipsSeen;
+  const ms = Object.values(sim.state.entities)
+    .filter((e): e is MachineEntity => isMachineType(e.type))
+    .sort((a, b) => a.id - b.id);
+  for (const m of ms) {
+    const status = machineStatus(sim, m.id);
+    if (!status?.alert || status.state === 'working' || status.state === 'slow') continue;
+    const tip = status.state === 'jammed' && fakeGreenAtInput(sim, m) ? 'fake-green' : status.state;
+    if (seen.includes(tip)) continue;
+    return { tip, text: tip === 'fake-green' ? FAKE_GREEN_TIP : STALL_TIPS[status.state], machine: m.id, x: m.x, y: m.y };
+  }
+  return null;
+}
+
+/** Whether a fake-green block (it passed review, yet is defective) is what jams this machine. */
+function fakeGreenAtInput(sim: Sim, m: MachineEntity): boolean {
+  return portsOf(m).some((p) => {
+    if (p.kind !== 'in') return false;
+    const b = sim.entityAt(p.ox, p.oy);
+    return !!b && b.type === 'belt' && !!b.item?.fakeGreen && b.dir === opposite(p.side);
+  });
 }

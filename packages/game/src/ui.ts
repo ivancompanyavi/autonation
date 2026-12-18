@@ -7,6 +7,7 @@ import { mountOverlay } from './ui/overlay';
 import { logRenderer, renderNetworks } from './ui/networks';
 import { mountToolbar } from './ui/toolbar';
 import { mountTopbar } from './ui/topbar';
+import { mountTutorial } from './ui/tutorial';
 
 export function mountUI(ctl: Controller): void {
   const panels = [
@@ -17,6 +18,7 @@ export function mountUI(ctl: Controller): void {
     logRenderer(ctl),
     () => renderInspector(ctl),
     mountOverlay(ctl),
+    mountTutorial(ctl),
   ];
   mountKeyboard(ctl);
   mountInspectorClicks(ctl);

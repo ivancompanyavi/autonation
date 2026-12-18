@@ -129,6 +129,10 @@ export type Action = (
   | { kind: 'blueprintApply'; model: ModelId }
   /** Throw the draft away: it goes back to the applied blueprint. */
   | { kind: 'blueprintDiscard'; model: ModelId }
+  /** End the tutorial now: every building unlocks. */
+  | { kind: 'skipTutorial' }
+  /** Hide a tip for good (a StallReason, or 'fake-green'). */
+  | { kind: 'dismissTip'; tip: string }
 ) & {
   /**
    * Build actions that share a group (e.g. every cell of one belt drag) form one undo step.
@@ -164,6 +168,18 @@ export interface ModelBlueprint {
   draft?: PlacedPiece[];
 }
 
+/** Onboarding progress (Design doc: onboarding). */
+export interface TutorialState {
+  /** index into TUTORIAL of the step to do now */
+  step: number;
+  /** finished or skipped: every building is unlocked */
+  done: boolean;
+  /** tips the player dismissed */
+  tipsSeen: string[];
+  /** one-off narrator lines already said */
+  narrated: string[];
+}
+
 /** The whole game state. Plain JSON: saving = JSON.stringify, loading = JSON.parse. */
 export interface GameState {
   version: 1;
@@ -180,5 +196,6 @@ export interface GameState {
   milestonesReached: number[];
   /** blueprints the player has edited, by model; a model missing here runs the default blueprint */
   blueprints: Record<ModelId, ModelBlueprint>;
+  tutorial: TutorialState;
   stats: Stats;
 }

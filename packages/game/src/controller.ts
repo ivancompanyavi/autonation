@@ -67,7 +67,7 @@ export class Controller {
   private listeners: Array<() => void> = [];
 
   constructor() {
-    this.sim = Sim.create(Date.now() >>> 0);
+    this.sim = Sim.create(Date.now() >>> 0, { tutorial: true });
   }
 
   onChange(fn: () => void): void {
@@ -133,7 +133,7 @@ export class Controller {
   }
 
   newGame(): void {
-    this.sim = Sim.create(Date.now() >>> 0);
+    this.sim = Sim.create(Date.now() >>> 0, { tutorial: true });
     this.log = [];
     this.overlay = null;
     this.say('New game. The board wants AI. Build a coal line first.');
@@ -146,6 +146,10 @@ export class Controller {
     this.log = [];
     this.overlay = null;
     this.say('Loaded the sample line from the design doc (coal → power, data → coder → reviewer → assembler → Ship it).');
+  }
+
+  skipTutorial(): void {
+    this.act({ kind: 'skipTutorial' });
   }
 
   save(): void {

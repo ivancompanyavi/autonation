@@ -1,6 +1,7 @@
-/** Stage 5: generators burn down, the training run advances, milestones are checked. */
+/** Stage 5: generators burn down, the training run advances, milestones and tutorial steps are checked. */
 import { MILESTONES, RESEARCH } from '../config';
 import type { World } from '../world';
+import { checkTutorial } from '../tutorial';
 import { isBurner } from './generation';
 
 export function stageConsumption(w: World): void {
@@ -20,6 +21,7 @@ export function stageConsumption(w: World): void {
         w.state.stats.shippedSince[r.unlocksModel] = 0;
       }
       w.emit('success', `Model ${r.unlocksModel} is ready: the smartest model ever created.`);
+      if (r.narration) w.narrate(r.narration);
     }
   }
 
@@ -32,6 +34,9 @@ export function stageConsumption(w: World): void {
       w.state.milestonesReached.push(ms.index);
       const unlocks = ms.unlocks.length ? ` Unlocked: ${ms.unlocks.join(', ')}.` : '';
       w.emit('success', `${ms.round} round closed: ${ms.name}.${unlocks}`);
+      if (ms.narration) w.narrate(ms.narration);
     }
   }
+
+  checkTutorial(w);
 }

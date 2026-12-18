@@ -1,5 +1,6 @@
 /** Stage 3: belts move items, and deliver them to machines at their input ports. */
-import { BELT_TIERS, BUILDINGS } from '../config';
+import { BELT_TIERS, BUILDINGS, FAKE_GREEN_NARRATION } from '../config';
+import { narrateOnce } from '../tutorial';
 import { inputCapacity, inputKind } from '../entities';
 import { DX, DY, opposite } from '../grid';
 import type { Layout } from '../layout';
@@ -74,6 +75,7 @@ export function accept(w: World, m: MachineEntity, item: Item): boolean {
           ? 'Assembler jammed on a block that passed review. Its tests seem to be... missing.'
           : 'Assembler jammed on a defective code block. Clear the jam.',
       );
+      if (item.fakeGreen) narrateOnce(w, 'fake-green', () => w.narrate(FAKE_GREEN_NARRATION));
     }
     return false;
   }
