@@ -103,7 +103,9 @@ describe('growth history', () => {
     // Points still line up with game time after the halving.
     const last = growthView(sim).at(-1)!;
     expect(last.minute * 60 * TICKS_PER_SECOND).toBe(h.start + (h.shipped.length - 1) * h.every);
-  });
+    // Simulates an hour of game time (72,000+ ticks): about 2 s here, past Vitest's 5 s default on
+    // busy CI runners, where it broke the Pages deploy on Dec 18. Not a speed check (see npm run bench).
+  }, 60_000);
 });
 
 describe('slowest link', () => {
