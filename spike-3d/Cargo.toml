@@ -20,6 +20,6 @@ lto = "thin"
 [profile.web]
 inherits = "release"
 opt-level = "s"
-lto = "fat"
+lto = "thin"
 strip = "debuginfo"
 panic = "abort"

@@ -71,7 +71,7 @@ fn spawn_hud(mut commands: Commands, params: Res<Params>) {
             card(),
         ))
         .with_child(text(
-            "WASD walk · Shift run · Space jump\n1-6 build · 0/Q hand · wheel cycles\nR rotate · left click build (hold to lay belts)\nright click remove · M map · Esc free mouse",
+            "WASD walk  |  Shift run  |  Space jump\n1-6 build  |  0/Q hand  |  wheel cycles\nR rotate  |  left click build (hold to lay belts)\nright click remove  |  M map  |  Esc free mouse",
             14.0,
         ));
     }
@@ -169,7 +169,7 @@ fn update_stats(sim: Res<SimRes>, diagnostics: Res<DiagnosticsStore>, params: Re
 fn update_target(sim: Res<SimRes>, target: Res<Target>, tool: Res<Tool>, mut q: Single<&mut Text, With<TargetText>>) {
     q.0 = match (tool.kind(), target.cell.and_then(|(x, z)| sim.0.inspect_at(x, z))) {
         (None, Some(i)) => {
-            let mut s = format!("{} — {}", i.name, i.status);
+            let mut s = format!("{}: {}", i.name, i.status);
             for l in &i.lines {
                 s.push_str("\n");
                 s.push_str(l);

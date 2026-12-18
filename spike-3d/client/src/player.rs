@@ -39,6 +39,7 @@ const WALK_SPEED: f32 = 6.0;
 const SPRINT_SPEED: f32 = 12.0;
 const JUMP_SPEED: f32 = 6.5;
 const GRAVITY: f32 = 20.0;
+const MAX_MOUSE_JUMP: f32 = 250.0;
 const SENSITIVITY: Vec2 = Vec2::new(0.0025, 0.002);
 
 #[derive(Component)]
@@ -135,7 +136,9 @@ fn toggle_map(keys: Res<ButtonInput<KeyCode>>, mut mode: ResMut<ViewMode>) {
 }
 
 fn look(motion: Res<AccumulatedMouseMotion>, cursor: Single<&CursorOptions>, mut player: Single<&mut Player>) {
-    if !is_playing(&cursor) || motion.delta == Vec2::ZERO {
+    // Browsers sometimes report one huge jump right after the pointer is captured or
+    // clicked; a real hand never moves that far in one frame.
+    if !is_playing(&cursor) || motion.delta == Vec2::ZERO || motion.delta.length() > MAX_MOUSE_JUMP {
         return;
     }
     player.yaw -= motion.delta.x * SENSITIVITY.x;
