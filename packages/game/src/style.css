@@ -302,7 +302,11 @@ dt { color: var(--muted); }
   background: var(--panel); font: 700 24px/1 var(--script); text-align: center;
   box-shadow: 2px 3px 6px rgba(60, 40, 15, 0.25);
 }
-:where([data-layout^='phone']) #toolbar { margin: 4px 6px; padding: 6px; }
+:where([data-layout^='phone']) #toolbar { margin: 4px 6px; padding: 6px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x; }
+/* More tools off-screen: fade that edge so the strip reads as scrollable (classes set in ui/toolbar.ts). */
+:where([data-layout^='phone']) #toolbar.more-right { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 48px), transparent); }
+:where([data-layout^='phone']) #toolbar.more-left { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px); mask-image: linear-gradient(90deg, transparent, #000 48px); }
+:where([data-layout^='phone']) #toolbar.more-left.more-right { -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(90deg, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
 :where([data-layout^='phone']) #toolbar::before { display: none; }
 :where([data-layout^='phone']) #side > section { transform: none; }
 :where([data-layout^='phone']) #log { margin: 0 6px 4px; padding: 4px 10px 4px 30px; font-size: 14px; line-height: 17px; }

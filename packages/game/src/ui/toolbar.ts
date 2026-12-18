@@ -46,7 +46,16 @@ export function mountToolbar(ctl: Controller): () => void {
   toolbar.append(modelHeading, modelSelect, hint);
 
 
+  // On phones the toolbar is one strip that scrolls sideways; fade the edge where more tools hide.
+  const markEdges = () => {
+    const more = toolbar.scrollWidth - toolbar.clientWidth;
+    toolbar.classList.toggle('more-left', more > 1 && toolbar.scrollLeft > 1);
+    toolbar.classList.toggle('more-right', more > 1 && toolbar.scrollLeft < more - 1);
+  };
+  toolbar.addEventListener('scroll', markEdges, { passive: true });
+
   return () => {
+    markEdges();
     // Onboarding locks the toolbar: only what the sim says is buildable shows.
     const buildable = ctl.sim.buildableTypes();
     for (const [b, tool] of buttons) {
