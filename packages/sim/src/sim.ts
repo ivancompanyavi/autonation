@@ -12,6 +12,7 @@ import { stageGeneration } from './stages/generation';
 import { stageMachines } from './stages/machines';
 import { stageNetworks } from './stages/networks';
 import type { Action, Entity, EntityType, GameState, LineType, MachineEntity } from './types';
+import { newCompany } from './company';
 import { finishedTutorial, newTutorial, unlockedTypes } from './tutorial';
 import { UNDOABLE, UndoHistory } from './undo';
 import { World, type NetworkInfo, type SimEvent } from './world';
@@ -19,7 +20,7 @@ import { World, type NetworkInfo, type SimEvent } from './world';
 export type { NetworkInfo, SimEvent } from './world';
 
 export function createState(seed: number, width = MAP_WIDTH, height = MAP_HEIGHT): GameState {
-  return {
+  const state: Omit<GameState, 'company'> = {
     version: 1,
     tick: 0,
     width,
@@ -44,6 +45,7 @@ export function createState(seed: number, width = MAP_WIDTH, height = MAP_HEIGHT
       defectiveProduced: 0,
     },
   };
+  return { ...state, company: newCompany(state as GameState) };
 }
 
 export class Sim {
@@ -71,6 +73,7 @@ export class Sim {
     const state = JSON.parse(json) as GameState;
     state.blueprints ??= {}; // saves from before the model designer
     state.tutorial ??= finishedTutorial(); // saves from before the tutorial
+    state.company ??= newCompany(state); // saves from before valuation and growth
     return new Sim(state);
   }
 

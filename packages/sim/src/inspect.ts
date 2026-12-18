@@ -6,6 +6,7 @@ import {
   BLUEPRINT_HEIGHT,
   BLUEPRINT_WIDTH,
   FUTURE_ROUNDS,
+  HISTORY,
   MILESTONES,
   PIECES,
   STARTING_ROUND,
@@ -56,7 +57,8 @@ import {
 } from './blueprint';
 import type { NetworkInfo, Sim } from './sim';
 import { maxRates, TICKS_PER_MINUTE } from './rates';
-import type { EntityType, ItemKind, LineEntity, LineType, MachineEntity, StallReason } from './types';
+import { featureValue, hypeMultiple } from './company';
+import type { Benchmark, EntityType, ItemKind, LineEntity, LineType, MachineEntity, StallReason } from './types';
 
 export interface MachineView {
   speed: number;
@@ -464,4 +466,50 @@ function fakeGreenAtInput(sim: Sim, m: MachineEntity): boolean {
     const b = sim.entityAt(p.ox, p.oy);
     return !!b && b.type === 'belt' && !!b.item?.fakeGreen && b.dir === opposite(p.side);
   });
+}
+
+// ------------------------------------------------------------------ company: valuation, growth, benchmarks
+
+export interface CompanyView {
+  /** $ */
+  valuation: number;
+  /** how much hype multiplies a feature's value now */
+  hypeMultiple: number;
+  /** $ the next shipped feature adds */
+  featureValue: number;
+}
+
+export function companyView(sim: Sim): CompanyView {
+  const st = sim.state;
+  return { valuation: st.company.valuation, hypeMultiple: hypeMultiple(st), featureValue: featureValue(st) };
+}
+
+export interface GrowthPoint {
+  /** game minutes since the start */
+  minute: number;
+  /** features shipped per minute, averaged over the minute (HISTORY.rateWindowTicks) ending here */
+  featuresPerMinute: number;
+  /** $ */
+  valuation: number;
+}
+
+/** The production history as points for a graph, one per sample after the first. */
+export function growthView(sim: Sim): GrowthPoint[] {
+  const h = sim.state.company.history;
+  const window = Math.max(1, Math.round(HISTORY.rateWindowTicks / h.every));
+  const points: GrowthPoint[] = [];
+  for (let i = 1; i < h.shipped.length; i++) {
+    const from = Math.max(0, i - window);
+    points.push({
+      minute: (h.start + i * h.every) / TICKS_PER_MINUTE,
+      featuresPerMinute: (h.shipped[i]! - h.shipped[from]!) / (((i - from) * h.every) / TICKS_PER_MINUTE),
+      valuation: h.valuation[i]!,
+    });
+  }
+  return points;
+}
+
+/** Benchmarks of every closed funding round, oldest first. */
+export function benchmarks(sim: Sim): readonly Benchmark[] {
+  return sim.state.company.benchmarks;
 }

@@ -1,6 +1,7 @@
 /** The DOM side panels around the map. Each panel lives in ui/; this wires them to the controller. */
 import type { Controller } from './controller';
 import { mountCompany } from './ui/company';
+import { mountCompanyWatch } from './ui/growth';
 import { mountInspectorClicks, renderInspector } from './ui/inspector';
 import { mountKeyboard } from './ui/keyboard';
 import { mountOverlay } from './ui/overlay';
@@ -21,6 +22,7 @@ export function mountUI(ctl: Controller): void {
     mountOverlay(ctl),
     mountTutorial(ctl),
     mountSheet(ctl),
+    mountCompanyWatch(ctl),
   ];
   mountKeyboard(ctl);
   mountInspectorClicks(ctl);

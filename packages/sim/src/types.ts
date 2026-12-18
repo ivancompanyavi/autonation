@@ -198,4 +198,56 @@ export interface GameState {
   blueprints: Record<ModelId, ModelBlueprint>;
   tutorial: TutorialState;
   stats: Stats;
+  /** valuation, growth history and benchmarks (absent in saves from before them: filled on load) */
+  company: CompanyState;
+}
+
+/** A sample series: values at ticks start, start + every, start + 2 * every, ... */
+export interface History {
+  /** tick of the first sample */
+  start: number;
+  /** ticks between samples */
+  every: number;
+  /** cumulative features shipped at each sample */
+  shipped: number[];
+  /** valuation in $ at each sample */
+  valuation: number[];
+}
+
+/** Counters at the moment a funding round opened, so a benchmark can measure just that round. */
+export interface RoundStart {
+  tick: number;
+  shipped: number;
+  /** MJ */
+  energy: number;
+  code: number;
+  defective: number;
+}
+
+/** How well the line ran during one funding round (Opus Magnum style: three axes that trade off). */
+export interface Benchmark {
+  round: string;
+  /** game seconds the round took */
+  seconds: number;
+  featuresPerMinute: number;
+  /** MJ of power used per shipped feature */
+  energyPerFeature: number;
+  /** share of code blocks made defective, 0..1 */
+  defectRate: number;
+}
+
+export interface CompanyState {
+  /** $ */
+  valuation: number;
+  /** stats.shipped already turned into valuation */
+  shippedValued: number;
+  /** how many rounds and models valuation has already reacted to */
+  roundsSeen: number;
+  modelsSeen: number;
+  /** MJ of power used so far (MW served, summed over time) */
+  energy: number;
+  history: History;
+  roundStart: RoundStart;
+  /** one per closed round, in order */
+  benchmarks: Benchmark[];
 }
