@@ -284,6 +284,9 @@ select { background: #fff; }
 .bar > div { background: repeating-linear-gradient(-55deg, #39b864 0 5px, #2fa456 5px 7px); opacity: 0.9; }
 .flowbar.short > div { background: repeating-linear-gradient(-55deg, #e45555 0 5px, #c94040 5px 7px); }
 dt { color: var(--muted); }
+.iohead { color: var(--muted); margin-top: 6px; }
+ul.io { margin: 0 0 4px; padding-left: 18px; }
+ul.io li { margin: 1px 0; }
 #banner {
   background: #fff3a6; border: 0; border-radius: 2px; color: var(--ink);
   font: 700 24px var(--script); box-shadow: 3px 6px 14px rgba(60, 40, 15, 0.3); transform: translateX(-50%) rotate(-1.5deg);

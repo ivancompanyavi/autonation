@@ -1,5 +1,5 @@
 /** Left sidebar: tool buttons, model picker and controls help. */
-import { MODELS } from '@autonation/sim';
+import { MODELS, describeBuildingType } from '@autonation/sim';
 import type { Controller, Tool } from '../controller';
 import { $ } from './format';
 import { TOOLS, sameTool } from './tools';
@@ -28,6 +28,7 @@ export function mountToolbar(ctl: Controller): () => void {
     b.className = 'tool';
     b.innerHTML = `${t.label}<span class="key">${t.key}</span>`;
     b.onclick = () => ctl.setTool(t.tool);
+    if (t.tool.kind === 'place') b.title = buildingTooltip(t.tool.type);
     toolbar.append(b);
     buttons.push([b, t.tool]);
   }
@@ -71,4 +72,15 @@ export function mountToolbar(ctl: Controller): () => void {
     }
     modelSelect.value = ctl.model;
   };
+}
+
+/** Hover text for a build button: what it does, what it needs and what it makes, from the sim. */
+function buildingTooltip(type: Parameters<typeof describeBuildingType>[0]): string {
+  const v = describeBuildingType(type);
+  const lines = [v.summary];
+  if (v.io) {
+    lines.push('', 'Needs:', ...v.io.needs.map((l) => `• ${l.text}`));
+    lines.push('', 'Makes:', ...v.io.makes.map((l) => `• ${l.text}`));
+  }
+  return lines.join('\n');
 }
