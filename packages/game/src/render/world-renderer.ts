@@ -268,10 +268,11 @@ export class WorldRenderer {
       }
       case 'devDesk':
       case 'copilotDesk':
-      case 'seniorDesk': {
+      case 'seniorDesk':
+      case 'labelDesk': {
         const person = describeMachine(this.ctl.sim, m.id)?.human;
         const coffee = !!person?.coffee && (person.coffee.left > 0 || person.coffee.cups > 0);
-        const extra = m.type === 'copilotDesk' ? 'copilot' : m.type === 'seniorDesk' ? 'senior' : undefined;
+        const extra = m.type === 'copilotDesk' ? 'copilot' : m.type === 'seniorDesk' ? 'senior' : m.type === 'labelDesk' ? 'label' : undefined;
         ch.human(g, x, y, w, color, mood, seed, t, { coffee, ...(extra ? { extra } : {}) });
         return null;
       }

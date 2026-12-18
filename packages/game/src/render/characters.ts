@@ -350,7 +350,7 @@ export function human(
   mood: Mood,
   seed: number,
   t: number,
-  o: { coffee: boolean; extra?: 'copilot' | 'senior' },
+  o: { coffee: boolean; extra?: 'copilot' | 'senior' | 'label' },
 ): void {
   const cx = x + size / 2;
   const hy = y + size * 0.36, r = size * 0.25;
@@ -367,6 +367,16 @@ export function human(
     const tap = mood === 'work' ? Math.sin(t / 140 + seed) * 1.2 : 0;
     const px = cx + size * 0.26, py = y + size * 0.8;
     sk.line(g, px, py, px + 2.5, py - 8 + tap, seed + 7, { width: 2.2, color: RED_INK, rough: 0.2, passes: 1 });
+  } else if (o.extra === 'label') {
+    // Two answers side by side, A and B; a pencil tick hops between them.
+    for (const [i, c] of [[0, 0x9fd4ff], [1, 0xff9fc8]] as const) {
+      const bx = cx - size * 0.3 + i * size * 0.32, by = y + size * 0.66;
+      sk.blob(g, [[bx, by], [bx + size * 0.26, by], [bx + size * 0.26, by + size * 0.16], [bx, by + size * 0.16]], seed + 20 + i, c, 1, 0.2);
+      sk.rect(g, bx, by, size * 0.26, size * 0.16, seed + 22 + i, { width: 0.8, color: INK, rough: 0.3, passes: 1 });
+    }
+    const pick = mood === 'work' ? Math.floor(t / 700 + seed) % 2 : 0;
+    const tx = cx - size * 0.2 + pick * size * 0.32, ty = y + size * 0.64;
+    curve(g, [[tx, ty], [tx + 1.5, ty + 2], [tx + 4.5, ty - 2.5]], 1.3, 0x2fb45a);
   } else {
     // Keyboard, with a typing jiggle while working.
     const jig = mood === 'work' ? (Math.floor(t / 160 + seed) % 2) * 0.5 : 0;

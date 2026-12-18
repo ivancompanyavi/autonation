@@ -110,6 +110,7 @@ export const PLACEABLE: readonly EntityType[] = [
   'devDesk',
   'copilotDesk',
   'seniorDesk',
+  'labelDesk',
   'coalMine',
   'generator',
   'dataMine',

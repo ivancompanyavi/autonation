@@ -167,3 +167,44 @@ describe('term sheets and the human work meter', () => {
     expect(workforce(agents).humanWork).toBeLessThan(0.5);
   });
 });
+
+describe('Series C: the preference farm', () => {
+  it('labelling desks speed up a training run, and wait when nothing trains', () => {
+    const train = (labellers: boolean) => {
+      const sim = basicLine({ unlock: ['2.0'] });
+      sim.state.milestonesReached = [1, 2, 3, 4];
+      sim.state.completedResearch = ['train-2.0'];
+      sim.queue({ kind: 'place', type: 'consultancy', x: 30, y: 30 });
+      if (labellers) {
+        // A developer of its own feeds the labeller code blocks to compare.
+        sim.queue({ kind: 'place', type: 'labelDesk', x: 40, y: 10, dir: 1 });
+        sim.queue({ kind: 'place', type: 'ticketBoard', x: 34, y: 10, dir: 1 });
+        sim.queue({ kind: 'place', type: 'belt', x: 36, y: 10, dir: 1 });
+        sim.queue({ kind: 'place', type: 'devDesk', x: 37, y: 10, dir: 1 });
+        sim.queue({ kind: 'place', type: 'belt', x: 38, y: 10, dir: 1 });
+        sim.queue({ kind: 'place', type: 'belt', x: 39, y: 10, dir: 1 });
+      }
+      sim.applyPending();
+      sim.run(600);
+      if (labellers) {
+        const desk = sim.entityAt(40, 10) as MachineEntity;
+        expect(machineStatus(sim, desk.id)!.message).toMatch(/training run/);
+        expect(sim.state.stats.labelled ?? 0).toBe(0);
+      }
+      sim.queue({ kind: 'startTraining', research: 'train-3.0', ...BASIC_LINE.computeCell });
+      sim.step();
+      expect(sim.state.training).not.toBeNull();
+      let ticks = 0;
+      while (sim.state.training && ticks < 20_000) {
+        sim.step();
+        ticks++;
+      }
+      expect(sim.state.unlockedModels).toContain('3.0');
+      return { ticks, labelled: sim.state.stats.labelled ?? 0 };
+    };
+    const plain = train(false);
+    const farmed = train(true);
+    expect(farmed.labelled).toBeGreaterThan(0);
+    expect(farmed.ticks).toBeLessThan(plain.ticks);
+  });
+});

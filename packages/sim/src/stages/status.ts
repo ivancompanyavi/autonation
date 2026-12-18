@@ -18,6 +18,7 @@ export function stallReason(w: World, m: MachineEntity): StallReason | undefined
   if (needsCompute(m.type) && (w.networkOf(m.id, 'computeLine')?.ratio ?? 0) === 0) return 'no-compute';
   if (m.output.length > 0 || m.rejects.length > 0) return 'blocked';
   if (isBurner(m.type)) return m.burn > 0 || m.input.length > 0 ? undefined : 'starved';
+  if (def.labelsTraining && !w.state.training && !m.running) return 'starved';
   if (def.input && !m.running && m.input.length < inputPerCycle(m)) return 'starved';
   return undefined;
 }
