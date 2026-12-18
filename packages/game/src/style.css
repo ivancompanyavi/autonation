@@ -270,7 +270,12 @@ button, select {
 }
 button:nth-of-type(2n) { border-radius: 12px 225px 12px 255px / 255px 12px 225px 12px; }
 button:nth-of-type(3n) { border-radius: 225px 15px 255px 10px / 10px 255px 15px 225px; }
-button:hover:not(:disabled) { border-color: var(--ink); transform: rotate(-1deg) scale(1.02); background: #fff; }
+/* Hover only where there is a real pointer: touch browsers keep :hover on the last tapped button,
+   which would paint over the selected tool's highlight. The selected tool keeps its highlight when hovered. */
+@media (hover: hover) {
+  button:hover:not(:disabled):not(.active) { border-color: var(--ink); transform: rotate(-1deg) scale(1.02); background: #fff; }
+  button.active:hover { transform: rotate(-1deg) scale(1.02); }
+}
 button.active {
   color: var(--ink); border-color: var(--ink); border-width: 2.4px;
   background: linear-gradient(100deg, transparent 2%, var(--hl) 4%, var(--hl) 94%, transparent 97%);
