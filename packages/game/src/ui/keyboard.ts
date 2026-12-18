@@ -3,7 +3,11 @@ import type { Controller } from '../controller';
 import { TOOLS } from './tools';
 
 export function mountKeyboard(ctl: Controller): void {
+  const shift = (e: KeyboardEvent) => (ctl.keepTool = e.shiftKey);
+  window.addEventListener('keyup', shift);
+  window.addEventListener('blur', () => (ctl.keepTool = false));
   window.addEventListener('keydown', (e) => {
+    shift(e);
     if (e.target instanceof HTMLSelectElement) return;
     const k = e.key.toUpperCase();
     // Ctrl+Z (Cmd+Z on macOS) undoes the last build step; it must not also pick the Power line tool.
