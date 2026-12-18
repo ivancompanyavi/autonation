@@ -18,6 +18,7 @@ import {
   type MachineEntity,
 } from '@autonation/sim';
 import type { Controller } from '../controller';
+import * as ch from './characters';
 import * as sk from './sketch';
 import { BLUE_INK, INK, PAPER, PENCIL, RED_INK, seedOf } from './sketch';
 import { CELL, COLORS, COMPUTE_COLOR, LABELS, LABEL_STYLE, LINE_OFFSET, POWER_COLOR, cablePort, isCablePort, itemPort } from './style';
@@ -28,6 +29,8 @@ const STALL_BADGES: Record<string, number> = { starved: PENCIL, blocked: 0xe8890
 const ORANGE_MARKER = 0xf29a1f;
 /** Highlighter yellow as it looks on cream paper. */
 const HIGHLIGHTER = 0xfbe57c;
+/** Name badges use the rounder print hand so small model numbers stay legible. */
+const BADGE_FONT = '"Patrick Hand", cursive';
 
 export class WorldRenderer {
   private readonly g: Phaser.GameObjects.Graphics;
@@ -157,14 +160,16 @@ export class WorldRenderer {
     sk.markerFill(g, x + pad, y + pad, w - pad * 2, w - pad * 2, seed, color, lit ? 1 : 0.4);
     if (!lit) sk.hatch(g, x + pad + 2, y + pad + 2, w - pad * 2 - 4, w - pad * 2 - 4, seed + 1, PENCIL, 0.18, 5);
     sk.rect(g, x + pad, y + pad, w - pad * 2, w - pad * 2, seed + 2, { width: size === 1 ? 1.4 : 1.8, color: INK, rough: size === 1 ? 0.9 : 1.4 });
-    if (size > 1) sk.tape(g, x + w / 2 + ((seed % 7) - 3), y + pad + 1, 22 + size * 4, 8, ((seed % 9) - 4) * 0.03, seed + 3, 0.7);
+    // Tape on a corner, so the hat slot at the top stays free.
+    if (size > 1) sk.tape(g, x + pad + 6, y + pad + 4, 18 + size * 3, 7, -0.75 + ((seed % 9) - 4) * 0.03, seed + 3, 0.7);
 
-    // Item ports (belts) are drawn here; power and compute ports after the lines, with their cables.
+    // The character: a mood face plus a job prop (or a whole chibi for the 1x1 agents).
+    const mood = this.mood(m, speed);
+    const badge = this.character(m, x, y, w, size, color, mood, seed + 20);
+
+    // Item ports (belts) are drawn here, over the character so they stay visible; power and compute ports after the lines.
     for (const p of describePorts(this.ctl.sim, m)) if (!isCablePort(p)) itemPort(this.g, p);
-
-    // Doodled icon on the bigger notes.
     const hasIcon = size > 1;
-    if (hasIcon) this.icon(m, x + w / 2, y + w * (size === 3 ? 0.3 : 0.38), size === 3 ? 13 : 10, seed + 20);
 
     // Cycle progress bar: pencil box, green marker fill.
     if (m.running) {
@@ -201,89 +206,94 @@ export class WorldRenderer {
       sk.rect(g, x - 1, y - 1, w + 2, w + 2, seed + 70, { width: 3, color: RED_INK, alpha: blink ? 0.95 : 0.3, rough: 2.2 });
     }
 
-    let text = LABELS[m.type] ?? m.type;
-    if (m.model) text += `\n${m.model}`;
+    // Agents wear their model number on a badge (the chibi says what the agent is); trash needs no words.
+    let text = badge ? (m.model ?? '') : m.type === 'trash' ? '' : LABELS[m.type] ?? m.type;
+    if (!badge && m.model) text += `\n${m.model}`;
     if (m.type === 'assembler') text += `\n${m.input.length}/${inputPerCycle(m)}${m.jammed ? '\nJAMMED!' : ''}`;
     let label = this.labels.get(m.id);
     if (!label) {
-      const fs = size === 1 ? 13 : size === 2 ? 17 : 21;
+      const fs = badge ? 8 : size === 1 ? 13 : size === 2 ? 15 : 18;
+      const style = badge ? { ...LABEL_STYLE, fontFamily: BADGE_FONT, fontStyle: 'normal' } : LABEL_STYLE;
       label = this.scene.add
-        .text(0, 0, '', { ...LABEL_STYLE, fontSize: `${fs}px` })
+        .text(0, 0, '', { ...style, fontSize: `${fs}px`, padding: { x: 2, y: 1 } })
         .setOrigin(0.5)
-        .setLineSpacing(size === 1 ? -7 : -5)
+        .setLineSpacing(size === 1 ? -7 : -6)
         .setDepth(5)
         .setResolution(5)
-        .setAngle(((seed % 5) - 2) * 0.8);
+        .setAngle(badge ? 0 : ((seed % 5) - 2) * 0.8);
       this.labels.set(m.id, label);
     }
     label.setColor(m.jammed ? '#c62828' : '#2b2a35');
-    label.setPosition(x + w / 2, hasIcon ? y + w * (size === 3 ? 0.68 : 0.73) - (m.running ? 2 : 0) : y + w / 2 - (m.running ? 1 : 0));
+    if (badge) label.setPosition(badge[0], badge[1]);
+    else label.setPosition(x + w / 2, hasIcon ? y + w * (size === 3 ? 0.77 : 0.8) : y + w / 2);
     if (label.text !== text) label.setText(text);
     seen.add(m.id);
   }
 
-  /** Little doodles that say what a building is. */
-  private icon(m: MachineEntity, cx: number, cy: number, s: number, seed: number): void {
+  /**
+   * The face's mood, read only from what the sim reports: jammed = dizzy; short of power or compute,
+   * or blocked for long enough to flag = sweating; starved long enough to flag = asleep; otherwise content.
+   */
+  private mood(m: MachineEntity, speed: number): ch.Mood {
+    const sim = this.ctl.sim;
+    if (m.jammed) return 'dizzy';
+    const status = machineStatus(sim, m.id);
+    if (status?.state === 'jammed') return 'dizzy';
+    if (needsPower(m.type) && (sim.networkOf(m.id, 'powerLine')?.ratio ?? 0) < 1) return 'sweat';
+    if ((needsPower(m.type) || needsCompute(m.type)) && speed < 1) return 'sweat';
+    if (status?.state === 'no-power' || status?.state === 'no-compute') return 'sweat';
+    if (status?.alert && status.state === 'blocked') return 'sweat';
+    if (status?.alert && status.state === 'starved') return 'sleepy';
+    if (m.type === 'generator' && m.burn <= 0) return 'sleepy';
+    return 'work';
+  }
+
+  /** Draws the face and job prop. For the 1x1 agents, returns where their model badge text goes. */
+  private character(m: MachineEntity, x: number, y: number, w: number, size: number, color: number, mood: ch.Mood, seed: number): sk.Pt | null {
     const g = this.g;
-    const o = { width: 1.6, color: INK, rough: 0.7 };
+    const t = this.scene.time.now;
+    const cx = x + w / 2;
+    const working = mood === 'work';
     switch (m.type) {
-      case 'coalMine': // pickaxe over a pile of lumps
-        sk.line(g, cx - s * 0.9, cy + s * 0.7, cx + s * 0.5, cy - s * 0.7, seed, { ...o, color: 0x8a5a2b, width: 2.2 });
-        sk.polyline(g, [[cx - s * 0.3, cy - s * 1.1], [cx + s * 0.5, cy - s * 0.75], [cx + s * 1.0, cy - s * 0.0]], seed + 1, o);
-        for (const [dx, dy] of [[0.5, 0.75], [0.9, 0.55], [0.75, 0.95]] as const)
-          this.g.fillStyle(0x2a2930).fillCircle(cx + dx * s, cy + dy * s, s * 0.22);
-        break;
-      case 'generator': {
-        // A flame: inked outline, orange marker inside while it burns.
-        const fl = m.burn > 0 ? 1 + Math.sin(this.scene.time.now / 90 + seed) * 0.08 : 1;
-        const pts: sk.Pt[] = [
-          [cx, cy - s * 1.2 * fl], [cx + s * 0.55, cy - s * 0.3], [cx + s * 0.8, cy + s * 0.4], [cx + s * 0.4, cy + s * 0.9],
-          [cx - s * 0.4, cy + s * 0.9], [cx - s * 0.8, cy + s * 0.4], [cx - s * 0.5, cy - s * 0.2], [cx - s * 0.2, cy - s * 0.6],
-        ];
-        if (m.burn > 0) {
-          sk.blob(g, pts, seed, 0xe8401c, 0.95, 1);
-          sk.blob(g, [[cx, cy - s * 0.3 * fl], [cx + s * 0.35, cy + s * 0.5], [cx - s * 0.35, cy + s * 0.5]], seed + 1, 0xffd23a, 0.95, 0.6);
-        }
-        sk.polyline(g, pts, seed + 2, o, true);
-        break;
-      }
-      case 'dataMine': // database cylinder
-        sk.ellipse(g, cx, cy - s * 0.6, s * 0.8, s * 0.3, seed, { ...o, passes: 1 });
-        sk.line(g, cx - s * 0.8, cy - s * 0.6, cx - s * 0.8, cy + s * 0.7, seed + 1, o);
-        sk.line(g, cx + s * 0.8, cy - s * 0.6, cx + s * 0.8, cy + s * 0.7, seed + 2, o);
-        g.lineStyle(1.5, INK).beginPath().arc(cx, cy + s * 0.7, s * 0.8, 0, Math.PI, false).strokePath();
-        g.lineStyle(1.1, INK, 0.6).beginPath().arc(cx, cy + s * 0.05, s * 0.8, 0.1, Math.PI - 0.1, false).strokePath();
-        break;
-      case 'server': // a rack with blinking lights
-        for (let i = 0; i < 3; i++) {
-          const ry = cy - s * 0.95 + i * s * 0.65;
-          sk.rect(g, cx - s * 0.9, ry, s * 1.8, s * 0.55, seed + i * 5, { ...o, width: 1.3, passes: 1 });
-          const on = Math.floor(this.scene.time.now / 250 + i * 1.7 + seed) % 3 !== 0 && this.ctl.sim.machineSpeed(m.id) > 0;
-          g.fillStyle(on ? 0x2fb45a : 0x8c8a85).fillCircle(cx + s * 0.6, ry + s * 0.27, 1.6);
-          g.lineStyle(1, INK, 0.6).lineBetween(cx - s * 0.65, ry + s * 0.27, cx + s * 0.2, ry + s * 0.27);
-        }
-        break;
-      case 'assembler': { // a gear
-        g.lineStyle(1.6, INK);
-        for (let i = 0; i < 8; i++) {
-          const a = (i / 8) * Math.PI * 2 + 0.2;
-          sk.line(g, cx + Math.cos(a) * s * 0.7, cy + Math.sin(a) * s * 0.7, cx + Math.cos(a) * s * 1.05, cy + Math.sin(a) * s * 1.05, seed + i, { ...o, width: 2.6, passes: 1 });
-        }
-        sk.ellipse(g, cx, cy, s * 0.72, s * 0.72, seed + 10, o);
-        sk.ellipse(g, cx, cy, s * 0.25, s * 0.25, seed + 11, { ...o, passes: 1 });
-        break;
-      }
-      case 'shipIt': { // a little rocket
-        const body: sk.Pt[] = [[cx, cy - s * 1.2], [cx + s * 0.45, cy - s * 0.4], [cx + s * 0.45, cy + s * 0.5], [cx - s * 0.45, cy + s * 0.5], [cx - s * 0.45, cy - s * 0.4]];
-        sk.blob(g, body, seed, PAPER, 1, 0.5);
-        sk.polyline(g, body, seed + 1, o, true);
-        sk.polyline(g, [[cx - s * 0.45, cy + s * 0.1], [cx - s * 0.85, cy + s * 0.7], [cx - s * 0.45, cy + s * 0.5]], seed + 2, o);
-        sk.polyline(g, [[cx + s * 0.45, cy + s * 0.1], [cx + s * 0.85, cy + s * 0.7], [cx + s * 0.45, cy + s * 0.5]], seed + 3, o);
-        sk.ellipse(g, cx, cy - s * 0.3, s * 0.18, s * 0.18, seed + 4, { ...o, passes: 1, color: BLUE_INK });
-        sk.blob(g, [[cx - s * 0.3, cy + s * 0.6], [cx + s * 0.3, cy + s * 0.6], [cx, cy + s * 1.2]], seed + 5, 0xff7a1a, 0.85, 0.6);
-        break;
-      }
+      case 'coder':
+        return ch.coder(g, x, y, w, color, mood, seed, t);
+      case 'reviewer':
+        return ch.reviewer(g, x, y, w, color, mood, seed, t);
+      case 'trash':
+        ch.trashCan(g, x, y, w, mood, seed, t);
+        return null;
     }
+    const s = size === 3 ? 1.75 : 1.3;
+    const fy = y + w * (size === 3 ? 0.47 : 0.47);
+    const hatY = y + w * (size === 3 ? 0.3 : 0.29);
+    switch (m.type) {
+      case 'coalMine':
+        ch.pickaxe(g, x + 9, y + w - 20, 1, seed + 5, working ? Math.abs(Math.sin(t / 160 + seed)) : 0);
+        ch.face(g, cx + 3, fy, s, mood, seed, t, { look: [-0.5, 0.5] });
+        ch.hardHat(g, cx + 3, hatY, 1, seed + 1, working);
+        break;
+      case 'generator':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [0, -0.6] });
+        ch.flameHair(g, cx, hatY + 1, 1, seed + 1, m.burn > 0, t);
+        break;
+      case 'dataMine':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [0.7, 0.2] });
+        ch.dbHat(g, cx, hatY, 1, seed + 1);
+        break;
+      case 'server':
+        ch.face(g, cx, fy + 1, s, mood, seed, t, { look: [Math.sin(t / 900 + seed) * 0.8, 0] });
+        ch.antennae(g, cx, hatY - 3, 1, seed + 1, this.ctl.sim.machineSpeed(m.id) > 0, t);
+        break;
+      case 'assembler':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [-0.7, 0.3] });
+        ch.gearHat(g, cx, y + w * 0.2, 14, seed + 1, (m.running && working ? t / 700 : 0) + 0.2);
+        break;
+      case 'shipIt':
+        ch.face(g, cx, fy + 2, s, mood, seed, t, { look: [0, -0.7] });
+        ch.rocketHat(g, cx, hatY, 1, seed + 1, working, t);
+        break;
+    }
+    return null;
   }
 
   private powerBadge(cx: number, cy: number, k: number, color: number, blink: boolean, seed: number): void {
