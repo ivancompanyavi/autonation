@@ -1,5 +1,5 @@
 /** Networks panel and the event log. */
-import { TICKS_PER_SECOND } from '@autonation/sim';
+import { NARRATOR_VOICES, TICKS_PER_SECOND } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { $, fmt } from './format';
 
@@ -31,7 +31,12 @@ export function logRenderer(ctl: Controller): () => void {
       const log = $('log');
       log.innerHTML = ctl.log
         .slice(-60)
-        .map((ev) => `<div class="${ev.level}"><span class="tick">[${Math.floor(ev.tick / TICKS_PER_SECOND)}s]</span>${ev.text}</div>`)
+        .map((ev) => {
+          const who = ev.speaker
+            ? `<strong class="speaker" data-voice="${NARRATOR_VOICES.indexOf(ev.speaker)}">${ev.speaker}:</strong> `
+            : '';
+          return `<div class="${ev.level}${ev.speaker ? ' narrator' : ''}"><span class="tick">[${Math.floor(ev.tick / TICKS_PER_SECOND)}s]</span>${who}${ev.text}</div>`;
+        })
         .join('');
       log.scrollTop = log.scrollHeight;
     }

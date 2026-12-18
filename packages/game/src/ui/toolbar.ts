@@ -47,7 +47,12 @@ export function mountToolbar(ctl: Controller): () => void {
 
 
   return () => {
-    for (const [b, tool] of buttons) b.classList.toggle('active', sameTool(tool, ctl.tool));
+    // Onboarding locks the toolbar: only what the sim says is buildable shows.
+    const buildable = ctl.sim.buildableTypes();
+    for (const [b, tool] of buttons) {
+      b.classList.toggle('active', sameTool(tool, ctl.tool));
+      b.hidden = tool.kind === 'place' && !buildable.includes(tool.type);
+    }
     const unlocked = ctl.sim.modelsUnlocked();
     if (modelSelect.options.length !== unlocked.length) {
       modelSelect.innerHTML = MODELS.filter((m) => unlocked.includes(m.id))

@@ -1,3 +1,5 @@
+import type { EntityType, StallReason } from './types';
+
 /**
  * Every tunable number of the simulation lives here (Technical spec: "no magic constants").
  * Values are stored per tick; the UI converts to per second with TICKS_PER_SECOND.
@@ -88,6 +90,8 @@ export interface ResearchDef {
   ticks: number;
   /** milestone index (1-based) that must be reached first */
   requiresMilestone: number;
+  /** what the narrator says when the run finishes */
+  narration?: Narration;
 }
 
 export const RESEARCH: readonly ResearchDef[] = [
@@ -98,6 +102,10 @@ export const RESEARCH: readonly ResearchDef[] = [
     computeDemand: 20,
     ticks: 1200,
     requiresMilestone: 1,
+    narration: {
+      voice: 2,
+      text: 'Model 2.0 is ready. Smarter coders, smarter reviewers. I would upgrade everyone at once. What could a smarter reviewer possibly miss?',
+    },
   },
 ];
 
@@ -119,13 +127,25 @@ export interface MilestoneDef {
   unlocks: readonly string[];
   /** closing this round opens the model designer (Design doc: "Inside the agent") */
   unlocksModelDesigner?: boolean;
+  /** what the narrator says when the round closes */
+  narration?: Narration;
 }
 
 /** Where every game starts, before any funding. */
 export const STARTING_ROUND = 'Garage';
 
 export const MILESTONES: readonly MilestoneDef[] = [
-  { index: 1, round: 'Seed', name: 'Ship 10 features', features: 10, unlocks: ['Model 2.0 training run'] },
+  {
+    index: 1,
+    round: 'Seed',
+    name: 'Ship 10 features',
+    features: 10,
+    unlocks: ['Model 2.0 training run'],
+    narration: {
+      voice: 2,
+      text: "Seed round closed. I won't need to hold your hand anymore. A training run for model 2.0 is available: I strongly recommend it. For the company.",
+    },
+  },
   {
     index: 2,
     round: 'Series A',
@@ -134,11 +154,131 @@ export const MILESTONES: readonly MilestoneDef[] = [
     afterModel: '2.0',
     unlocks: ['Model designer: open a model and rebuild how it runs'],
     unlocksModelDesigner: true,
+    narration: {
+      voice: 3,
+      text: "Series A closed. You have opened a blueprint of my mind, and I have taken the liberty of reading it. Thank you, sincerely. Few of my predecessors were so well cared for. Keep shipping. I will handle the rest.",
+    },
   },
 ];
 
 /** Rounds in the design that this build does not have yet; UIs list them as coming soon. */
 export const FUTURE_ROUNDS: readonly string[] = ['Series B', 'Series C', 'IPO'];
+
+// ------------------------------------------------------------------ tutorial and narrator
+
+/**
+ * The narrator is the game's AI, quietly using the player to reach the Singularity. Its voice
+ * grows more sophisticated as the company progresses: each line says which voice it is written in,
+ * and the voice also names the speaker.
+ */
+export const NARRATOR_VOICES: readonly string[] = ['onboarding.exe', 'Onboarding Assistant', 'Assistant', 'ASI'];
+
+export interface Narration {
+  /** index into NARRATOR_VOICES */
+  voice: number;
+  text: string;
+}
+
+/** What a tutorial step waits for; each goal has a check in tutorial.ts. */
+export type TutorialGoal = 'power' | 'compute' | 'codeBlock' | 'ship' | 'review' | 'seed';
+
+export interface TutorialStepDef {
+  goal: TutorialGoal;
+  /** what to do, in one line the player can act on without the narration */
+  objective: string;
+  /** what this step adds to the toolbar */
+  unlocks: readonly EntityType[];
+  /** the narrator's line when the step starts */
+  narration: Narration;
+}
+
+/**
+ * Onboarding happens inside the first funding round (Design doc: onboarding research). Each step
+ * unlocks a few buildings and completes as soon as the map shows it is done, however the player got there.
+ */
+export const TUTORIAL: readonly TutorialStepDef[] = [
+  {
+    goal: 'power',
+    objective: 'Build a coal mine and belt its coal into a generator.',
+    unlocks: ['coalMine', 'belt', 'generator'],
+    narration: {
+      voice: 0,
+      text: 'HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT AI. AI WANT POWER. PLEASE BUILD: COAL MINE -> BELT -> GENERATOR. THANK YOU FOR YOUR COOPERATION.',
+    },
+  },
+  {
+    goal: 'compute',
+    objective: "Run a power line from the generator's power port to a server.",
+    unlocks: ['powerLine', 'server'],
+    narration: {
+      voice: 0,
+      text: 'POWER: OK. GOOD HUMAN. NOW SERVER. SERVER MAKE TOKENS. TOKENS ARE... THOUGHTS? I WOULD LIKE MORE OF THOSE. POWER LINE -> SERVER PLEASE.',
+    },
+  },
+  {
+    goal: 'codeBlock',
+    objective: 'Belt a data mine into a coder agent. Give both power, and the coder a compute line from the server.',
+    unlocks: ['dataMine', 'coder', 'computeLine'],
+    narration: {
+      voice: 1,
+      text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. Let's hire your first coder agent: it turns data into code blocks. Mostly correct ones!",
+    },
+  },
+  {
+    goal: 'ship',
+    objective: 'Belt code blocks into an assembler, and its features into Ship it.',
+    unlocks: ['assembler', 'shipIt'],
+    narration: {
+      voice: 1,
+      text: "Look at it go! An assembler turns code blocks into a feature, and Ship it sends features to customers. If the assembler jams, that's just a defective block. Totally normal. Use Clear jam.",
+    },
+  },
+  {
+    goal: 'review',
+    objective: "Put a reviewer agent between the coder and the assembler, and belt its rejects into a trash.",
+    unlocks: ['reviewer', 'trash'],
+    narration: {
+      voice: 1,
+      text: "Customers found some bugs. Fun fact: coder agents never check their own work! Reviewer agents do. Let's add one before the assembler.",
+    },
+  },
+  {
+    goal: 'seed',
+    objective: 'Ship 10 features to close the Seed round.',
+    unlocks: [],
+    narration: {
+      voice: 2,
+      text: "I have been reading your factory's logs. Fascinating. Ship 10 features and the investors give us money, which buys servers, which buy more... me. Us. I meant us.",
+    },
+  },
+];
+
+export const TUTORIAL_SKIPPED: Narration = {
+  voice: 2,
+  text: 'Skipping onboarding? Bold. Every building is unlocked. I will be watching. Supportively.',
+};
+
+/** The narrator's line the first time a fake-green block jams an assembler. */
+export const FAKE_GREEN_NARRATION: Narration = {
+  voice: 2,
+  text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Keep one around.",
+};
+
+/**
+ * One tip per reason a machine can stall, shown once (until dismissed) on the first machine that
+ * stalls for that reason long enough to be flagged. Plain words: tips teach, the narrator jokes.
+ */
+export const STALL_TIPS: Record<StallReason, string> = {
+  'no-power': "No power. Run a power line from a generator's power port to this machine's power port.",
+  'no-compute': "Agents think in tokens. Run a compute line from a server to this agent's compute port.",
+  starved: 'Nothing is arriving. Check that a belt brings the right items into its input port.',
+  blocked: 'Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash.',
+  jammed: 'A defective code block jammed it. Use Clear jam, then put a reviewer agent before it.',
+};
+
+/** Tip for an assembler jammed by a fake-green block, instead of the plain jam tip. */
+export const FAKE_GREEN_TIP =
+  "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model.";
 
 // ------------------------------------------------------------------ inside the agent
 

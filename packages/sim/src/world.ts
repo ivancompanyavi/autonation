@@ -3,7 +3,7 @@
  * (layout, networks) and the events of the current step. The stage and action modules all work on
  * a World; `Sim` is the public face that owns one.
  */
-import { BUILDINGS, modelOrder, type ModelId } from './config';
+import { BUILDINGS, NARRATOR_VOICES, modelOrder, type ModelId, type Narration } from './config';
 import { isLine, needsCompute, needsPower } from './entities';
 import { buildLayout, type Layout } from './layout';
 import { stageNetworks, trainingNetworkIndex } from './stages/networks';
@@ -13,6 +13,8 @@ export interface SimEvent {
   tick: number;
   level: 'info' | 'warn' | 'success';
   text: string;
+  /** set when the narrator says it: the name of its current voice */
+  speaker?: string;
 }
 
 export interface NetworkInfo {
@@ -46,6 +48,11 @@ export class World {
 
   emit(level: SimEvent['level'], text: string): void {
     this.events.push({ tick: this.state.tick, level, text });
+  }
+
+  /** The narrator says a line, in the voice it was written in. */
+  narrate(n: Narration, level: SimEvent['level'] = 'info'): void {
+    this.events.push({ tick: this.state.tick, level, text: n.text, speaker: NARRATOR_VOICES[n.voice] });
   }
 
   cell(x: number, y: number): number {

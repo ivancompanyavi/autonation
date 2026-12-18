@@ -4,6 +4,7 @@ import { checkBlueprint, editableBlueprint, inBlueprint, modelDesignerUnlocked }
 import { isAgent, isLine, sizeOf } from './entities';
 import { opposite, rotateCW } from './grid';
 import { move } from './move';
+import { isUnlocked, skipTutorial } from './tutorial';
 import { portsOf } from './ports';
 import type { Action, BeltEntity, Dir, Entity, EntityType, LineType, MachineEntity } from './types';
 import type { World } from './world';
@@ -61,6 +62,12 @@ export function applyAction(w: World, a: Action): void {
       return;
     }
     case 'blueprintApply': return blueprintApply(w, a.model);
+    case 'skipTutorial': return skipTutorial(w);
+    case 'dismissTip': {
+      const seen = w.state.tutorial.tipsSeen;
+      if (!seen.includes(a.tip)) seen.push(a.tip);
+      return;
+    }
     case 'blueprintDiscard': {
       if (!designerReady(w, a.model)) return;
       const bp = editableBlueprint(w.state, a.model);
@@ -121,6 +128,7 @@ export function nextModel(w: World, current: ModelId): ModelId | undefined {
 
 /** Whether `type` fits with its top-left cell at (x, y): inside the map and on free cells of its layer. */
 export function canPlace(w: World, type: EntityType, x: number, y: number): { ok: boolean; reason?: string } {
+  if (!isUnlocked(w.state, type)) return { ok: false, reason: 'Locked: finish the current onboarding step first.' };
   const size = sizeOf(type);
   const layer = isLine(type) ? type : 'building';
   const layout = w.layout();
