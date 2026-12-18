@@ -27,6 +27,10 @@ export function mountCompany(ctl: Controller): () => void {
     ctl.overlay = { kind: 'rounds' };
     ctl.changed();
   });
+  mk('Growth', () => {
+    ctl.overlay = { kind: 'growth' };
+    ctl.changed();
+  }).title = 'Valuation, production over time, the slowest link and round benchmarks.';
   const designer = mk('Model designer', () => ctl.openDesigner(ctl.sim.newestModel()));
   designer.title = 'Open a model and rebuild how it runs. Opens at Series A.';
   mk('Save', () => ctl.save());

@@ -1,5 +1,5 @@
-import { BELT_TIERS, BUILDINGS, TICKS_PER_SECOND } from './config';
-import { cycleTicks, inputKind, inputPerCycle, isLine } from './entities';
+import { BELT_TIERS, BUILDINGS, TICKS_PER_SECOND, type MachineType } from './config';
+import { cycleTicks, inputKind, inputPerCycle, isLine, needsCompute, needsPower } from './entities';
 import type { BlueprintSource } from './blueprint';
 import type { Sim } from './sim';
 import type { Entity, MachineEntity } from './types';
@@ -98,4 +98,78 @@ export function maxRates(e: Entity, src: BlueprintSource): { in: Record<string, 
     in: kind ? { [kind]: per(cycle, inputPerCycle(m)) } : {},
     out: output ? { [output]: per(cycle) } : {},
   };
+}
+
+// ------------------------------------------------------------------ slowest link
+
+/** One kind of machine on the way to Ship it, and how many features per minute it could feed. */
+export interface LinkView {
+  type: MachineType;
+  name: string;
+  /** machines of this type on the map */
+  count: number;
+  /** features per minute all of them could support at their current speed, inputs never short */
+  featuresPerMinute: number;
+  /** what slows them below full speed right now, if anything */
+  limitedBy: 'power' | 'compute' | null;
+}
+
+/** Item kinds that end up in a feature, with how many of each one feature takes. */
+function unitsPerFeature(machines: readonly MachineEntity[], src: BlueprintSource): Map<string, number> {
+  const units = new Map<string, number>([['feature', 1]]);
+  // Walk back from features: a producer of a known kind makes its input kind known too.
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [type, def] of Object.entries(BUILDINGS) as [MachineType, (typeof BUILDINGS)[MachineType]][]) {
+      const kind = def.input?.kind;
+      if (!def.output || !kind || !units.has(def.output) || units.has(kind)) continue;
+      // Agents' input per output depends on their model: average the ones on the map.
+      let inSum = 0;
+      let outSum = 0;
+      for (const m of machines) {
+        if (m.type !== type) continue;
+        const r = maxRates(m, src);
+        inSum += r?.in[kind] ?? 0;
+        outSum += r?.out[def.output] ?? 0;
+      }
+      const ratio = outSum > 0 ? inSum / outSum : def.input!.perCycle || 1;
+      units.set(kind, units.get(def.output)! * ratio);
+      changed = true;
+    }
+  }
+  return units;
+}
+
+/**
+ * The production chain from raw data to Ship it, one entry per machine type, and the one that caps
+ * how many features per minute the line can ship. Power and compute shortages show up as a lower
+ * speed on the machines that need them.
+ */
+export function slowestLink(sim: Sim): { links: LinkView[]; slowest: LinkView | null } {
+  const machines = Object.values(sim.state.entities).filter(
+    (e): e is MachineEntity => e.type !== 'belt' && !isLine(e.type),
+  );
+  const units = unitsPerFeature(machines, sim.state);
+  const byType = new Map<MachineType, LinkView>();
+  for (const m of machines) {
+    const r = maxRates(m, sim.state);
+    if (!r) continue;
+    const def = BUILDINGS[m.type];
+    // A machine's place in the chain is what it makes, or for a checker like the reviewer, what it takes.
+    const kind = def.output && units.has(def.output) ? def.output : def.input && units.has(def.input.kind) ? def.input.kind : null;
+    if (!kind) continue;
+    const perMin = (def.output === kind ? r.out[kind] : r.in[kind]) ?? 0;
+    const speed = sim.machineSpeed(m.id);
+    const link = byType.get(m.type) ?? { type: m.type, name: def.name, count: 0, featuresPerMinute: 0, limitedBy: null };
+    link.count++;
+    link.featuresPerMinute += (perMin * speed) / units.get(kind)!;
+    if (speed < 1 && !link.limitedBy) {
+      const power = needsPower(m.type) ? (sim.networkOf(m.id, 'powerLine')?.ratio ?? 0) : 1;
+      const compute = needsCompute(m.type) ? (sim.networkOf(m.id, 'computeLine')?.ratio ?? 0) : 1;
+      link.limitedBy = power <= compute ? 'power' : 'compute';
+    }
+    byType.set(m.type, link);
+  }
+  const links = [...byType.values()].sort((a, b) => b.featuresPerMinute - a.featuresPerMinute);
+  return { links, slowest: links.length ? links[links.length - 1]! : null };
 }

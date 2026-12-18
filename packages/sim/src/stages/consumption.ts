@@ -1,7 +1,11 @@
-/** Stage 5: generators burn down, the training run advances, milestones and tutorial steps are checked. */
+/**
+ * Stage 5: generators burn down, the training run advances, milestones and tutorial steps are checked,
+ * then the company (valuation, history, benchmarks, remarks) catches up with the tick.
+ */
 import { MILESTONES, RESEARCH } from '../config';
 import type { World } from '../world';
 import { checkTutorial } from '../tutorial';
+import { updateCompany } from '../company';
 import { isBurner } from './generation';
 
 export function stageConsumption(w: World): void {
@@ -39,4 +43,5 @@ export function stageConsumption(w: World): void {
   }
 
   checkTutorial(w);
+  updateCompany(w);
 }

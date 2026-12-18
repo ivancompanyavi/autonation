@@ -5,7 +5,8 @@ export * from './grid';
 export { nextRandom } from './rng';
 export { Sim, createState, type SimEvent, type NetworkInfo } from './sim';
 export { basicLine, basicLineActions, bigFactory, BASIC_LINE, type BasicLineOptions } from './scenarios';
-export { FlowRates, maxRates, TICKS_PER_MINUTE, type Rates } from './rates';
+export { FlowRates, maxRates, slowestLink, TICKS_PER_MINUTE, type LinkView, type Rates } from './rates';
+export { featureValue, hypeMultiple } from './company';
 export {
   describeMachine,
   machineStatus,
@@ -28,6 +29,11 @@ export {
   type TutorialView,
   activeTip,
   type TipView,
+  companyView,
+  type CompanyView,
+  growthView,
+  type GrowthPoint,
+  benchmarks,
 } from './inspect';
 export { isUnlocked, unlockedTypes } from './tutorial';
 export {

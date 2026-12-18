@@ -1,7 +1,8 @@
 /** Top bar: speed controls, clock, milestone, models and training progress. */
-import { RESEARCH, TICKS_PER_SECOND, currentRound } from '@autonation/sim';
+import { RESEARCH, TICKS_PER_SECOND, companyView, currentRound } from '@autonation/sim';
 import type { Controller } from '../controller';
-import { $ } from './format';
+import { isMuted, setMuted } from '../sound';
+import { $, money } from './format';
 
 /** Builds the speed buttons; returns the top bar's render function. */
 export function mountTopbar(ctl: Controller): () => void {
@@ -26,8 +27,39 @@ export function mountTopbar(ctl: Controller): () => void {
     ctl.changed();
   };
 
+  // Valuation: the number that goes up. It pulses when it changes and opens the growth window.
+  const valueEl = $('valuation');
+  valueEl.classList.add('clickable');
+  valueEl.title = 'Company valuation. Click for growth.';
+  valueEl.onclick = () => {
+    ctl.overlay = { kind: 'growth' };
+    ctl.changed();
+  };
+  let shownValue = '';
+
+  const muteEl = $('mute');
+  const showMute = () => {
+    muteEl.textContent = isMuted() ? '🔇' : '🔊';
+    muteEl.title = isMuted() ? 'Sound off' : 'Sound on';
+  };
+  muteEl.onclick = () => {
+    setMuted(!isMuted());
+    showMute();
+  };
+  showMute();
+
   return () => {
     const sim = ctl.sim;
+    const value = `💰 ${money(companyView(sim).valuation)}`;
+    if (value !== shownValue) {
+      valueEl.textContent = value;
+      if (shownValue) {
+        valueEl.classList.remove('pulse');
+        void valueEl.offsetWidth; // restart the animation
+        valueEl.classList.add('pulse');
+      }
+      shownValue = value;
+    }
     const st = sim.state;
     for (const b of speedEl.querySelectorAll('button'))
       b.classList.toggle('active', Number((b as HTMLElement).dataset.speed) === ctl.speed);

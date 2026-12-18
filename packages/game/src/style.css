@@ -347,3 +347,26 @@ dt { color: var(--muted); }
 :where([data-layout^='phone']) #tutorial .min { min-width: 40px; padding: 6px 10px; }
 :where([data-layout^='phone']) #tutorial-pill { top: 6px; right: 6px; padding: 6px 10px; }
 :where([data-layout^='phone']) #tip { bottom: 6px; }
+
+/* ------------------------------------------------------------------ valuation and growth */
+#valuation { font-weight: bold; color: var(--accent); font-variant-numeric: tabular-nums; }
+#valuation.pulse { animation: value-pulse 0.5s ease-out; }
+@keyframes value-pulse { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+#mute { padding: 2px 6px; }
+.valuation-big { display: flex; flex-direction: column; margin: 4px 0 12px; }
+.valuation-big .num { font-size: 30px; font-weight: bold; color: var(--accent); }
+.growthchart { width: 100%; height: 110px; display: block; background: #0000000a; border-radius: 4px; }
+.growthchart .line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
+.growthchart.ship .line { stroke: var(--accent); }
+.growthchart.ship .area { fill: #1f8a3c22; }
+.growthchart.value .line { stroke: #b07a12; }
+.growthchart.value .area { fill: #b07a1222; }
+.axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin: 2px 0 12px; }
+ol.links { list-style: none; padding: 0; margin: 0 0 12px; }
+ol.links li { margin-bottom: 6px; }
+ol.links li.slowest .bar > div { background: #d0451b; }
+table.bench { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.bench th { text-align: left; color: var(--muted); font-weight: normal; font-size: 11px; }
+table.bench td, table.bench th { padding: 3px 6px 3px 0; }
+table.bench td.num { font-variant-numeric: tabular-nums; }
+.best { color: #b07a12; }

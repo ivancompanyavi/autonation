@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Controller } from './controller';
 import { MapInput } from './input';
 import { OverlayRenderer } from './render/overlay-renderer';
+import { ShipPops } from './render/ship-pops';
 import { CELL } from './render/style';
 import { WorldRenderer } from './render/world-renderer';
 import { mountZoomControls } from './ui/zoom-controls';
@@ -14,6 +15,7 @@ export class GameScene extends Phaser.Scene {
   private input2!: MapInput;
   private world!: WorldRenderer;
   private overlay!: OverlayRenderer;
+  private pops!: ShipPops;
 
   constructor() {
     super('game');
@@ -32,6 +34,7 @@ export class GameScene extends Phaser.Scene {
     cam.centerOn(14 * CELL, 9 * CELL);
     this.world = new WorldRenderer(this, this.ctl);
     this.overlay = new OverlayRenderer(this, this.ctl);
+    this.pops = new ShipPops(this, this.ctl);
     this.input2 = new MapInput(this, this.ctl);
     mountZoomControls(this.game.canvas.parentElement!, this.input2);
   }
@@ -42,5 +45,6 @@ export class GameScene extends Phaser.Scene {
     this.input2.update(delta);
     this.world.draw();
     this.overlay.draw();
+    this.pops.draw();
   }
 }

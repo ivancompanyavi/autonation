@@ -13,3 +13,14 @@ export const FLOW_LABELS: Record<string, string> = {
   reject: 'Rejects',
   item: 'Items',
 };
+
+/** Dollars, short: $950k, $1.2M, $3.4B. */
+export function money(n: number): string {
+  const abs = Math.abs(n);
+  const short = (v: number, unit: string) => `$${v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, '')}${unit}`;
+  if (abs >= 1e12) return short(n / 1e12, 'T');
+  if (abs >= 1e9) return short(n / 1e9, 'B');
+  if (abs >= 1e6) return short(n / 1e6, 'M');
+  if (abs >= 1e3) return short(n / 1e3, 'k');
+  return `$${Math.round(n)}`;
+}

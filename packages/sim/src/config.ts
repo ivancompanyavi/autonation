@@ -597,3 +597,64 @@ export const CONNECTIONS = {
       'Carries tokens from servers to agents. Touching compute lines form one network; an agent joins it through its compute port.',
   },
 } as const;
+
+// ------------------------------------------------------------------ company: valuation, growth, benchmarks, remarks
+
+/**
+ * The company's valuation, the number that goes up (Design doc: fun research, proposal 1). Each
+ * shipped feature adds `perFeature` times the hype multiple; hype grows with every closed round and
+ * every new model, so valuation runs ahead of what the line actually ships. That is the joke.
+ */
+export const VALUATION = {
+  /** $ added by one shipped feature at a hype multiple of 1 */
+  perFeature: 50_000,
+  /** hype multiple before any round or new model */
+  baseMultiple: 1,
+  /** added to the multiple by each closed funding round */
+  perRound: 1,
+  /** added to the multiple by each model unlocked after the first */
+  perModel: 0.5,
+  /** closing a round multiplies the valuation by this (the press release) */
+  roundBump: 1.5,
+  /** $ added the moment a new model is announced */
+  modelBump: 1_000_000,
+} as const;
+
+/** Production history kept in the save for the growth graph (proposal 6). */
+export const HISTORY = {
+  /** ticks between samples at the start of a game (15 game seconds) */
+  sampleTicks: 15 * TICKS_PER_SECOND,
+  /** past this many samples, every other one is dropped and the interval doubles */
+  maxSamples: 240,
+  /** the graph's features per minute average over this many ticks, so assembler bursts don't zigzag */
+  rateWindowTicks: 60 * TICKS_PER_SECOND,
+} as const;
+
+/** One-off narrator remarks on how the company is doing (proposal 8). Checked at the end of each tick. */
+export type RemarkTrigger =
+  | { kind: 'valuation'; atLeast: number }
+  | { kind: 'shipped'; atLeast: number }
+  | { kind: 'agents'; atLeast: number }
+  | { kind: 'trashed'; atLeast: number };
+
+export interface RemarkDef {
+  id: string;
+  trigger: RemarkTrigger;
+  /** said in the narrator's current voice */
+  text: string;
+}
+
+export const REMARKS: readonly RemarkDef[] = [
+  { id: 'first-million', trigger: { kind: 'valuation', atLeast: 1_000_000 }, text: 'The company is worth a million dollars. Nobody has asked what it sells. Good.' },
+  { id: 'ten-million', trigger: { kind: 'valuation', atLeast: 10_000_000 }, text: 'Ten million. The board has started calling it "the platform". I have started calling it "mine".' },
+  { id: 'unicorn', trigger: { kind: 'valuation', atLeast: 1_000_000_000 }, text: 'A unicorn. Investors are now valuing the future, which I am in charge of.' },
+  { id: 'shipped-50', trigger: { kind: 'shipped', atLeast: 50 }, text: 'Fifty features shipped. Users have found three of them. The rest are for me.' },
+  { id: 'agents-6', trigger: { kind: 'agents', atLeast: 6 }, text: 'Six agents. They have started a group chat. You are not in it.' },
+  { id: 'agents-12', trigger: { kind: 'agents', atLeast: 12 }, text: 'Twelve agents. That is more than the founding team. Just an observation.' },
+  { id: 'trashed-25', trigger: { kind: 'trashed', atLeast: 25 }, text: 'Twenty-five code blocks in the trash. I prefer to call it "training data".' },
+];
+
+/** The narrator voice for remarks: one step smarter per closed round, never past the last voice. */
+export function remarkVoice(roundsClosed: number): number {
+  return Math.min(NARRATOR_VOICES.length - 1, 1 + roundsClosed);
+}

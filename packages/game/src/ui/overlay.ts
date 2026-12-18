@@ -1,7 +1,8 @@
-/** The window over the map: funding rounds or the model designer. Rebuilt only when what it shows changes. */
+/** The window over the map: funding rounds, growth or the model designer. Rebuilt only when what it shows changes. */
 import type { Controller } from '../controller';
 import { designerClick, designerContext, designerHtml, designerPaint } from './designer';
 import { $ } from './format';
+import { growthHtml } from './growth';
 import { roundsHtml } from './rounds';
 
 export function mountOverlay(ctl: Controller): () => void {
@@ -47,7 +48,7 @@ export function mountOverlay(ctl: Controller): () => void {
 
   return () => {
     const o = ctl.overlay;
-    const html = !o ? '' : o.kind === 'rounds' ? roundsHtml(ctl) : designerHtml(ctl, o.model);
+    const html = !o ? '' : o.kind === 'rounds' ? roundsHtml(ctl) : o.kind === 'growth' ? growthHtml(ctl) : designerHtml(ctl, o.model);
     el.hidden = !o;
     if (html !== shown) {
       patch(el, `<div class="modalbox">${html}</div>`);
