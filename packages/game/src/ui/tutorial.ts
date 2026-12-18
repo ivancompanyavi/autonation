@@ -5,6 +5,7 @@
  */
 import { activeTip, entityName, tutorialView } from '@autonation/sim';
 import type { Controller } from '../controller';
+import { isPhoneLayout } from '../layout';
 import { $ } from './format';
 
 export function mountTutorial(ctl: Controller): () => void {
@@ -34,7 +35,6 @@ export function mountTutorial(ctl: Controller): () => void {
     ctl.changed();
   };
   // Small screens open each new step folded to its objective; the narration is also in the log.
-  const small = matchMedia('(max-width: 820px), (max-height: 500px)');
   let shownStep = 0;
 
   const tipEl = document.createElement('div');
@@ -60,7 +60,7 @@ export function mountTutorial(ctl: Controller): () => void {
     const view = tutorialView(ctl.sim);
     if (view && view.step !== shownStep) {
       minimized = false;
-      card.classList.toggle('folded', small.matches);
+      card.classList.toggle('folded', isPhoneLayout());
     }
     card.hidden = !view || minimized;
     pill.hidden = !view || !minimized;

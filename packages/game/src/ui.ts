@@ -4,6 +4,7 @@ import { mountCompany } from './ui/company';
 import { mountInspectorClicks, renderInspector } from './ui/inspector';
 import { mountKeyboard } from './ui/keyboard';
 import { mountOverlay } from './ui/overlay';
+import { mountSheet } from './ui/sheet';
 import { logRenderer, renderNetworks } from './ui/networks';
 import { mountToolbar } from './ui/toolbar';
 import { mountTopbar } from './ui/topbar';
@@ -19,6 +20,7 @@ export function mountUI(ctl: Controller): void {
     () => renderInspector(ctl),
     mountOverlay(ctl),
     mountTutorial(ctl),
+    mountSheet(ctl),
   ];
   mountKeyboard(ctl);
   mountInspectorClicks(ctl);

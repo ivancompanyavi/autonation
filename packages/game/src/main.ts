@@ -3,9 +3,12 @@ import '@fontsource/caveat/400.css';
 import '@fontsource/caveat/700.css';
 import '@fontsource/patrick-hand/400.css';
 import { Controller } from './controller';
+import { watchLayout } from './layout';
 import { GameScene } from './scene';
 import { mountUI } from './ui';
 
+// Set the layout first, so the panels mount into the right one.
+watchLayout();
 const controller = new Controller();
 controller.say('Welcome to Autonation. Investors want AI.');
 if (matchMedia('(pointer: coarse)').matches)

@@ -23,12 +23,17 @@
       </header>
       <aside id="toolbar"></aside>
       <main id="game"></main>
-      <aside id="side">
-        <section id="networks"></section>
-        <section id="inspector"></section>
-        <section id="actions"></section>
-      </aside>
-      <footer id="log"></footer>
+      <div id="sheet">
+        <button id="sheet-handle" aria-controls="sheet-body" aria-expanded="false"></button>
+        <div id="sheet-body">
+          <aside id="side">
+            <section id="networks"></section>
+            <section id="inspector"></section>
+            <section id="actions"></section>
+          </aside>
+          <footer id="log"></footer>
+        </div>
+      </div>
       <div id="modal" hidden></div>
     </div>
     <script type="module" src="./src/main.ts"></script>

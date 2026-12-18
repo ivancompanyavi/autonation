@@ -70,29 +70,50 @@ dd.ok { color: var(--accent); }
 #toolbar .quick button { flex: 1; text-align: center; white-space: nowrap; padding: 5px 4px; }
 
 /* Phones: the map gets the width; tools become one scrolling strip; panels go below the map (portrait) or beside it (landscape). */
-@media (max-width: 820px), (max-height: 500px) {
-  :root { font-size: 12px; }
-  #topbar { gap: 4px 10px; flex-wrap: wrap; padding: 4px 8px; font-size: 11px; }
-  #topbar .logo, #topbar .spacer { display: none; }
-  #speed { display: flex; gap: 2px; }
-  #speed button { padding: 3px 7px; }
-  #toolbar { flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid var(--border); padding: 6px; gap: 6px; align-items: center; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
-  #toolbar > * { flex: none; }
-  #toolbar h3, #toolbar .hint, #toolbar .key { display: none; }
-  #toolbar .quick { flex-wrap: nowrap; gap: 6px; padding-right: 6px; border-right: 1px solid var(--border); }
-  #toolbar button { padding: 9px 11px; white-space: nowrap; }
-  #toolbar select { padding: 8px; }
-  #side { border-left: 0; border-top: 1px solid var(--border); }
-  #log { font-size: 11px; padding: 4px 8px; }
-}
-@media (max-width: 820px) and (min-height: 501px) {
-  #app { grid-template: 'top' auto 'game' 1fr 'tools' auto 'log' 44px 'side' 32vh / 100%; }
-}
-@media (max-height: 500px) {
-  #app { grid-template: 'top top' auto 'game side' 1fr 'tools side' auto / 1fr 230px; }
-  #log { display: none; }
-  #side { border-top: 0; border-left: 1px solid var(--border); }
-}
+:root:where([data-layout^='phone']) { font-size: 12px; }
+:where([data-layout^='phone']) #topbar { gap: 4px 10px; flex-wrap: wrap; padding: 4px 8px; font-size: 11px; }
+:where([data-layout^='phone']) #topbar .logo, :where([data-layout^='phone']) #topbar .spacer { display: none; }
+:where([data-layout^='phone']) #speed { display: flex; gap: 2px; }
+:where([data-layout^='phone']) #speed button { padding: 3px 7px; }
+:where([data-layout^='phone']) #toolbar { flex-direction: row; overflow-x: auto; overflow-y: hidden; border-right: 0; border-top: 1px solid var(--border); padding: 6px; gap: 6px; align-items: center; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+:where([data-layout^='phone']) #toolbar > * { flex: none; }
+:where([data-layout^='phone']) #toolbar h3, :where([data-layout^='phone']) #toolbar .hint, :where([data-layout^='phone']) #toolbar .key { display: none; }
+:where([data-layout^='phone']) #toolbar .quick { flex-wrap: nowrap; gap: 6px; padding-right: 6px; border-right: 1px solid var(--border); }
+:where([data-layout^='phone']) #toolbar button { padding: 9px 11px; white-space: nowrap; }
+:where([data-layout^='phone']) #toolbar select { padding: 8px; }
+:where([data-layout^='phone']) #side { border-left: 0; border-top: 1px solid var(--border); }
+:where([data-layout^='phone']) #log { font-size: 11px; padding: 4px 8px; }
+
+/* The side panels and the log sit in a sheet. On desktop it is invisible to layout; on phones it folds away (ui/sheet.ts). */
+#sheet, #sheet-body { display: contents; }
+#sheet-handle { display: none; }
+:where([data-layout='phone-portrait']) #app { grid-template: 'top' auto 'game' 1fr 'sheet' auto 'tools' auto / 100%; }
+:where([data-layout='phone-landscape']) #app { grid-template: 'top top' auto 'game sheet' 1fr 'tools tools' auto / 1fr auto; }
+:where([data-layout^='phone']) #sheet { grid-area: sheet; display: flex; position: relative; z-index: 10; min-width: 0; min-height: 0; }
+:where([data-layout^='phone']) #sheet-handle { display: flex; align-items: center; gap: 10px; min-width: 0; overflow: hidden; white-space: nowrap; }
+:where([data-layout^='phone']) #sheet-handle .label { flex: none; font-weight: bold; }
+:where([data-layout^='phone']) #sheet-handle .news { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+:where([data-layout^='phone']) #sheet-handle .news.warn { color: var(--warn); }
+:where([data-layout^='phone']) #sheet-handle .news.success { color: var(--accent); }
+:where([data-layout^='phone']) #sheet-body { display: none; }
+:where([data-layout^='phone']) #sheet.open #sheet-body { display: flex; flex-direction: column; position: absolute; overflow: hidden; }
+:where([data-layout^='phone']) #side { flex: 1 1 auto; min-height: 0; overflow-y: auto; border: 0; }
+/* Portrait: a bottom sheet that slides up over the map from just above the tools. */
+:where([data-layout='phone-portrait']) #sheet-handle { width: 100%; }
+:where([data-layout='phone-portrait']) #sheet-handle .label::before { content: '▴ '; }
+:where([data-layout='phone-portrait']) #sheet.open #sheet-handle .label::before { content: '▾ '; }
+:where([data-layout='phone-portrait']) #sheet.open #sheet-body { left: 0; right: 0; bottom: 100%; max-height: 52dvh; animation: sheet-up 0.18s ease-out; }
+:where([data-layout='phone-portrait']) #sheet.open #sheet-handle .news { visibility: hidden; }
+:where([data-layout='phone-portrait']) #log { flex: none; height: 96px; }
+/* Landscape: a drawer on the right edge of the map. */
+:where([data-layout='phone-landscape']) #sheet-handle { writing-mode: vertical-rl; justify-content: center; padding: 8px 4px; }
+:where([data-layout='phone-landscape']) #sheet-handle .news { display: none; }
+:where([data-layout='phone-landscape']) #sheet-handle .label::before { content: '◂ '; }
+:where([data-layout='phone-landscape']) #sheet.open #sheet-handle .label::before { content: '▸ '; }
+:where([data-layout='phone-landscape']) #sheet.open #sheet-body { right: 100%; top: 0; bottom: 0; width: 250px; animation: sheet-left 0.18s ease-out; }
+:where([data-layout='phone-landscape']) #log { display: none; }
+@keyframes sheet-up { from { transform: translateY(30px); opacity: 0; } }
+@keyframes sheet-left { from { transform: translateX(30px); opacity: 0; } }
 
 /* Windows over the map: funding rounds, model designer */
 #modal { position: fixed; inset: 0; background: #0009; display: flex; align-items: center; justify-content: center; z-index: 20; padding: 12px; }
@@ -144,14 +165,12 @@ table.bpstats td { padding: 2px 6px 2px 0; }
 .palette button[class*='piece-'] { color: #111; }
 .palette button[class*='piece-'] .muted { color: #333; }
 .palette button.active { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (max-width: 820px) {
-  .designer { grid-template-columns: minmax(0, 1fr); }
-  .modalbox { padding: 10px; }
-  table.bpstats { font-size: 11px; }
-  .bpcell { font-size: 9px; }
-  .palette { flex-direction: row; flex-wrap: wrap; }
-  .modalhead { flex-wrap: wrap; }
-}
+:where([data-layout='phone-portrait']) .designer { grid-template-columns: minmax(0, 1fr); }
+:where([data-layout='phone-portrait']) .modalbox { padding: 10px; }
+:where([data-layout='phone-portrait']) table.bpstats { font-size: 11px; }
+:where([data-layout='phone-portrait']) .bpcell { font-size: 9px; }
+:where([data-layout='phone-portrait']) .palette { flex-direction: row; flex-wrap: wrap; }
+:where([data-layout='phone-portrait']) .modalhead { flex-wrap: wrap; }
 .palette button.piece-cable, .palette button.piece-cable .muted { color: var(--text); }
 
 /* Zoom buttons over the map */
@@ -283,16 +302,22 @@ dt { color: var(--muted); }
   background: var(--panel); font: 700 24px/1 var(--script); text-align: center;
   box-shadow: 2px 3px 6px rgba(60, 40, 15, 0.25);
 }
-@media (max-width: 820px), (max-height: 500px) {
-  #toolbar { margin: 4px 6px; padding: 6px; }
-  #toolbar::before { display: none; }
-  #side > section { transform: none; }
-  #log { margin: 0 6px 4px; padding: 4px 10px 4px 30px; font-size: 14px; line-height: 17px; }
-  #log .tick { font-size: 13px; }
+:where([data-layout^='phone']) #toolbar { margin: 4px 6px; padding: 6px; }
+:where([data-layout^='phone']) #toolbar::before { display: none; }
+:where([data-layout^='phone']) #side > section { transform: none; }
+:where([data-layout^='phone']) #log { margin: 0 6px 4px; padding: 4px 10px 4px 30px; font-size: 14px; line-height: 17px; }
+:where([data-layout^='phone']) #log .tick { font-size: 13px; }
+:where([data-layout^='phone']) #sheet-handle {
+  font: 16px/1.2 var(--hand); padding: 6px 12px; margin: 0 6px; border: 0; border-radius: 3px 3px 0 0;
+  background-color: var(--panel); box-shadow: 0 -2px 6px rgba(60, 40, 15, 0.18); transform: none;
 }
-@media (max-width: 820px) and (min-height: 501px) {
-  #app { grid-template-rows: auto 1fr auto 52px 32vh; }
+:where([data-layout='phone-landscape']) #sheet-handle { margin: 6px 0 6px 4px; border-radius: 3px 0 0 3px; padding: 10px 6px; box-shadow: -2px 0 6px rgba(60, 40, 15, 0.18); }
+:where([data-layout^='phone']) #sheet-handle:hover { transform: none; background-color: var(--panel); }
+:where([data-layout^='phone']) #sheet.open #sheet-body {
+  background-color: #c4aa80; box-shadow: 0 -4px 14px rgba(60, 40, 15, 0.35); border-radius: 4px 4px 0 0;
 }
+:where([data-layout='phone-landscape']) #sheet.open #sheet-body { box-shadow: -4px 0 14px rgba(60, 40, 15, 0.35); border-radius: 4px 0 0 4px; }
+:where([data-layout^='phone']) #sheet.open #log { margin: 0 6px 6px; }
 
 /* Onboarding and tips: notes pinned over the map. The narrator's voice gets finer as it gets smarter. */
 .mapnote {
@@ -317,10 +342,8 @@ dt { color: var(--muted); }
 [data-voice='2'] .said, .narrator:has(.speaker[data-voice='2']) { font-family: Georgia, 'Times New Roman', serif; font-style: italic; }
 [data-voice='3'] .said, .narrator:has(.speaker[data-voice='3']) { font-family: Georgia, 'Times New Roman', serif; font-variant: small-caps; color: #7a1020; }
 #log .narrator { color: var(--blue-ink); }
-@media (max-width: 820px), (max-height: 500px) {
-  .mapnote { font-size: 13px; padding: 6px 8px; left: 6px; max-width: calc(100% - 64px); }
-  #tutorial { top: 6px; right: 6px; max-width: calc(100% - 12px); }
-  #tutorial .min { min-width: 40px; padding: 6px 10px; }
-  #tutorial-pill { top: 6px; right: 6px; padding: 6px 10px; }
-  #tip { bottom: 6px; }
-}
+:where([data-layout^='phone']) .mapnote { font-size: 13px; padding: 6px 8px; left: 6px; max-width: calc(100% - 64px); }
+:where([data-layout^='phone']) #tutorial { top: 6px; right: 6px; max-width: calc(100% - 12px); }
+:where([data-layout^='phone']) #tutorial .min { min-width: 40px; padding: 6px 10px; }
+:where([data-layout^='phone']) #tutorial-pill { top: 6px; right: 6px; padding: 6px 10px; }
+:where([data-layout^='phone']) #tip { bottom: 6px; }
