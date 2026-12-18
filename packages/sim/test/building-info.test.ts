@@ -15,8 +15,8 @@ describe('describeBuildingType', () => {
     expect(asm.size).toBe(BUILDINGS.assembler.size);
     expect(asm.takes).toEqual([{ kind: 'code', perMinute: 60 }]);
     expect(asm.makes).toEqual([{ kind: 'feature', perMinute: 12 }]);
-    expect(asm.power).toBe(BUILDINGS.assembler.power);
-    expect(asm.ports).toEqual({ in: 1, out: 1, power: 1 });
+    expect(asm.power).toBeNull(); // assemblers run in the Garage, before power exists
+    expect(asm.ports).toEqual({ in: 1, out: 1 });
     expect(describeBuildingType('generator').supplies).toEqual(BUILDINGS.generator.supplies);
     expect(describeBuildingType('coalMine').power).toBeNull();
   });

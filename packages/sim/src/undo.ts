@@ -4,7 +4,7 @@ import type { Action, Dir, Entity } from './types';
 import type { World } from './world';
 
 /** Actions that change what is where, and so can be undone. */
-export const UNDOABLE = new Set<Action['kind']>(['place', 'remove', 'rotate', 'setModel', 'upgrade', 'upgradeAll', 'move']);
+export const UNDOABLE = new Set<Action['kind']>(['place', 'remove', 'rotate', 'setModel', 'upgrade', 'automate', 'rehire', 'move']);
 
 interface Step {
   group: number | undefined;

@@ -5,6 +5,7 @@
  */
 import { BUILDINGS, NARRATOR_VOICES, modelOrder, type ModelId, type Narration } from './config';
 import { isLine, needsCompute, needsPower } from './entities';
+import { computeStaffing, humanSpeed, type Staffing } from './humans';
 import { buildLayout, type Layout } from './layout';
 import { stageNetworks, trainingNetworkIndex } from './stages/networks';
 import type { Entity, GameState, Item, LineType, MachineEntity } from './types';
@@ -30,6 +31,7 @@ export interface NetworkInfo {
 
 export class World {
   private cached: Layout | null = null;
+  private staffed: Staffing | null = null;
   /** network supply ratios for this tick, set by stage 2 */
   nets: Record<LineType, NetworkInfo[]> = { powerLine: [], computeLine: [] };
   events: SimEvent[] = [];
@@ -43,7 +45,13 @@ export class World {
   /** Call after any change to what is where; the layout and networks are rebuilt on next use. */
   invalidate(): void {
     this.cached = null;
+    this.staffed = null;
     this.nets = { powerLine: [], computeLine: [] };
+  }
+
+  /** Who has a seat at a desk (consultancies supply the seats). */
+  staffing(): Staffing {
+    return (this.staffed ??= computeStaffing(this.layout()));
   }
 
   emit(level: SimEvent['level'], text: string): void {
@@ -94,9 +102,12 @@ export class World {
     return trainingNetworkIndex(this, this.layout());
   }
 
-  /** Speed multiplier (0..1): the lowest supply ratio among the networks the machine needs. */
+  /**
+   * Speed multiplier (0..1): the lowest supply ratio among the networks the machine needs, times
+   * how fast its human can go (no seat: 0; out of coffee: slower).
+   */
   speedOf(m: MachineEntity): number {
-    let speed = 1;
+    let speed = humanSpeed(this, m);
     if (needsPower(m.type)) speed = Math.min(speed, this.networkOf(m.id, 'powerLine')?.ratio ?? 0);
     if (needsCompute(m.type)) speed = Math.min(speed, this.networkOf(m.id, 'computeLine')?.ratio ?? 0);
     return speed;

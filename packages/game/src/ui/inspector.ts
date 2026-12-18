@@ -5,6 +5,7 @@ import {
   entityName,
   isAgent,
   isLine,
+  ladderView,
   lineCapacity,
   machineStatus,
   maxRates,
@@ -77,6 +78,7 @@ const PORT_NAMES: Record<string, [string, string]> = {
   out: ['output', 'outputs'],
   reject: ['reject output', 'reject outputs'],
   power: ['power input', 'power inputs'],
+  coffee: ['coffee input', 'coffee inputs'],
   compute: ['compute input', 'compute inputs'],
 };
 
@@ -101,6 +103,38 @@ function buildingInfo(sim: Sim, type: EntityType, model: ModelId): string {
     `<h3>${v.name}</h3><p class="hint">${v.summary}</p><dl>${rows.join('')}</dl>` +
     `<p class="hint">R: rotate · Right click: stop building</p>`
   );
+}
+
+/**
+ * The person at a desk (or approving an agent), and the job's ladder from human to AI with its
+ * Automate and Rehire buttons. Everything shown comes from the sim's views.
+ */
+function personCard(sim: Sim, m: MachineEntity): string {
+  const v = describeMachine(sim, m.id)!;
+  const ladder = ladderView(sim, m.id);
+  const parts: string[] = [];
+  const p = v.human;
+  if (p) {
+    const rows = [`<dt>Person</dt><dd>${p.name}, ${p.title.toLowerCase()}${p.seated ? '' : ' <span class="bad">(no seat)</span>'}</dd>`];
+    if (p.coffee)
+      rows.push(
+        `<dt>Coffee</dt><dd>${p.coffee.left > 0 ? `${Math.round(p.coffee.left * 100)}% of a cup` : '<span class="bad">empty</span>'}, ${p.coffee.cups} waiting</dd>`,
+      );
+    if (p.catchChance !== undefined) rows.push(`<dt>Looks closely</dt><dd>${Math.round(p.catchChance * 100)}% of the time</dd>`);
+    parts.push(`<dl>${rows.join('')}</dl>`);
+  }
+  if (ladder) {
+    const steps = ladder.steps
+      .map((s) => `<span class="${s.current ? 'ok' : s.unlocked ? '' : 'muted'}">${s.current ? `<b>${s.title}</b>` : s.title}</span>`)
+      .join(' → ');
+    const xy = `data-x="${m.x}" data-y="${m.y}"`;
+    const up = ladder.automate
+      ? `<button class="ladder" data-act="automate" ${xy} ${ladder.automate.unlocked ? '' : 'disabled title="Unlocks with a later funding round"'}>🤖 Automate: ${ladder.automate.title}</button>`
+      : '';
+    const down = ladder.rehire ? `<button class="ladder" data-act="rehire" ${xy}>🧑 Rehire: ${ladder.rehire.title}</button>` : '';
+    parts.push(`<p class="hint">${steps}</p><div class="row">${up}${down}</div>`);
+  }
+  return parts.join('');
 }
 
 export function renderInspector(ctl: Controller): void {
@@ -146,7 +180,7 @@ export function renderInspector(ctl: Controller): void {
       rows.unshift(`<dt>Status</dt><dd class="${cls}">${st.message}${time}</dd>`);
     }
     const open = m.model ? `<button class="openmodel" data-model="${m.model}">🔬 Open model ${m.model}</button>` : '';
-    insp.innerHTML = `<h3>${entityName(m.type)}</h3><dl>${rows.join('')}</dl>${open}${throughput(ctl, m)}`;
+    insp.innerHTML = `<h3>${entityName(m.type)}</h3>${personCard(sim, m)}<dl>${rows.join('')}</dl>${open}${throughput(ctl, m)}`;
   }
 
   // Lines on the inspected cell (also when they run under a belt or machine): network bars.
@@ -163,5 +197,7 @@ export function mountInspectorClicks(ctl: Controller): void {
   $('inspector').addEventListener('pointerdown', (ev) => {
     const b = (ev.target as HTMLElement).closest<HTMLElement>('button.openmodel');
     if (b?.dataset.model) ctl.openDesigner(b.dataset.model);
+    const l = (ev.target as HTMLElement).closest<HTMLButtonElement>('button.ladder');
+    if (l && !l.disabled) ctl.act({ kind: l.dataset.act as 'automate' | 'rehire', x: Number(l.dataset.x), y: Number(l.dataset.y) });
   });
 }

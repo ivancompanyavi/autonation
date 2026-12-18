@@ -8,7 +8,9 @@ import {
   TUTORIAL,
   activeTip,
   basicLine,
-  basicLineActions,
+  garageLine,
+  garageLineActions,
+  GARAGE_LINE,
   tutorialView,
   type MachineEntity,
   type SimEvent,
@@ -26,7 +28,7 @@ describe('tutorial', () => {
     expect(view.step).toBe(1);
     expect(view.total).toBe(TUTORIAL.length);
     expect(view.speaker).toBe(NARRATOR_VOICES[0]);
-    expect(view.objective).toMatch(/coal mine/i);
+    expect(view.objective).toMatch(/consultancy/i);
   });
 
   it('placing a locked building is refused, and the ghost says why', () => {
@@ -44,14 +46,14 @@ describe('tutorial', () => {
     expect(sim.canPlace('coder', 5, 5).ok).toBe(true);
   });
 
-  it('coal reaching a generator finishes step 1: the next buildings unlock and the narrator speaks', () => {
+  it('the first hand-written code block finishes step 1: coffee unlocks and the narrator speaks', () => {
     const sim = Sim.create(42, { tutorial: true });
-    for (const a of basicLineActions()) sim.queue(a); // only coal mine, belts and generators are allowed
+    for (const a of garageLineActions()) sim.queue(a); // only the consultancy, ticket board, desks and belts are allowed
     sim.applyPending();
-    expect(sim.entityAt(BASIC_LINE.server.x, BASIC_LINE.server.y)).toBeUndefined();
-    const events = run(sim, 200);
+    expect(sim.entityAt(GARAGE_LINE.coffeeA.x, GARAGE_LINE.coffeeA.y)).toBeUndefined();
+    const events = run(sim, 400);
     expect(tutorialView(sim)!.step).toBe(2);
-    expect(sim.buildableTypes()).toEqual(expect.arrayContaining(['powerLine', 'server']));
+    expect(sim.buildableTypes()).toContain('coffeeMachine');
     const said = narrations(events);
     expect(said).toHaveLength(1);
     expect(said[0]!.text).toBe(TUTORIAL[1]!.narration.text);
@@ -60,21 +62,24 @@ describe('tutorial', () => {
 
   it('building as each step unlocks, without a reviewer, gets a player to the reviewer step', () => {
     const sim = Sim.create(42, { tutorial: true });
-    for (let round = 0; round < 20 && sim.state.tutorial.step < 4; round++) {
-      for (const a of basicLineActions({ reviewer: false })) sim.queue(a); // locked ones are refused
+    for (let round = 0; round < 20 && sim.state.tutorial.step < 3; round++) {
+      for (const a of garageLineActions({ reviewer: false })) sim.queue(a); // locked ones are refused
       sim.run(400);
     }
     expect(TUTORIAL[sim.state.tutorial.step]!.goal).toBe('review');
     expect(sim.state.stats.shipped).toBeGreaterThan(0);
-    expect(sim.buildableTypes()).toEqual(expect.arrayContaining(['reviewer', 'trash']));
+    expect(sim.buildableTypes()).toEqual(expect.arrayContaining(['seniorDesk', 'trash']));
+    // No AI and no power in the Garage.
+    expect(sim.buildableTypes()).not.toContain('coder');
+    expect(sim.buildableTypes()).not.toContain('generator');
   });
 
-  it('a working line passes every step in order, then onboarding ends with the Seed round', () => {
-    const sim = basicLine({ seed: 42 });
+  it('a working Garage passes every step in order, then onboarding ends with the Seed round', () => {
+    const sim = garageLine({ seed: 42 });
     sim.state.tutorial = newTutorial();
     const seen: number[] = [];
     let events: SimEvent[] = [];
-    for (let t = 0; t < 6000 && !sim.state.tutorial.done; t++) {
+    for (let t = 0; t < 8000 && !sim.state.tutorial.done; t++) {
       events = events.concat(sim.step());
       const step = sim.state.tutorial.step;
       if (seen[seen.length - 1] !== step) seen.push(step);
@@ -107,13 +112,14 @@ describe('tutorial', () => {
     );
   });
 
-  it('skipping unlocks everything and ends onboarding', () => {
+  it('skipping unlocks every Garage building and ends onboarding; AI still waits for the funding rounds', () => {
     const sim = Sim.create(1, { tutorial: true });
     sim.queue({ kind: 'skipTutorial' });
     const events = sim.applyPending();
     expect(sim.state.tutorial.done).toBe(true);
     expect(tutorialView(sim)).toBeNull();
-    expect(sim.canPlace('reviewer', 5, 5).ok).toBe(true);
+    expect(sim.canPlace('seniorDesk', 5, 5).ok).toBe(true);
+    expect(sim.canPlace('reviewer', 5, 5).ok).toBe(false);
     expect(narrations(events)).toHaveLength(1);
   });
 
@@ -121,6 +127,7 @@ describe('tutorial', () => {
     const sim = Sim.create(1, { tutorial: true });
     const old = JSON.parse(sim.serialize());
     delete old.tutorial;
+    delete old.campaign;
     const loaded = Sim.deserialize(JSON.stringify(old));
     expect(loaded.state.tutorial.done).toBe(true);
     expect(loaded.canPlace('coder', 5, 5).ok).toBe(true);
@@ -157,7 +164,8 @@ describe('tips', () => {
 
   it('a fake-green jam gets its own tip, and the narrator explains it once', () => {
     const sim = basicLine({ unlock: ['2.0'] });
-    sim.queue({ kind: 'upgradeAll' });
+    sim.queue({ kind: 'upgrade', ...BASIC_LINE.coder });
+    sim.queue({ kind: 'upgrade', ...BASIC_LINE.reviewer });
     let events: SimEvent[] = [];
     const assembler = () => sim.entityAt(BASIC_LINE.assembler.x, BASIC_LINE.assembler.y) as MachineEntity;
     for (let t = 0; t < 3000 && !assembler().jammed; t++) events = events.concat(sim.step());

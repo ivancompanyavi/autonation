@@ -1,5 +1,5 @@
 /** Top bar: speed controls, clock, milestone, models and training progress. */
-import { RESEARCH, TICKS_PER_SECOND, companyView, currentRound } from '@autonation/sim';
+import { RESEARCH, TICKS_PER_SECOND, companyView, currentRound, workforce } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { isMuted, setMuted } from '../sound';
 import { $, money } from './format';
@@ -67,9 +67,18 @@ export function mountTopbar(ctl: Controller): () => void {
     const secs = Math.floor(st.tick / TICKS_PER_SECOND);
     $('clock').textContent = `⏱ ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     const ms = sim.milestoneProgress();
+    const termSheet = ms?.maxHumans !== undefined ? ` · ≤${ms.maxHumans} humans` : '';
     roundEl.textContent = ms
-      ? `💼 ${ms.round} pitch: ${ms.name} (${ms.count}/${ms.target})`
-      : `🏆 ${currentRound(sim)} closed. Investors are thrilled. They want more AI.`;
+      ? `💼 ${ms.round} pitch: ${ms.name}${termSheet} (${ms.count}/${ms.target})`
+      : `🏆 ${currentRound(sim)} closed. The company runs itself now. You may watch.`;
+    roundEl.title = `Funding rounds: ${roundEl.textContent}`;
+    // People: how much of the work is still human, and the headcount against the term sheet.
+    const wf = workforce(sim);
+    const over = wf.maxHumans !== null && wf.humans > wf.maxHumans;
+    const wfEl = $('workforce');
+    wfEl.textContent = `🧑 ${wf.humans}${wf.maxHumans !== null ? `/${wf.maxHumans}` : ''} · ${Math.round(wf.humanWork * 100)}% human`;
+    wfEl.classList.toggle('bad', over);
+    wfEl.title = `Humans at work${wf.maxHumans !== null ? ` (the term sheet allows ${wf.maxHumans})` : ''}, and the share of recent code written by people, and people at work (seats: ${wf.seats}, wanted: ${wf.wanted}).${over ? ' Too many humans for this round\'s term sheet: automate some jobs.' : ''}`;
     $('models').textContent = `🤖 Models: ${unlocked.join(', ')} · Shipped: ${st.stats.shipped}`;
     if (st.training) {
       const r = RESEARCH.find((r) => r.id === st.training!.research)!;

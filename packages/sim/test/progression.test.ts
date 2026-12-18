@@ -39,14 +39,14 @@ function addKvCache(sim: Sim): void {
 const coder = (sim: Sim) => sim.entityAt(BASIC_LINE.coder.x, BASIC_LINE.coder.y) as MachineEntity;
 
 describe('funding rounds', () => {
-  it('starts in the garage with the Seed pitch current and later rounds locked or coming soon', () => {
+  it('starts in the garage with the Seed pitch current and later rounds locked', () => {
     const sim = basicLine();
     expect(currentRound(sim)).toBe(STARTING_ROUND);
     const rounds = fundingRounds(sim);
     expect(rounds.map((r) => r.round)).toEqual([STARTING_ROUND, ...MILESTONES.map((m) => m.round), ...FUTURE_ROUNDS]);
     expect(rounds[1]).toMatchObject({ round: 'Seed', status: 'current', count: 0, target: 10 });
     expect(rounds[2]!.status).toBe('locked');
-    expect(rounds.at(-1)!.status).toBe('coming-soon');
+    expect(rounds.at(-1)).toMatchObject({ round: 'IPO', status: 'locked', maxHumans: 0 });
     expect(sim.milestoneProgress()?.round).toBe('Seed');
   });
 
@@ -57,6 +57,9 @@ describe('funding rounds', () => {
     expect(currentRound(sim)).toBe('Seed');
     expect(events.some((e) => e.level === 'success' && e.text.includes('Seed round closed'))).toBe(true);
     expect(fundingRounds(sim)[2]!.status).toBe('current');
+    // The model 2.0 training run waits for Series A, when coder agents arrive.
+    expect(sim.availableResearch()).toEqual([]);
+    for (let i = 0; i < 16_000 && !sim.state.milestonesReached.includes(2); i++) sim.step();
     expect(sim.availableResearch()).toContain('train-2.0');
   });
 

@@ -370,3 +370,9 @@ table.bench th { text-align: left; color: var(--muted); font-weight: normal; fon
 table.bench td, table.bench th { padding: 3px 6px 3px 0; }
 table.bench td.num { font-variant-numeric: tabular-nums; }
 .best { color: #b07a12; }
+
+/* Top bar: one line on desktop; long texts shrink with an ellipsis (full text on hover). */
+#topbar > span { white-space: nowrap; }
+#topbar #milestone, #topbar #models, #topbar #training { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#topbar #clock, #topbar #valuation, #topbar #workforce, #topbar #speed { flex: none; }
+#topbar #workforce.bad { color: var(--bad); font-weight: bold; }

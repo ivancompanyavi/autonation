@@ -1,5 +1,5 @@
-import { BELT_TIERS, BUILDINGS, TICKS_PER_SECOND, type MachineType } from './config';
-import { cycleTicks, inputKind, inputPerCycle, isLine, needsCompute, needsPower } from './entities';
+import { BELT_TIERS, BUILDINGS, HUMANS, TICKS_PER_SECOND, type MachineType } from './config';
+import { cycleTicks, drinksCoffee, inputKind, inputPerCycle, isLine, needsCompute, needsPower } from './entities';
 import type { BlueprintSource } from './blueprint';
 import type { Sim } from './sim';
 import type { Entity, MachineEntity } from './types';
@@ -94,10 +94,10 @@ export function maxRates(e: Entity, src: BlueprintSource): { in: Record<string, 
   if (cycle <= 0) return null; // sinks and servers run no cycle
   const kind = inputKind(m.type);
   const output = BUILDINGS[m.type].output;
-  return {
-    in: kind ? { [kind]: per(cycle, inputPerCycle(m)) } : {},
-    out: output ? { [output]: per(cycle) } : {},
-  };
+  const takes: Record<string, number> = kind ? { [kind]: per(cycle, inputPerCycle(m)) } : {};
+  // A human at a desk drinks a cup every `coffeeTicks` of work.
+  if (drinksCoffee(m.type)) takes.coffee = per(HUMANS.coffeeTicks);
+  return { in: takes, out: output ? { [output]: per(cycle) } : {} };
 }
 
 // ------------------------------------------------------------------ slowest link

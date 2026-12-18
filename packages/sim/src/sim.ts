@@ -7,7 +7,7 @@ import { applyAction, canPlace } from './actions';
 import { isLine } from './entities';
 import { canMove, entitiesInRect } from './move';
 import { stageBelts } from './stages/belts';
-import { stageConsumption } from './stages/consumption';
+import { humansAtWork, stageConsumption } from './stages/consumption';
 import { stageGeneration } from './stages/generation';
 import { stageMachines } from './stages/machines';
 import { stageNetworks } from './stages/networks';
@@ -58,10 +58,15 @@ export class Sim {
     this.w = new World(state);
   }
 
-  /** A new game. With `tutorial`, it starts with onboarding: only the first step's buildings are unlocked. */
-  static create(seed: number, opts: { tutorial?: boolean } = {}): Sim {
+  /**
+   * A new game. With `tutorial`, it starts with onboarding: only the first step's buildings are
+   * unlocked. With `campaign`, buildings unlock round by round (a tutorial game is always a campaign).
+   * Without either, it is a sandbox: everything is buildable.
+   */
+  static create(seed: number, opts: { tutorial?: boolean; campaign?: boolean } = {}): Sim {
     const state = createState(seed);
     if (opts.tutorial) state.tutorial = newTutorial();
+    if (opts.tutorial || opts.campaign) state.campaign = true;
     return new Sim(state);
   }
 
@@ -206,12 +211,42 @@ export class Sim {
     return this.w.newestModel();
   }
 
-  /** The pitch of the next funding round to close, or null when every round in this build is closed. */
-  milestoneProgress(): { index: number; round: string; name: string; count: number; target: number } | null {
+  /**
+   * The pitch of the next funding round to close, or null when every round in this build is closed.
+   * `maxHumans` is the term sheet's headcount limit, if it has one; `humans` is how many work now.
+   */
+  milestoneProgress(): {
+    index: number;
+    round: string;
+    name: string;
+    count: number;
+    target: number;
+    maxHumans?: number;
+    humans: number;
+  } | null {
     const next = MILESTONES.find((m) => !this.state.milestonesReached.includes(m.index));
     if (!next) return null;
     const count = next.afterModel ? (this.state.stats.shippedSince[next.afterModel] ?? 0) : this.state.stats.shipped;
-    return { index: next.index, round: next.round, name: next.name, count, target: next.features };
+    return {
+      index: next.index,
+      round: next.round,
+      name: next.name,
+      count,
+      target: next.features,
+      ...(next.maxHumans !== undefined ? { maxHumans: next.maxHumans } : {}),
+      humans: humansAtWork(this.w),
+    };
+  }
+
+  /** Whether the human at machine `id` has a seat this tick. */
+  isSeated(id: number): boolean {
+    return this.w.staffing().seated.has(id);
+  }
+
+  /** Seats at desks: how many the consultancies supply, how many the map wants, how many are filled. */
+  headcount(): { supply: number; demand: number; seated: number } {
+    const s = this.w.staffing();
+    return { supply: s.supply, demand: s.demand, seated: s.seated.size };
   }
 
   availableResearch(): string[] {

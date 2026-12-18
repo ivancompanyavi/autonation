@@ -7,12 +7,13 @@ describe('ports', () => {
     const east = portsOf({ type: 'assembler', x: 10, y: 10, dir: 1 });
     expect(east.find((p) => p.kind === 'in')).toMatchObject({ x: 10, y: 11, side: 3, ox: 9, oy: 11 });
     expect(east.find((p) => p.kind === 'out')).toMatchObject({ x: 12, y: 11, side: 1, ox: 13, oy: 11 });
-    expect(east.find((p) => p.kind === 'power')).toMatchObject({ x: 10, y: 10, side: 3, ox: 9, oy: 10 });
-    // Facing south, the input is on the top edge and the power port on the top-right cell.
+    // Facing south, the input is on the top edge and the output on the bottom edge.
     const south = portsOf({ type: 'assembler', x: 10, y: 10, dir: 2 });
     expect(south.find((p) => p.kind === 'in')).toMatchObject({ x: 11, y: 10, side: 0, ox: 11, oy: 9 });
     expect(south.find((p) => p.kind === 'out')).toMatchObject({ x: 11, y: 12, side: 2, ox: 11, oy: 13 });
-    expect(south.find((p) => p.kind === 'power')).toMatchObject({ x: 12, y: 10, side: 0, ox: 12, oy: 9 });
+    // A generator's power port is on its bottom-right cell, east side; facing south it turns to the bottom-left cell, south side.
+    expect(portsOf({ type: 'generator', x: 10, y: 10, dir: 1 }).find((p) => p.kind === 'power')).toMatchObject({ x: 11, y: 11, side: 1, ox: 12, oy: 11 });
+    expect(portsOf({ type: 'generator', x: 10, y: 10, dir: 2 }).find((p) => p.kind === 'power')).toMatchObject({ x: 10, y: 11, side: 2, ox: 10, oy: 12 });
   });
 
   it('a belt delivers only at an input port cell', () => {

@@ -1,7 +1,8 @@
 /** Player actions other than move and undo: build, remove, rotate, models, training, clearing jams. */
 import { MILESTONES, MODELS, PIECES, RESEARCH, modelOrder, type ModelId, type PieceType } from './config';
 import { checkBlueprint, editableBlueprint, inBlueprint, modelDesignerUnlocked } from './blueprint';
-import { isAgent, isLine, sizeOf } from './entities';
+import { drinksCoffee, isAgent, isLine, sizeOf } from './entities';
+import { becomeStep, humanName, ladderPosition } from './humans';
 import { opposite, rotateCW } from './grid';
 import { move } from './move';
 import { isUnlocked, skipTutorial } from './tutorial';
@@ -37,20 +38,8 @@ export function applyAction(w: World, a: Action): void {
       m.model = next;
       return w.emit('info', `Upgraded ${m.type} to model ${next}.`);
     }
-    case 'upgradeAll': {
-      const newest = w.newestModel();
-      let count = 0;
-      for (const e of Object.values(w.state.entities)) {
-        if (isAgent(e.type) && (e as MachineEntity).model !== newest) {
-          (e as MachineEntity).model = newest;
-          count++;
-        }
-      }
-      return w.emit(
-        'info',
-        count ? `Upgraded ${count} agent(s) to model ${newest}. What could go wrong?` : 'Everything already runs the newest model.',
-      );
-    }
+    case 'automate': return climb(w, a.x, a.y, +1);
+    case 'rehire': return climb(w, a.x, a.y, -1);
     case 'startTraining': return startTraining(w, a.research, a.x, a.y);
     case 'clearJam': return clearJam(w, a.x, a.y);
     case 'move': return move(w, a);
@@ -119,6 +108,26 @@ function blueprintApply(w: World, model: ModelId): void {
   w.emit('success', `Model ${model} redeployed with the new blueprint. Same model, new speed: no training needed.`);
 }
 
+/**
+ * Move a building one step along its job ladder (Design doc: "From humans to AI"): up = automate,
+ * down = rehire. Steps unlock with the building they turn into.
+ */
+function climb(w: World, x: number, y: number, by: 1 | -1): void {
+  const e = w.entityAt(x, y);
+  const pos = e && w.isMachine(e) ? ladderPosition(e) : null;
+  if (!e || !pos) return w.emit('warn', by > 0 ? 'Only desks and agents can be automated.' : 'Nobody can be rehired there.');
+  const step = pos.ladder[pos.index + by];
+  if (!step) {
+    return w.emit(
+      'warn',
+      by > 0 ? 'Fully automated already. Nobody left to replace.' : 'That job is already done by a human.',
+    );
+  }
+  if (!isUnlocked(w.state, step.type)) return w.emit('warn', `${step.title} is not available yet: close the next funding round.`);
+  becomeStep(w, e as MachineEntity, step);
+  w.emit('info', step.arrive.replaceAll('{name}', humanName(e.id)));
+}
+
 export function nextModel(w: World, current: ModelId): ModelId | undefined {
   const order = modelOrder(current);
   return MODELS.map((m) => m.id)
@@ -173,6 +182,7 @@ export function place(w: World, type: EntityType, x: number, y: number, dir: Dir
       burn: 0,
       rr: 0,
       jammed: false,
+      ...(drinksCoffee(type) ? { coffee: [] } : {}),
     };
   }
   w.state.entities[id] = entity;

@@ -26,12 +26,16 @@ import {
   type ModelId,
   type PortKind,
   FAKE_GREEN_TIP,
+  HUMANS,
   NARRATOR_VOICES,
   STALL_TIPS,
   TUTORIAL,
 } from './config';
 import {
   computeDemand,
+  cycleTicks,
+  drinksCoffee,
+  hasHuman,
   inputCapacity,
   inputPerCycle,
   isAgent,
@@ -44,6 +48,7 @@ import {
   sizeOf,
 } from './entities';
 import { opposite } from './grid';
+import { approverCatchChance, humanName, ladderPosition } from './humans';
 import { portsOf, type Port } from './ports';
 import {
   appliedBlueprint,
@@ -73,6 +78,20 @@ export interface MachineView {
   /** coders: the failure rate on the model's spec sheet (quirks not included, by design) */
   failureRate?: number;
   jammed: boolean;
+  /** the person working here, if anyone (desks, and agents with a human approver) */
+  human: HumanView | null;
+}
+
+export interface HumanView {
+  name: string;
+  /** the job's title on its ladder */
+  title: string;
+  /** has a seat from a consultancy */
+  seated: boolean;
+  /** desks: share of the current cup left, 0..1, and cups waiting; null for approvers (no coffee port) */
+  coffee: { left: number; cups: number } | null;
+  /** approvers: chance they catch a defect, 0..1 (the faster the agent, the lower) */
+  catchChance?: number;
 }
 
 export function describeMachine(sim: Sim, id: number): MachineView | null {
@@ -100,6 +119,72 @@ export function describeMachine(sim: Sim, id: number): MachineView | null {
     ...(rated?.unit === 'MW' ? { burning: m.burn > 0 } : {}),
     ...(BUILDINGS[m.type].agent === 'coder' ? { failureRate: getModel(m.model!).defectRate } : {}),
     jammed: m.jammed,
+    human: humanView(sim, m),
+  };
+}
+
+function humanView(sim: Sim, m: MachineEntity): HumanView | null {
+  if (!hasHuman(m)) return null;
+  const pos = ladderPosition(m);
+  return {
+    name: humanName(m.id),
+    title: pos ? pos.ladder[pos.index]!.title : BUILDINGS[m.type].name,
+    seated: sim.isSeated(m.id),
+    coffee: drinksCoffee(m.type) ? { left: Math.max(0, m.burn) / HUMANS.coffeeTicks, cups: m.coffee?.length ?? 0 } : null,
+    ...(m.approver ? { catchChance: approverCatchChance(cycleTicks(m, sim.state)) } : {}),
+  };
+}
+
+export interface LadderView {
+  /** this building's job, and every step of its ladder from human to AI */
+  steps: Array<{ title: string; name: string; current: boolean; unlocked: boolean }>;
+  /** the next step up, if there is one: what Automate turns it into */
+  automate: { title: string; unlocked: boolean } | null;
+  /** the next step down, if there is one: what Rehire turns it into */
+  rehire: { title: string } | null;
+}
+
+/** A building's place on its job ladder (Design doc: "From humans to AI"), or null if it has none. */
+export function ladderView(sim: Sim, id: number): LadderView | null {
+  const e = sim.entity(id);
+  if (!e || !isMachineType(e.type)) return null;
+  const pos = ladderPosition(e as MachineEntity);
+  if (!pos) return null;
+  const buildable = sim.buildableTypes();
+  const up = pos.ladder[pos.index + 1];
+  const down = pos.ladder[pos.index - 1];
+  return {
+    steps: pos.ladder.map((st, i) => ({
+      title: st.title,
+      name: BUILDINGS[st.type].name,
+      current: i === pos.index,
+      unlocked: buildable.includes(st.type),
+    })),
+    automate: up ? { title: up.title, unlocked: buildable.includes(up.type) } : null,
+    rehire: down ? { title: down.title } : null,
+  };
+}
+
+export interface WorkforceView {
+  /** share of recent code written by humans, 0..1 */
+  humanWork: number;
+  /** humans at work (with a seat), seats supplied, seats wanted */
+  humans: number;
+  seats: number;
+  wanted: number;
+  /** the current pitch's headcount limit, if it has one */
+  maxHumans: number | null;
+}
+
+/** The company's people, for a top-bar meter. */
+export function workforce(sim: Sim): WorkforceView {
+  const h = sim.headcount();
+  return {
+    humanWork: sim.state.stats.humanWork ?? 1,
+    humans: h.seated,
+    seats: h.supply,
+    wanted: h.demand,
+    maxHumans: sim.milestoneProgress()?.maxHumans ?? null,
   };
 }
 
@@ -160,7 +245,10 @@ export interface PortView extends Port {
 export function describePorts(sim: Sim, m: MachineEntity): PortView[] {
   return portsOf(m).map((p) => {
     let connected: boolean;
-    if (p.kind === 'power' || p.kind === 'compute') {
+    if (p.kind === 'coffee') {
+      const b = sim.entityAt(p.ox, p.oy);
+      connected = b?.type === 'belt' && b.dir === opposite(p.side);
+    } else if (p.kind === 'power' || p.kind === 'compute') {
       connected = !!sim.entityAt(p.ox, p.oy, p.kind === 'power' ? 'powerLine' : 'computeLine');
     } else {
       const b = sim.entityAt(p.ox, p.oy);
@@ -227,6 +315,7 @@ export function describeBuildingType(
   const def = BUILDINGS[m.type];
   if (def.supplies) view.supplies = { ...def.supplies };
   if (def.agent === 'coder') view.failureRate = getModel(model).defectRate;
+  else if (def.defectRate !== undefined) view.failureRate = def.defectRate;
   for (const p of portsOf(m)) view.ports[p.kind] = (view.ports[p.kind] ?? 0) + 1;
   return view;
 }
@@ -258,6 +347,14 @@ export function machineStatus(sim: Sim, id: number): MachineStatus | null {
     };
   }
   const speed = sim.machineSpeed(id);
+  if (speed < 1 && drinksCoffee(m.type) && m.burn <= 0) {
+    return {
+      state: 'slow',
+      message: `${humanName(m.id)} is out of coffee: working at ${Math.round(speed * 100)}%. Belt coffee into the coffee port.`,
+      seconds: 0,
+      alert: false,
+    };
+  }
   if (speed < 1) {
     const short = [
       needsPower(m.type) && (sim.networkOf(id, 'powerLine')?.ratio ?? 0) < 1 ? 'power' : null,
@@ -278,6 +375,10 @@ function stallMessage(sim: Sim, m: MachineEntity, reason: StallReason): string {
   switch (reason) {
     case 'jammed':
       return 'Jammed: a defective block is stuck at its input. Use Clear jam.';
+    case 'no-staff':
+      return m.approver
+        ? `Waiting for its human approver: no free seat. Build a consultancy, or automate the approver away.`
+        : `Nobody at this desk: every seat is taken. Build a consultancy (${BUILDINGS.consultancy.staffSupply} seats each).`;
     case 'no-power':
       return sim.networkOf(m.id, 'powerLine')
         ? 'No power: its power network has no supply.'
@@ -295,7 +396,14 @@ function stallMessage(sim: Sim, m: MachineEntity, reason: StallReason): string {
   }
 }
 
-const KIND_NAMES: Record<ItemKind, string> = { coal: 'coal', data: 'data', code: 'code blocks', feature: 'features' };
+const KIND_NAMES: Record<ItemKind, string> = {
+  coal: 'coal',
+  data: 'data',
+  code: 'code blocks',
+  feature: 'features',
+  ticket: 'tickets',
+  coffee: 'coffee',
+};
 
 // ------------------------------------------------------------------ funding rounds
 
@@ -305,6 +413,8 @@ export interface FundingRoundView {
   status: 'closed' | 'current' | 'locked' | 'coming-soon';
   /** the pitch (none for the starting round and rounds coming soon) */
   pitch?: string;
+  /** the term sheet's headcount limit, if it has one */
+  maxHumans?: number;
   count?: number;
   target?: number;
   unlocks: readonly string[];
@@ -322,6 +432,7 @@ export function fundingRounds(sim: Sim): FundingRoundView[] {
       round: m.round,
       status: closed ? 'closed' : m === current ? 'current' : 'locked',
       pitch: m.name,
+      ...(m.maxHumans !== undefined ? { maxHumans: m.maxHumans } : {}),
       count: closed ? m.features : Math.min(count, m.features),
       target: m.features,
       unlocks: m.unlocks,

@@ -10,6 +10,12 @@ export interface ToolButton {
 
 const PLACE_KEYS: Array<[EntityType, string]> = [
   ['belt', '1'],
+  ['consultancy', 'K'],
+  ['ticketBoard', 'B'],
+  ['coffeeMachine', 'F'],
+  ['devDesk', 'H'],
+  ['copilotDesk', 'G'],
+  ['seniorDesk', 'V'],
   ['coalMine', '2'],
   ['generator', '3'],
   ['dataMine', '4'],
@@ -29,7 +35,8 @@ export const TOOLS: ToolButton[] = [
   { label: 'Move', key: 'M', tool: { kind: 'move' } },
   { label: 'Remove', key: 'X', tool: { kind: 'remove' } },
   { label: 'Clear jam', key: 'J', tool: { kind: 'clearJam' } },
-  { label: 'Upgrade agent', key: 'U', tool: { kind: 'upgrade' } },
+  { label: 'Upgrade model', key: 'U', tool: { kind: 'upgrade' } },
+  { label: 'Automate job', key: 'T', tool: { kind: 'automate' } },
 ];
 
 export function sameTool(a: Tool, b: Tool): boolean {

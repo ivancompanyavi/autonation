@@ -10,6 +10,8 @@ export const FLOW_LABELS: Record<string, string> = {
   data: 'Data',
   code: 'Code blocks',
   feature: 'Features',
+  ticket: 'Tickets',
+  coffee: 'Coffee',
   reject: 'Rejects',
   item: 'Items',
 };
