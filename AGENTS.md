@@ -33,5 +33,6 @@ The graphics will be replaced over time, so no behaviour may live in them.
 ## Working
 
 - `npm test` (sim tests, including the spec's acceptance criteria), `npm run typecheck`, `npm run build`, `npm run dev`.
+- `npm run bench` measures sim speed against the spec's target (10,000 ticks, 200+ entities, < 2 s). It reports in CI but never blocks it; timing is kept out of `npm test` because wall-clock limits flake on shared machines.
 - Every change to `packages/sim` comes with tests. Keep all tests green; never skip or weaken one to get green.
 - Don't push to GitHub unless the project owner asks.

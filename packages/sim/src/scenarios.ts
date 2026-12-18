@@ -101,3 +101,12 @@ export function basicLine(opts: BasicLineOptions = {}): Sim {
 }
 
 export { N, E, S };
+
+/** Copies of the basic line stacked 12 rows apart: a mid-size factory (5 copies ≈ 225 entities) for scale tests and the benchmark. */
+export function bigFactory(seed: number, copies = 5): Sim {
+  const sim = Sim.create(seed);
+  for (let copy = 0; copy < copies; copy++)
+    for (const a of basicLineActions()) sim.queue('x' in a ? { ...a, y: a.y + copy * 12 } : a);
+  sim.applyPending();
+  return sim;
+}
