@@ -87,6 +87,9 @@ dd.ok { color: var(--accent); }
 /* The side panels and the log sit in a sheet. On desktop it is invisible to layout; on phones it folds away (ui/sheet.ts). */
 #sheet, #sheet-body { display: contents; }
 #sheet-handle { display: none; }
+#sheet-bar { display: none; }
+:where([data-layout^='phone']) #sheet-bar { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 2px 14px; cursor: pointer; font: 700 20px/1 var(--script); color: var(--ink); }
+:where([data-layout^='phone']) #sheet-bar button { font-size: 15px; padding: 6px 12px; background: var(--panel); }
 :where([data-layout='phone-portrait']) #app { grid-template: 'top' auto 'game' 1fr 'sheet' auto 'tools' auto / 100%; }
 :where([data-layout='phone-landscape']) #app { grid-template: 'top top' auto 'game sheet' 1fr 'tools tools' auto / 1fr auto; }
 :where([data-layout^='phone']) #sheet { grid-area: sheet; display: flex; position: relative; z-index: 10; min-width: 0; min-height: 0; }

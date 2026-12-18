@@ -24,6 +24,8 @@ export function mountSheet(ctl: Controller): () => void {
     ctl.changed();
   };
   handle.onclick = () => setOpen(!sheet.classList.contains('open'));
+  // A close bar on top of the open sheet, where the eye is, besides the handle below it.
+  $('sheet-bar').onclick = () => setOpen(false);
 
   let lastSelected = ctl.selected;
   let lastNews: unknown = null;
