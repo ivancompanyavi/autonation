@@ -22,6 +22,26 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      # The 3D spike, served at /3d/, with its screenshot gallery at /3d/captures/.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: spike-3d
+          key: web
+      - name: Install wasm-bindgen (must match Cargo.lock)
+        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - name: Build the 3D spike
+        run: |
+          spike-3d/tools/build-web.sh
+          cp -r spike-3d/dist packages/game/dist/3d
+      - name: Screenshots for the gallery (never blocks the deploy)
+        continue-on-error: true
+        run: |
+          npm install -g playwright@1
+          npx playwright install --with-deps chromium
+          NODE_PATH=$(npm root -g) node spike-3d/tools/capture.mjs spike-3d/dist packages/game/dist/3d/captures
       - uses: actions/upload-pages-artifact@v3
         with:
           path: packages/game/dist
