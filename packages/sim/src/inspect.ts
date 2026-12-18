@@ -25,6 +25,7 @@ import {
   getModel,
   type ModelId,
   type PortKind,
+  type MachineType,
   FAKE_GREEN_TIP,
   HUMANS,
   NARRATOR_VOICES,
@@ -276,6 +277,8 @@ export interface BuildingTypeView {
   failureRate?: number;
   /** how many ports of each kind it has */
   ports: Partial<Record<PortKind, number>>;
+  /** buildings: what it needs and what it makes, in words (absent for belts and lines) */
+  io?: BuildingIoView;
 }
 
 /**
@@ -317,7 +320,161 @@ export function describeBuildingType(
   if (def.agent === 'coder') view.failureRate = getModel(model).defectRate;
   else if (def.defectRate !== undefined) view.failureRate = def.defectRate;
   for (const p of portsOf(m)) view.ports[p.kind] = (view.ports[p.kind] ?? 0) + 1;
+  view.io = ioOf(m, src);
   return view;
+}
+
+export interface IoLine {
+  /** what flows: an item kind, power, compute, a seat, coffee, training progress, ... */
+  what: 'item' | 'coffee' | 'power' | 'compute' | 'seat' | 'training' | 'ship' | 'nothing';
+  /** item kind, for `item` */
+  kind?: ItemKind;
+  /** per minute for items and coffee, MW or tok/s for power and compute, seats for `seat` */
+  amount?: number;
+  /** where it connects, if through a port */
+  port?: PortKind;
+  /** one line for the player */
+  text: string;
+}
+
+/** What a building needs to run and what it gives back: the answer to "what does this do?". */
+export interface BuildingIoView {
+  needs: IoLine[];
+  makes: IoLine[];
+}
+
+const PORT_WORDS: Record<PortKind, string> = {
+  in: 'input port',
+  out: 'output port',
+  reject: 'reject port',
+  power: 'power port',
+  compute: 'compute port',
+  coffee: 'coffee port',
+};
+
+const ITEM_WORDS: Record<ItemKind, string> = {
+  coal: 'Coal',
+  data: 'Data',
+  code: 'Code blocks',
+  feature: 'Features',
+  ticket: 'Tickets',
+  coffee: 'Coffee',
+};
+
+function rate(n: number): string {
+  return `${Math.round(n * 10) / 10}`;
+}
+
+/**
+ * Inputs and outputs of a building, at full speed, for the build card, the toolbar and the
+ * inspector. `m` is a stand-in or a placed machine: a placed agent with a human approver also needs
+ * a seat.
+ */
+function ioOf(m: MachineEntity, src: BlueprintSource): BuildingIoView {
+  const def = BUILDINGS[m.type];
+  const rates = maxRates(m, src);
+  const needs: IoLine[] = [];
+  const makes: IoLine[] = [];
+  const port = (k: PortKind) => ` (${PORT_WORDS[k]})`;
+
+  if (def.sink === 'destroy') {
+    needs.push({ what: 'item', port: 'in', text: 'Anything a belt brings, from any side' });
+  } else if (def.input) {
+    const kind = def.input.kind;
+    const others = (def.input.alsoAccepts ?? []).map((k) => ITEM_WORDS[k].toLowerCase());
+    const name = [ITEM_WORDS[kind], ...others].join(' or ');
+    const perMin = rates?.in[kind];
+    needs.push({
+      what: 'item',
+      kind,
+      ...(perMin ? { amount: perMin } : {}),
+      port: 'in',
+      text: `${name}${perMin ? `: ${rate(perMin)}/min` : ', as many as arrive'}${port('in')}`,
+    });
+  }
+  if (hasHuman(m)) {
+    needs.push({
+      what: 'seat',
+      amount: 1,
+      text: m.approver ? '1 seat from a consultancy, for its human approver' : '1 seat from a consultancy, for the human working here',
+    });
+  }
+  if (drinksCoffee(m.type)) {
+    const perMin = rates?.in.coffee ?? 0;
+    needs.push({
+      what: 'coffee',
+      kind: 'coffee',
+      amount: perMin,
+      port: 'coffee',
+      text: `Coffee: ${rate(perMin)}/min${port('coffee')}. Without it: ${Math.round(HUMANS.tiredSpeed * 100)}% speed`,
+    });
+  }
+  if (needsPower(m.type)) {
+    const mw = powerDemand(m, src);
+    needs.push({ what: 'power', amount: mw, port: 'power', text: `Power: ${rate(mw)} MW${port('power')}` });
+  }
+  if (needsCompute(m.type)) {
+    const tok = computeDemand(m, src);
+    needs.push({ what: 'compute', amount: tok, port: 'compute', text: `Compute: ${rate(tok)} tok/s${port('compute')}` });
+  }
+  if (def.labelsTraining) needs.push({ what: 'training', text: 'A training run in progress (Start training run…)' });
+
+  if (def.output) {
+    const perMin = rates?.out[def.output] ?? 0;
+    const reviews = def.ports.some((p) => p.kind === 'reject');
+    makes.push({
+      what: 'item',
+      kind: def.output,
+      amount: perMin,
+      port: 'out',
+      text: reviews
+        ? `Checked ${ITEM_WORDS[def.output].toLowerCase()}: up to ${rate(perMin)}/min${port('out')}`
+        : `${ITEM_WORDS[def.output]}: ${rate(perMin)}/min${port('out')}`,
+    });
+    if (reviews) makes.push({ what: 'item', kind: def.output, port: 'reject', text: `Defective blocks it catches${port('reject')}` });
+  }
+  if (def.supplies) {
+    const what = def.supplies.unit === 'MW' ? 'power' : 'compute';
+    makes.push({
+      what,
+      amount: def.supplies.amount,
+      port: what,
+      text: `${what === 'power' ? 'Power' : 'Compute'}: ${rate(def.supplies.amount)} ${def.supplies.unit}${port(what)}`,
+    });
+  }
+  if (def.staffSupply) {
+    makes.push({
+      what: 'seat',
+      amount: def.staffSupply,
+      text: `${def.staffSupply} seats: humans for your desks and approvers, anywhere on the map. No belts needed`,
+    });
+  }
+  if (def.labelsTraining) {
+    const s = def.labelsTraining / TICKS_PER_SECOND;
+    const per = def.input?.perCycle ?? 1;
+    makes.push({ what: 'training', text: `Preference data: each ${per} code blocks cut ${rate(s)} s off the running training run` });
+  }
+  if (def.sink === 'ship') makes.push({ what: 'ship', text: 'Shipped features: progress towards the next funding round, and valuation' });
+  if (needs.length === 0) needs.push({ what: 'nothing', text: 'Nothing' });
+  if (makes.length === 0) makes.push({ what: 'nothing', text: def.sink === 'destroy' ? 'Nothing: it destroys what it gets' : 'Nothing' });
+  return { needs, makes };
+}
+
+/** What a building type needs and makes, before it is placed. */
+export function buildingIo(
+  type: MachineType,
+  model: ModelId = STARTING_MODELS[0]!,
+  src: BlueprintSource = null,
+): BuildingIoView {
+  const m = { type, x: 0, y: 0, dir: 1, model: isAgent(type) ? model : undefined } as MachineEntity;
+  return ioOf(m, src);
+}
+
+/** What a placed building needs and makes (its model, its human approver). */
+export function machineIo(sim: Sim, id: number): BuildingIoView | null {
+  const e = sim.entity(id);
+  if (!e || !isMachineType(e.type)) return null;
+  return ioOf(e as MachineEntity, sim.state);
 }
 
 export interface MachineStatus {

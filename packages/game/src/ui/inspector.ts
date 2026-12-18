@@ -1,6 +1,8 @@
 /** Right sidebar: the inspector (hovered/selected thing) and the build card while placing. */
 import {
   describeBuildingType,
+  machineIo,
+  type BuildingIoView,
   describeMachine,
   entityName,
   isAgent,
@@ -82,25 +84,24 @@ const PORT_NAMES: Record<string, [string, string]> = {
   compute: ['compute input', 'compute inputs'],
 };
 
+/** Needs and makes, one line each, as the sim words them. */
+function ioBlock(io: BuildingIoView): string {
+  const list = (ls: BuildingIoView['needs']) => `<ul class="io">${ls.map((l) => `<li>${l.text}</li>`).join('')}</ul>`;
+  return `<div class="iohead">Needs</div>${list(io.needs)}<div class="iohead">Makes</div>${list(io.makes)}`;
+}
+
 /** The build-mode card: everything the sim says about a building type. */
 function buildingInfo(sim: Sim, type: EntityType, model: ModelId): string {
   const v = describeBuildingType(type, model, sim.state);
   const rows: string[] = [];
-  const list = (xs: Array<{ kind: string; perMinute: number }>) =>
-    xs.map((x) => `${fmt(x.perMinute)} ${x.kind}/min`).join(', ');
   rows.push(`<dt>Size</dt><dd>${v.size}×${v.size}</dd>`);
   if (isAgent(type)) rows.push(`<dt>Model</dt><dd>${model}</dd>`);
   if (v.failureRate !== undefined) rows.push(`<dt>Failure rate</dt><dd>${fmt(v.failureRate * 100)}% (spec sheet)</dd>`);
-  if (v.takes.length) rows.push(`<dt>Takes</dt><dd>${list(v.takes)}</dd>`);
-  if (v.makes.length) rows.push(`<dt>Makes</dt><dd>${list(v.makes)}</dd>`);
-  if (v.supplies) rows.push(`<dt>Supplies</dt><dd>${fmt(v.supplies.amount)} ${v.supplies.unit}</dd>`);
   if (v.carries) rows.push(`<dt>Carries</dt><dd>up to ${fmt(v.carries.amount)} ${v.carries.unit}</dd>`);
-  rows.push(`<dt>Power</dt><dd>${v.power === null ? 'none' : `${fmt(v.power)} MW`}</dd>`);
-  if (v.compute !== null) rows.push(`<dt>Compute</dt><dd>${fmt(v.compute)} tok/s</dd>`);
   const ports = Object.entries(v.ports).map(([k, n]) => `${n} ${PORT_NAMES[k]![n === 1 ? 0 : 1]}`);
   if (ports.length) rows.push(`<dt>Ports</dt><dd>${ports.join(', ')}</dd>`);
   return (
-    `<h3>${v.name}</h3><p class="hint">${v.summary}</p><dl>${rows.join('')}</dl>` +
+    `<h3>${v.name}</h3><p class="hint">${v.summary}</p>${v.io ? ioBlock(v.io) : ''}<dl>${rows.join('')}</dl>` +
     `<p class="hint">R: rotate · Right click: stop building</p>`
   );
 }
@@ -180,7 +181,8 @@ export function renderInspector(ctl: Controller): void {
       rows.unshift(`<dt>Status</dt><dd class="${cls}">${st.message}${time}</dd>`);
     }
     const open = m.model ? `<button class="openmodel" data-model="${m.model}">🔬 Open model ${m.model}</button>` : '';
-    insp.innerHTML = `<h3>${entityName(m.type)}</h3>${personCard(sim, m)}<dl>${rows.join('')}</dl>${open}${throughput(ctl, m)}`;
+    const io = machineIo(sim, m.id);
+    insp.innerHTML = `<h3>${entityName(m.type)}</h3>${personCard(sim, m)}<dl>${rows.join('')}</dl>${io ? ioBlock(io) : ''}${open}${throughput(ctl, m)}`;
   }
 
   // Lines on the inspected cell (also when they run under a belt or machine): network bars.
