@@ -11,6 +11,7 @@ import {
   type ModelId,
   type SimEvent,
   isAgent,
+  isLine,
   modelDesignerUnlocked,
 } from '@autonation/sim';
 
@@ -166,6 +167,9 @@ export class Controller {
     this.say('Game loaded.', 'success');
   }
 
+  /** Shift is held: keep the building tool after placing one (set in ui/keyboard.ts). */
+  keepTool = false;
+
   setTool(tool: Tool): void {
     this.tool = tool;
     if (tool.kind !== 'move') this.clearSelection();
@@ -271,9 +275,14 @@ export class Controller {
         this.changed();
         break;
       }
-      case 'place':
+      case 'place': {
+        // A building is placed once: back to Inspect, so the next tap doesn't build another
+        // (hold Shift to keep placing). Belts and lines stay selected, since they are painted.
+        const once = t.type !== 'belt' && !isLine(t.type) && !this.keepTool && this.sim.canPlace(t.type, x, y).ok;
         this.act({ kind: 'place', type: t.type, x, y, dir: this.dir, model: this.model });
+        if (once) this.setTool({ kind: 'inspect' });
         break;
+      }
       case 'remove':
         this.act({ kind: 'remove', x, y, ...(layer ? { layer } : {}) });
         break;
