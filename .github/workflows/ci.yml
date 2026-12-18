@@ -15,4 +15,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Benchmark (reports speed, never blocks)
+        run: npm run bench
+        continue-on-error: true
       - run: npm run build
