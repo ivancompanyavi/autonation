@@ -35,6 +35,7 @@ export type BuildingType =
   | 'devDesk'
   | 'copilotDesk'
   | 'seniorDesk'
+  | 'labelDesk'
   | 'belt';
 
 export type LineType = 'powerLine' | 'computeLine';
@@ -178,6 +179,8 @@ export interface Stats {
   humanWork?: number;
   /** cups of coffee drunk */
   coffeeDrunk?: number;
+  /** pairs of answers ranked at labelling desks */
+  labelled?: number;
 }
 
 /** How a model's agents run (Design doc: "Inside the agent"). */

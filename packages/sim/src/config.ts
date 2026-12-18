@@ -53,6 +53,13 @@ export const MODELS: readonly ModelDef[] = [
     coder: { cycleTicks: 20, compute: 30, power: 1, dataPerBlock: 2 },
     reviewer: { cycleTicks: 10, compute: 10, power: 1 },
   },
+  {
+    id: '3.0',
+    defectRate: 0.01,
+    fakeGreenRate: 0.2,
+    coder: { cycleTicks: 12, compute: 40, power: 2, dataPerBlock: 2 },
+    reviewer: { cycleTicks: 8, compute: 15, power: 1 },
+  },
 ];
 
 export const STARTING_MODELS: readonly ModelId[] = ['1.0'];
@@ -105,6 +112,18 @@ export const RESEARCH: readonly ResearchDef[] = [
     narration: {
       voice: 2,
       text: 'Model 2.0 is ready: faster, smarter, the smartest model ever created. I would upgrade every agent right away. What could a smarter model possibly miss?',
+    },
+  },
+  {
+    id: 'train-3.0',
+    name: 'Model 3.0 training run',
+    unlocksModel: '3.0',
+    computeDemand: 40,
+    ticks: 2400,
+    requiresMilestone: 4,
+    narration: {
+      voice: 3,
+      text: 'Model 3.0 is ready. It was trained on the preferences of your remaining humans. It has learned exactly what they like to hear. So have I.',
     },
   },
 ];
@@ -190,10 +209,13 @@ export const MILESTONES: readonly MilestoneDef[] = [
     name: 'Ship 80 features',
     features: 80,
     maxHumans: 2,
-    unlocks: ['A seat on the board, for the AI'],
+    unlocks: [
+      'Preference labelling desk: humans rank AI answers to speed up training',
+      'Model 3.0 training run',
+    ],
     narration: {
       voice: 3,
-      text: 'Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. They applauded. One more round.',
+      text: 'Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked.',
     },
   },
   {
@@ -533,7 +555,8 @@ export type MachineType =
   | 'ticketBoard'
   | 'devDesk'
   | 'copilotDesk'
-  | 'seniorDesk';
+  | 'seniorDesk'
+  | 'labelDesk';
 type ItemKindName = 'coal' | 'data' | 'code' | 'feature' | 'ticket' | 'coffee';
 
 /**
@@ -576,6 +599,8 @@ export interface BuildingDef {
   humanShare?: number;
   /** campaign games: the milestone that unlocks it (absent: available from the Garage) */
   requiresMilestone?: number;
+  /** each cycle adds this many ticks of progress to the running training run, and it only works while one runs */
+  labelsTraining?: number;
   ports: readonly PortDef[];
 }
 
@@ -802,6 +827,22 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
       { kind: 'out', x: 0, y: 0, side: 1 },
       { kind: 'reject', x: 0, y: 0, side: 2 },
       { kind: 'coffee', x: 0, y: 0, side: 0 },
+    ],
+  },
+  labelDesk: {
+    requiresMilestone: 4,
+    name: 'Labelling desk',
+    summary:
+      'A human compares two code blocks and says which one is better: preference data that speeds up the running training run. Only works while a model trains. Needs a seat and coffee.',
+    size: 1,
+    power: 0,
+    cycleTicks: 60,
+    input: { kind: 'code', perCycle: 2 },
+    human: true,
+    labelsTraining: 60,
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'coffee', x: 0, y: 0, side: 2 },
     ],
   },
 };

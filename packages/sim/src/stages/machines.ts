@@ -31,6 +31,12 @@ const PRODUCERS: Partial<Record<MachineType, (w: World, m: MachineEntity, consum
     if (reviewerRejects(m.model!, block) || approverCatches) return reject(w, m, block);
     return [{ ...block, validated: true }];
   },
+  // Preference data: each pair a human ranks pushes the training run forward.
+  labelDesk: (w, m) => {
+    if (w.state.training) w.state.training.progress += BUILDINGS[m.type].labelsTraining!;
+    w.state.stats.labelled = (w.state.stats.labelled ?? 0) + 1;
+    return [];
+  },
   devDesk: (w, m) => humanBlock(w, m),
   copilotDesk: (w, m) => humanBlock(w, m),
   // A senior reviewer reads every line: every defective block is rejected, fake-green ones included.
@@ -59,7 +65,9 @@ export function stageMachines(w: World, layout: Layout): void {
   for (const m of layout.machines) {
     const def = BUILDINGS[m.type];
     // Extractors already ran in stage 1.
-    if (!def.output || isExtractor(m.type)) continue;
+    if ((!def.output && !def.labelsTraining) || isExtractor(m.type)) continue;
+    // Labellers rank answers for a model in training: with no training run they wait.
+    if (def.labelsTraining && !w.state.training) continue;
     const produce = PRODUCERS[m.type] ?? (() => [w.newItem(def.output!)]);
     advanceCycle(w, m, w.speedOf(m), (consumed) => produce(w, m, consumed));
   }

@@ -16,6 +16,7 @@ const PLACE_KEYS: Array<[EntityType, string]> = [
   ['devDesk', 'H'],
   ['copilotDesk', 'G'],
   ['seniorDesk', 'V'],
+  ['labelDesk', 'L'],
   ['coalMine', '2'],
   ['generator', '3'],
   ['dataMine', '4'],

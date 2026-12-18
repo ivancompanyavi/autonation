@@ -23,6 +23,7 @@ export const COLORS: Record<string, number> = {
   devDesk: 0xa8d8ea,
   copilotDesk: 0xb9d7ff,
   seniorDesk: 0xe6c8f2,
+  labelDesk: 0xffd1a8,
 };
 
 export const LABELS: Record<string, string> = {
@@ -41,6 +42,7 @@ export const LABELS: Record<string, string> = {
   devDesk: '',
   copilotDesk: '',
   seniorDesk: '',
+  labelDesk: '',
 };
 
 /** Fonts for map text (loaded in main.ts before the game starts). */

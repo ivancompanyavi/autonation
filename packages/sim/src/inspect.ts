@@ -392,6 +392,7 @@ function stallMessage(sim: Sim, m: MachineEntity, reason: StallReason): string {
         ? 'Rejects blocked: no free belt on its reject port. Run one to a trash.'
         : 'Output blocked: no free belt on its output port.';
     case 'starved':
+      if (def.labelsTraining && !sim.state.training) return 'Waiting for a training run: there is nothing to label for.';
       return def.input ? `Waiting for input: not enough ${KIND_NAMES[def.input.kind]} arriving.` : 'Waiting for input.';
   }
 }
