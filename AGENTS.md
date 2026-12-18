@@ -30,6 +30,11 @@ The graphics will be replaced over time, so no behaviour may live in them.
 - The per-tick stage order in `Sim.step()` is part of the contract; don't reorder it.
 - Out of MVP scope unless the design doc says otherwise: solar, wind, nuclear, batteries, water, higher tiers, startups, lawsuits, extra quirks. (Humans are in: the game starts all-human and hands jobs to AI round by round.)
 
+## 3D spike
+
+- `spike-3d/` is a throwaway Rust + Bevy test build for the planned move to first-person 3D (see its README). It has its own small sim and does not replace `packages/sim`. Its sim follows the same rules: rules and numbers in `spike-3d/sim`, the Bevy client only draws views and queues actions.
+- `cd spike-3d && cargo test -p spike-sim`; the web build is `spike-3d/tools/build-web.sh`; screenshots are `spike-3d/tools/capture.mjs`.
+
 ## Working
 
 - `npm test` (sim tests, including the spec's acceptance criteria), `npm run typecheck`, `npm run build`, `npm run dev`.
