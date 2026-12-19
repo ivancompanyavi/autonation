@@ -12,14 +12,15 @@ use crate::SimRes;
 use crate::build::{SLOTS, Target, Tool};
 use crate::look::INK;
 use crate::params::{Params, signal_ready};
-use crate::player::{ViewMode, is_playing};
+use crate::player::{Overhead, ViewMode, frame_factory, is_playing};
+use crate::touch::TouchInput;
 
 pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_hud)
-            .add_systems(Update, (update_stats, update_target, update_hotbar, update_overlay, update_help, capture_ready));
+            .add_systems(Update, (fit_ui, update_stats, update_target, update_hotbar, update_overlay, update_help, capture_ready));
     }
 }
 
@@ -29,6 +30,9 @@ struct StatsText;
 struct TargetText;
 #[derive(Component)]
 pub struct HotbarSlot(pub usize);
+/// HUD buttons: a mouse over them or a finger that starts on them doesn't aim at the map.
+#[derive(Component, Clone)]
+pub struct TouchTarget;
 #[derive(Component)]
 struct ClickOverlay;
 #[derive(Component)]
@@ -108,6 +112,9 @@ fn spawn_hud(mut commands: Commands, params: Res<Params>) {
             bottom: px(14),
             justify_content: JustifyContent::Center,
             column_gap: px(6),
+            // Narrow screens (phones) get two rows instead of buttons off the edge.
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: px(6),
             ..default()
         })
         .with_children(|bar| {
@@ -126,12 +133,41 @@ fn spawn_hud(mut commands: Commands, params: Res<Params>) {
                     },
                     card(),
                     HotbarSlot(i),
+                    TouchTarget,
                 ))
                 .with_children(|s| {
                     s.spawn(text(format!("{i}"), 12.0));
                     s.spawn(text(name, 15.0));
                 });
             }
+            // What is otherwise only a key, so a touch screen can do it too.
+            let key_button = (
+                Button,
+                Hovered::default(),
+                Node {
+                    padding: UiRect::axes(px(10), px(6)),
+                    border: UiRect::all(px(2)),
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    margin: UiRect::left(px(10)),
+                    ..default()
+                },
+                card(),
+                TouchTarget,
+            );
+            bar.spawn((key_button.clone(), observe(|_: On<Activate>, mut tool: ResMut<Tool>| tool.dir = tool.dir.cw())))
+                .with_children(|s| {
+                    s.spawn(text("R", 12.0));
+                    s.spawn(text("Rotate", 15.0));
+                });
+            bar.spawn((
+                key_button,
+                observe(|_: On<Activate>, sim: Res<SimRes>, mut o: Single<&mut Overhead>| frame_factory(&sim, &mut o)),
+            ))
+            .with_children(|s| {
+                s.spawn(text("F", 12.0));
+                s.spawn(text("Frame", 15.0));
+            });
         });
     if !capture {
         commands
@@ -150,6 +186,14 @@ fn spawn_hud(mut commands: Commands, params: Res<Params>) {
                 card(),
                 children![text("Click to walk the factory floor", 22.0)],
             ));
+    }
+}
+
+/// Shrink the HUD on small screens (phones) so it doesn't cover the factory.
+fn fit_ui(window: Single<&Window>, mut scale: ResMut<UiScale>) {
+    let fit = (window.width() / 1280.0).min(window.height() / 640.0).clamp(0.55, 1.0);
+    if (scale.0 - fit).abs() > 0.01 {
+        scale.0 = fit;
     }
 }
 
@@ -222,8 +266,11 @@ fn capture_ready(params: Res<Params>, mut frames: Local<u32>) {
     }
 }
 
-fn update_help(mode: Res<ViewMode>, mut q: Query<&mut Text, With<HelpText>>) {
+fn update_help(mode: Res<ViewMode>, touch: Res<TouchInput>, mut q: Query<&mut Text, With<HelpText>>) {
     let s = match *mode {
+        ViewMode::Overhead if touch.seen => {
+            "one finger: drag to pan  |  two fingers: pinch zoom, twist rotate\ntap the bar to pick, tap the map to build (drag to lay belts)\nHand: tap to inspect  |  long press removes"
+        }
         ViewMode::Overhead => {
             "WASD pan  |  Q/E rotate  |  wheel zoom  |  middle drag tilt\n1-6 or click the bar to build  |  0 hand  |  R rotate\nleft click build (hold to lay belts)  |  right click remove\nF frame the factory  |  V walk on the factory floor"
         }

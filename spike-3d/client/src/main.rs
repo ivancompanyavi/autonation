@@ -7,6 +7,7 @@ mod hud;
 mod look;
 mod params;
 mod player;
+mod touch;
 mod world;
 
 use bevy::diagnostic::FrameTimeDiagnosticsPlugin;
@@ -48,7 +49,7 @@ fn main() {
         .insert_resource(SimRes(sim))
         .insert_resource(Frozen(frozen))
         .insert_resource(params)
-        .add_plugins((look::LookPlugin, world::WorldPlugin, player::PlayerPlugin, build::BuildPlugin, hud::HudPlugin, demo::DemoPlugin))
+        .add_plugins((look::LookPlugin, world::WorldPlugin, player::PlayerPlugin, build::BuildPlugin, hud::HudPlugin, demo::DemoPlugin, touch::TouchPlugin))
         .add_systems(FixedUpdate, step_sim)
         .run();
 }
