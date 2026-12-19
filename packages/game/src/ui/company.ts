@@ -1,7 +1,7 @@
 /** Company actions: training run, save/load, sample line, new game. Upgrades are manual, one agent at a time (Ivan, Dec 18). */
-import { modelDesignerUnlocked } from '@autonation/sim';
+import { cashView, modelDesignerUnlocked } from '@autonation/sim';
 import type { Controller } from '../controller';
-import { $ } from './format';
+import { $, money } from './format';
 
 /** Builds the company buttons; returns their render function. */
 export function mountCompany(ctl: Controller): () => void {
@@ -39,7 +39,13 @@ export function mountCompany(ctl: Controller): () => void {
 
   return () => {
     const st = ctl.sim.state;
-    train.disabled = !!st.training || ctl.sim.availableResearch().length === 0;
+    const next = ctl.sim.availableResearch()[0];
+    const cash = cashView(ctl.sim);
+    const price = next && cash ? (cash.research[next] ?? 0) : 0;
+    train.disabled = !!st.training || !next || (!!cash && cash.cash < price);
+    const label = price > 0 && !st.training ? `Start training run… ${money(price)}` : 'Start training run…';
+    if (train.textContent !== label) train.textContent = label;
+    train.title = cash && next && cash.cash < price ? `Not enough cash: the next training run costs ${money(price)}.` : '';
     designer.classList.toggle('locked', !modelDesignerUnlocked(st));
   };
 }

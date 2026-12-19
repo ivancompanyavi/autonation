@@ -15,6 +15,7 @@ import {
   type PlacedPiece,
   BELT_TIERS,
   BUILDINGS,
+  CASH,
   CONNECTIONS,
   COMPUTE_LINE_TIERS,
   POWER_LINE_TIERS,
@@ -26,6 +27,7 @@ import {
   type ModelId,
   type PortKind,
   type MachineType,
+  type LadderStep,
   FAKE_GREEN_TIP,
   HUMANS,
   NARRATOR_VOICES,
@@ -64,6 +66,7 @@ import {
 import type { NetworkInfo, Sim } from './sim';
 import { maxRates, TICKS_PER_MINUTE } from './rates';
 import { featureValue, hypeMultiple } from './company';
+import { charges, priceOf, researchPrice, salaryOf, unpaid } from './cash';
 import type { Benchmark, EntityType, ItemKind, LineEntity, LineType, MachineEntity, StallReason } from './types';
 
 export interface MachineView {
@@ -139,8 +142,11 @@ function humanView(sim: Sim, m: MachineEntity): HumanView | null {
 export interface LadderView {
   /** this building's job, and every step of its ladder from human to AI */
   steps: Array<{ title: string; name: string; current: boolean; unlocked: boolean }>;
-  /** the next step up, if there is one: what Automate turns it into */
-  automate: { title: string; unlocked: boolean } | null;
+  /**
+   * the next step up, if there is one: what Automate turns it into, what it costs (0 in a sandbox),
+   * and how many seconds of salary saved and extra revenue pay that back at full speed (null: never)
+   */
+  automate: { title: string; unlocked: boolean; price: number; paybackSeconds: number | null } | null;
   /** the next step down, if there is one: what Rehire turns it into */
   rehire: { title: string } | null;
 }
@@ -161,9 +167,27 @@ export function ladderView(sim: Sim, id: number): LadderView | null {
       current: i === pos.index,
       unlocked: buildable.includes(st.type),
     })),
-    automate: up ? { title: up.title, unlocked: buildable.includes(up.type) } : null,
+    automate: up
+      ? { title: up.title, unlocked: buildable.includes(up.type), ...automatePayback(sim, e as MachineEntity, up) }
+      : null,
     rehire: down ? { title: down.title } : null,
   };
+}
+
+/** What automating `m` into `up` costs, and how long the job's saved salary and extra output take to pay it back. */
+function automatePayback(sim: Sim, m: MachineEntity, up: LadderStep): { price: number; paybackSeconds: number | null } {
+  const price = charges(sim.state) ? (up.price ?? 0) : 0;
+  const next = { ...m, type: up.type, approver: up.approver } as MachineEntity;
+  if (BUILDINGS[up.type].agent && !next.model) next.model = sim.state.unlockedModels[sim.state.unlockedModels.length - 1];
+  const out = (x: MachineEntity) => maxRates(x, sim.state)?.out.code ?? 0;
+  const perBlock = revenuePerBlock(sim);
+  const gainPerMinute = salaryOf(m) - salaryOf(next) + (out(next) - out(m)) * perBlock;
+  return { price, paybackSeconds: price === 0 ? 0 : gainPerMinute > 0 ? (price / gainPerMinute) * 60 : null };
+}
+
+/** $ of revenue one code block brings in once it ships inside a feature. */
+function revenuePerBlock(sim: Sim): number {
+  return (featureValue(sim.state) * CASH.revenueShare) / BUILDINGS.assembler.input!.perCycle;
 }
 
 export interface WorkforceView {
@@ -279,6 +303,10 @@ export interface BuildingTypeView {
   ports: Partial<Record<PortKind, number>>;
   /** buildings: what it needs and what it makes, in words (absent for belts and lines) */
   io?: BuildingIoView;
+  /** $ to build one (one cell for belts and lines); a sandbox charges nothing, see `cashView` */
+  price: number;
+  /** humans: $ per minute while seated */
+  salary: number;
 }
 
 /**
@@ -300,6 +328,8 @@ export function describeBuildingType(
     compute: null,
     supplies: null,
     ports: {},
+    price: priceOf(type),
+    salary: isMachineType(type) ? (BUILDINGS[type].salary ?? 0) : 0,
   };
   if (type === 'belt') view.carries = { amount: BELT_TIERS[0]!.capacity, unit: 'items/s' };
   if (type === 'powerLine') view.carries = { amount: POWER_LINE_TIERS[0]!.capacity, unit: 'MW' };
@@ -751,6 +781,32 @@ export interface CompanyView {
 export function companyView(sim: Sim): CompanyView {
   const st = sim.state;
   return { valuation: st.company.valuation, hypeMultiple: hypeMultiple(st), featureValue: featureValue(st) };
+}
+
+export interface CashView {
+  /** $ in the bank */
+  cash: number;
+  /** $ per minute the seated humans cost */
+  salariesPerMinute: number;
+  /** $ the next shipped feature brings in */
+  revenuePerFeature: number;
+  /** the bank is empty: humans work unpaid, at tired speed */
+  unpaid: boolean;
+  /** $ to start each training run, by research id */
+  research: Record<string, number>;
+}
+
+/** The company's bank account, or null in a sandbox (everything is free there). */
+export function cashView(sim: Sim): CashView | null {
+  const st = sim.state;
+  if (!charges(st)) return null;
+  return {
+    cash: st.company.cash,
+    salariesPerMinute: sim.payroll(),
+    revenuePerFeature: featureValue(st) * CASH.revenueShare,
+    unpaid: unpaid(st),
+    research: Object.fromEntries(RESEARCH.map((r) => [r.id, researchPrice(r.id)])),
+  };
 }
 
 export interface GrowthPoint {

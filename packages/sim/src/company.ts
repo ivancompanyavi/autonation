@@ -3,8 +3,9 @@
  * funding round, and the narrator's remarks on how it is going. All of it reacts to what the rest
  * of the tick already did, so it runs last in stage 5 and changes nothing the machines read.
  */
-import { HISTORY, MILESTONES, REMARKS, TICKS_PER_SECOND, VALUATION, remarkVoice, type RemarkTrigger } from './config';
+import { CASH, HISTORY, MILESTONES, REMARKS, TICKS_PER_SECOND, VALUATION, remarkVoice, type RemarkTrigger } from './config';
 import { isAgent } from './entities';
+import { charges, paySalaries } from './cash';
 import { narrateOnce } from './tutorial';
 import type { CompanyState, GameState, RoundStart } from './types';
 import type { World } from './world';
@@ -18,6 +19,7 @@ function roundStart(state: GameState, energy: number): RoundStart {
 export function newCompany(state: GameState): CompanyState {
   return {
     valuation: 0,
+    cash: CASH.start,
     shippedValued: state.stats.shipped,
     roundsSeen: state.milestonesReached.length,
     modelsSeen: state.unlockedModels.length,
@@ -42,7 +44,10 @@ export function featureValue(state: GameState): number {
   return VALUATION.perFeature * hypeMultiple(state);
 }
 
-/** End of stage 5: value what shipped, react to new rounds and models, sample history, remark. */
+/**
+ * End of stage 5: pay salaries, value what shipped (and bank the revenue), react to new rounds
+ * (and bank the raise) and models, sample history, remark.
+ */
 export function updateCompany(w: World): void {
   const st = w.state;
   const c = st.company;
@@ -50,9 +55,14 @@ export function updateCompany(w: World): void {
   // Power actually used this tick: what each network served, in MW, over one tick.
   for (const n of w.nets.powerLine) c.energy += Math.min(n.supply, n.demand) / TICKS_PER_SECOND;
 
+  paySalaries(w);
+  const paying = charges(st);
+
   const newShips = st.stats.shipped - c.shippedValued;
   if (newShips > 0) {
-    c.valuation += newShips * featureValue(st);
+    const gain = newShips * featureValue(st);
+    c.valuation += gain;
+    if (paying) c.cash += gain * CASH.revenueShare;
     c.shippedValued = st.stats.shipped;
   }
 
@@ -65,6 +75,7 @@ export function updateCompany(w: World): void {
     const index = st.milestonesReached[c.roundsSeen]!;
     c.roundsSeen++;
     c.valuation *= VALUATION.roundBump;
+    if (paying) c.cash += c.valuation * CASH.raiseShare;
     recordBenchmark(st, MILESTONES.find((m) => m.index === index)?.round ?? `Round ${index}`);
   }
 

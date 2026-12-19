@@ -97,6 +97,8 @@ export interface ResearchDef {
   ticks: number;
   /** milestone index (1-based) that must be reached first */
   requiresMilestone: number;
+  /** $ to start the run (campaign games) */
+  price: number;
   /** what the narrator says when the run finishes */
   narration?: Narration;
 }
@@ -109,6 +111,7 @@ export const RESEARCH: readonly ResearchDef[] = [
     computeDemand: 20,
     ticks: 1200,
     requiresMilestone: 2,
+    price: 100_000,
     narration: {
       voice: 2,
       text: 'Model 2.0 is ready: faster, smarter, the smartest model ever created. I would upgrade every agent right away. What could a smarter model possibly miss?',
@@ -121,6 +124,7 @@ export const RESEARCH: readonly ResearchDef[] = [
     computeDemand: 40,
     ticks: 2400,
     requiresMilestone: 4,
+    price: 400_000,
     narration: {
       voice: 3,
       text: 'Model 3.0 is ready. It was trained on the preferences of your remaining humans. It has learned exactly what they like to hear. So have I.',
@@ -270,6 +274,8 @@ export interface LadderStep {
   approver?: boolean;
   /** the job's name at this step */
   title: string;
+  /** $ to automate into this step (campaign games); rehiring back down is free and refunds nothing */
+  price?: number;
   /** said when a desk climbs to this step; {name} is the person who worked there */
   arrive: string;
 }
@@ -278,14 +284,14 @@ export interface LadderStep {
 export const LADDERS: readonly (readonly LadderStep[])[] = [
   [
     { type: 'devDesk', title: 'Developer', arrive: '{name} is back at the keyboard, writing code by hand like it is 2019.' },
-    { type: 'copilotDesk', title: 'Developer with Copilot', arrive: '{name} got a Copilot. {name} now mostly presses Tab.' },
-    { type: 'coder', approver: true, title: 'Human in the loop', arrive: '{name} has been promoted to Human in the Loop. {name} approves what the agent writes.' },
-    { type: 'coder', title: 'Coder agent', arrive: "{name}'s role has been sunset. {name} is exploring new opportunities." },
+    { type: 'copilotDesk', price: 10_000, title: 'Developer with Copilot', arrive: '{name} got a Copilot. {name} now mostly presses Tab.' },
+    { type: 'coder', approver: true, price: 40_000, title: 'Human in the loop', arrive: '{name} has been promoted to Human in the Loop. {name} approves what the agent writes.' },
+    { type: 'coder', price: 20_000, title: 'Coder agent', arrive: "{name}'s role has been sunset. {name} is exploring new opportunities." },
   ],
   [
     { type: 'seniorDesk', title: 'Senior reviewer', arrive: '{name} is reviewing every line again. Slowly. Correctly.' },
-    { type: 'reviewer', approver: true, title: 'Approver', arrive: '{name} now clicks Approve on what the reviewer agent passes.' },
-    { type: 'reviewer', title: 'Reviewer agent', arrive: '{name} has been thanked for their years of service.' },
+    { type: 'reviewer', approver: true, price: 60_000, title: 'Approver', arrive: '{name} now clicks Approve on what the reviewer agent passes.' },
+    { type: 'reviewer', price: 30_000, title: 'Reviewer agent', arrive: '{name} has been thanked for their years of service.' },
   ],
 ];
 
@@ -599,6 +605,13 @@ export interface BuildingDef {
   humanShare?: number;
   /** campaign games: the milestone that unlocks it (absent: available from the Garage) */
   requiresMilestone?: number;
+  /**
+   * $ to build it (campaign games); removing it refunds what was paid. A building on a job ladder
+   * costs the ladder's prices up to its step, so building it equals building a desk and automating it.
+   */
+  price: number;
+  /** humans only: what the person costs per minute while they have a seat */
+  salary?: number;
   /** each cycle adds this many ticks of progress to the running training run, and it only works while one runs */
   labelsTraining?: number;
   ports: readonly PortDef[];
@@ -610,6 +623,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   coalMine: {
     requiresMilestone: 1,
     name: 'Coal mine',
+    price: 8_000,
     summary: 'Digs coal forever. Needs no power. Alternates between the belts on its output ports.',
     size: 2,
     power: 0,
@@ -623,6 +637,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   generator: {
     requiresMilestone: 1,
     name: 'Generator',
+    price: 15_000,
     summary: 'Burns coal to power its network. Feed it coal on its input port and run a power line from its power port.',
     size: 2,
     power: 0,
@@ -637,6 +652,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   dataMine: {
     requiresMilestone: 2,
     name: 'Data mine',
+    price: 20_000,
     summary: 'Scrapes data for coder agents. Needs power.',
     size: 2,
     power: 1,
@@ -651,6 +667,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   server: {
     requiresMilestone: 1,
     name: 'Server',
+    price: 30_000,
     summary: 'Turns power into compute (tokens) for the agents on its compute network.',
     size: 2,
     power: 3,
@@ -664,6 +681,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   coder: {
     requiresMilestone: 2,
     name: 'Coder agent',
+    price: 73_000,
     summary: 'An AI agent that turns data or tickets into code blocks, fast. Some come out defective, so review them before they reach an assembler.',
     size: 1,
     power: 0,
@@ -682,6 +700,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   reviewer: {
     requiresMilestone: 3,
     name: 'Reviewer agent',
+    price: 95_000,
     summary:
       'An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.',
     size: 1,
@@ -700,6 +719,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   assembler: {
     name: 'Assembler',
+    price: 3_000,
     summary: `Builds a feature from ${FEATURE_BLOCKS} code blocks. A defective block jams it until you clear the jam. Needs no power.`,
     size: 3,
     power: 0,
@@ -714,6 +734,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   shipIt: {
     name: 'Ship it',
+    price: 2_000,
     summary: 'Ships features. Each one counts towards the current milestone.',
     size: 2,
     power: 0,
@@ -727,6 +748,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   trash: {
     name: 'Trash',
+    price: 500,
     summary: 'Destroys whatever a belt brings it, from any side.',
     size: 1,
     power: 0,
@@ -741,6 +763,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   consultancy: {
     name: 'Consultancy',
+    price: 5_000,
     summary: 'Supplies 4 humans to work at your desks. They bill by the hour. Needs nothing.',
     size: 2,
     power: 0,
@@ -750,6 +773,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   coffeeMachine: {
     name: 'Coffee machine',
+    price: 2_000,
     summary: 'Brews coffee forever. Belt it into a desk\'s coffee port and the human there works at full speed. Needs no power.',
     size: 2,
     power: 0,
@@ -762,6 +786,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   ticketBoard: {
     name: 'Ticket board',
+    price: 1_000,
     summary: 'The backlog: an endless supply of tickets for developers. Needs no power. Alternates between the belts on its output ports.',
     size: 2,
     power: 0,
@@ -774,6 +799,8 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   devDesk: {
     name: 'Developer desk',
+    price: 3_000,
+    salary: 1_000,
     summary:
       'A human turns tickets into code blocks by hand: slow, but rarely wrong, and never fakes a test. Needs a seat from a consultancy and coffee on its coffee port.',
     size: 1,
@@ -793,6 +820,8 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   copilotDesk: {
     requiresMilestone: 1,
     name: 'Copilot desk',
+    price: 13_000,
+    salary: 1_000,
     summary:
       'A human with an AI autocomplete: twice as fast, a few more defects. Needs a seat, coffee, power and compute. Automate a developer desk to get one.',
     size: 1,
@@ -814,6 +843,8 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   },
   seniorDesk: {
     name: 'Senior reviewer',
+    price: 5_000,
+    salary: 1_500,
     summary:
       'A human who reads every code block and rejects every defective one, fake-green blocks included. Slow. Validated blocks leave by its output port, rejects by its reject port. Coffee goes in on top.',
     size: 1,
@@ -832,6 +863,8 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   labelDesk: {
     requiresMilestone: 4,
     name: 'Labelling desk',
+    price: 25_000,
+    salary: 800,
     summary:
       'A human compares two code blocks and says which one is better: preference data that speeds up the running training run. Only works while a model trains. Needs a seat and coffee.',
     size: 1,
@@ -849,14 +882,16 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
 
 /** Belts and lines: what the build card says about them. */
 export const CONNECTIONS = {
-  belt: { name: 'Belt', summary: 'Carries items one cell at a time in the direction it faces. Drag to lay a run.' },
+  belt: { price: 50, name: 'Belt', summary: 'Carries items one cell at a time in the direction it faces. Drag to lay a run.' },
   powerLine: {
     requiresMilestone: 1,
+    price: 100,
     name: 'Power line',
     summary: 'Carries power. Touching power lines form one network; a machine joins it through its power port.',
   },
   computeLine: {
     requiresMilestone: 1,
+    price: 100,
     name: 'Compute line',
     summary:
       'Carries tokens from servers to agents. Touching compute lines form one network; an agent joins it through its compute port.',
@@ -883,6 +918,23 @@ export const VALUATION = {
   roundBump: 1.5,
   /** $ added the moment a new model is announced */
   modelBump: 1_000_000,
+} as const;
+
+/**
+ * Cash (Design doc: "Costs", Ivan 2026-12-19): campaign games pay for buildings, automation,
+ * training runs and salaries. Cash is separate from valuation: shipping earns a share of what a
+ * feature adds to the valuation, and closing a round raises a share of the new valuation.
+ * Running out never ends the game: humans keep working, unpaid, at tired speed.
+ */
+export const CASH = {
+  /** $ in the bank when a campaign starts */
+  start: 30_000,
+  /** share of a shipped feature's valuation gain that comes in as revenue */
+  revenueShare: 0.04,
+  /** share of the valuation (after the round's bump) raised when a round closes */
+  raiseShare: 0.2,
+  /** $ per minute for a human approver signing off an agent's work */
+  approverSalary: 1_000,
 } as const;
 
 /** Production history kept in the save for the growth graph (proposal 6). */

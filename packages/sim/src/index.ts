@@ -17,6 +17,7 @@ export {
 } from './scenarios';
 export { FlowRates, maxRates, slowestLink, TICKS_PER_MINUTE, type LinkView, type Rates } from './rates';
 export { featureValue, hypeMultiple } from './company';
+export { money, priceOf, salaryOf } from './cash';
 export {
   describeMachine,
   machineStatus,
@@ -45,6 +46,8 @@ export {
   type TipView,
   companyView,
   type CompanyView,
+  cashView,
+  type CashView,
   growthView,
   type GrowthPoint,
   benchmarks,
