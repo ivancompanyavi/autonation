@@ -102,76 +102,59 @@ export function basicLine(opts: BasicLineOptions = {}): Sim {
 
 export { N, E, S, W };
 
-// ------------------------------------------------------------------ the Garage: humans only
+// ------------------------------------------------------------------ the Garage: people only
 
-/** Grid positions of the Garage line's key machines: two developers, a senior reviewer, no AI, no power. */
+/**
+ * Grid positions of the Garage line's key machines: a university and a product owner feed an
+ * office; its bugs and more juniors go to a bug bash, whose intermediates loop back into the office.
+ */
 export const GARAGE_LINE = {
-  consultancy: { x: 2, y: 14 },
-  ticketBoard: { x: 2, y: 4 },
-  deskA: { x: 8, y: 4 },
-  deskB: { x: 8, y: 9 },
-  coffeeA: { x: 5, y: 5 },
-  coffeeB: { x: 5, y: 10 },
-  coffeeSenior: { x: 13, y: 6 },
-  senior: { x: 12, y: 9 },
-  trash: { x: 12, y: 12 },
-  assembler: { x: 15, y: 8 },
-  shipIt: { x: 20, y: 9 },
+  university: { x: 0, y: 3 },
+  productOwner: { x: 0, y: 6 },
+  office: { x: 8, y: 4 },
+  bugBash: { x: 5, y: 1 },
+  assembler: { x: 11, y: 3 },
+  shipIt: { x: 16, y: 4 },
 } as const;
 
 export interface GarageLineOptions {
   seed?: number;
-  /** false leaves out the coffee machines: the developers work tired */
-  coffee?: boolean;
-  /** false belts the developers straight to the assembler, without a senior reviewer */
-  reviewer?: boolean;
+  /** false leaves out the bug bash: bugs pile up and the office stops */
+  bugBash?: boolean;
 }
 
 /**
- * The Garage from the design doc ("From humans to AI"): a ticket board feeds two developer desks,
- * each with its own coffee machine; a senior reviewer checks their code before the assembler.
+ * The Garage from the design doc ("A new first phase built from people"): a university and a
+ * product owner feed an office, which makes code blocks and bugs. The bugs and more juniors go to a
+ * bug bash; its intermediates join the juniors on their way into the office.
  */
 export function garageLineActions(opts: GarageLineOptions = {}): Action[] {
   const G = GARAGE_LINE;
-  const coffee = opts.coffee ?? true;
-  const reviewer = opts.reviewer ?? true;
   const a: Action[] = [
-    { kind: 'place', type: 'consultancy', ...G.consultancy, dir: E },
-    { kind: 'place', type: 'ticketBoard', ...G.ticketBoard, dir: E },
-    // Tickets: the board's top port feeds desk A along row 4; its bottom port runs down to desk B on row 9.
-    ...belts([[4, 4, E], [5, 4, E], [6, 4, E], [7, 4, E]]),
-    { kind: 'place', type: 'devDesk', ...G.deskA, dir: E },
-    ...belts([[4, 5, S], [4, 6, S], [4, 7, S], [4, 8, S], [4, 9, E], [5, 9, E], [6, 9, E], [7, 9, E]]),
-    { kind: 'place', type: 'devDesk', ...G.deskB, dir: E },
-  ];
-  if (coffee) {
-    a.push(
-      // Each desk's coffee port is on its south side: a belt pointing north brings the cups.
-      { kind: 'place', type: 'coffeeMachine', ...G.coffeeA, dir: E },
-      ...belts([[7, 5, E], [8, 5, N]]),
-      { kind: 'place', type: 'coffeeMachine', ...G.coffeeB, dir: E },
-      ...belts([[7, 10, E], [8, 10, N]]),
-    );
-  }
-  // Code: both desks join a trunk down column 10, then east along row 9.
-  a.push(...belts([[9, 4, E], [10, 4, S], [10, 5, S], [10, 6, S], [10, 7, S], [10, 8, S], [9, 9, E], [10, 9, E], [11, 9, E]]));
-  if (reviewer) {
-    a.push(
-      { kind: 'place', type: 'seniorDesk', ...G.senior, dir: E },
-      // Rejects leave south to a trash; the senior's coffee comes in from the north.
-      ...belts([[12, 10, S], [12, 11, S]]),
-      { kind: 'place', type: 'trash', ...G.trash, dir: S },
-    );
-    if (coffee) a.push({ kind: 'place', type: 'coffeeMachine', ...G.coffeeSenior, dir: W }, ...belts([[12, 7, S], [12, 8, S]]));
-  } else {
-    a.push(...belts([[12, 9, E]]));
-  }
-  a.push(
-    ...belts([[13, 9, E], [14, 9, E]]),
+    { kind: 'place', type: 'university', ...G.university, dir: E },
+    // Juniors: the university's lower port feeds the office along row 4.
+    ...belts([[2, 4, E], [3, 4, E], [4, 4, E], [5, 4, E], [6, 4, E], [7, 4, E]]),
+    { kind: 'place', type: 'office', ...G.office, dir: E },
+    // User stories come into the office's south port.
+    { kind: 'place', type: 'productOwner', ...G.productOwner, dir: E },
+    ...belts([[2, 6, E], [3, 6, E], [4, 6, E], [5, 6, E], [6, 6, E], [7, 6, E], [8, 6, N], [8, 5, N]]),
+    // Code: east into the assembler, then Ship it.
+    ...belts([[9, 4, E], [10, 4, E]]),
     { kind: 'place', type: 'assembler', ...G.assembler, dir: E },
-    ...belts([[18, 9, E], [19, 9, E]]),
+    ...belts([[14, 4, E], [15, 4, E]]),
     { kind: 'place', type: 'shipIt', ...G.shipIt, dir: E },
-  );
+  ];
+  if (opts.bugBash ?? true) {
+    a.push(
+      { kind: 'place', type: 'bugBash', ...G.bugBash, dir: E },
+      // Juniors from the university's upper port, round into the bug bash's lower input.
+      ...belts([[2, 3, N], [2, 2, E], [3, 2, E], [4, 2, E]]),
+      // Bugs leave the office north, loop over the top into the bug bash's upper input.
+      ...belts([[8, 3, N], [8, 2, N], [8, 1, N], [8, 0, W], [7, 0, W], [6, 0, W], [5, 0, W], [4, 0, S], [4, 1, E]]),
+      // Intermediates drop onto the junior belt into the office.
+      ...belts([[7, 2, S], [7, 3, S]]),
+    );
+  }
   return a;
 }
 

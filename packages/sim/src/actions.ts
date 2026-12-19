@@ -1,9 +1,10 @@
 /** Player actions other than move and undo: build, remove, rotate, models, training, clearing jams. */
 import { MILESTONES, MODELS, PIECES, RESEARCH, modelOrder, type ModelId, type PieceType } from './config';
 import { checkBlueprint, editableBlueprint, inBlueprint, modelDesignerUnlocked } from './blueprint';
-import { drinksCoffee, isAgent, isLine, sizeOf } from './entities';
+import { isAgent, isLine, sizeOf } from './entities';
 import { becomeStep, humanName, ladderPosition } from './humans';
 import { pay, payToBuild, refund } from './cash';
+import { buyPitch, buyUpgrade } from './upgrades';
 import { opposite, rotateCW } from './grid';
 import { move } from './move';
 import { isUnlocked, skipTutorial } from './tutorial';
@@ -42,6 +43,8 @@ export function applyAction(w: World, a: Action): void {
     case 'automate': return climb(w, a.x, a.y, +1);
     case 'rehire': return climb(w, a.x, a.y, -1);
     case 'startTraining': return startTraining(w, a.research, a.x, a.y);
+    case 'buy': return buyUpgrade(w, a.upgrade);
+    case 'pitch': return buyPitch(w);
     case 'clearJam': return clearJam(w, a.x, a.y);
     case 'move': return move(w, a);
     case 'blueprintPlace': return blueprintPlace(w, a.model, a.piece, a.x, a.y);
@@ -116,7 +119,7 @@ function blueprintApply(w: World, model: ModelId): void {
 function climb(w: World, x: number, y: number, by: 1 | -1): void {
   const e = w.entityAt(x, y);
   const pos = e && w.isMachine(e) ? ladderPosition(e) : null;
-  if (!e || !pos) return w.emit('warn', by > 0 ? 'Only desks and agents can be automated.' : 'Nobody can be rehired there.');
+  if (!e || !pos) return w.emit('warn', by > 0 ? 'Only offices, human jobs and agents can be automated.' : 'Nobody can be rehired there.');
   const step = pos.ladder[pos.index + by];
   if (!step) {
     return w.emit(
@@ -124,7 +127,8 @@ function climb(w: World, x: number, y: number, by: 1 | -1): void {
       by > 0 ? 'Fully automated already. Nobody left to replace.' : 'That job is already done by a human.',
     );
   }
-  if (!isUnlocked(w.state, step.type)) return w.emit('warn', `${step.title} is not available yet: close the next funding round.`);
+  if (!isUnlocked(w.state, step.type))
+    return w.emit('warn', `${step.title} is not available yet: close the next funding round, or buy its upgrade in Research.`);
   // Automating costs the next step's price; rehiring is free and refunds nothing.
   if (by > 0) {
     const price = step.price ?? 0;
@@ -189,7 +193,6 @@ export function place(w: World, type: EntityType, x: number, y: number, dir: Dir
       burn: 0,
       rr: 0,
       jammed: false,
-      ...(drinksCoffee(type) ? { coffee: [] } : {}),
     };
   }
   const paid = payToBuild(w, type);

@@ -1,64 +1,54 @@
 /**
- * Humans (Design doc: "From humans to AI"): seats supplied by consultancies, coffee, and the
- * ladder each job climbs from a person at a desk to an agent nobody watches.
+ * Humans (Design doc: "From humans to AI" and "A new first phase built from people"): developers
+ * are items, made by universities and used up by offices. Human jobs (senior reviewer, labelling
+ * desk, approver) take developers as a crew. Each job is a ladder a building climbs in place.
  */
 import { BUILDINGS, HUMANS, HUMAN_NAMES, LADDERS, type LadderStep, type MachineType } from './config';
-import { drinksCoffee, hasHuman } from './entities';
-import { UNPAID_SPEED, unpaid } from './cash';
-import type { Layout } from './layout';
-import type { GameState, MachineEntity } from './types';
+import { crewOf, isDeveloper } from './entities';
+import type { GameState, Item, MachineEntity } from './types';
 import type { World } from './world';
-
-/** Who has a seat this tick. Derived from the layout; never saved. */
-export interface Staffing {
-  /** seats the consultancies supply */
-  supply: number;
-  /** humans the map asks for: desks plus approvers */
-  demand: number;
-  /** ids of the machines whose human has a seat */
-  seated: Set<number>;
-}
-
-/** Seats go to the oldest buildings first (lowest id), so a new desk never unseats an old one. */
-export function computeStaffing(layout: Layout): Staffing {
-  let supply = 0;
-  const wanting: number[] = [];
-  for (const m of layout.machines) {
-    supply += BUILDINGS[m.type].staffSupply ?? 0;
-    if (hasHuman(m)) wanting.push(m.id);
-  }
-  // layout.machines is already in id order
-  return { supply, demand: wanting.length, seated: new Set(wanting.slice(0, supply)) };
-}
 
 /** The name of the person at a building: stable for the building's life, whatever its ladder step. */
 export function humanName(id: number): string {
   return HUMAN_NAMES[(id * 5) % HUMAN_NAMES.length]!;
 }
 
+/** Whether a crewed building takes this developer into its crew. */
+export function crewTakes(m: MachineEntity, item: Item): boolean {
+  const crew = crewOf(m);
+  return !!crew && isDeveloper(item.kind) && crew.accepts.includes(item.kind);
+}
+
+/** A crewed building takes a developer from a belt while it has room for another one. */
+export function acceptCrew(m: MachineEntity, item: Item): boolean {
+  const crew = (m.crew ??= []);
+  if (crew.length >= HUMANS.crewBuffer) return false;
+  crew.push(item);
+  return true;
+}
+
 /**
- * How fast the human part of a machine lets it work, 0..1: 0 without a seat, `tiredSpeed` for a
- * desk out of coffee or a human working unpaid (empty bank), 1 otherwise (and for machines with no human).
+ * Before a cycle: a crewed building whose developer is used up takes the next one. Returns
+ * whether someone is at work (always true for buildings with no crew).
  */
-export function humanSpeed(w: World, m: MachineEntity): number {
-  if (!hasHuman(m)) return 1;
-  if (!w.staffing().seated.has(m.id)) return 0;
-  if (drinksCoffee(m.type) && m.burn <= 0) return HUMANS.tiredSpeed;
-  if (unpaid(w.state)) return UNPAID_SPEED;
-  return 1;
+export function staffCycle(m: MachineEntity): boolean {
+  const crew = crewOf(m);
+  if (!crew) return true;
+  if ((m.shift ?? 0) > 0) return true;
+  const next = m.crew?.shift();
+  if (!next) return false;
+  m.shift = crew.cycles;
+  return true;
 }
 
-/** Stage 1: a desk whose human ran out of coffee drinks the next cup. */
-export function drinkCoffee(w: World, m: MachineEntity): void {
-  if (!drinksCoffee(m.type) || m.burn > 0 || !m.coffee?.length) return;
-  m.coffee.shift();
-  m.burn = HUMANS.coffeeTicks;
-  w.state.stats.coffeeDrunk = (w.state.stats.coffeeDrunk ?? 0) + 1;
+/** After a cycle: the developer at work has one cycle less to go. */
+export function endShift(m: MachineEntity): void {
+  if (crewOf(m) && (m.shift ?? 0) > 0) m.shift!--;
 }
 
-/** Stage 5: coffee wears off while the human works (like a generator burning coal). */
-export function burnCoffee(m: MachineEntity): void {
-  if (drinksCoffee(m.type) && m.running && m.burn > 0) m.burn--;
+/** Whether a crewed building has nobody at work and nobody waiting. */
+export function unstaffed(m: MachineEntity): boolean {
+  return !!crewOf(m) && (m.shift ?? 0) <= 0 && !m.crew?.length;
 }
 
 /** Chance that a human approver catches a defect the agent made or missed: the faster the agent, the less they look. */
@@ -106,10 +96,9 @@ export function becomeStep(w: World, m: MachineEntity, step: LadderStep): void {
   m.running = false;
   m.progress = 0;
   m.jammed = false;
-  if (drinksCoffee(step.type)) m.coffee ??= [];
-  else {
-    delete m.coffee;
-    m.burn = 0;
+  if (!crewOf(m)) {
+    delete m.crew;
+    delete m.shift;
   }
   w.invalidate();
 }

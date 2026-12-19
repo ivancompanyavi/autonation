@@ -33,19 +33,27 @@ function runUntil(sim: Sim, max: number, pred: () => boolean): number {
   return -1;
 }
 
+/** Buy the next `n` funding rounds' pitches (free in a sandbox). */
+function pitch(sim: Sim, n: number): void {
+  for (let i = 0; i < n; i++) sim.queue({ kind: 'pitch' });
+  sim.applyPending();
+}
+
 /** Basic line → Series A (milestone 2, which unlocks the training run) → model 2.0 training run → done. */
 function trainedLine(): Sim {
   const sim = basicLine({ seed: 42 });
-  expect(runUntil(sim, 16_000, () => sim.state.milestonesReached.includes(2))).toBeGreaterThan(0);
+  pitch(sim, 2);
+  expect(sim.state.milestonesReached).toEqual([1, 2]);
   sim.queue({ kind: 'startTraining', research: 'train-2.0', ...L.computeCell });
   expect(runUntil(sim, 5000, () => sim.state.unlockedModels.includes('2.0'))).toBeGreaterThan(0);
   return sim;
 }
 
 describe('acceptance criteria', () => {
-  it('basic line reaches milestone 1 by tick 4,000 (seed 42)', () => {
+  // Rounds close by buying their pitch now (Ivan, 2026-12-19); the throughput check stays: the old Seed target was 10 features.
+  it('basic line ships 10 features by tick 4,000 (seed 42)', () => {
     const sim = basicLine({ seed: 42 });
-    const reached = runUntil(sim, 4000, () => sim.state.milestonesReached.includes(1));
+    const reached = runUntil(sim, 4000, () => sim.state.stats.shipped >= 10);
     expect(reached).toBeGreaterThan(0);
     expect(reached).toBeLessThanOrEqual(4000);
   });
@@ -87,7 +95,8 @@ describe('acceptance criteria', () => {
 
   it('during the training run every agent on that compute network slows to its supply ratio, and recovers after', () => {
     const sim = basicLine({ seed: 42 });
-    runUntil(sim, 16_000, () => sim.state.milestonesReached.includes(2));
+    pitch(sim, 2);
+    sim.run(2000);
     const coder = sim.entityAt(L.coder.x, L.coder.y)!;
     const reviewer = sim.entityAt(L.reviewer.x, L.reviewer.y)!;
     expect(sim.machineSpeed(coder.id)).toBe(1);

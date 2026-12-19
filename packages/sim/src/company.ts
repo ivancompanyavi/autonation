@@ -5,7 +5,7 @@
  */
 import { CASH, HISTORY, MILESTONES, REMARKS, TICKS_PER_SECOND, VALUATION, remarkVoice, type RemarkTrigger } from './config';
 import { isAgent } from './entities';
-import { charges, paySalaries } from './cash';
+import { charges } from './cash';
 import { narrateOnce } from './tutorial';
 import type { CompanyState, GameState, RoundStart } from './types';
 import type { World } from './world';
@@ -45,7 +45,7 @@ export function featureValue(state: GameState): number {
 }
 
 /**
- * End of stage 5: pay salaries, value what shipped (and bank the revenue), react to new rounds
+ * End of stage 5: value what shipped (and bank the revenue), react to new rounds
  * (and bank the raise) and models, sample history, remark.
  */
 export function updateCompany(w: World): void {
@@ -55,7 +55,6 @@ export function updateCompany(w: World): void {
   // Power actually used this tick: what each network served, in MW, over one tick.
   for (const n of w.nets.powerLine) c.energy += Math.min(n.supply, n.demand) / TICKS_PER_SECOND;
 
-  paySalaries(w);
   const paying = charges(st);
 
   const newShips = st.stats.shipped - c.shippedValued;

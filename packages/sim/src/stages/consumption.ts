@@ -1,18 +1,17 @@
 /**
- * Stage 5: generators burn down, the training run advances, milestones and tutorial steps are checked,
- * then the company (valuation, history, benchmarks, remarks) catches up with the tick.
+ * Stage 5: generators burn down, the training run advances, tutorial steps are checked, then the
+ * company (valuation, history, benchmarks, remarks) catches up with the tick. Funding rounds close
+ * when the player buys their pitch (upgrades.ts), not here.
  */
-import { MILESTONES, RESEARCH } from '../config';
+import { RESEARCH } from '../config';
 import type { World } from '../world';
 import { checkTutorial } from '../tutorial';
 import { updateCompany } from '../company';
-import { burnCoffee } from '../humans';
 import { isBurner } from './generation';
 
 export function stageConsumption(w: World): void {
   for (const m of w.layout().machines) {
     if (isBurner(m.type) && m.burn > 0) m.burn--;
-    burnCoffee(m);
   }
 
   const t = w.state.training;
@@ -33,26 +32,6 @@ export function stageConsumption(w: World): void {
     }
   }
 
-  for (const ms of MILESTONES) {
-    if (w.state.milestonesReached.includes(ms.index)) continue;
-    const count = ms.afterModel
-      ? w.state.stats.shippedSince[ms.afterModel]
-      : w.state.stats.shipped;
-    // The term sheet: the round only closes once few enough humans are at work.
-    const humansOk = ms.maxHumans === undefined || humansAtWork(w) <= ms.maxHumans;
-    if (count !== undefined && count >= ms.features && humansOk) {
-      w.state.milestonesReached.push(ms.index);
-      const unlocks = ms.unlocks.length ? ` Unlocked: ${ms.unlocks.join(', ')}.` : '';
-      w.emit('success', `${ms.round} round closed: ${ms.name}.${unlocks}`);
-      if (ms.narration) w.narrate(ms.narration);
-    }
-  }
-
   checkTutorial(w);
   updateCompany(w);
-}
-
-/** Humans with a seat right now: what an investor's term sheet counts. */
-export function humansAtWork(w: World): number {
-  return w.staffing().seated.size;
 }

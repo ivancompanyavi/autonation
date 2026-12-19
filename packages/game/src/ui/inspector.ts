@@ -81,7 +81,7 @@ const PORT_NAMES: Record<string, [string, string]> = {
   out: ['output', 'outputs'],
   reject: ['reject output', 'reject outputs'],
   power: ['power input', 'power inputs'],
-  coffee: ['coffee input', 'coffee inputs'],
+  bug: ['bug output', 'bug outputs'],
   compute: ['compute input', 'compute inputs'],
 };
 
@@ -105,7 +105,6 @@ function buildingInfo(sim: Sim, type: EntityType, model: ModelId): string {
   if (cash) {
     const each = type === 'belt' || isLine(type) ? ' per cell' : '';
     rows.push(`<dt>Price</dt><dd class="${cash.cash < v.price ? 'bad' : ''}">${money(v.price)}${each}</dd>`);
-    if (v.salary) rows.push(`<dt>Salary</dt><dd>${money(v.salary)} per minute while seated</dd>`);
   }
   return (
     `<h3>${v.name}</h3><p class="hint">${v.summary}</p>${v.io ? ioBlock(v.io) : ''}<dl>${rows.join('')}</dl>` +
@@ -121,13 +120,19 @@ function personCard(sim: Sim, m: MachineEntity): string {
   const v = describeMachine(sim, m.id)!;
   const ladder = ladderView(sim, m.id);
   const parts: string[] = [];
+  if (v.office) {
+    const o = v.office;
+    parts.push(
+      `<dl><dt>Developer</dt><dd>${o.developer}</dd><dt>Bugs</dt><dd class="${o.bugs >= o.bugStorage ? 'bad' : ''}">${o.bugs}/${o.bugStorage} in storage${o.bugs >= o.bugStorage ? ': full, the office stops' : ''}</dd></dl>`,
+    );
+  }
   const p = v.human;
   if (p) {
-    const rows = [`<dt>Person</dt><dd>${p.name}, ${p.title.toLowerCase()}${p.seated ? '' : ' <span class="bad">(no seat)</span>'}</dd>`];
-    if (p.coffee)
-      rows.push(
-        `<dt>Coffee</dt><dd>${p.coffee.left > 0 ? `${Math.round(p.coffee.left * 100)}% of a cup` : '<span class="bad">empty</span>'}, ${p.coffee.cups} waiting</dd>`,
-      );
+    const rows = [`<dt>Job</dt><dd>${p.name}, ${p.title.toLowerCase()}</dd>`];
+    rows.push(
+      `<dt>Staff</dt><dd>${p.staffed ? `${p.shiftLeft} cycle${p.shiftLeft === 1 ? '' : 's'} left, ${p.waiting} waiting` : '<span class="bad">nobody: feed it a developer</span>'}</dd>`,
+      `<dt>Takes</dt><dd>${p.accepts.join(', ')}</dd>`,
+    );
     if (p.catchChance !== undefined) rows.push(`<dt>Looks closely</dt><dd>${Math.round(p.catchChance * 100)}% of the time</dd>`);
     parts.push(`<dl>${rows.join('')}</dl>`);
   }

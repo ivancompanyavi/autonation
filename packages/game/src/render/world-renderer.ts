@@ -134,6 +134,31 @@ export class WorldRenderer {
           sk.polyline(g, [[x + r * 0.3, y - r * 1.0], [x + r * 0.75, y - r * 0.5], [x + r * 1.6, y - r * 1.7]], seed + 4, { width: 2, color: 0x1f8a3c, rough: 0.4, passes: 1 });
         break;
       }
+      case 'story':
+        sk.blob(g, box(r * 0.9, r * 0.9), seed, 0xfff07a, 1, 0.6);
+        sk.rect(g, x - r * 0.9, y - r * 0.9, r * 1.8, r * 1.8, seed + 1, { width: 1, color: INK, rough: 0.5, passes: 1 });
+        g.lineStyle(0.9, PENCIL, 0.9).lineBetween(x - r * 0.5, y - r * 0.2, x + r * 0.5, y - r * 0.2).lineBetween(x - r * 0.5, y + r * 0.3, x + r * 0.2, y + r * 0.3);
+        break;
+      case 'junior':
+      case 'intermediate':
+      case 'senior': {
+        // A little person: shirt colour by level, grey hair for seniors.
+        const shirt = item.kind === 'junior' ? 0x9fd4ff : item.kind === 'intermediate' ? 0xb6ef8f : 0xe6c8f2;
+        sk.blob(g, [[x - r, y + r], [x - r * 0.7, y + r * 0.1], [x + r * 0.7, y + r * 0.1], [x + r, y + r]], seed, shirt, 1, 0.4);
+        g.fillStyle(0xf6d5b8, 1).fillCircle(x, y - r * 0.35, r * 0.5);
+        g.lineStyle(0.9, INK, 1).strokeCircle(x, y - r * 0.35, r * 0.5);
+        g.lineStyle(1.6, item.kind === 'senior' ? 0xb8b8b8 : 0x4a3426, 1).beginPath().arc(x, y - r * 0.35, r * 0.5, Math.PI * 1.05, Math.PI * 1.95).strokePath();
+        break;
+      }
+      case 'bug':
+        g.fillStyle(0x2f8f3a, 1).fillEllipse(x, y, r * 1.1, r * 1.5);
+        g.lineStyle(0.9, INK, 1).strokeEllipse(x, y, r * 1.1, r * 1.5);
+        g.lineBetween(x - r * 0.9, y - r * 0.3, x + r * 0.9, y + r * 0.3).lineBetween(x + r * 0.9, y - r * 0.3, x - r * 0.9, y + r * 0.3);
+        break;
+      case 'coffee':
+        g.fillStyle(0x6b4226, 1).fillCircle(x, y, r * 0.75);
+        g.lineStyle(1, INK, 1).strokeCircle(x, y, r * 0.75);
+        break;
       case 'feature': {
         const pts: sk.Pt[] = [[x, y - r * 1.3], [x + r * 1.25, y + r], [x - r * 1.25, y + r]];
         sk.blob(g, pts, seed, 0xffcf33, 1, 0.6);
@@ -246,10 +271,8 @@ export class WorldRenderer {
     if (status?.alert && status.state === 'blocked') return 'sweat';
     if (status?.alert && status.state === 'starved') return 'sleepy';
     if (m.type === 'generator' && m.burn <= 0) return 'sleepy';
-    // Humans: asleep with no seat, drowsy out of coffee.
+    // Human jobs: asleep with nobody at work.
     if (status?.state === 'no-staff') return 'sleepy';
-    const person = describeMachine(sim, m.id)?.human;
-    if (person?.coffee && person.coffee.left <= 0 && person.coffee.cups === 0) return 'sleepy';
     return 'work';
   }
 
@@ -263,17 +286,19 @@ export class WorldRenderer {
       case 'coder':
       case 'reviewer': {
         const badge = (m.type === 'coder' ? ch.coder : ch.reviewer)(g, x, y, w, color, mood, seed, t);
-        if (m.approver) ch.approver(g, x, y, w, seed + 11, t, this.ctl.sim.isSeated(m.id));
+        if (m.approver) ch.approver(g, x, y, w, seed + 11, t, describeMachine(this.ctl.sim, m.id)?.human?.staffed ?? false);
         return badge;
       }
-      case 'devDesk':
+      case 'office':
       case 'copilotDesk':
       case 'seniorDesk':
       case 'labelDesk': {
-        const person = describeMachine(this.ctl.sim, m.id)?.human;
-        const coffee = !!person?.coffee && (person.coffee.left > 0 || person.coffee.cups > 0);
-        const extra = m.type === 'copilotDesk' ? 'copilot' : m.type === 'seniorDesk' ? 'senior' : m.type === 'labelDesk' ? 'label' : undefined;
-        ch.human(g, x, y, w, color, mood, seed, t, { coffee, ...(extra ? { extra } : {}) });
+        const view = describeMachine(this.ctl.sim, m.id);
+        const level = view?.office?.developer;
+        const extra = m.type === 'copilotDesk' ? 'copilot' : m.type === 'seniorDesk' || level === 'senior' ? 'senior' : m.type === 'labelDesk' ? 'label' : undefined;
+        const bugs = view?.office ? view.office.bugs / Math.max(1, view.office.bugStorage) : 0;
+        ch.human(g, x, y, w, color, mood, seed, t, { coffee: mood === 'work', ...(extra ? { extra } : {}) });
+        if (bugs > 0) ch.bugs(g, x, y, w, seed + 30, bugs, t);
         return null;
       }
       case 'trash':
@@ -309,17 +334,25 @@ export class WorldRenderer {
         ch.face(g, cx, fy + 2, s, mood, seed, t, { look: [0, -0.7] });
         ch.rocketHat(g, cx, hatY, 1, seed + 1, working, t);
         break;
-      case 'consultancy':
+      case 'university':
         ch.face(g, cx, fy, s, mood, seed, t, { look: [0.6, 0] });
-        ch.tie(g, cx, fy + 9, 0.9, seed + 1);
+        ch.gradCap(g, cx, hatY, 1, seed + 1);
+        break;
+      case 'bugBash':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [-0.6, 0.4] });
+        ch.bugs(g, cx - w / 2, hatY - w * 0.3, w, seed + 1, 0.6, t);
+        break;
+      case 'hackathon':
+        ch.face(g, cx, fy, s, mood, seed, t, { look: [0.4, -0.4] });
+        ch.pizzaHat(g, cx, hatY, 1, seed + 1);
         break;
       case 'coffeeMachine':
         ch.face(g, cx, fy, s, mood, seed, t, { look: [0, 0.6] });
         ch.mug(g, cx - 6, hatY - 8, 2.2, seed + 1, true, t);
         break;
-      case 'ticketBoard':
+      case 'productOwner':
         ch.face(g, cx, fy, s, mood, seed, t, { look: [0.7, 0] });
-        ch.ticketHat(g, cx, hatY, 1, seed + 1);
+        ch.storyHat(g, cx, hatY, 1, seed + 1);
         break;
     }
     return null;

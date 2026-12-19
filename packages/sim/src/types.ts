@@ -3,7 +3,17 @@ import type { ModelId, PieceType, PlacedPiece } from './config';
 /** 0 = north, 1 = east, 2 = south, 3 = west */
 export type Dir = 0 | 1 | 2 | 3;
 
-export type ItemKind = 'coal' | 'data' | 'code' | 'feature' | 'ticket' | 'coffee';
+export type ItemKind =
+  | 'coal'
+  | 'data'
+  | 'code'
+  | 'feature'
+  | 'story'
+  | 'coffee'
+  | 'junior'
+  | 'intermediate'
+  | 'senior'
+  | 'bug';
 
 export interface Item {
   id: number;
@@ -29,10 +39,12 @@ export type BuildingType =
   | 'assembler'
   | 'shipIt'
   | 'trash'
-  | 'consultancy'
+  | 'university'
+  | 'productOwner'
+  | 'office'
+  | 'bugBash'
+  | 'hackathon'
   | 'coffeeMachine'
-  | 'ticketBoard'
-  | 'devDesk'
   | 'copilotDesk'
   | 'seniorDesk'
   | 'labelDesk'
@@ -76,15 +88,19 @@ export interface MachineEntity extends Base {
   output: Item[];
   /** rejects waiting to leave by the reviewer's reject side */
   rejects: Item[];
+  /** offices: bugs waiting to leave by the bug port (its bug storage) */
+  bugs?: Item[];
+  /** crewed buildings: developers waiting to work here */
+  crew?: Item[];
+  /** crewed buildings: cycles the current developer still works before they are used up */
+  shift?: number;
   /** cycle progress in ticks, advanced by the machine's speed */
   progress: number;
   running: boolean;
   /** items consumed by the current cycle */
   working: Item[];
-  /** generator: ticks of burn left; human desks: ticks of coffee left */
+  /** generator: ticks of burn left */
   burn: number;
-  /** coffee waiting to be drunk (human desks only) */
-  coffee?: Item[];
   /** an agent with a human approver: a person signs off every item it makes (Design: humans to AI) */
   approver?: boolean;
   /** round-robin cursor over output belts */
@@ -124,6 +140,10 @@ export type Action = (
   /** Go back down one step of the ladder: a human takes the job again. */
   | { kind: 'rehire'; x: number; y: number }
   | { kind: 'startTraining'; research: string; x: number; y: number }
+  /** Buy an upgrade in the Research view (UPGRADES). */
+  | { kind: 'buy'; upgrade: string }
+  /** Buy the next funding round's pitch: it closes the round (MILESTONES). */
+  | { kind: 'pitch' }
   | { kind: 'clearJam'; x: number; y: number }
   /** Move everything touching the rectangle (x0,y0)-(x1,y1), inclusive, by (dx, dy). */
   | {
@@ -179,8 +199,6 @@ export interface Stats {
    * by how human its maker is (HUMAN_SHARE). Absent in saves from before humans.
    */
   humanWork?: number;
-  /** cups of coffee drunk */
-  coffeeDrunk?: number;
   /** pairs of answers ranked at labelling desks */
   labelled?: number;
 }
@@ -219,6 +237,8 @@ export interface GameState {
   completedResearch: string[];
   training: TrainingRun | null;
   milestonesReached: number[];
+  /** upgrades bought in the Research view (absent in saves from before them) */
+  upgrades?: string[];
   /** blueprints the player has edited, by model; a model missing here runs the default blueprint */
   blueprints: Record<ModelId, ModelBlueprint>;
   tutorial: TutorialState;

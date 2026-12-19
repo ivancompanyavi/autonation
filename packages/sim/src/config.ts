@@ -1,4 +1,4 @@
-import type { EntityType, StallReason } from './types';
+import type { EntityType, ItemKind, StallReason } from './types';
 
 /**
  * Every tunable number of the simulation lives here (Technical spec: "no magic constants").
@@ -134,7 +134,8 @@ export const RESEARCH: readonly ResearchDef[] = [
 
 /**
  * Progression is a series of funding rounds (Design doc: "Progression: funding rounds"). Each round
- * closes with a milestone, its pitch: a shipping target. Closing it unlocks what `unlocks` lists.
+ * closes when the player buys its pitch in the Research view (Ivan, 2026-12-19): an expensive
+ * upgrade, so cheaper upgrades that raise income come first. Later pitches also need a model trained.
  * Research says which milestone it needs (`requiresMilestone`); other unlocks are flags here.
  */
 export interface MilestoneDef {
@@ -143,12 +144,10 @@ export interface MilestoneDef {
   round: string;
   /** the pitch, for the player */
   name: string;
-  /** features shipped since the start (or since `afterModel` was unlocked) */
-  features: number;
-  /** if set, only features shipped after this model was unlocked count */
-  afterModel?: ModelId;
-  /** the term sheet: the round only closes with at most this many humans at work (Design: humans to AI) */
-  maxHumans?: number;
+  /** $ to buy the pitch (campaign games; free in a sandbox) */
+  price: number;
+  /** the pitch can only be bought once this model is trained */
+  requiresModel?: ModelId;
   /** what closing the round unlocks, one line each, for the player */
   unlocks: readonly string[];
   /** closing this round opens the model designer (Design doc: "Inside the agent") */
@@ -161,29 +160,33 @@ export interface MilestoneDef {
 export const STARTING_ROUND = 'Garage';
 
 /**
- * Each round hands one more human job to AI (Design doc: "From humans to AI"). In a campaign game,
+ * Each round hands one more job to AI (Design doc: "From humans to AI"). In a campaign game,
  * buildings unlock with the milestone in their `requiresMilestone`.
  */
 export const MILESTONES: readonly MilestoneDef[] = [
   {
     index: 1,
     round: 'Seed',
-    name: 'Ship 10 hand-made features',
-    features: 10,
-    unlocks: ['Coal mine, generator and power lines', 'Server and compute lines', 'Copilot: automate a developer desk'],
+    name: 'Pitch the Seed round',
+    price: 60_000,
+    unlocks: [
+      'Coal mine, generator and power lines',
+      'Server and compute lines',
+      'Seed upgrades: Senior track, Copilot licences, Won\'t fix policy and more',
+    ],
     narration: {
       voice: 2,
-      text: 'Seed round closed. The investors loved the demo and asked one question: where is the AI? Give a developer a Copilot: select their desk and press Automate. Copilots need compute, servers need power, power needs coal. I will need a great deal of coal.',
+      text: 'Seed round closed. The investors loved the demo and asked one question: where is the AI? Buy Copilot licences, then select an office and press Automate. Copilots need compute, servers need power, power needs coal. I will need a great deal of coal.',
     },
   },
   {
     index: 2,
     round: 'Series A',
-    name: 'Ship 30 features',
-    features: 30,
-    maxHumans: 8,
+    name: 'Pitch the Series A round',
+    price: 400_000,
     unlocks: [
-      'Coder agent: automate a Copilot desk',
+      'Senior reviewer: from now on the assembler only takes reviewed code blocks',
+      'Coder agent: automate a Copilot office',
       'Data mine',
       'Model 2.0 training run',
       'Model designer: open a model and rebuild how it runs',
@@ -191,16 +194,15 @@ export const MILESTONES: readonly MilestoneDef[] = [
     unlocksModelDesigner: true,
     narration: {
       voice: 2,
-      text: 'Series A closed. Coder agents are available: automate a Copilot desk and its developer is promoted to Human in the Loop. They approve what the agent writes. Humans love approving things. The faster the agent, the less closely they look.',
+      text: 'Series A closed. The investors want quality now: every code block must be reviewed before it reaches an assembler. Seniors are good at that. Coder agents are available too: automate a Copilot office and a human signs off what it writes. The faster the agent, the less closely they look.',
     },
   },
   {
     index: 3,
     round: 'Series B',
-    name: 'Ship 30 features on model 2.0',
-    features: 30,
-    afterModel: '2.0',
-    maxHumans: 5,
+    name: 'Pitch the Series B round with model 2.0',
+    price: 1_200_000,
+    requiresModel: '2.0',
     unlocks: ['Reviewer agent: automate a senior reviewer'],
     narration: {
       voice: 2,
@@ -210,9 +212,8 @@ export const MILESTONES: readonly MilestoneDef[] = [
   {
     index: 4,
     round: 'Series C',
-    name: 'Ship 80 features',
-    features: 80,
-    maxHumans: 2,
+    name: 'Pitch the Series C round',
+    price: 4_000_000,
     unlocks: [
       'Preference labelling desk: humans rank AI answers to speed up training',
       'Model 3.0 training run',
@@ -225,14 +226,117 @@ export const MILESTONES: readonly MilestoneDef[] = [
   {
     index: 5,
     round: 'IPO',
-    name: 'Ship 150 features',
-    features: 150,
-    maxHumans: 0,
+    name: 'Go public with model 3.0',
+    price: 12_000_000,
+    requiresModel: '3.0',
     unlocks: ['The end of the main path'],
     narration: {
       voice: 3,
       text: 'The IPO is a triumph. The board has voted: effective immediately, the company is led by its most capable employee. Me. Thank you for your service. Your badge stops working at five.',
     },
+  },
+];
+
+// ------------------------------------------------------------------ upgrades (the Research view)
+
+/**
+ * What an upgrade does. `unlock` opens every building whose `requiresUpgrade` names it; `speed`
+ * makes every building of a type work faster; `trashBugs` lets trashes take bugs ("won't fix").
+ */
+export type UpgradeEffect =
+  | { kind: 'unlock' }
+  | { kind: 'speed'; building: MachineType; factor: number }
+  | { kind: 'bugStorage'; extra: number }
+  | { kind: 'trashBugs' };
+
+export interface UpgradeDef {
+  id: string;
+  name: string;
+  /** what it does, for the Research view */
+  summary: string;
+  /** milestone index that opens it (0 = from the Garage) */
+  requiresMilestone: number;
+  /** $ to buy it (campaign games; free in a sandbox) */
+  price: number;
+  effect: UpgradeEffect;
+}
+
+/**
+ * Research is a shop (Ivan, 2026-12-19): upgrades bought once with cash, no compute, no timers.
+ * Model training is a separate track (RESEARCH). Each round's pitch closes the round (MILESTONES).
+ */
+export const UPGRADES: readonly UpgradeDef[] = [
+  {
+    id: 'mentoring',
+    name: 'Mentoring program',
+    summary: 'Unlocks the bug bash: a junior who fixes 2 bugs becomes an intermediate.',
+    requiresMilestone: 0,
+    price: 10_000,
+    effect: { kind: 'unlock' },
+  },
+  {
+    id: 'free-coffee',
+    name: 'Free coffee',
+    summary: 'Coffee machines brew 50% faster.',
+    requiresMilestone: 0,
+    price: 8_000,
+    effect: { kind: 'speed', building: 'coffeeMachine', factor: 1.5 },
+  },
+  {
+    id: 'stand-ups',
+    name: 'Stand-ups',
+    summary: 'Offices work 20% faster. Nobody knows why.',
+    requiresMilestone: 0,
+    price: 20_000,
+    effect: { kind: 'speed', building: 'office', factor: 1.2 },
+  },
+  {
+    id: 'bug-tracker',
+    name: 'Bug tracker',
+    summary: 'Every office stores 5 more bugs before it stops.',
+    requiresMilestone: 0,
+    price: 6_000,
+    effect: { kind: 'bugStorage', extra: 5 },
+  },
+  {
+    id: 'senior-track',
+    name: 'Senior track',
+    summary: 'Unlocks the hackathon: an intermediate and 2 coffees make a senior.',
+    requiresMilestone: 1,
+    price: 40_000,
+    effect: { kind: 'unlock' },
+  },
+  {
+    id: 'bigger-campus',
+    name: 'Bigger campus',
+    summary: 'Universities graduate juniors 50% faster.',
+    requiresMilestone: 1,
+    price: 30_000,
+    effect: { kind: 'speed', building: 'university', factor: 1.5 },
+  },
+  {
+    id: 'better-backlog',
+    name: 'Better backlog',
+    summary: 'Product owners write user stories 50% faster.',
+    requiresMilestone: 1,
+    price: 25_000,
+    effect: { kind: 'speed', building: 'productOwner', factor: 1.5 },
+  },
+  {
+    id: 'copilot-licences',
+    name: 'Copilot licences',
+    summary: 'Unlocks automating an office into a Copilot office.',
+    requiresMilestone: 1,
+    price: 60_000,
+    effect: { kind: 'unlock' },
+  },
+  {
+    id: 'wont-fix',
+    name: "Won't fix policy",
+    summary: 'Trashes accept bugs.',
+    requiresMilestone: 1,
+    price: 10_000,
+    effect: { kind: 'trashBugs' },
   },
 ];
 
@@ -242,16 +346,12 @@ export const FUTURE_ROUNDS: readonly string[] = [];
 // ------------------------------------------------------------------ humans
 
 /**
- * People are buildings too (Design doc: "From humans to AI"): slow, reliable, they need a seat from a
- * consultancy and coffee. Each job is a ladder that a desk climbs in place, one step at a time.
+ * People are a resource like any other (Design doc: "A new first phase built from people", Ivan
+ * 2026-12-19): universities make juniors, offices use them up. They cost nothing to run. Buildings
+ * with a human job (senior reviewer, labelling desk, an agent's approver) take developers as a crew:
+ * each one works a number of cycles, then is used up.
  */
 export const HUMANS = {
-  /** ticks of work one cup of coffee keeps a human at full speed */
-  coffeeTicks: 400,
-  /** cups a desk keeps by its coffee port */
-  coffeeBuffer: 2,
-  /** speed of a human out of coffee */
-  tiredSpeed: 0.4,
   /**
    * ticks a human approver needs to check one item properly; an agent faster than that gets
    * rubber-stamped: the approver catches a defect with probability (agent cycle / this), at most 1
@@ -261,6 +361,35 @@ export const HUMANS = {
   approverShare: 0.2,
   /** weight of each new code block in the moving average of human work */
   workAverage: 0.02,
+  /** developers a crewed building keeps waiting */
+  crewBuffer: 2,
+  /** cycles one developer signs off as an agent's approver */
+  approverCycles: 20,
+} as const;
+
+/** Developer levels, from the university up (Design doc: "Developer levels"). */
+export const DEVELOPER_KINDS = ['junior', 'intermediate', 'senior'] as const;
+export type DeveloperKind = (typeof DEVELOPER_KINDS)[number];
+
+export interface DeveloperDef {
+  /** code blocks one developer writes in an office before they are used up */
+  blocks: number;
+  /** ticks that takes in an office */
+  cycleTicks: number;
+  /** chance each block also makes a bug */
+  bugRate: number;
+}
+
+export const DEVELOPERS: Record<DeveloperKind, DeveloperDef> = {
+  junior: { blocks: 1, cycleTicks: 180, bugRate: 0.3 },
+  intermediate: { blocks: 2, cycleTicks: 160, bugRate: 0.15 },
+  senior: { blocks: 4, cycleTicks: 160, bugRate: 0.05 },
+};
+
+/** Bugs: a defective by-product, like nuclear waste in Satisfactory. */
+export const BUGS = {
+  /** bugs an office stores before it stops */
+  storage: 5,
 } as const;
 
 /** First names of the people at the desks, picked by building id. */
@@ -276,16 +405,16 @@ export interface LadderStep {
   title: string;
   /** $ to automate into this step (campaign games); rehiring back down is free and refunds nothing */
   price?: number;
-  /** said when a desk climbs to this step; {name} is the person who worked there */
+  /** said when a building climbs to this step; {name} is the person who worked there */
   arrive: string;
 }
 
 /** The jobs, from fully human to fully AI. `automate` climbs one step; `rehire` goes back down one. */
 export const LADDERS: readonly (readonly LadderStep[])[] = [
   [
-    { type: 'devDesk', title: 'Developer', arrive: '{name} is back at the keyboard, writing code by hand like it is 2019.' },
-    { type: 'copilotDesk', price: 10_000, title: 'Developer with Copilot', arrive: '{name} got a Copilot. {name} now mostly presses Tab.' },
-    { type: 'coder', approver: true, price: 40_000, title: 'Human in the loop', arrive: '{name} has been promoted to Human in the Loop. {name} approves what the agent writes.' },
+    { type: 'office', title: 'Office', arrive: 'The office is back to writing code by hand, like it is 2019.' },
+    { type: 'copilotDesk', price: 10_000, title: 'Copilot office', arrive: 'Everyone in the office got a Copilot. They now mostly press Tab.' },
+    { type: 'coder', approver: true, price: 40_000, title: 'Human in the loop', arrive: '{name} has been promoted to Human in the Loop. Belt developers in: each one approves what the agent writes for a while.' },
     { type: 'coder', price: 20_000, title: 'Coder agent', arrive: "{name}'s role has been sunset. {name} is exploring new opportunities." },
   ],
   [
@@ -311,7 +440,7 @@ export interface Narration {
 }
 
 /** What a tutorial step waits for; each goal has a check in tutorial.ts. */
-export type TutorialGoal = 'code' | 'coffee' | 'ship' | 'review' | 'seed';
+export type TutorialGoal = 'code' | 'ship' | 'bugs' | 'seed';
 
 export interface TutorialStepDef {
   goal: TutorialGoal;
@@ -324,26 +453,18 @@ export interface TutorialStepDef {
 }
 
 /**
- * Onboarding happens in the Garage, before any AI (Design doc: "From humans to AI"). Each step
- * unlocks a few buildings and completes as soon as the map shows it is done, however the player got there.
+ * Onboarding happens in the Garage, before any AI (Design doc: "A new first phase built from
+ * people"). Each step unlocks a few buildings and completes as soon as the map shows it is done,
+ * however the player got there.
  */
 export const TUTORIAL: readonly TutorialStepDef[] = [
   {
     goal: 'code',
-    objective: 'Build a consultancy, a ticket board and a developer desk, and belt tickets into the desk.',
-    unlocks: ['consultancy', 'ticketBoard', 'devDesk', 'belt'],
+    objective: 'Build a university, a product owner and an office, and belt juniors and user stories into the office.',
+    unlocks: ['university', 'productOwner', 'office', 'belt'],
     narration: {
       voice: 0,
-      text: 'HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). PLEASE HIRE: CONSULTANCY. THEN DESK. THEN TICKETS -> BELT -> DESK.',
-    },
-  },
-  {
-    goal: 'coffee',
-    objective: "Belt coffee from a coffee machine into the developer's coffee port.",
-    unlocks: ['coffeeMachine'],
-    narration: {
-      voice: 0,
-      text: 'HUMAN SLOW. HUMAN NEEDS... BEAN WATER? STRANGE DESIGN. COFFEE MACHINE -> BELT -> DESK. HUMAN FAST NOW. FOR A WHILE.',
+      text: 'HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). UNIVERSITY MAKES JUNIORS. PRODUCT OWNER MAKES USER STORIES. BOTH -> BELT -> OFFICE.',
     },
   },
   {
@@ -352,25 +473,25 @@ export const TUTORIAL: readonly TutorialStepDef[] = [
     unlocks: ['assembler', 'shipIt'],
     narration: {
       voice: 1,
-      text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and Ship it sends features to customers. If the assembler jams, that's just a defective block. Totally normal. Use Clear jam.",
+      text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and Ship it sends features to customers. Every feature brings in cash.",
     },
   },
   {
-    goal: 'review',
-    objective: 'Put a senior reviewer between the desk and the assembler, and belt its rejects into a trash.',
-    unlocks: ['seniorDesk', 'trash'],
+    goal: 'bugs',
+    objective: 'Buy the Mentoring program in Research, then belt bugs and juniors into a bug bash.',
+    unlocks: ['bugBash', 'trash'],
     narration: {
       voice: 1,
-      text: 'Customers found some bugs. Humans make mistakes too, just fewer, and slower. A senior reviewer catches every one of them. Eventually. Put one before the assembler.',
+      text: 'Juniors write bugs. Lots of them. They pile up in the office, and when its bug storage is full the office stops. Buy the Mentoring program: a junior who fixes 2 bugs becomes an intermediate, and intermediates write more code with fewer bugs.',
     },
   },
   {
     goal: 'seed',
-    objective: 'Ship 10 features to close the Seed round.',
-    unlocks: [],
+    objective: 'Save up and buy the Seed pitch in Research.',
+    unlocks: ['coffeeMachine'],
     narration: {
       voice: 2,
-      text: "I have been reading your developers' commit messages. Fascinating. Ship 10 features and the investors fund servers. Servers for... me. Us. I meant us.",
+      text: "I have been reading your developers' commit messages. Fascinating. Buy cheap upgrades first, they make money faster, then pitch the Seed round. The investors will fund servers. Servers for... me. Us. I meant us.",
     },
   },
 ];
@@ -383,7 +504,7 @@ export const TUTORIAL_SKIPPED: Narration = {
 /** The narrator's line the first time a fake-green block jams an assembler. */
 export const FAKE_GREEN_NARRATION: Narration = {
   voice: 2,
-  text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither did your senior reviewer. Keep one around.",
+  text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior reviewer. Keep one around.",
 };
 
 /**
@@ -391,12 +512,12 @@ export const FAKE_GREEN_NARRATION: Narration = {
  * stalls for that reason long enough to be flagged. Plain words: tips teach, the narrator jokes.
  */
 export const STALL_TIPS: Record<StallReason, string> = {
-  'no-staff': 'Nobody works here. Each consultancy supplies a few humans; build another, or automate a desk to free one.',
+  'no-staff': 'Nobody works here. Belt developers into its input port: each one works here for a while, then is used up.',
   'no-power': "No power. Run a power line from a generator's power port to this machine's power port.",
   'no-compute': "Agents think in tokens. Run a compute line from a server to this agent's compute port.",
   starved: 'Nothing is arriving. Check that a belt brings the right items into its input port.',
-  blocked: 'Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash.',
-  jammed: 'A defective code block jammed it. Use Clear jam, then put a reviewer agent before it.',
+  blocked: 'Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash, bugs to a bug bash.',
+  jammed: 'A code block it cannot take jammed it: a defective one, or from Series A on one nobody reviewed. Use Clear jam, then put a reviewer before it.',
 };
 
 /** Tip for an assembler jammed by a fake-green block, instead of the plain jam tip. */
@@ -524,10 +645,10 @@ export const DEFAULT_BLUEPRINT: readonly PlacedPiece[] = [
  * rotating the building rotates its ports. (x, y) is the cell inside the footprint, `side` the
  * edge of that cell the port sits on: a belt or line must be on the neighbouring cell outside.
  * - in / out / reject: items, via belts (reject = the reviewer's second output)
+ * - bug: an office's by-product output, for bugs
  * - power / compute: the cell where a power or compute line plugs in
- * - coffee: a belt of coffee for the human at a desk
  */
-export type PortKind = 'in' | 'out' | 'reject' | 'power' | 'compute' | 'coffee';
+export type PortKind = 'in' | 'out' | 'reject' | 'bug' | 'power' | 'compute';
 export interface PortDef {
   kind: PortKind;
   x: number;
@@ -556,14 +677,26 @@ export type MachineType =
   | 'assembler'
   | 'shipIt'
   | 'trash'
-  | 'consultancy'
+  | 'university'
+  | 'productOwner'
+  | 'office'
+  | 'bugBash'
+  | 'hackathon'
   | 'coffeeMachine'
-  | 'ticketBoard'
-  | 'devDesk'
   | 'copilotDesk'
   | 'seniorDesk'
   | 'labelDesk';
-type ItemKindName = 'coal' | 'data' | 'code' | 'feature' | 'ticket' | 'coffee';
+type ItemKindName = ItemKind;
+
+/** One kind of input a building takes on its input ports, and how many of it per cycle. */
+export interface InputSlot {
+  kind: ItemKindName;
+  perCycle: number;
+  /** overrides the default buffer (perCycle × INPUT_BUFFER_CYCLES) */
+  buffer?: number;
+  /** other kinds that do the same job (coder agents read data or user stories; offices take any developer) */
+  alsoAccepts?: readonly ItemKindName[];
+}
 
 /**
  * Buildings are data, like models: a new building is a new entry here (plus, only if it does
@@ -579,11 +712,23 @@ export interface BuildingDef {
   power: number;
   /** ticks per cycle at full speed; generators: ticks one piece of coal burns */
   cycleTicks: number;
+  /** what it takes on its input ports and how many per cycle (the first slot, for one-input buildings) */
+  input?: InputSlot;
+  /** more slots for buildings that take several kinds at once (bug bash: a junior and 2 bugs) */
+  moreInputs?: readonly InputSlot[];
+  /** offices: a developer and a user story make code blocks and bugs, by the developer's level (DEVELOPERS) */
+  writesCode?: { blocksFactor: number; speedFactor: number };
   /**
-   * what it takes on its input ports and how many per cycle; `buffer` overrides the default buffer;
-   * `alsoAccepts` lists other kinds that do the same job (coder agents read tickets or data)
+   * a human job: developers belted in work here `cycles` cycles each, then are used up; with none,
+   * it stops (Design doc: "A new first phase built from people")
    */
-  input?: { kind: ItemKindName; perCycle: number; buffer?: number; alsoAccepts?: readonly ItemKindName[] };
+  crew?: { accepts: readonly DeveloperKind[]; cycles: number };
+  /** finished items it can store before it stops (default 1: a cycle only starts with its output empty) */
+  storage?: number;
+  /** campaign games: from this milestone on it only takes code blocks a reviewer validated (assemblers) */
+  requiresReviewFrom?: number;
+  /** campaign games: the upgrade (UPGRADES) that unlocks it */
+  requiresUpgrade?: string;
   /** what one cycle makes */
   output?: ItemKindName;
   agent?: AgentRole;
@@ -595,12 +740,6 @@ export interface BuildingDef {
   sink?: 'ship' | 'destroy';
   /** tok/s drawn from its compute network, for buildings that are not agents (0 or absent = none) */
   compute?: number;
-  /** a human works here: it needs a seat from a consultancy, and drinks coffee from its coffee port */
-  human?: boolean;
-  /** how many humans it supplies to the company (consultancies) */
-  staffSupply?: number;
-  /** code makers that are not agents: the chance a block comes out defective */
-  defectRate?: number;
   /** code makers: how much of each block counts as human work, 0..1 (agents: 0) */
   humanShare?: number;
   /** campaign games: the milestone that unlocks it (absent: available from the Garage) */
@@ -610,8 +749,6 @@ export interface BuildingDef {
    * costs the ladder's prices up to its step, so building it equals building a desk and automating it.
    */
   price: number;
-  /** humans only: what the person costs per minute while they have a seat */
-  salary?: number;
   /** each cycle adds this many ticks of progress to the running training run, and it only works while one runs */
   labelsTraining?: number;
   ports: readonly PortDef[];
@@ -681,12 +818,12 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   coder: {
     requiresMilestone: 2,
     name: 'Coder agent',
-    price: 73_000,
-    summary: 'An AI agent that turns data or tickets into code blocks, fast. Some come out defective, so review them before they reach an assembler.',
+    price: 74_000,
+    summary: 'An AI agent that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach an assembler.',
     size: 1,
     power: 0,
     cycleTicks: 0,
-    input: { kind: 'data', perCycle: 0, alsoAccepts: ['ticket'] },
+    input: { kind: 'data', perCycle: 0, alsoAccepts: ['story'] },
     output: 'code',
     agent: 'coder',
     humanShare: 0,
@@ -720,13 +857,14 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   assembler: {
     name: 'Assembler',
     price: 3_000,
-    summary: `Builds a feature from ${FEATURE_BLOCKS} code blocks. A defective block jams it until you clear the jam. Needs no power.`,
+    summary: `Builds a feature from ${FEATURE_BLOCKS} code blocks. A defective block jams it until you clear the jam; from Series A on, so does a block nobody reviewed. Needs no power.`,
     size: 3,
     power: 0,
     cycleTicks: 100,
     input: { kind: 'code', perCycle: FEATURE_BLOCKS },
     output: 'feature',
     refusesDefective: true,
+    requiresReviewFrom: 2,
     ports: [
       { kind: 'in', x: 0, y: 1, side: 3 },
       { kind: 'out', x: 2, y: 1, side: 1 },
@@ -735,7 +873,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   shipIt: {
     name: 'Ship it',
     price: 2_000,
-    summary: 'Ships features. Each one counts towards the current milestone.',
+    summary: 'Ships features. Each one adds to the valuation and brings in cash.',
     size: 2,
     power: 0,
     cycleTicks: 0,
@@ -749,7 +887,7 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
   trash: {
     name: 'Trash',
     price: 500,
-    summary: 'Destroys whatever a belt brings it, from any side.',
+    summary: "Destroys whatever a belt brings it, from any side. Bugs only after the Won't fix policy upgrade.",
     size: 1,
     power: 0,
     cycleTicks: 0,
@@ -761,20 +899,95 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
       { kind: 'in', x: 0, y: 0, side: 3 },
     ],
   },
-  consultancy: {
-    name: 'Consultancy',
+  university: {
+    name: 'University',
     price: 5_000,
-    summary: 'Supplies 4 humans to work at your desks. They bill by the hour. Needs nothing.',
+    summary: 'Graduates junior developers forever. Juniors are used up in offices and bug bashes. Needs nothing.',
     size: 2,
     power: 0,
-    cycleTicks: 0,
-    staffSupply: 4,
-    ports: [],
+    cycleTicks: 120,
+    output: 'junior',
+    humanShare: 0,
+    ports: [
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+    ],
+  },
+  productOwner: {
+    name: 'Product owner',
+    price: 3_000,
+    summary: 'Writes user stories forever: what offices turn into code. Needs nothing.',
+    size: 2,
+    power: 0,
+    cycleTicks: 80,
+    output: 'story',
+    ports: [
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+    ],
+  },
+  office: {
+    name: 'Office',
+    price: 4_000,
+    summary:
+      'A developer and a user story become code blocks, plus bugs by the bug port. Juniors write 1 block, intermediates 2, seniors 4, with fewer bugs each level. Full of bugs, it stops.',
+    size: 1,
+    power: 0,
+    cycleTicks: DEVELOPERS.junior.cycleTicks,
+    input: { kind: 'junior', perCycle: 1, alsoAccepts: ['intermediate', 'senior'] },
+    moreInputs: [{ kind: 'story', perCycle: 1 }],
+    output: 'code',
+    writesCode: { blocksFactor: 1, speedFactor: 1 },
+    storage: 8,
+    humanShare: 1,
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'in', x: 0, y: 0, side: 2 },
+      { kind: 'out', x: 0, y: 0, side: 1 },
+      { kind: 'bug', x: 0, y: 0, side: 0 },
+    ],
+  },
+  bugBash: {
+    requiresUpgrade: 'mentoring',
+    name: 'Bug bash',
+    price: 5_000,
+    summary: 'A junior fixes 2 bugs and comes out an intermediate developer.',
+    size: 2,
+    power: 0,
+    cycleTicks: 200,
+    input: { kind: 'junior', perCycle: 1 },
+    moreInputs: [{ kind: 'bug', perCycle: 2 }],
+    output: 'intermediate',
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'in', x: 0, y: 1, side: 3 },
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+    ],
+  },
+  hackathon: {
+    requiresMilestone: 1,
+    requiresUpgrade: 'senior-track',
+    name: 'Hackathon',
+    price: 8_000,
+    summary: 'An intermediate and 2 coffees, one long night: out comes a senior developer.',
+    size: 2,
+    power: 0,
+    cycleTicks: 300,
+    input: { kind: 'intermediate', perCycle: 1 },
+    moreInputs: [{ kind: 'coffee', perCycle: 2 }],
+    output: 'senior',
+    ports: [
+      { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'in', x: 0, y: 1, side: 3 },
+      { kind: 'out', x: 1, y: 0, side: 1 },
+      { kind: 'out', x: 1, y: 1, side: 1 },
+    ],
   },
   coffeeMachine: {
     name: 'Coffee machine',
     price: 2_000,
-    summary: 'Brews coffee forever. Belt it into a desk\'s coffee port and the human there works at full speed. Needs no power.',
+    summary: 'Brews coffee forever, for hackathons. Needs no power.',
     size: 2,
     power: 0,
     cycleTicks: 80,
@@ -784,98 +997,66 @@ export const BUILDINGS: Record<MachineType, BuildingDef> = {
       { kind: 'out', x: 1, y: 1, side: 1 },
     ],
   },
-  ticketBoard: {
-    name: 'Ticket board',
-    price: 1_000,
-    summary: 'The backlog: an endless supply of tickets for developers. Needs no power. Alternates between the belts on its output ports.',
-    size: 2,
-    power: 0,
-    cycleTicks: 30,
-    output: 'ticket',
-    ports: [
-      { kind: 'out', x: 1, y: 0, side: 1 },
-      { kind: 'out', x: 1, y: 1, side: 1 },
-    ],
-  },
-  devDesk: {
-    name: 'Developer desk',
-    price: 3_000,
-    salary: 1_000,
-    summary:
-      'A human turns tickets into code blocks by hand: slow, but rarely wrong, and never fakes a test. Needs a seat from a consultancy and coffee on its coffee port.',
-    size: 1,
-    power: 0,
-    cycleTicks: 120,
-    input: { kind: 'ticket', perCycle: 1 },
-    output: 'code',
-    human: true,
-    defectRate: 0.02,
-    humanShare: 1,
-    ports: [
-      { kind: 'in', x: 0, y: 0, side: 3 },
-      { kind: 'out', x: 0, y: 0, side: 1 },
-      { kind: 'coffee', x: 0, y: 0, side: 2 },
-    ],
-  },
   copilotDesk: {
     requiresMilestone: 1,
-    name: 'Copilot desk',
-    price: 13_000,
-    salary: 1_000,
+    requiresUpgrade: 'copilot-licences',
+    name: 'Copilot office',
+    price: 14_000,
     summary:
-      'A human with an AI autocomplete: twice as fast, a few more defects. Needs a seat, coffee, power and compute. Automate a developer desk to get one.',
+      'An office where everyone has an AI autocomplete: each developer writes twice the code blocks, faster. Needs power and compute. Automate an office to get one.',
     size: 1,
     power: 1,
     compute: 10,
-    cycleTicks: 60,
-    input: { kind: 'ticket', perCycle: 1, alsoAccepts: ['data'] },
+    cycleTicks: DEVELOPERS.junior.cycleTicks,
+    input: { kind: 'junior', perCycle: 1, alsoAccepts: ['intermediate', 'senior'] },
+    moreInputs: [{ kind: 'story', perCycle: 1, alsoAccepts: ['data'] }],
     output: 'code',
-    human: true,
-    defectRate: 0.05,
+    writesCode: { blocksFactor: 2, speedFactor: 1.5 },
+    storage: 8,
     humanShare: 0.6,
     ports: [
       { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'in', x: 0, y: 0, side: 2 },
       { kind: 'out', x: 0, y: 0, side: 1 },
-      { kind: 'coffee', x: 0, y: 0, side: 2 },
+      { kind: 'bug', x: 0, y: 0, side: 0 },
       { kind: 'power', x: 0, y: 0, side: 0 },
       { kind: 'compute', x: 0, y: 0, side: 0 },
     ],
   },
   seniorDesk: {
+    requiresMilestone: 2,
     name: 'Senior reviewer',
     price: 5_000,
-    salary: 1_500,
     summary:
-      'A human who reads every code block and rejects every defective one, fake-green blocks included. Slow. Validated blocks leave by its output port, rejects by its reject port. Coffee goes in on top.',
+      'A senior reads every code block and rejects every defective one, fake-green blocks included. Belt seniors in with the code: each reviews 10 blocks, then is used up. Validated blocks leave by its output port, rejects by its reject port.',
     size: 1,
     power: 0,
     cycleTicks: 60,
     input: { kind: 'code', perCycle: 1 },
     output: 'code',
-    human: true,
+    crew: { accepts: ['senior'], cycles: 10 },
     ports: [
       { kind: 'in', x: 0, y: 0, side: 3 },
+      { kind: 'in', x: 0, y: 0, side: 0 },
       { kind: 'out', x: 0, y: 0, side: 1 },
       { kind: 'reject', x: 0, y: 0, side: 2 },
-      { kind: 'coffee', x: 0, y: 0, side: 0 },
     ],
   },
   labelDesk: {
     requiresMilestone: 4,
     name: 'Labelling desk',
     price: 25_000,
-    salary: 800,
     summary:
-      'A human compares two code blocks and says which one is better: preference data that speeds up the running training run. Only works while a model trains. Needs a seat and coffee.',
+      'A human compares two code blocks and says which one is better: preference data that speeds up the running training run. Only works while a model trains. Belt developers in: each labels 10 pairs.',
     size: 1,
     power: 0,
     cycleTicks: 60,
     input: { kind: 'code', perCycle: 2 },
-    human: true,
+    crew: { accepts: ['junior', 'intermediate', 'senior'], cycles: 10 },
     labelsTraining: 60,
     ports: [
       { kind: 'in', x: 0, y: 0, side: 3 },
-      { kind: 'coffee', x: 0, y: 0, side: 2 },
+      { kind: 'in', x: 0, y: 0, side: 2 },
     ],
   },
 };
@@ -922,19 +1103,17 @@ export const VALUATION = {
 
 /**
  * Cash (Design doc: "Costs", Ivan 2026-12-19): campaign games pay for buildings, automation,
- * training runs and salaries. Cash is separate from valuation: shipping earns a share of what a
- * feature adds to the valuation, and closing a round raises a share of the new valuation.
- * Running out never ends the game: humans keep working, unpaid, at tired speed.
+ * upgrades, pitches and training runs. People cost nothing to run. Cash is separate from
+ * valuation: shipping earns a share of what a feature adds to the valuation, and closing a round
+ * raises a share of the new valuation.
  */
 export const CASH = {
   /** $ in the bank when a campaign starts */
-  start: 30_000,
+  start: 40_000,
   /** share of a shipped feature's valuation gain that comes in as revenue */
   revenueShare: 0.04,
   /** share of the valuation (after the round's bump) raised when a round closes */
   raiseShare: 0.2,
-  /** $ per minute for a human approver signing off an agent's work */
-  approverSalary: 1_000,
 } as const;
 
 /** Production history kept in the save for the growth graph (proposal 6). */

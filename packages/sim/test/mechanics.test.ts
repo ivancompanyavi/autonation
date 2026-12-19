@@ -63,13 +63,25 @@ describe('agents and models', () => {
     expect(sim.state.stats.shipped).toBeGreaterThan(shipped);
   });
 
-  it('an all-agent line can close every round up to the IPO: Series A, the training run, then the rest', () => {
+  it('an all-agent line closes every round up to the IPO: pitches, with model 2.0 and 3.0 trained where a pitch needs them', () => {
     const sim = basicLine({ seed: 42 });
-    for (let i = 0; i < 16_000 && !sim.state.milestonesReached.includes(2); i++) sim.step();
+    const pitch = () => {
+      sim.queue({ kind: 'pitch' });
+      return sim.applyPending();
+    };
+    pitch(); // Seed
+    pitch(); // Series A
+    expect(pitch().some((e) => e.level === 'warn' && /train model 2.0/.test(e.text))).toBe(true);
+    expect(sim.state.milestonesReached).toEqual([1, 2]);
     sim.queue({ kind: 'startTraining', research: 'train-2.0', ...BASIC_LINE.computeCell });
-    for (let i = 0; i < 5000 && sim.state.training; i++) sim.step();
-    sim.queue({ kind: 'upgrade', ...BASIC_LINE.coder }); // 2.0 coder, keep the 1.0 reviewer
-    for (let i = 0; i < 100_000 && !sim.isComplete(); i++) sim.step();
+    for (let i = 0; i < 5000 && sim.state.unlockedModels.length < 2; i++) sim.step();
+    pitch(); // Series B, with 2.0
+    pitch(); // Series C
+    expect(sim.isComplete()).toBe(false);
+    sim.queue({ kind: 'startTraining', research: 'train-3.0', ...BASIC_LINE.computeCell });
+    for (let i = 0; i < 10_000 && sim.state.unlockedModels.length < 3; i++) sim.step();
+    pitch(); // IPO, with 3.0
     expect(sim.isComplete()).toBe(true);
+    expect(sim.state.stats.shipped).toBeGreaterThan(0);
   });
 });

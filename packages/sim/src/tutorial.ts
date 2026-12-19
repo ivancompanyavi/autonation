@@ -5,6 +5,7 @@
  */
 import { BUILDINGS, CONNECTIONS, TUTORIAL, TUTORIAL_SKIPPED, type MachineType, type TutorialGoal } from './config';
 import { isLine } from './entities';
+import { upgradeUnlocked } from './upgrades';
 import type { EntityType, GameState, MachineEntity, TutorialState } from './types';
 import type { World } from './world';
 
@@ -27,7 +28,8 @@ export function unlockedTypes(state: GameState): EntityType[] {
   if (!state.campaign) return shown;
   return shown.filter((type) => {
     const needs = requiredMilestone(type);
-    return !needs || state.milestonesReached.includes(needs);
+    const upgrade = isLine(type) || type === 'belt' ? undefined : BUILDINGS[type as MachineType].requiresUpgrade;
+    return (!needs || state.milestonesReached.includes(needs)) && (!upgrade || upgradeUnlocked(state, upgrade));
   });
 }
 
@@ -47,9 +49,8 @@ const machines = (w: World, type: MachineType): MachineEntity[] =>
 /** Whether the map shows a step's goal is met. Read at the end of the tick (stage 5). */
 const GOALS: Record<TutorialGoal, (w: World) => boolean> = {
   code: (w) => (w.state.stats.produced.code ?? 0) > 0,
-  coffee: (w) => (w.state.stats.coffeeDrunk ?? 0) > 0,
   ship: (w) => w.state.stats.shipped > 0,
-  review: (w) => machines(w, 'seniorDesk').some((m) => (m.flow?.out.code ?? 0) + (m.flow?.out.reject ?? 0) > 0),
+  bugs: (w) => machines(w, 'bugBash').some((m) => (m.flow?.out.intermediate ?? 0) > 0),
   seed: (w) => w.state.milestonesReached.includes(1),
 };
 

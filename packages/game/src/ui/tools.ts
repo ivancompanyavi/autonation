@@ -10,10 +10,12 @@ export interface ToolButton {
 
 const PLACE_KEYS: Array<[EntityType, string]> = [
   ['belt', '1'],
-  ['consultancy', 'K'],
-  ['ticketBoard', 'B'],
+  ['university', 'K'],
+  ['productOwner', 'B'],
+  ['office', 'H'],
+  ['bugBash', 'N'],
   ['coffeeMachine', 'F'],
-  ['devDesk', 'H'],
+  ['hackathon', 'Y'],
   ['copilotDesk', 'G'],
   ['seniorDesk', 'V'],
   ['labelDesk', 'L'],

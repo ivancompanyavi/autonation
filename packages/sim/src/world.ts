@@ -5,8 +5,8 @@
  */
 import { BUILDINGS, NARRATOR_VOICES, modelOrder, type ModelId, type Narration } from './config';
 import { isLine, needsCompute, needsPower } from './entities';
-import { computeStaffing, humanSpeed, type Staffing } from './humans';
 import { buildLayout, type Layout } from './layout';
+import { upgradeSpeed } from './upgrades';
 import { stageNetworks, trainingNetworkIndex } from './stages/networks';
 import type { Entity, GameState, Item, LineType, MachineEntity } from './types';
 
@@ -31,7 +31,6 @@ export interface NetworkInfo {
 
 export class World {
   private cached: Layout | null = null;
-  private staffed: Staffing | null = null;
   /** network supply ratios for this tick, set by stage 2 */
   nets: Record<LineType, NetworkInfo[]> = { powerLine: [], computeLine: [] };
   events: SimEvent[] = [];
@@ -45,13 +44,7 @@ export class World {
   /** Call after any change to what is where; the layout and networks are rebuilt on next use. */
   invalidate(): void {
     this.cached = null;
-    this.staffed = null;
     this.nets = { powerLine: [], computeLine: [] };
-  }
-
-  /** Who has a seat at a desk (consultancies supply the seats). */
-  staffing(): Staffing {
-    return (this.staffed ??= computeStaffing(this.layout()));
   }
 
   emit(level: SimEvent['level'], text: string): void {
@@ -103,14 +96,14 @@ export class World {
   }
 
   /**
-   * Speed multiplier (0..1): the lowest supply ratio among the networks the machine needs, times
-   * how fast its human can go (no seat: 0; out of coffee: slower).
+   * Speed multiplier: the lowest supply ratio (0..1) among the networks the machine needs, times
+   * what bought upgrades add for its type (Research view).
    */
   speedOf(m: MachineEntity): number {
-    let speed = humanSpeed(this, m);
+    let speed = 1;
     if (needsPower(m.type)) speed = Math.min(speed, this.networkOf(m.id, 'powerLine')?.ratio ?? 0);
     if (needsCompute(m.type)) speed = Math.min(speed, this.networkOf(m.id, 'computeLine')?.ratio ?? 0);
-    return speed;
+    return speed * upgradeSpeed(this.state, m.type);
   }
 
   isMachine(e: Entity | undefined): e is MachineEntity {

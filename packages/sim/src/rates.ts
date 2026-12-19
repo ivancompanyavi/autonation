@@ -1,5 +1,5 @@
-import { BELT_TIERS, BUILDINGS, HUMANS, TICKS_PER_SECOND, type MachineType } from './config';
-import { cycleTicks, drinksCoffee, inputKind, inputPerCycle, isLine, needsCompute, needsPower } from './entities';
+import { BELT_TIERS, BUILDINGS, DEVELOPERS, TICKS_PER_SECOND, type MachineType } from './config';
+import { crewOf, cycleTicks, isLine, needsCompute, needsPower, officeDeveloper, slotPerCycle, slotsOf } from './entities';
 import type { BlueprintSource } from './blueprint';
 import type { Sim } from './sim';
 import type { Entity, MachineEntity } from './types';
@@ -92,12 +92,21 @@ export function maxRates(e: Entity, src: BlueprintSource): { in: Record<string, 
   const m = e as MachineEntity;
   const cycle = cycleTicks(m, src);
   if (cycle <= 0) return null; // sinks and servers run no cycle
-  const kind = inputKind(m.type);
-  const output = BUILDINGS[m.type].output;
-  const takes: Record<string, number> = kind ? { [kind]: per(cycle, inputPerCycle(m)) } : {};
-  // A human at a desk drinks a cup every `coffeeTicks` of work.
-  if (drinksCoffee(m.type)) takes.coffee = per(HUMANS.coffeeTicks);
-  return { in: takes, out: output ? { [output]: per(cycle) } : {} };
+  const def = BUILDINGS[m.type];
+  const takes: Record<string, number> = {};
+  for (const slot of slotsOf(m.type)) takes[slot.kind] = per(cycle, slotPerCycle(m, slot));
+  // A human job uses up one developer every `cycles` cycles.
+  const crew = crewOf(m);
+  if (crew) takes.crew = per(cycle * crew.cycles);
+  const makes: Record<string, number> = {};
+  if (def.writesCode) {
+    // An office: blocks and bugs by the level of the developer at work (a junior when idle).
+    const level = DEVELOPERS[officeDeveloper(m)];
+    const blocks = level.blocks * def.writesCode.blocksFactor;
+    makes[def.output!] = per(cycle, blocks);
+    makes.bug = per(cycle, blocks * level.bugRate);
+  } else if (def.output) makes[def.output] = per(cycle);
+  return { in: takes, out: makes };
 }
 
 // ------------------------------------------------------------------ slowest link
@@ -121,20 +130,23 @@ function unitsPerFeature(machines: readonly MachineEntity[], src: BlueprintSourc
   for (let changed = true; changed; ) {
     changed = false;
     for (const [type, def] of Object.entries(BUILDINGS) as [MachineType, (typeof BUILDINGS)[MachineType]][]) {
-      const kind = def.input?.kind;
-      if (!def.output || !kind || !units.has(def.output) || units.has(kind)) continue;
-      // Agents' input per output depends on their model: average the ones on the map.
-      let inSum = 0;
-      let outSum = 0;
-      for (const m of machines) {
-        if (m.type !== type) continue;
-        const r = maxRates(m, src);
-        inSum += r?.in[kind] ?? 0;
-        outSum += r?.out[def.output] ?? 0;
+      if (!def.output || !units.has(def.output)) continue;
+      for (const slot of slotsOf(type)) {
+        const kind = slot.kind;
+        if (units.has(kind)) continue;
+        // Agents' and offices' input per output depends on their model or developer: average the ones on the map.
+        let inSum = 0;
+        let outSum = 0;
+        for (const m of machines) {
+          if (m.type !== type) continue;
+          const r = maxRates(m, src);
+          inSum += r?.in[kind] ?? 0;
+          outSum += r?.out[def.output] ?? 0;
+        }
+        const ratio = outSum > 0 ? inSum / outSum : slot.perCycle || 1;
+        units.set(kind, units.get(def.output)! * ratio);
+        changed = true;
       }
-      const ratio = outSum > 0 ? inSum / outSum : def.input!.perCycle || 1;
-      units.set(kind, units.get(def.output)! * ratio);
-      changed = true;
     }
   }
   return units;

@@ -64,7 +64,7 @@ describe('moving buildings', () => {
     expect(sim.networks('powerLine')).toHaveLength(1);
     expect(sim.networks('computeLine')).toHaveLength(1);
     sim.run(4000);
-    expect(sim.state.milestonesReached).toContain(1);
+    expect(sim.state.stats.shipped).toBeGreaterThanOrEqual(10);
   });
 
   it('re-lays the belts into and out of a moved assembler, and the line keeps shipping', () => {
@@ -76,7 +76,7 @@ describe('moving buildings', () => {
     expect(sim.entityAt(x + 1, y + 4)?.type).toBe('assembler');
     expect(sim.networks('powerLine')).toHaveLength(1);
     sim.run(4000);
-    expect(sim.state.milestonesReached).toContain(1);
+    expect(sim.state.stats.shipped).toBeGreaterThanOrEqual(10);
   });
 
   it('re-lays belts around a moved coder', () => {
@@ -86,7 +86,7 @@ describe('moving buildings', () => {
     const events = sim.applyPending();
     expect(events.filter((e) => e.level === 'warn')).toEqual([]);
     sim.run(4000);
-    expect(sim.state.milestonesReached).toContain(1);
+    expect(sim.state.stats.shipped).toBeGreaterThanOrEqual(10);
   });
 
   it('warns and still moves when a connection cannot be re-laid', () => {

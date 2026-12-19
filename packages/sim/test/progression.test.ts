@@ -44,22 +44,23 @@ describe('funding rounds', () => {
     expect(currentRound(sim)).toBe(STARTING_ROUND);
     const rounds = fundingRounds(sim);
     expect(rounds.map((r) => r.round)).toEqual([STARTING_ROUND, ...MILESTONES.map((m) => m.round), ...FUTURE_ROUNDS]);
-    expect(rounds[1]).toMatchObject({ round: 'Seed', status: 'current', count: 0, target: 10 });
+    expect(rounds[1]).toMatchObject({ round: 'Seed', status: 'current', pitch: 'Pitch the Seed round' });
     expect(rounds[2]!.status).toBe('locked');
-    expect(rounds.at(-1)).toMatchObject({ round: 'IPO', status: 'locked', maxHumans: 0 });
-    expect(sim.milestoneProgress()?.round).toBe('Seed');
+    expect(rounds.at(-1)).toMatchObject({ round: 'IPO', status: 'locked', requiresModel: '3.0' });
+    expect(sim.milestoneProgress()).toMatchObject({ round: 'Seed', modelReady: true });
   });
 
-  it('closing Seed moves the company to Seed and announces what it unlocked', () => {
+  it('buying the Seed pitch moves the company to Seed and announces what it unlocked', () => {
     const sim = basicLine({ seed: 42 });
-    const events = [];
-    for (let i = 0; i < 4000 && !sim.state.milestonesReached.includes(1); i++) events.push(...sim.step());
+    sim.queue({ kind: 'pitch' });
+    const events = sim.applyPending();
     expect(currentRound(sim)).toBe('Seed');
     expect(events.some((e) => e.level === 'success' && e.text.includes('Seed round closed'))).toBe(true);
     expect(fundingRounds(sim)[2]!.status).toBe('current');
     // The model 2.0 training run waits for Series A, when coder agents arrive.
     expect(sim.availableResearch()).toEqual([]);
-    for (let i = 0; i < 16_000 && !sim.state.milestonesReached.includes(2); i++) sim.step();
+    sim.queue({ kind: 'pitch' });
+    sim.applyPending();
     expect(sim.availableResearch()).toContain('train-2.0');
   });
 
