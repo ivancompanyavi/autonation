@@ -21,6 +21,10 @@ export function mountCompany(ctl: Controller): () => void {
     ctl.setTool({ kind: 'train' });
     ctl.say('Click a compute line or server: that network will train the next model.');
   });
+  mk('Research', () => {
+    ctl.overlay = { kind: 'research' };
+    ctl.changed();
+  }).title = 'Buy upgrades with cash, and the pitch that closes the round.';
   mk('Funding rounds', () => {
     ctl.overlay = { kind: 'rounds' };
     ctl.changed();
@@ -34,6 +38,7 @@ export function mountCompany(ctl: Controller): () => void {
   mk('Save', () => ctl.save());
   mk('Load', () => ctl.load());
   mk('Sample line', () => ctl.loadSampleLine());
+  mk('Garage line', () => ctl.loadGarageLine()).title = 'The people-run first phase, built for you in a sandbox.';
   mk('New game', () => ctl.newGame());
   actions.append(row);
 

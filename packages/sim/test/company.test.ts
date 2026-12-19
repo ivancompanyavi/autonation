@@ -33,7 +33,9 @@ describe('valuation', () => {
   it('closing a round bumps the valuation and raises what each later feature is worth', () => {
     const sim = basicLine();
     const before = featureValue(sim.state);
-    runUntil(sim, () => sim.state.milestonesReached.includes(1));
+    runUntil(sim, () => sim.state.stats.shipped >= 10);
+    sim.queue({ kind: 'pitch' });
+    sim.step();
     const shipped = sim.state.stats.shipped;
     expect(companyView(sim).valuation).toBe(shipped * before * VALUATION.roundBump);
     expect(featureValue(sim.state)).toBe(before + VALUATION.perFeature * VALUATION.perRound);
@@ -135,7 +137,9 @@ describe('slowest link', () => {
 describe('benchmarks', () => {
   it('records how each funding round went when it closes', () => {
     const sim = basicLine();
-    runUntil(sim, () => sim.state.milestonesReached.includes(1));
+    runUntil(sim, () => sim.state.stats.shipped >= 10);
+    sim.queue({ kind: 'pitch' });
+    sim.step();
     const [b] = benchmarks(sim);
     expect(b!.round).toBe(MILESTONES[0]!.round);
     // The round closed during the last tick run.

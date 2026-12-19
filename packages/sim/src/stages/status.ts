@@ -3,23 +3,25 @@
  * it changes no item, cycle or network, so it never alters what the line produces.
  */
 import { BUILDINGS } from '../config';
-import { hasHuman, inputPerCycle, needsCompute, needsPower } from '../entities';
+import { hasInputs, needsCompute, needsPower } from '../entities';
+import { unstaffed } from '../humans';
 import type { Layout } from '../layout';
 import type { MachineEntity, StallReason } from '../types';
 import type { World } from '../world';
 import { isBurner } from './generation';
+import { hasRoom } from './machines';
 
 export function stallReason(w: World, m: MachineEntity): StallReason | undefined {
   const def = BUILDINGS[m.type];
   if (def.sink) return undefined; // sinks just wait, that is their job
   if (m.jammed) return 'jammed';
-  if (hasHuman(m) && !w.staffing().seated.has(m.id)) return 'no-staff';
+  if (!m.running && unstaffed(m)) return 'no-staff';
   if (needsPower(m.type) && (w.networkOf(m.id, 'powerLine')?.ratio ?? 0) === 0) return 'no-power';
   if (needsCompute(m.type) && (w.networkOf(m.id, 'computeLine')?.ratio ?? 0) === 0) return 'no-compute';
-  if (m.output.length > 0 || m.rejects.length > 0) return 'blocked';
+  if (!m.running && !hasRoom(w, m) && (def.input || def.output)) return 'blocked';
   if (isBurner(m.type)) return m.burn > 0 || m.input.length > 0 ? undefined : 'starved';
   if (def.labelsTraining && !w.state.training && !m.running) return 'starved';
-  if (def.input && !m.running && m.input.length < inputPerCycle(m)) return 'starved';
+  if (def.input && !m.running && !hasInputs(m)) return 'starved';
   return undefined;
 }
 

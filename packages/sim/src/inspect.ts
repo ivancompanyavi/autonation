@@ -29,18 +29,22 @@ import {
   type MachineType,
   type LadderStep,
   FAKE_GREEN_TIP,
-  HUMANS,
+  DEVELOPERS,
   NARRATOR_VOICES,
+  UPGRADES,
   STALL_TIPS,
   TUTORIAL,
 } from './config';
 import {
   computeDemand,
+  crewOf,
   cycleTicks,
-  drinksCoffee,
   hasHuman,
   inputCapacity,
   inputPerCycle,
+  officeDeveloper,
+  slotPerCycle,
+  slotsOf,
   isAgent,
   isLine,
   needsCompute,
@@ -66,7 +70,8 @@ import {
 import type { NetworkInfo, Sim } from './sim';
 import { maxRates, TICKS_PER_MINUTE } from './rates';
 import { featureValue, hypeMultiple } from './company';
-import { charges, priceOf, researchPrice, salaryOf, unpaid } from './cash';
+import { charges, priceOf, researchPrice } from './cash';
+import { bugStorage, nextPitch, ownsUpgrade, pitchModelReady, upgradeAvailable } from './upgrades';
 import type { Benchmark, EntityType, ItemKind, LineEntity, LineType, MachineEntity, StallReason } from './types';
 
 export interface MachineView {
@@ -82,18 +87,23 @@ export interface MachineView {
   /** coders: the failure rate on the model's spec sheet (quirks not included, by design) */
   failureRate?: number;
   jammed: boolean;
-  /** the person working here, if anyone (desks, and agents with a human approver) */
+  /** the person working here, if anyone (human jobs, and agents with a human approver) */
   human: HumanView | null;
+  /** offices: the developer level at work now (or next), and the bugs in storage */
+  office?: { developer: string; bugs: number; bugStorage: number };
 }
 
 export interface HumanView {
   name: string;
   /** the job's title on its ladder */
   title: string;
-  /** has a seat from a consultancy */
-  seated: boolean;
-  /** desks: share of the current cup left, 0..1, and cups waiting; null for approvers (no coffee port) */
-  coffee: { left: number; cups: number } | null;
+  /** someone is at work now, or waiting to take over */
+  staffed: boolean;
+  /** cycles the developer at work has left, and developers waiting */
+  shiftLeft: number;
+  waiting: number;
+  /** developer levels this job takes */
+  accepts: readonly string[];
   /** approvers: chance they catch a defect, 0..1 (the faster the agent, the lower) */
   catchChance?: number;
 }
@@ -124,17 +134,23 @@ export function describeMachine(sim: Sim, id: number): MachineView | null {
     ...(BUILDINGS[m.type].agent === 'coder' ? { failureRate: getModel(m.model!).defectRate } : {}),
     jammed: m.jammed,
     human: humanView(sim, m),
+    ...(BUILDINGS[m.type].writesCode
+      ? { office: { developer: officeDeveloper(m), bugs: m.bugs?.length ?? 0, bugStorage: bugStorage(sim.state) } }
+      : {}),
   };
 }
 
 function humanView(sim: Sim, m: MachineEntity): HumanView | null {
   if (!hasHuman(m)) return null;
   const pos = ladderPosition(m);
+  const crew = crewOf(m)!;
   return {
     name: humanName(m.id),
     title: pos ? pos.ladder[pos.index]!.title : BUILDINGS[m.type].name,
-    seated: sim.isSeated(m.id),
-    coffee: drinksCoffee(m.type) ? { left: Math.max(0, m.burn) / HUMANS.coffeeTicks, cups: m.coffee?.length ?? 0 } : null,
+    staffed: (m.shift ?? 0) > 0 || (m.crew?.length ?? 0) > 0,
+    shiftLeft: m.shift ?? 0,
+    waiting: m.crew?.length ?? 0,
+    accepts: crew.accepts,
     ...(m.approver ? { catchChance: approverCatchChance(cycleTicks(m, sim.state)) } : {}),
   };
 }
@@ -144,7 +160,7 @@ export interface LadderView {
   steps: Array<{ title: string; name: string; current: boolean; unlocked: boolean }>;
   /**
    * the next step up, if there is one: what Automate turns it into, what it costs (0 in a sandbox),
-   * and how many seconds of salary saved and extra revenue pay that back at full speed (null: never)
+   * and how many seconds of extra revenue pay that back at full speed (null: never)
    */
   automate: { title: string; unlocked: boolean; price: number; paybackSeconds: number | null } | null;
   /** the next step down, if there is one: what Rehire turns it into */
@@ -174,14 +190,14 @@ export function ladderView(sim: Sim, id: number): LadderView | null {
   };
 }
 
-/** What automating `m` into `up` costs, and how long the job's saved salary and extra output take to pay it back. */
+/** What automating `m` into `up` costs, and how long the job's extra output takes to pay it back. */
 function automatePayback(sim: Sim, m: MachineEntity, up: LadderStep): { price: number; paybackSeconds: number | null } {
   const price = charges(sim.state) ? (up.price ?? 0) : 0;
   const next = { ...m, type: up.type, approver: up.approver } as MachineEntity;
   if (BUILDINGS[up.type].agent && !next.model) next.model = sim.state.unlockedModels[sim.state.unlockedModels.length - 1];
   const out = (x: MachineEntity) => maxRates(x, sim.state)?.out.code ?? 0;
   const perBlock = revenuePerBlock(sim);
-  const gainPerMinute = salaryOf(m) - salaryOf(next) + (out(next) - out(m)) * perBlock;
+  const gainPerMinute = (out(next) - out(m)) * perBlock;
   return { price, paybackSeconds: price === 0 ? 0 : gainPerMinute > 0 ? (price / gainPerMinute) * 60 : null };
 }
 
@@ -193,24 +209,23 @@ function revenuePerBlock(sim: Sim): number {
 export interface WorkforceView {
   /** share of recent code written by humans, 0..1 */
   humanWork: number;
-  /** humans at work (with a seat), seats supplied, seats wanted */
-  humans: number;
-  seats: number;
-  wanted: number;
-  /** the current pitch's headcount limit, if it has one */
-  maxHumans: number | null;
+  /** developers on the map right now: on belts, waiting in buildings and at work */
+  developers: number;
 }
 
 /** The company's people, for a top-bar meter. */
 export function workforce(sim: Sim): WorkforceView {
-  const h = sim.headcount();
-  return {
-    humanWork: sim.state.stats.humanWork ?? 1,
-    humans: h.seated,
-    seats: h.supply,
-    wanted: h.demand,
-    maxHumans: sim.milestoneProgress()?.maxHumans ?? null,
-  };
+  let developers = 0;
+  const isDev = (k: string) => k === 'junior' || k === 'intermediate' || k === 'senior';
+  for (const e of Object.values(sim.state.entities)) {
+    if (e.type === 'belt') developers += e.item && isDev(e.item.kind) ? 1 : 0;
+    else if (!isLine(e.type)) {
+      const m = e as MachineEntity;
+      for (const list of [m.input, m.working, m.output, m.crew ?? []]) developers += list.filter((i) => isDev(i.kind)).length;
+      developers += (m.shift ?? 0) > 0 ? 1 : 0;
+    }
+  }
+  return { humanWork: sim.state.stats.humanWork ?? 1, developers };
 }
 
 export interface NetworkUsage {
@@ -270,10 +285,7 @@ export interface PortView extends Port {
 export function describePorts(sim: Sim, m: MachineEntity): PortView[] {
   return portsOf(m).map((p) => {
     let connected: boolean;
-    if (p.kind === 'coffee') {
-      const b = sim.entityAt(p.ox, p.oy);
-      connected = b?.type === 'belt' && b.dir === opposite(p.side);
-    } else if (p.kind === 'power' || p.kind === 'compute') {
+    if (p.kind === 'power' || p.kind === 'compute') {
       connected = !!sim.entityAt(p.ox, p.oy, p.kind === 'power' ? 'powerLine' : 'computeLine');
     } else {
       const b = sim.entityAt(p.ox, p.oy);
@@ -305,8 +317,6 @@ export interface BuildingTypeView {
   io?: BuildingIoView;
   /** $ to build one (one cell for belts and lines); a sandbox charges nothing, see `cashView` */
   price: number;
-  /** humans: $ per minute while seated */
-  salary: number;
 }
 
 /**
@@ -329,7 +339,6 @@ export function describeBuildingType(
     supplies: null,
     ports: {},
     price: priceOf(type),
-    salary: isMachineType(type) ? (BUILDINGS[type].salary ?? 0) : 0,
   };
   if (type === 'belt') view.carries = { amount: BELT_TIERS[0]!.capacity, unit: 'items/s' };
   if (type === 'powerLine') view.carries = { amount: POWER_LINE_TIERS[0]!.capacity, unit: 'MW' };
@@ -348,18 +357,17 @@ export function describeBuildingType(
   const def = BUILDINGS[m.type];
   if (def.supplies) view.supplies = { ...def.supplies };
   if (def.agent === 'coder') view.failureRate = getModel(model).defectRate;
-  else if (def.defectRate !== undefined) view.failureRate = def.defectRate;
   for (const p of portsOf(m)) view.ports[p.kind] = (view.ports[p.kind] ?? 0) + 1;
   view.io = ioOf(m, src);
   return view;
 }
 
 export interface IoLine {
-  /** what flows: an item kind, power, compute, a seat, coffee, training progress, ... */
-  what: 'item' | 'coffee' | 'power' | 'compute' | 'seat' | 'training' | 'ship' | 'nothing';
+  /** what flows: an item kind, power, compute, developers for a human job, training progress, ... */
+  what: 'item' | 'crew' | 'power' | 'compute' | 'training' | 'ship' | 'nothing';
   /** item kind, for `item` */
   kind?: ItemKind;
-  /** per minute for items and coffee, MW or tok/s for power and compute, seats for `seat` */
+  /** per minute for items and developers, MW or tok/s for power and compute */
   amount?: number;
   /** where it connects, if through a port */
   port?: PortKind;
@@ -377,9 +385,9 @@ const PORT_WORDS: Record<PortKind, string> = {
   in: 'input port',
   out: 'output port',
   reject: 'reject port',
+  bug: 'bug port',
   power: 'power port',
   compute: 'compute port',
-  coffee: 'coffee port',
 };
 
 const ITEM_WORDS: Record<ItemKind, string> = {
@@ -387,8 +395,12 @@ const ITEM_WORDS: Record<ItemKind, string> = {
   data: 'Data',
   code: 'Code blocks',
   feature: 'Features',
-  ticket: 'Tickets',
+  story: 'User stories',
   coffee: 'Coffee',
+  junior: 'Juniors',
+  intermediate: 'Intermediates',
+  senior: 'Seniors',
+  bug: 'Bugs',
 };
 
 function rate(n: number): string {
@@ -398,7 +410,7 @@ function rate(n: number): string {
 /**
  * Inputs and outputs of a building, at full speed, for the build card, the toolbar and the
  * inspector. `m` is a stand-in or a placed machine: a placed agent with a human approver also needs
- * a seat.
+ * developers.
  */
 function ioOf(m: MachineEntity, src: BlueprintSource): BuildingIoView {
   const def = BUILDINGS[m.type];
@@ -408,10 +420,11 @@ function ioOf(m: MachineEntity, src: BlueprintSource): BuildingIoView {
   const port = (k: PortKind) => ` (${PORT_WORDS[k]})`;
 
   if (def.sink === 'destroy') {
-    needs.push({ what: 'item', port: 'in', text: 'Anything a belt brings, from any side' });
-  } else if (def.input) {
-    const kind = def.input.kind;
-    const others = (def.input.alsoAccepts ?? []).map((k) => ITEM_WORDS[k].toLowerCase());
+    needs.push({ what: 'item', port: 'in', text: 'Anything a belt brings, from any side (bugs need the Won\'t fix policy)' });
+  }
+  for (const slot of def.sink === 'destroy' ? [] : slotsOf(m.type)) {
+    const kind = slot.kind;
+    const others = (slot.alsoAccepts ?? []).map((k) => ITEM_WORDS[k].toLowerCase());
     const name = [ITEM_WORDS[kind], ...others].join(' or ');
     const perMin = rates?.in[kind];
     needs.push({
@@ -419,24 +432,18 @@ function ioOf(m: MachineEntity, src: BlueprintSource): BuildingIoView {
       kind,
       ...(perMin ? { amount: perMin } : {}),
       port: 'in',
-      text: `${name}${perMin ? `: ${rate(perMin)}/min` : ', as many as arrive'}${port('in')}`,
+      text: `${name}${perMin ? `: ${rate(perMin)}/min` : slotPerCycle(m, slot) ? `: ${slotPerCycle(m, slot)} per cycle` : ', as many as arrive'}${port('in')}`,
     });
   }
-  if (hasHuman(m)) {
+  const crew = crewOf(m);
+  if (crew) {
+    const who = crew.accepts.length === 3 ? 'Developers (any level)' : crew.accepts.map((k) => ITEM_WORDS[k as ItemKind]).join(' or ');
+    const perMin = rates?.in.crew ?? 0;
     needs.push({
-      what: 'seat',
-      amount: 1,
-      text: m.approver ? '1 seat from a consultancy, for its human approver' : '1 seat from a consultancy, for the human working here',
-    });
-  }
-  if (drinksCoffee(m.type)) {
-    const perMin = rates?.in.coffee ?? 0;
-    needs.push({
-      what: 'coffee',
-      kind: 'coffee',
+      what: 'crew',
       amount: perMin,
-      port: 'coffee',
-      text: `Coffee: ${rate(perMin)}/min${port('coffee')}. Without it: ${Math.round(HUMANS.tiredSpeed * 100)}% speed`,
+      port: 'in',
+      text: `${who}: ${rate(perMin)}/min, each works ${crew.cycles} cycles${m.approver ? ' as its approver' : ''}${port('in')}`,
     });
   }
   if (needsPower(m.type)) {
@@ -463,6 +470,16 @@ function ioOf(m: MachineEntity, src: BlueprintSource): BuildingIoView {
     });
     if (reviews) makes.push({ what: 'item', kind: def.output, port: 'reject', text: `Defective blocks it catches${port('reject')}` });
   }
+  if (def.writesCode) {
+    const perMin = rates?.out.bug ?? 0;
+    makes.push({
+      what: 'item',
+      kind: 'bug',
+      amount: perMin,
+      port: 'bug',
+      text: `Bugs: about ${rate(perMin)}/min with juniors, fewer with better developers${port('bug')}. Full storage stops it`,
+    });
+  }
   if (def.supplies) {
     const what = def.supplies.unit === 'MW' ? 'power' : 'compute';
     makes.push({
@@ -472,19 +489,12 @@ function ioOf(m: MachineEntity, src: BlueprintSource): BuildingIoView {
       text: `${what === 'power' ? 'Power' : 'Compute'}: ${rate(def.supplies.amount)} ${def.supplies.unit}${port(what)}`,
     });
   }
-  if (def.staffSupply) {
-    makes.push({
-      what: 'seat',
-      amount: def.staffSupply,
-      text: `${def.staffSupply} seats: humans for your desks and approvers, anywhere on the map. No belts needed`,
-    });
-  }
   if (def.labelsTraining) {
     const s = def.labelsTraining / TICKS_PER_SECOND;
     const per = def.input?.perCycle ?? 1;
     makes.push({ what: 'training', text: `Preference data: each ${per} code blocks cut ${rate(s)} s off the running training run` });
   }
-  if (def.sink === 'ship') makes.push({ what: 'ship', text: 'Shipped features: progress towards the next funding round, and valuation' });
+  if (def.sink === 'ship') makes.push({ what: 'ship', text: 'Shipped features: valuation, and cash for upgrades and the next pitch' });
   if (needs.length === 0) needs.push({ what: 'nothing', text: 'Nothing' });
   if (makes.length === 0) makes.push({ what: 'nothing', text: def.sink === 'destroy' ? 'Nothing: it destroys what it gets' : 'Nothing' });
   return { needs, makes };
@@ -534,14 +544,6 @@ export function machineStatus(sim: Sim, id: number): MachineStatus | null {
     };
   }
   const speed = sim.machineSpeed(id);
-  if (speed < 1 && drinksCoffee(m.type) && m.burn <= 0) {
-    return {
-      state: 'slow',
-      message: `${humanName(m.id)} is out of coffee: working at ${Math.round(speed * 100)}%. Belt coffee into the coffee port.`,
-      seconds: 0,
-      alert: false,
-    };
-  }
   if (speed < 1) {
     const short = [
       needsPower(m.type) && (sim.networkOf(id, 'powerLine')?.ratio ?? 0) < 1 ? 'power' : null,
@@ -564,8 +566,8 @@ function stallMessage(sim: Sim, m: MachineEntity, reason: StallReason): string {
       return 'Jammed: a defective block is stuck at its input. Use Clear jam.';
     case 'no-staff':
       return m.approver
-        ? `Waiting for its human approver: no free seat. Build a consultancy, or automate the approver away.`
-        : `Nobody at this desk: every seat is taken. Build a consultancy (${BUILDINGS.consultancy.staffSupply} seats each).`;
+        ? 'Waiting for a human approver: belt developers in with its input, or automate the approver away.'
+        : `Nobody at work: belt ${crewOf(m)!.accepts.length === 3 ? 'developers' : crewOf(m)!.accepts.join(' or ') + 's'} into its input port.`;
     case 'no-power':
       return sim.networkOf(m.id, 'powerLine')
         ? 'No power: its power network has no supply.'
@@ -575,12 +577,17 @@ function stallMessage(sim: Sim, m: MachineEntity, reason: StallReason): string {
         ? 'No compute: its compute network has no supply.'
         : 'No compute: connect a compute line to its compute port.';
     case 'blocked':
-      return m.rejects.length > 0
-        ? 'Rejects blocked: no free belt on its reject port. Run one to a trash.'
-        : 'Output blocked: no free belt on its output port.';
+      if (m.rejects.length > 0) return 'Rejects blocked: no free belt on its reject port. Run one to a trash.';
+      if ((m.bugs?.length ?? 0) >= bugStorage(sim.state))
+        return 'Bug storage full: belt bugs from its bug port to a bug bash (or, with the Won\'t fix policy, a trash).';
+      return 'Output blocked: no free belt on its output port.';
     case 'starved':
       if (def.labelsTraining && !sim.state.training) return 'Waiting for a training run: there is nothing to label for.';
-      return def.input ? `Waiting for input: not enough ${KIND_NAMES[def.input.kind]} arriving.` : 'Waiting for input.';
+      if (!def.input) return 'Waiting for input.';
+      return `Waiting for input: not enough ${slotsOf(m.type)
+        .filter((slot) => m.input.filter((i) => i.kind === slot.kind || slot.alsoAccepts?.includes(i.kind)).length < slotPerCycle(m, slot))
+        .map((slot) => KIND_NAMES[slot.kind])
+        .join(' and ')} arriving.`;
   }
 }
 
@@ -589,8 +596,12 @@ const KIND_NAMES: Record<ItemKind, string> = {
   data: 'data',
   code: 'code blocks',
   feature: 'features',
-  ticket: 'tickets',
+  story: 'user stories',
   coffee: 'coffee',
+  junior: 'developers',
+  intermediate: 'intermediates',
+  senior: 'seniors',
+  bug: 'bugs',
 };
 
 // ------------------------------------------------------------------ funding rounds
@@ -601,10 +612,9 @@ export interface FundingRoundView {
   status: 'closed' | 'current' | 'locked' | 'coming-soon';
   /** the pitch (none for the starting round and rounds coming soon) */
   pitch?: string;
-  /** the term sheet's headcount limit, if it has one */
-  maxHumans?: number;
-  count?: number;
-  target?: number;
+  /** $ to buy the pitch, and the model it needs trained first, if any */
+  price?: number;
+  requiresModel?: ModelId;
   unlocks: readonly string[];
 }
 
@@ -615,14 +625,12 @@ export function fundingRounds(sim: Sim): FundingRoundView[] {
   const rounds: FundingRoundView[] = [{ round: STARTING_ROUND, status: 'closed', unlocks: [] }];
   for (const m of MILESTONES) {
     const closed = st.milestonesReached.includes(m.index);
-    const count = m.afterModel ? (st.stats.shippedSince[m.afterModel] ?? 0) : st.stats.shipped;
     rounds.push({
       round: m.round,
       status: closed ? 'closed' : m === current ? 'current' : 'locked',
       pitch: m.name,
-      ...(m.maxHumans !== undefined ? { maxHumans: m.maxHumans } : {}),
-      count: closed ? m.features : Math.min(count, m.features),
-      target: m.features,
+      price: charges(st) ? m.price : 0,
+      ...(m.requiresModel ? { requiresModel: m.requiresModel } : {}),
       unlocks: m.unlocks,
     });
   }
@@ -786,12 +794,8 @@ export function companyView(sim: Sim): CompanyView {
 export interface CashView {
   /** $ in the bank */
   cash: number;
-  /** $ per minute the seated humans cost */
-  salariesPerMinute: number;
   /** $ the next shipped feature brings in */
   revenuePerFeature: number;
-  /** the bank is empty: humans work unpaid, at tired speed */
-  unpaid: boolean;
   /** $ to start each training run, by research id */
   research: Record<string, number>;
 }
@@ -802,9 +806,7 @@ export function cashView(sim: Sim): CashView | null {
   if (!charges(st)) return null;
   return {
     cash: st.company.cash,
-    salariesPerMinute: sim.payroll(),
     revenuePerFeature: featureValue(st) * CASH.revenueShare,
-    unpaid: unpaid(st),
     research: Object.fromEntries(RESEARCH.map((r) => [r.id, researchPrice(r.id)])),
   };
 }
@@ -837,4 +839,95 @@ export function growthView(sim: Sim): GrowthPoint[] {
 /** Benchmarks of every closed funding round, oldest first. */
 export function benchmarks(sim: Sim): readonly Benchmark[] {
   return sim.state.company.benchmarks;
+}
+
+// ------------------------------------------------------------------ research: upgrades, pitch, training
+
+export interface UpgradeView {
+  id: string;
+  name: string;
+  summary: string;
+  /** $ (0 in a sandbox) */
+  price: number;
+  /** the round that opens it */
+  round: string;
+  /** bought · available: its round is open · locked: a later round */
+  status: 'owned' | 'available' | 'locked';
+  /** available and the bank can pay for it */
+  affordable: boolean;
+}
+
+export interface PitchView {
+  round: string;
+  name: string;
+  /** $ (0 in a sandbox) */
+  price: number;
+  requiresModel: ModelId | null;
+  /** the model it needs is trained (or it needs none) */
+  modelReady: boolean;
+  /** model ready and the bank can pay for it */
+  affordable: boolean;
+  unlocks: readonly string[];
+}
+
+export interface TrainingView {
+  /** the run's name and the model it unlocks */
+  name: string;
+  model: ModelId;
+  /** 0..1 */
+  progress: number;
+  /** game seconds left at the current compute supply, or null while it gets none */
+  secondsLeft: number | null;
+}
+
+export interface ResearchView {
+  /** $ in the bank (null in a sandbox: everything is free) */
+  cash: number | null;
+  /** every upgrade, in table order */
+  upgrades: UpgradeView[];
+  /** the next round's pitch, or null when every round is closed */
+  pitch: PitchView | null;
+  /** the model training track (Ivan, 2026-12-19): the run in progress, if any */
+  training: TrainingView | null;
+}
+
+/** Everything the Research view shows: the upgrade shop, the next pitch, and the training run's progress. */
+export function researchView(sim: Sim): ResearchView {
+  const st = sim.state;
+  const paying = charges(st);
+  const cash = paying ? st.company.cash : null;
+  const canPay = (price: number) => !paying || st.company.cash >= price;
+  const roundOf = (index: number) =>
+    index === 0 ? STARTING_ROUND : (MILESTONES.find((m) => m.index === index)?.round ?? `Round ${index}`);
+  const upgrades: UpgradeView[] = UPGRADES.map((u) => {
+    const status = ownsUpgrade(st, u.id) ? 'owned' : upgradeAvailable(st, u) ? 'available' : 'locked';
+    const price = paying ? u.price : 0;
+    return { id: u.id, name: u.name, summary: u.summary, price, round: roundOf(u.requiresMilestone), status, affordable: status === 'available' && canPay(price) };
+  });
+  const next = nextPitch(st);
+  const pitch: PitchView | null = next
+    ? {
+        round: next.round,
+        name: next.name,
+        price: paying ? next.price : 0,
+        requiresModel: next.requiresModel ?? null,
+        modelReady: pitchModelReady(st, next),
+        affordable: pitchModelReady(st, next) && canPay(paying ? next.price : 0),
+        unlocks: next.unlocks,
+      }
+    : null;
+  let training: TrainingView | null = null;
+  const t = st.training;
+  if (t) {
+    const r = RESEARCH.find((x) => x.id === t.research)!;
+    const net = sim.computeNetworkAt(t.x, t.y);
+    const ratio = net?.ratio ?? 0;
+    training = {
+      name: r.name,
+      model: r.unlocksModel,
+      progress: Math.min(1, t.progress / r.ticks),
+      secondsLeft: ratio > 0 ? (r.ticks - t.progress) / ratio / TICKS_PER_SECOND : null,
+    };
+  }
+  return { cash, upgrades, pitch, training };
 }

@@ -1,8 +1,9 @@
-/** The window over the map: funding rounds, growth or the model designer. Rebuilt only when what it shows changes. */
+/** The window over the map: funding rounds, research, growth or the model designer. Rebuilt only when what it shows changes. */
 import type { Controller } from '../controller';
 import { designerClick, designerContext, designerHtml, designerPaint } from './designer';
 import { $ } from './format';
 import { growthHtml } from './growth';
+import { researchClick, researchHtml } from './research';
 import { roundsHtml } from './rounds';
 
 export function mountOverlay(ctl: Controller): () => void {
@@ -13,6 +14,7 @@ export function mountOverlay(ctl: Controller): () => void {
     if (t === el || t.closest('[data-close]')) return ctl.closeOverlay();
     const o = ctl.overlay;
     if (o?.kind === 'designer') designerClick(ctl, o.model, t);
+    else if (o?.kind === 'research') researchClick(ctl, t);
   });
   // Tap or drag across blueprint cells to lay pieces and cables, like dragging a line on the map.
   let painting: string | null = null;
@@ -48,7 +50,7 @@ export function mountOverlay(ctl: Controller): () => void {
 
   return () => {
     const o = ctl.overlay;
-    const html = !o ? '' : o.kind === 'rounds' ? roundsHtml(ctl) : o.kind === 'growth' ? growthHtml(ctl) : designerHtml(ctl, o.model);
+    const html = !o ? '' : o.kind === 'rounds' ? roundsHtml(ctl) : o.kind === 'growth' ? growthHtml(ctl) : o.kind === 'research' ? researchHtml(ctl) : designerHtml(ctl, o.model);
     el.hidden = !o;
     if (html !== shown) {
       patch(el, `<div class="modalbox">${html}</div>`);

@@ -3,6 +3,7 @@ import {
   Sim,
   TICKS_PER_SECOND,
   basicLineActions,
+  garageLineActions,
   sizeOf,
   type Action,
   type Dir,
@@ -59,7 +60,7 @@ export class Controller {
   grab: { x: number; y: number; dx: number; dy: number } | null = null;
   log: SimEvent[] = [];
   /** Which window is open over the map, if any. */
-  overlay: { kind: 'rounds' } | { kind: 'growth' } | { kind: 'designer'; model: ModelId } | null = null;
+  overlay: { kind: 'rounds' } | { kind: 'growth' } | { kind: 'research' } | { kind: 'designer'; model: ModelId } | null = null;
   /** model designer: the piece the next tap places (null: tap removes) */
   designerPiece: string | null = 'cable';
   private lastTap: { x: number; y: number; at: number } | null = null;
@@ -138,7 +139,7 @@ export class Controller {
     this.sim = Sim.create(Date.now() >>> 0, { tutorial: true });
     this.log = [];
     this.overlay = null;
-    this.say('New game. A garage, a backlog and some humans. Hire a consultancy first.');
+    this.say('New game. A garage and a dream. Build a university and a product owner, then an office to turn them into code.');
   }
 
   loadSampleLine(): void {
@@ -148,6 +149,16 @@ export class Controller {
     this.log = [];
     this.overlay = null;
     this.say('Loaded the sample line from the design doc (coal → power, data → coder → reviewer → assembler → Ship it).');
+  }
+
+  /** The people-run garage chain (university, product owner, office, bug bash, Ship it) in a sandbox. */
+  loadGarageLine(): void {
+    this.sim = Sim.create(42);
+    for (const a of garageLineActions()) this.sim.queue(a);
+    this.sim.applyPending();
+    this.log = [];
+    this.overlay = null;
+    this.say('Loaded the garage line: university and product owner feed an office; its bugs go to a bug bash that trains intermediates.');
   }
 
   skipTutorial(): void {

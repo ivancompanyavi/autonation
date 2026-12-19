@@ -1,15 +1,12 @@
 /**
- * Cash (Design doc: "Costs"): what buildings, automation and training runs cost, the salaries
- * humans draw every tick, and what shipping and closing rounds bring in. Only campaign games
- * charge; a sandbox builds for free. Running out of cash never ends the game: humans keep
- * working unpaid, at tired speed, until revenue comes in again.
+ * Cash (Design doc: "Costs"): what buildings, automation, upgrades, pitches and training runs
+ * cost, and what shipping and closing rounds bring in. People cost nothing to run (Ivan,
+ * 2026-12-19). Only campaign games charge; a sandbox builds for free.
  */
-import { BUILDINGS, CASH, CONNECTIONS, HUMANS, RESEARCH, TICKS_PER_SECOND } from './config';
-import { entityName, hasHuman, isMachineType } from './entities';
-import type { EntityType, GameState, MachineEntity } from './types';
+import { BUILDINGS, CONNECTIONS, RESEARCH } from './config';
+import { entityName, isMachineType } from './entities';
+import type { EntityType, GameState } from './types';
 import type { World } from './world';
-
-const TICKS_PER_MINUTE = TICKS_PER_SECOND * 60;
 
 /** Whether this game charges for things: campaign games do, sandboxes don't. */
 export function charges(state: GameState): boolean {
@@ -59,34 +56,3 @@ export function payToBuild(w: World, type: EntityType): number | null {
 export function refund(w: World, amount: number): void {
   if (charges(w.state) && amount > 0) w.state.company.cash += amount;
 }
-
-/** $ per minute the person at `m` costs while seated (0 for machines with no human). */
-export function salaryOf(m: Pick<MachineEntity, 'type' | 'approver'>): number {
-  if (!hasHuman(m)) return 0;
-  return (BUILDINGS[m.type].salary ?? 0) + (m.approver ? CASH.approverSalary : 0);
-}
-
-/** $ per minute all seated humans cost right now. */
-export function payroll(w: World): number {
-  if (!charges(w.state)) return 0;
-  const seated = w.staffing().seated;
-  let total = 0;
-  for (const m of w.layout().machines) if (seated.has(m.id)) total += salaryOf(m);
-  return total;
-}
-
-/** End of stage 5: pay this tick's share of the salaries; the bank never goes below zero. */
-export function paySalaries(w: World): void {
-  const perMinute = payroll(w);
-  if (perMinute <= 0) return;
-  const c = w.state.company;
-  c.cash = Math.max(0, c.cash - perMinute / TICKS_PER_MINUTE);
-}
-
-/** Campaign with an empty bank: humans work unpaid, at tired speed. */
-export function unpaid(state: GameState): boolean {
-  return charges(state) && state.company.cash <= 0;
-}
-
-/** Speed cap for humans while they are unpaid. */
-export const UNPAID_SPEED = HUMANS.tiredSpeed;

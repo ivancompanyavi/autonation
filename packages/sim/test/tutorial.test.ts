@@ -28,7 +28,7 @@ describe('tutorial', () => {
     expect(view.step).toBe(1);
     expect(view.total).toBe(TUTORIAL.length);
     expect(view.speaker).toBe(NARRATOR_VOICES[0]);
-    expect(view.objective).toMatch(/consultancy/i);
+    expect(view.objective).toMatch(/university/i);
   });
 
   it('placing a locked building is refused, and the ghost says why', () => {
@@ -46,32 +46,40 @@ describe('tutorial', () => {
     expect(sim.canPlace('coder', 5, 5).ok).toBe(true);
   });
 
-  it('the first hand-written code block finishes step 1: coffee unlocks and the narrator speaks', () => {
+  it('the first hand-written code block finishes step 1: the assembler unlocks and the narrator speaks', () => {
     const sim = Sim.create(42, { tutorial: true });
-    for (const a of garageLineActions()) sim.queue(a); // only the consultancy, ticket board, desks and belts are allowed
+    for (const a of garageLineActions()) sim.queue(a); // only the university, product owner, office and belts are allowed
     sim.applyPending();
-    expect(sim.entityAt(GARAGE_LINE.coffeeA.x, GARAGE_LINE.coffeeA.y)).toBeUndefined();
-    const events = run(sim, 400);
+    expect(sim.entityAt(GARAGE_LINE.assembler.x, GARAGE_LINE.assembler.y)).toBeUndefined();
+    const events = run(sim, 600);
     expect(tutorialView(sim)!.step).toBe(2);
-    expect(sim.buildableTypes()).toContain('coffeeMachine');
+    expect(sim.buildableTypes()).toContain('assembler');
     const said = narrations(events);
     expect(said).toHaveLength(1);
     expect(said[0]!.text).toBe(TUTORIAL[1]!.narration.text);
     expect(said[0]!.speaker).toBe(NARRATOR_VOICES[TUTORIAL[1]!.narration.voice]);
   });
 
-  it('building as each step unlocks, without a reviewer, gets a player to the reviewer step', () => {
+  it('a campaign player who builds as each step unlocks can afford every step up to the Seed pitch', () => {
     const sim = Sim.create(42, { tutorial: true });
-    for (let round = 0; round < 20 && sim.state.tutorial.step < 3; round++) {
-      for (const a of garageLineActions({ reviewer: false })) sim.queue(a); // locked ones are refused
+    const goal = () => TUTORIAL[sim.state.tutorial.step]?.goal;
+    for (let round = 0; round < 40 && goal() !== 'seed'; round++) {
+      if (goal() === 'bugs' && !sim.state.upgrades!.includes('mentoring')) sim.queue({ kind: 'buy', upgrade: 'mentoring' });
+      for (const a of garageLineActions()) sim.queue(a); // locked or unaffordable ones are refused
       sim.run(400);
     }
-    expect(TUTORIAL[sim.state.tutorial.step]!.goal).toBe('review');
+    expect(goal()).toBe('seed');
     expect(sim.state.stats.shipped).toBeGreaterThan(0);
-    expect(sim.buildableTypes()).toEqual(expect.arrayContaining(['seniorDesk', 'trash']));
+    expect(sim.state.upgrades).toContain('mentoring');
+    expect(sim.state.company.cash).toBeGreaterThanOrEqual(0);
+    expect(sim.buildableTypes()).toEqual(expect.arrayContaining(['bugBash', 'trash', 'coffeeMachine']));
     // No AI and no power in the Garage.
     expect(sim.buildableTypes()).not.toContain('coder');
     expect(sim.buildableTypes()).not.toContain('generator');
+    // Shipping keeps paying: the Seed pitch is a matter of time (and more offices).
+    const cash = sim.state.company.cash;
+    sim.run(2400);
+    expect(sim.state.company.cash).toBeGreaterThan(cash);
   });
 
   it('a working Garage passes every step in order, then onboarding ends with the Seed round', () => {
@@ -80,6 +88,7 @@ describe('tutorial', () => {
     const seen: number[] = [];
     let events: SimEvent[] = [];
     for (let t = 0; t < 8000 && !sim.state.tutorial.done; t++) {
+      if (TUTORIAL[sim.state.tutorial.step]?.goal === 'seed') sim.queue({ kind: 'pitch' });
       events = events.concat(sim.step());
       const step = sim.state.tutorial.step;
       if (seen[seen.length - 1] !== step) seen.push(step);
@@ -103,8 +112,8 @@ describe('tutorial', () => {
 
   it('closing a funding round makes the narrator speak, in that round\'s voice', () => {
     const sim = basicLine({ seed: 42 });
-    let events: SimEvent[] = [];
-    for (let t = 0; t < 6000 && !sim.state.milestonesReached.includes(1); t++) events = events.concat(sim.step());
+    sim.queue({ kind: 'pitch' });
+    const events = sim.run(1);
     const said = narrations(events);
     expect(said.map((e) => e.text)).toContain(MILESTONES[0]!.narration!.text);
     expect(said.find((e) => e.text === MILESTONES[0]!.narration!.text)!.speaker).toBe(
@@ -118,7 +127,10 @@ describe('tutorial', () => {
     const events = sim.applyPending();
     expect(sim.state.tutorial.done).toBe(true);
     expect(tutorialView(sim)).toBeNull();
-    expect(sim.canPlace('seniorDesk', 5, 5).ok).toBe(true);
+    expect(sim.canPlace('office', 5, 5).ok).toBe(true);
+    expect(sim.canPlace('coffeeMachine', 5, 5).ok).toBe(true);
+    // The bug bash waits for its upgrade, AI for the funding rounds.
+    expect(sim.canPlace('bugBash', 5, 5).ok).toBe(false);
     expect(sim.canPlace('reviewer', 5, 5).ok).toBe(false);
     expect(narrations(events)).toHaveLength(1);
   });

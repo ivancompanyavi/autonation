@@ -403,19 +403,41 @@ export function approver(g: G, x: number, y: number, size: number, seed: number,
   g.fillStyle(0x2fb45a, 1).fillRect(hx - 2, hy + r + 1 - bob, 4, 2.2);
 }
 
-/** Consultancy: a face in a suit and tie. */
-export function tie(g: G, cx: number, ty: number, s: number, seed: number): void {
-  const pts: sk.Pt[] = [[cx - 2.5 * s, ty], [cx + 2.5 * s, ty], [cx + 1.5 * s, ty + 3 * s], [cx + 3 * s, ty + 11 * s], [cx, ty + 14 * s], [cx - 3 * s, ty + 11 * s], [cx - 1.5 * s, ty + 3 * s]];
-  sk.blob(g, pts, seed, RED_INK, 1, 0.3);
-  sk.polyline(g, pts, seed + 1, { width: 1, color: INK, rough: 0.3, passes: 1 }, true);
+/** University: a graduation cap. */
+export function gradCap(g: G, cx: number, by: number, s: number, seed: number): void {
+  const top: sk.Pt[] = [[cx - 12 * s, by - 4 * s], [cx, by - 9 * s], [cx + 12 * s, by - 4 * s], [cx, by + 1 * s]];
+  sk.blob(g, top, seed, INK, 1, 0.3);
+  sk.polyline(g, top, seed + 1, { width: 1, color: INK, rough: 0.3, passes: 1 }, true);
+  curve(g, [[cx + 9 * s, by - 4 * s], [cx + 10 * s, by + 2 * s], [cx + 11 * s, by + 5 * s]], 1.2, 0xe0a800);
 }
 
-/** Ticket board: a hat of sticky tickets. */
-export function ticketHat(g: G, cx: number, by: number, s: number, seed: number): void {
+/** Product owner: a hat of sticky user stories. */
+export function storyHat(g: G, cx: number, by: number, s: number, seed: number): void {
   const colors = [0xfff07a, 0x9fd4ff, 0xff9fc8];
   for (let i = 0; i < 3; i++) {
     const x = cx - 10 * s + i * 7 * s, y = by - 8 * s + (i % 2) * 2 * s;
     sk.blob(g, [[x, y], [x + 6 * s, y], [x + 6 * s, y + 6 * s], [x, y + 6 * s]], seed + i, colors[i]!, 1, 0.3);
     sk.rect(g, x, y, 6 * s, 6 * s, seed + 10 + i, { width: 0.8, color: INK, rough: 0.3, passes: 1 });
+  }
+}
+
+/** Hackathon: a slice of pizza worn as a hat. */
+export function pizzaHat(g: G, cx: number, by: number, s: number, seed: number): void {
+  const pts: sk.Pt[] = [[cx - 9 * s, by - 9 * s], [cx + 9 * s, by - 9 * s], [cx, by + 1 * s]];
+  sk.blob(g, pts, seed, 0xffd27a, 1, 0.3);
+  sk.polyline(g, pts, seed + 1, { width: 1, color: INK, rough: 0.3, passes: 1 }, true);
+  for (const [px, py] of [[-3, -6], [3, -6], [0, -3]] as const) g.fillStyle(RED_INK, 1).fillCircle(cx + px * s, by + py * s, 1.4 * s);
+}
+
+/** Bugs: little green beetles crawling in the top-right corner; `fill` 0..1 is how many. */
+export function bugs(g: G, x: number, y: number, size: number, seed: number, fill: number, t: number): void {
+  const n = Math.max(1, Math.min(4, Math.ceil(fill * 4)));
+  for (let i = 0; i < n; i++) {
+    const bx = x + size * (0.72 + (i % 2) * 0.14) + Math.sin(t / 400 + seed + i) * 0.8;
+    const by = y + size * (0.12 + Math.floor(i / 2) * 0.14);
+    g.fillStyle(0x2f8f3a, 1).fillEllipse(bx, by, 4, 5);
+    g.lineStyle(0.6, INK, 1).strokeEllipse(bx, by, 4, 5);
+    curve(g, [[bx - 2.5, by - 1], [bx + 2.5, by + 1]], 0.5);
+    curve(g, [[bx + 2.5, by - 1], [bx - 2.5, by + 1]], 0.5);
   }
 }

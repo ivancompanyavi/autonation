@@ -17,7 +17,8 @@ export {
 } from './scenarios';
 export { FlowRates, maxRates, slowestLink, TICKS_PER_MINUTE, type LinkView, type Rates } from './rates';
 export { featureValue, hypeMultiple } from './company';
-export { money, priceOf, salaryOf } from './cash';
+export { money, priceOf } from './cash';
+export { ownsUpgrade, upgradeSpeed, bugStorage, trashTakesBugs } from './upgrades';
 export {
   describeMachine,
   machineStatus,
@@ -56,6 +57,11 @@ export {
   workforce,
   type WorkforceView,
   type HumanView,
+  researchView,
+  type ResearchView,
+  type UpgradeView,
+  type PitchView,
+  type TrainingView,
 } from './inspect';
 export { humanName, ladderPosition } from './humans';
 export { isUnlocked, unlockedTypes } from './tutorial';

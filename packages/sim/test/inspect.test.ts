@@ -17,7 +17,9 @@ describe('inspector views', () => {
 
   it('reports network usage, including a training run and its shortfall', () => {
     const sim = basicLine({ seed: 42 });
-    for (let i = 0; i < 16_000 && !sim.state.milestonesReached.includes(2); i++) sim.step();
+    sim.queue({ kind: 'pitch' });
+    sim.queue({ kind: 'pitch' });
+    sim.run(300); // the generators need their first coal
     sim.queue({ kind: 'startTraining', research: 'train-2.0', ...BASIC_LINE.computeCell });
     sim.run(5);
     const net = sim.computeNetworkAt(BASIC_LINE.computeCell.x, BASIC_LINE.computeCell.y)!;

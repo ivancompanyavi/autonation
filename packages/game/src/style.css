@@ -138,6 +138,16 @@ ol.rounds { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-d
 .round .pitch { margin-top: 3px; }
 .round .pitch .num { float: right; font-variant-numeric: tabular-nums; }
 .round .unlocks { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.pitchbox, .trainbox { border: 1px solid var(--accent); border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+.pitchbox .unlocks { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.trainbox .bar, .pitchbox .bar { margin-top: 6px; }
+ul.upgrades { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.upgrade { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+.upgrade.locked { opacity: 0.6; }
+.upgrade.owned { opacity: 0.8; }
+.upgrade button { white-space: nowrap; }
+.tbar { display: inline-block; width: 60px; height: 7px; border: 1px solid currentColor; border-radius: 3px; vertical-align: middle; overflow: hidden; }
+.tbar > span { display: block; height: 100%; background: var(--accent); }
 .designer { display: grid; grid-template-columns: 150px minmax(0, 1fr) 210px; gap: 14px; margin-top: 8px; }
 .palette { display: flex; flex-direction: column; gap: 4px; }
 .palette button .muted { float: right; margin-left: 6px; }

@@ -2,18 +2,17 @@
  * The public face of the simulation. Game rules live in the modules it calls:
  * `actions.ts`, `move.ts` and `undo.ts` for player actions, `stages/*` for the tick.
  */
-import { CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, RESEARCH, STARTING_MODELS, type ModelId } from './config';
+import { BUILDINGS, CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, RESEARCH, STARTING_MODELS, type ModelId } from './config';
 import { applyAction, canPlace } from './actions';
 import { isLine } from './entities';
 import { canMove, entitiesInRect } from './move';
 import { stageBelts } from './stages/belts';
-import { humansAtWork, stageConsumption } from './stages/consumption';
+import { stageConsumption } from './stages/consumption';
 import { stageGeneration } from './stages/generation';
 import { stageMachines } from './stages/machines';
 import { stageNetworks } from './stages/networks';
 import type { Action, Entity, EntityType, GameState, LineType, MachineEntity } from './types';
 import { newCompany } from './company';
-import { payroll } from './cash';
 import { finishedTutorial, newTutorial, unlockedTypes } from './tutorial';
 import { UNDOABLE, UndoHistory } from './undo';
 import { World, type NetworkInfo, type SimEvent } from './world';
@@ -34,6 +33,7 @@ export function createState(seed: number, width = MAP_WIDTH, height = MAP_HEIGHT
     completedResearch: [],
     training: null,
     milestonesReached: [],
+    upgrades: [],
     blueprints: {},
     tutorial: finishedTutorial(),
     stats: {
@@ -81,6 +81,8 @@ export class Sim {
     state.tutorial ??= finishedTutorial(); // saves from before the tutorial
     state.company ??= newCompany(state); // saves from before valuation and growth
     state.company.cash ??= CASH.start; // saves from before cash
+    state.upgrades ??= []; // saves from before the Research view
+    dropRetiredBuildings(state); // saves from before the people-based Garage
     return new Sim(state);
   }
 
@@ -214,46 +216,27 @@ export class Sim {
   }
 
   /**
-   * The pitch of the next funding round to close, or null when every round in this build is closed.
-   * `maxHumans` is the term sheet's headcount limit, if it has one; `humans` is how many work now.
+   * The pitch of the next funding round to close, or null when every round in this build is closed:
+   * its price, and the model it needs trained first, if any.
    */
   milestoneProgress(): {
     index: number;
     round: string;
     name: string;
-    count: number;
-    target: number;
-    maxHumans?: number;
-    humans: number;
+    price: number;
+    requiresModel?: ModelId;
+    modelReady: boolean;
   } | null {
     const next = MILESTONES.find((m) => !this.state.milestonesReached.includes(m.index));
     if (!next) return null;
-    const count = next.afterModel ? (this.state.stats.shippedSince[next.afterModel] ?? 0) : this.state.stats.shipped;
     return {
       index: next.index,
       round: next.round,
       name: next.name,
-      count,
-      target: next.features,
-      ...(next.maxHumans !== undefined ? { maxHumans: next.maxHumans } : {}),
-      humans: humansAtWork(this.w),
+      price: next.price,
+      ...(next.requiresModel ? { requiresModel: next.requiresModel } : {}),
+      modelReady: !next.requiresModel || this.state.unlockedModels.includes(next.requiresModel),
     };
-  }
-
-  /** Whether the human at machine `id` has a seat this tick. */
-  isSeated(id: number): boolean {
-    return this.w.staffing().seated.has(id);
-  }
-
-  /** Seats at desks: how many the consultancies supply, how many the map wants, how many are filled. */
-  headcount(): { supply: number; demand: number; seated: number } {
-    const s = this.w.staffing();
-    return { supply: s.supply, demand: s.demand, seated: s.seated.size };
-  }
-
-  /** $ per minute the seated humans cost right now (0 in a sandbox). */
-  payroll(): number {
-    return payroll(this.w);
   }
 
   availableResearch(): string[] {
@@ -264,5 +247,17 @@ export class Sim {
 
   isComplete(): boolean {
     return MILESTONES.every((m) => this.state.milestonesReached.includes(m.index));
+  }
+}
+
+/**
+ * Old saves may hold buildings this build no longer has (the consultancy, ticket board and
+ * developer desk made way for universities, product owners and offices), and items of kinds it
+ * no longer has. Drop them, so the save still loads.
+ */
+function dropRetiredBuildings(state: GameState): void {
+  for (const [id, e] of Object.entries(state.entities)) {
+    if (e.type !== 'belt' && !isLine(e.type) && !(e.type in BUILDINGS)) delete state.entities[id];
+    else if (e.type === 'belt' && e.item && (e.item.kind as string) === 'ticket') e.item.kind = 'story';
   }
 }

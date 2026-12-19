@@ -17,10 +17,12 @@ export const COLORS: Record<string, number> = {
   assembler: 0xfff07a,
   shipIt: 0x7fe0b5,
   trash: 0xd9cbbd,
-  consultancy: 0xb7c4d6,
+  university: 0xb7c4d6,
+  productOwner: 0xf5e6a8,
+  office: 0xa8d8ea,
+  bugBash: 0xc8e6a0,
+  hackathon: 0xffc6a8,
   coffeeMachine: 0xd8b48a,
-  ticketBoard: 0xf5e6a8,
-  devDesk: 0xa8d8ea,
   copilotDesk: 0xb9d7ff,
   seniorDesk: 0xe6c8f2,
   labelDesk: 0xffd1a8,
@@ -36,10 +38,12 @@ export const LABELS: Record<string, string> = {
   assembler: 'Assembler',
   shipIt: 'Ship it',
   trash: 'Trash',
-  consultancy: 'Consultancy',
+  university: 'University',
+  productOwner: 'Product owner',
+  office: '',
+  bugBash: 'Bug bash',
+  hackathon: 'Hackathon',
   coffeeMachine: 'Coffee',
-  ticketBoard: 'Tickets',
-  devDesk: '',
   copilotDesk: '',
   seniorDesk: '',
   labelDesk: '',
@@ -54,7 +58,7 @@ export const POWER_COLOR = 0xffd92e;
 export const COMPUTE_COLOR = BLUE_INK;
 /** Power and compute lines are drawn off-centre so both fit in one cell. */
 export const LINE_OFFSET = { powerLine: -5, computeLine: 5 } as const;
-export const PORT_COLORS = { in: PENCIL, out: INK, reject: RED_INK, power: 0xe0a800, compute: COMPUTE_COLOR, coffee: 0x6b4226 } as const;
+export const PORT_COLORS = { in: PENCIL, out: INK, reject: RED_INK, power: 0xe0a800, compute: COMPUTE_COLOR, bug: 0x2f8f3a } as const;
 export const isCablePort = (p: PortView) => p.kind === 'power' || p.kind === 'compute';
 
 const portSeed = (p: PortView) => seedOf(p.x, p.y, p.side, p.kind.length);
@@ -75,7 +79,7 @@ export function itemPort(g: Phaser.GameObjects.Graphics, p: PortView): void {
   sk.line(g, ex - px * w + fx * 3, ey - py * w + fy * 3, ex + px * w + fx * 3, ey + py * w + fy * 3, seed, { width: 1.2, color: PENCIL, alpha: 0.5 * alpha, passes: 1 });
   // Arrowhead: filled ink triangle with a sketchy outline.
   const s = 5.5;
-  const into = p.kind === 'in' || p.kind === 'coffee';
+  const into = p.kind === 'in';
   const dir = into ? -1 : 1;
   const tipX = ex + fx * dir * s * 0.9, tipY = ey + fy * dir * s * 0.9;
   const baseX = ex - fx * dir * s * 0.7, baseY = ey - fy * dir * s * 0.7;

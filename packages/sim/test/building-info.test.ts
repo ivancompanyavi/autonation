@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDINGS, PLACEABLE, buildingIo, describeBuildingType, getModel, machineIo, Sim } from '../src/index';
+import { BUILDINGS, DEVELOPERS, PLACEABLE, buildingIo, describeBuildingType, getModel, machineIo, Sim } from '../src/index';
 
 describe('describeBuildingType', () => {
   it('describes every placeable type', () => {
@@ -67,18 +67,22 @@ describe('buildingIo: what every building needs and makes', () => {
     }
   });
 
-  it('a consultancy needs nothing and makes seats for desks', () => {
-    const io = buildingIo('consultancy');
+  it('a university needs nothing and makes juniors', () => {
+    const io = buildingIo('university');
     expect(io.needs).toEqual([{ what: 'nothing', text: 'Nothing' }]);
-    expect(io.makes[0]).toMatchObject({ what: 'seat', amount: BUILDINGS.consultancy.staffSupply });
+    expect(io.makes[0]).toMatchObject({ what: 'item', kind: 'junior', amount: (60 * 20) / BUILDINGS.university.cycleTicks });
   });
 
-  it('a developer desk needs tickets, a seat and coffee, and makes code blocks', () => {
-    const io = buildingIo('devDesk');
-    expect(io.needs.map((l) => l.what)).toEqual(['item', 'seat', 'coffee']);
-    expect(io.needs[0]).toMatchObject({ kind: 'ticket', amount: (60 * 20) / BUILDINGS.devDesk.cycleTicks, port: 'in' });
-    expect(io.needs[2]!.port).toBe('coffee');
-    expect(io.makes).toEqual([expect.objectContaining({ kind: 'code', port: 'out' })]);
+  it('an office needs a developer and a user story, and makes code blocks and bugs', () => {
+    const io = buildingIo('office');
+    expect(io.needs.map((l) => l.kind)).toEqual(['junior', 'story']);
+    expect(io.needs[0]).toMatchObject({ amount: (60 * 20) / DEVELOPERS.junior.cycleTicks, port: 'in' });
+    expect(io.needs[0]!.text).toContain('Juniors or intermediates or seniors');
+    expect(io.makes.map((l) => [l.kind, l.port])).toEqual([
+      ['code', 'out'],
+      ['bug', 'bug'],
+    ]);
+    expect(io.makes[1]!.amount).toBeCloseTo(((60 * 20) / DEVELOPERS.junior.cycleTicks) * DEVELOPERS.junior.bugRate);
   });
 
   it('power and compute come from the config and the model', () => {
@@ -86,7 +90,7 @@ describe('buildingIo: what every building needs and makes', () => {
     expect(buildingIo('server').needs[0]).toMatchObject({ what: 'power', amount: BUILDINGS.server.power });
     const coder = buildingIo('coder', '2.0');
     expect(coder.needs.find((l) => l.what === 'compute')!.amount).toBe(getModel('2.0').coder.compute);
-    expect(coder.needs[0]!.text).toContain('Data or tickets');
+    expect(coder.needs[0]!.text).toContain('Data or user stories');
   });
 
   it('reviewers send defective blocks out a reject port; labelling desks need a training run', () => {
@@ -98,15 +102,15 @@ describe('buildingIo: what every building needs and makes', () => {
     expect(buildingIo('shipIt').makes[0]!.what).toBe('ship');
   });
 
-  it('placed buildings: a desk needs a seat, an agent without an approver does not', () => {
+  it('placed buildings: a human job needs developers as its crew, an agent without an approver does not', () => {
     const sim = Sim.create(1);
-    sim.queue({ kind: 'place', type: 'devDesk', x: 5, y: 5 });
+    sim.queue({ kind: 'place', type: 'seniorDesk', x: 5, y: 5 });
     sim.applyPending();
     const id = sim.entityAt(5, 5)!.id;
-    expect(machineIo(sim, id)!.needs.some((l) => l.what === 'seat')).toBe(true);
+    expect(machineIo(sim, id)!.needs.find((l) => l.what === 'crew')!.text).toMatch(/^Seniors: .* each works 10 cycles/);
     sim.queue({ kind: 'place', type: 'coder', x: 8, y: 8 });
     sim.applyPending();
-    expect(machineIo(sim, sim.entityAt(8, 8)!.id)!.needs.some((l) => l.what === 'seat')).toBe(false);
+    expect(machineIo(sim, sim.entityAt(8, 8)!.id)!.needs.some((l) => l.what === 'crew')).toBe(false);
     expect(machineIo(sim, sim.entityAt(0, 0)?.id ?? -1)).toBeNull();
   });
 });

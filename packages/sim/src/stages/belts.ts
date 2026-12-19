@@ -1,7 +1,9 @@
 /** Stage 3: belts move items, and deliver them to machines at their input ports. */
-import { BELT_TIERS, BUILDINGS, FAKE_GREEN_NARRATION, HUMANS } from '../config';
+import { BELT_TIERS, BUILDINGS, FAKE_GREEN_NARRATION } from '../config';
 import { narrateOnce } from '../tutorial';
-import { acceptsKind, inputCapacity } from '../entities';
+import { acceptsKind, slotCapacity, slotFor, slotTakes } from '../entities';
+import { acceptCrew, crewTakes } from '../humans';
+import { trashTakesBugs } from '../upgrades';
 import { DX, DY, opposite } from '../grid';
 import type { Layout } from '../layout';
 import type { BeltEntity, Item, MachineEntity } from '../types';
@@ -39,12 +41,12 @@ export function advanceBelt(w: World, b: BeltEntity, layout: Layout, visited: Se
     return;
   }
   const m = target as MachineEntity;
-  // Only a belt on the outside cell of an input (or coffee) port, pointing into it, delivers.
+  // Only a belt on the outside cell of an input port, pointing into it, delivers.
   const port = layout.ports
     .get(m.id)!
-    .find((p) => (p.kind === 'in' || p.kind === 'coffee') && p.ox === b.x && p.oy === b.y && b.dir === opposite(p.side));
+    .find((p) => p.kind === 'in' && p.ox === b.x && p.oy === b.y && b.dir === opposite(p.side));
   if (!port) return;
-  if (port.kind === 'coffee' ? acceptCoffee(m, b.item) : accept(w, m, b.item)) {
+  if (accept(w, m, b.item)) {
     w.count(m, 'in', b.item.kind);
     b.item = null;
     b.progress = 0;
@@ -56,9 +58,13 @@ export function advanceBelt(w: World, b: BeltEntity, layout: Layout, visited: Se
 export function accept(w: World, m: MachineEntity, item: Item): boolean {
   const def = BUILDINGS[m.type];
   if (def.sink === 'destroy') {
+    // Bugs are a defective by-product: only a "won't fix" policy lets a trash take them.
+    if (item.kind === 'bug' && !trashTakesBugs(w.state)) return false;
     w.state.stats.trashed++;
     return true;
   }
+  // A developer for a human job (senior reviewer, labelling desk, approver) joins its crew.
+  if (crewTakes(m, item)) return acceptCrew(m, item);
   if (!acceptsKind(m.type, item.kind)) return false;
   if (def.sink === 'ship') {
     ship(w);
@@ -79,16 +85,27 @@ export function accept(w: World, m: MachineEntity, item: Item): boolean {
     }
     return false;
   }
-  if (m.input.length >= inputCapacity(m)) return false;
+  if (needsReview(w, m, item)) {
+    // From Series A on, an assembler only takes reviewed code: an unreviewed block jams it too.
+    m.jammed = true;
+    if (!item.refused) {
+      item.refused = true;
+      w.emit('warn', 'Assembler jammed on a code block nobody reviewed. From Series A on, review every block first.');
+    }
+    return false;
+  }
+  const slot = slotFor(m.type, item.kind)!;
+  if (m.input.filter((i) => slotTakes(slot, i.kind)).length >= slotCapacity(m, slot)) return false;
   m.input.push(item);
   return true;
 }
 
-/** A desk takes coffee at its coffee port while it has room for another cup. */
-function acceptCoffee(m: MachineEntity, item: Item): boolean {
-  if (item.kind !== 'coffee' || !m.coffee || m.coffee.length >= HUMANS.coffeeBuffer) return false;
-  m.coffee.push(item);
-  return true;
+/** Campaign games, from the milestone in `requiresReviewFrom` on: code blocks must be validated first. */
+function needsReview(w: World, m: MachineEntity, item: Item): boolean {
+  const from = BUILDINGS[m.type].requiresReviewFrom;
+  return (
+    !!from && !!w.state.campaign && item.kind === 'code' && !item.validated && w.state.milestonesReached.includes(from)
+  );
 }
 
 export function ship(w: World): void {

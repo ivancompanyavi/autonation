@@ -1,5 +1,5 @@
 /** Top bar: speed controls, clock, milestone, models and training progress. */
-import { RESEARCH, TICKS_PER_SECOND, cashView, companyView, currentRound, workforce } from '@autonation/sim';
+import { TICKS_PER_SECOND, cashView, companyView, currentRound, researchView, workforce } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { isMuted, setMuted } from '../sound';
 import { $, money } from './format';
@@ -21,9 +21,9 @@ export function mountTopbar(ctl: Controller): () => void {
 
   const roundEl = $('milestone');
   roundEl.classList.add('clickable');
-  roundEl.title = 'Funding rounds';
+  roundEl.title = 'Research: upgrades and the pitch';
   roundEl.onclick = () => {
-    ctl.overlay = { kind: 'rounds' };
+    ctl.overlay = { kind: 'research' };
     ctl.changed();
   };
 
@@ -60,16 +60,13 @@ export function mountTopbar(ctl: Controller): () => void {
       }
       shownValue = value;
     }
-    // Cash: the bank and what the humans cost per minute. A sandbox has no bank.
+    // Cash: the bank. A sandbox has no bank.
     const cash = cashView(sim);
     const cashEl = $('cash');
     cashEl.hidden = !cash;
     if (cash) {
-      cashEl.textContent = `🏦 ${money(cash.cash)}${cash.salariesPerMinute > 0 ? ` · −${money(cash.salariesPerMinute)}/min` : ''}`;
-      cashEl.classList.toggle('bad', cash.unpaid);
-      cashEl.title =
-        `Cash in the bank. Salaries: ${money(cash.salariesPerMinute)} per minute. Each shipped feature brings in ${money(cash.revenuePerFeature)}; closing a round raises more.` +
-        (cash.unpaid ? ' The bank is empty: your humans work unpaid, at tired speed.' : '');
+      cashEl.textContent = `🏦 ${money(cash.cash)}`;
+      cashEl.title = `Cash in the bank. Each shipped feature brings in ${money(cash.revenuePerFeature)}; closing a round raises more. Spend it in Research.`;
     }
     const st = sim.state;
     for (const b of speedEl.querySelectorAll('button'))
@@ -78,25 +75,24 @@ export function mountTopbar(ctl: Controller): () => void {
     const secs = Math.floor(st.tick / TICKS_PER_SECOND);
     $('clock').textContent = `⏱ ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     const ms = sim.milestoneProgress();
-    const termSheet = ms?.maxHumans !== undefined ? ` · ≤${ms.maxHumans} humans` : '';
     roundEl.textContent = ms
-      ? `💼 ${ms.round} pitch: ${ms.name}${termSheet} (${ms.count}/${ms.target})`
+      ? `💼 ${ms.round} pitch: ${cash ? money(ms.price) : 'free'}${ms.requiresModel ? ` + model ${ms.requiresModel}${ms.modelReady ? ' ✓' : ''}` : ''}`
       : `🏆 ${currentRound(sim)} closed. The company runs itself now. You may watch.`;
-    roundEl.title = `Funding rounds: ${roundEl.textContent}`;
-    // People: how much of the work is still human, and the headcount against the term sheet.
+    roundEl.title = ms ? `${ms.round}: ${ms.name}. Click to open Research and buy the pitch.` : roundEl.textContent;
+    // People: developers on the map, and how much of the work is still human.
     const wf = workforce(sim);
-    const over = wf.maxHumans !== null && wf.humans > wf.maxHumans;
     const wfEl = $('workforce');
-    wfEl.textContent = `🧑 ${wf.humans}${wf.maxHumans !== null ? `/${wf.maxHumans}` : ''} · ${Math.round(wf.humanWork * 100)}% human`;
-    wfEl.classList.toggle('bad', over);
-    wfEl.title = `Humans at work${wf.maxHumans !== null ? ` (the term sheet allows ${wf.maxHumans})` : ''}, and the share of recent code written by people, and people at work (seats: ${wf.seats}, wanted: ${wf.wanted}).${over ? ' Too many humans for this round\'s term sheet: automate some jobs.' : ''}`;
+    wfEl.textContent = `🧑 ${wf.developers} · ${Math.round(wf.humanWork * 100)}% human`;
+    wfEl.title = 'Developers on the map (on belts, waiting and at work), and the share of recent code written by people.';
     $('models').textContent = `🤖 Models: ${unlocked.join(', ')} · Shipped: ${st.stats.shipped}`;
-    if (st.training) {
-      const r = RESEARCH.find((r) => r.id === st.training!.research)!;
-      $('training').innerHTML = `🧠 ${r.name}: ${Math.floor((100 * st.training.progress) / r.ticks)}%`;
+    const train = researchView(sim).training;
+    const trainEl = $('training');
+    if (train) {
+      const pct = Math.floor(train.progress * 100);
+      trainEl.innerHTML = `🧠 ${train.name}: <span class="tbar"><span style="width:${pct}%"></span></span> ${pct}%`;
     } else {
       const avail = sim.availableResearch();
-      $('training').textContent = avail.length ? '🧠 Research available: start a training run' : '';
+      trainEl.textContent = avail.length ? '🧠 A training run is available: start one' : '';
     }
   };
 }
