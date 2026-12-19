@@ -1,6 +1,6 @@
 //! Touch controls for the overhead view, so the 3D build can be played on a phone or tablet.
-//! Like the 2D game: one finger taps to build or inspect, drags to pan (or lays belts with the
-//! belt tool), a long press removes; two fingers pan, pinch to zoom and twist to rotate.
+//! One finger taps to build, or to select with the empty hand; with a building picked a drag
+//! lays copies of it (a belt run), with the empty hand it pans; a long press removes; two fingers pan, pinch to zoom and twist to rotate.
 //! Walking stays keyboard and mouse only. This only reads fingers and moves the camera; what
 //! a tap does goes through the same build code as a mouse click.
 
@@ -8,7 +8,6 @@ use std::collections::HashSet;
 
 use bevy::prelude::*;
 use bevy::ui::{ComputedNode, UiGlobalTransform};
-use spike_sim::Kind;
 use spike_sim::config::{CELL_METRES, MAP_DEPTH, MAP_WIDTH};
 
 use crate::build::Tool;
@@ -123,13 +122,14 @@ pub fn read_touches(
         if t.finger.as_ref().is_none_or(|g| g.id != f.id()) {
             t.finger = Some(Finger { id: f.id(), down_at: now, dragging: false, pressed_long: false });
         }
-        let belts = tool.kind() == Some(Kind::Belt);
+        // Holding a building, a drag lays copies; with the empty hand it pans.
+        let building = tool.kind().is_some();
         let g = t.finger.as_mut().unwrap();
         let mut start_paint = false;
         let mut long = false;
         if !g.dragging && f.distance().length() > DRAG_SLOP && !g.pressed_long {
             g.dragging = true;
-            start_paint = belts;
+            start_paint = building;
         }
         if !g.dragging && !g.pressed_long && now - g.down_at > LONG_PRESS {
             g.pressed_long = true;
@@ -141,7 +141,7 @@ pub fn read_touches(
         } else if long {
             t.remove = true;
             t.aim = Some(f.position());
-        } else if dragging && belts {
+        } else if dragging && building {
             if start_paint {
                 // Lay the first belt where the finger went down.
                 t.aim = Some(f.start_position());
