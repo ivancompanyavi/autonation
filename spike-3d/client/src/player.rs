@@ -169,7 +169,7 @@ fn grab_cursor(
     mut grab: ResMut<Grab>,
 ) {
     grab.just_grabbed = false;
-    if params.capture.is_some() {
+    if params.recording() {
         return;
     }
     if *mode != ViewMode::Walk {
@@ -234,7 +234,7 @@ fn overhead_controls(
     params: Res<Params>,
     mut o: Single<&mut Overhead>,
 ) {
-    if *mode != ViewMode::Overhead || params.capture.is_some() {
+    if *mode != ViewMode::Overhead || params.recording() {
         return;
     }
     let dt = time.delta_secs().min(0.05);

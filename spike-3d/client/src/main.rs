@@ -2,6 +2,7 @@
 //! No game rule or game number lives here: see `spike-sim`.
 
 mod build;
+mod demo;
 mod hud;
 mod look;
 mod params;
@@ -47,7 +48,7 @@ fn main() {
         .insert_resource(SimRes(sim))
         .insert_resource(Frozen(frozen))
         .insert_resource(params)
-        .add_plugins((look::LookPlugin, world::WorldPlugin, player::PlayerPlugin, build::BuildPlugin, hud::HudPlugin))
+        .add_plugins((look::LookPlugin, world::WorldPlugin, player::PlayerPlugin, build::BuildPlugin, hud::HudPlugin, demo::DemoPlugin))
         .add_systems(FixedUpdate, step_sim)
         .run();
 }

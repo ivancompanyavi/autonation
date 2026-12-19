@@ -4973,6 +4973,7 @@ name = "spike-client"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "js-sys",
  "spike-sim",
  "web-sys",
 ]
