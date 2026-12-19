@@ -2,7 +2,6 @@
 import {
   cashView,
   describeBuildingType,
-  machineIo,
   type BuildingIoView,
   describeMachine,
   entityName,
@@ -85,7 +84,7 @@ const PORT_NAMES: Record<string, [string, string]> = {
   compute: ['compute input', 'compute inputs'],
 };
 
-/** Needs and makes, one line each, as the sim words them. */
+/** Needs and makes, one line each, as the sim words them: for the build card, before there is any throughput. */
 function ioBlock(io: BuildingIoView): string {
   const list = (ls: BuildingIoView['needs']) => `<ul class="io">${ls.map((l) => `<li>${l.text}</li>`).join('')}</ul>`;
   return `<div class="iohead">Needs</div>${list(io.needs)}<div class="iohead">Makes</div>${list(io.makes)}`;
@@ -202,8 +201,8 @@ export function renderInspector(ctl: Controller): void {
       rows.unshift(`<dt>Status</dt><dd class="${cls}">${st.message}${time}</dd>`);
     }
     const open = m.model ? `<button class="openmodel" data-model="${m.model}">🔬 Open model ${m.model}</button>` : '';
-    const io = machineIo(sim, m.id);
-    insp.innerHTML = `<h3>${entityName(m.type)}</h3>${personCard(sim, m)}<dl>${rows.join('')}</dl>${io ? ioBlock(io) : ''}${open}${throughput(ctl, m)}`;
+    // No Needs/Makes here: Throughput and the Power/Compute rows already show them for a placed building.
+    insp.innerHTML = `<h3>${entityName(m.type)}</h3>${personCard(sim, m)}<dl>${rows.join('')}</dl>${open}${throughput(ctl, m)}`;
   }
 
   // Lines on the inspected cell (also when they run under a belt or machine): network bars.
