@@ -10,6 +10,7 @@ use spike_sim::{Action, Dir, Kind};
 use crate::SimRes;
 use crate::look::Palette;
 use crate::player::{Grab, MainCamera, Player, ViewMode, body_cells, is_playing};
+use crate::touch::TouchInput;
 use crate::world::{footprint_centre, yaw};
 
 pub struct BuildPlugin;
@@ -101,7 +102,8 @@ fn aim(
     player: Single<&Player>,
     camera: Single<(&Camera, &GlobalTransform, &Transform), With<MainCamera>>,
     window: Single<&Window>,
-    over_ui: Query<&bevy::picking::hover::Hovered, With<crate::hud::HotbarSlot>>,
+    over_ui: Query<&bevy::picking::hover::Hovered, With<crate::hud::TouchTarget>>,
+    touch: Res<TouchInput>,
     mut target: ResMut<Target>,
 ) {
     *target = Target::default();
@@ -109,10 +111,16 @@ fn aim(
     let (origin, dir, reach) = match *mode {
         ViewMode::Walk => (transform.translation, transform.forward().as_vec3(), REACH),
         ViewMode::Overhead => {
-            if over_ui.iter().any(|h| h.get()) {
-                return;
-            }
-            let Some(ray) = window.cursor_position().and_then(|p| cam.viewport_to_world(global, p).ok()) else {
+            // On a touch screen, aim where the last finger was; with a mouse, at the cursor.
+            let point = if touch.seen {
+                touch.aim
+            } else {
+                if over_ui.iter().any(|h| h.get()) {
+                    return;
+                }
+                window.cursor_position()
+            };
+            let Some(ray) = point.and_then(|p| cam.viewport_to_world(global, p).ok()) else {
                 return;
             };
             (ray.origin, ray.direction.as_vec3(), OVERHEAD_REACH)
@@ -154,9 +162,14 @@ fn act(
     grab: Res<Grab>,
     mode: Res<ViewMode>,
     target: Res<Target>,
+    touch: Res<TouchInput>,
     mut tool: ResMut<Tool>,
     mut sim: ResMut<SimRes>,
 ) {
+    // A tap is a click, a long press a right click, a belt finger a held left button.
+    let pressed = mouse.pressed(MouseButton::Left) || touch.painting;
+    let just_pressed = mouse.just_pressed(MouseButton::Left) || touch.tap || touch.paint_started;
+    let remove = mouse.just_pressed(MouseButton::Right) || touch.remove;
     let active = match *mode {
         ViewMode::Walk => is_playing(&cursor) && !grab.just_grabbed,
         // Overhead, `aim` already found no target while the cursor is over the HUD.
@@ -166,18 +179,18 @@ fn act(
         tool.painted = None;
         return;
     }
-    if mouse.just_released(MouseButton::Left) {
+    if !pressed {
         tool.painted = None;
     }
-    if mouse.just_pressed(MouseButton::Right) {
+    if remove {
         if let Some((x, z)) = target.cell {
             sim.0.queue(Action::Remove { x, z });
         }
     }
     let Some(kind) = tool.kind() else { return };
     let Some(anchor) = target.anchor else { return };
-    let paint = kind == Kind::Belt && mouse.pressed(MouseButton::Left) && tool.painted.is_some_and(|c| c != anchor);
-    if (mouse.just_pressed(MouseButton::Left) || paint) && target.can_place {
+    let paint = kind == Kind::Belt && pressed && tool.painted.is_some_and(|c| c != anchor);
+    if (just_pressed || paint) && target.can_place {
         if paint {
             // Point the belt from the last painted cell towards this one.
             let last = tool.painted.unwrap();
@@ -187,7 +200,7 @@ fn act(
         }
         sim.0.queue(Action::Place { kind, x: anchor.0, z: anchor.1, dir: tool.dir });
     }
-    if mouse.pressed(MouseButton::Left) {
+    if pressed {
         tool.painted = Some(anchor);
     }
 }

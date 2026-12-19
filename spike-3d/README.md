@@ -30,6 +30,11 @@ frames the whole factory. V drops you onto the factory floor.
 On foot: click to capture the mouse, WASD walk, Shift run, Space jump, the wheel cycles
 the bar, V goes back overhead, Esc frees the mouse.
 
+Touch (overhead only, `client/src/touch.rs`): tap the bar to pick, tap the map to build or
+inspect, long press removes. One finger drags to pan (with the belt tool it lays belts); two
+fingers pan, pinch to zoom and twist to rotate. Rotate and Frame are buttons on the bar. The
+HUD shrinks on small screens. Walking needs a keyboard and mouse.
+
 ## Run it
 
 ```sh

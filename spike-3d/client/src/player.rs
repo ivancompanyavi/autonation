@@ -24,7 +24,7 @@ impl Plugin for PlayerPlugin {
             .add_systems(Startup, spawn_player)
             .add_systems(
                 Update,
-                (grab_cursor, switch_view, look, walk, overhead_controls, place_camera).chain().in_set(PlayerSet),
+                (grab_cursor, switch_view, look, walk, overhead_controls, crate::touch::read_touches, place_camera).chain().in_set(PlayerSet),
             );
     }
 }
@@ -77,8 +77,8 @@ pub struct Overhead {
     pub distance: f32,
 }
 
-const MIN_DISTANCE: f32 = 12.0;
-const MAX_DISTANCE: f32 = 180.0;
+pub const MIN_DISTANCE: f32 = 12.0;
+pub const MAX_DISTANCE: f32 = 180.0;
 const MIN_PITCH: f32 = 0.35;
 const MAX_PITCH: f32 = 1.45;
 
