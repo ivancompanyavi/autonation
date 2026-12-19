@@ -3,6 +3,7 @@ import { MILESTONES, MODELS, PIECES, RESEARCH, modelOrder, type ModelId, type Pi
 import { checkBlueprint, editableBlueprint, inBlueprint, modelDesignerUnlocked } from './blueprint';
 import { drinksCoffee, isAgent, isLine, sizeOf } from './entities';
 import { becomeStep, humanName, ladderPosition } from './humans';
+import { pay, payToBuild, refund } from './cash';
 import { opposite, rotateCW } from './grid';
 import { move } from './move';
 import { isUnlocked, skipTutorial } from './tutorial';
@@ -124,6 +125,12 @@ function climb(w: World, x: number, y: number, by: 1 | -1): void {
     );
   }
   if (!isUnlocked(w.state, step.type)) return w.emit('warn', `${step.title} is not available yet: close the next funding round.`);
+  // Automating costs the next step's price; rehiring is free and refunds nothing.
+  if (by > 0) {
+    const price = step.price ?? 0;
+    if (!pay(w, price, `automating to ${step.title}`)) return;
+    if (w.state.campaign && price > 0) e.paid = (e.paid ?? 0) + price;
+  }
   becomeStep(w, e as MachineEntity, step);
   w.emit('info', step.arrive.replaceAll('{name}', humanName(e.id)));
 }
@@ -185,6 +192,9 @@ export function place(w: World, type: EntityType, x: number, y: number, dir: Dir
       ...(drinksCoffee(type) ? { coffee: [] } : {}),
     };
   }
+  const paid = payToBuild(w, type);
+  if (paid === null) return;
+  if (paid > 0) entity.paid = paid;
   w.state.entities[id] = entity;
   w.invalidate();
 }
@@ -194,6 +204,7 @@ export function remove(w: World, x: number, y: number, layer?: 'building' | Line
   for (const l of layers) {
     const e = w.entityAt(x, y, l);
     if (e) {
+      refund(w, e.paid ?? 0);
       delete w.state.entities[e.id];
       w.invalidate();
       return;
@@ -210,6 +221,7 @@ export function startTraining(w: World, researchId: string, x: number, y: number
     return w.emit('warn', `${r.name} needs the ${roundOf(r.requiresMilestone)} round closed first.`);
   if (!w.computeNetworkAt(x, y))
     return w.emit('warn', 'Pick a compute line or server to train on.');
+  if (!pay(w, r.price, r.name)) return;
   w.state.training = { research: r.id, x, y, progress: 0 };
   w.emit('info', `${r.name} started. Production will slow while the GPUs dream.`);
 }

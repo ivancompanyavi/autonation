@@ -2,7 +2,7 @@
  * The public face of the simulation. Game rules live in the modules it calls:
  * `actions.ts`, `move.ts` and `undo.ts` for player actions, `stages/*` for the tick.
  */
-import { MAP_HEIGHT, MAP_WIDTH, MILESTONES, RESEARCH, STARTING_MODELS, type ModelId } from './config';
+import { CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, RESEARCH, STARTING_MODELS, type ModelId } from './config';
 import { applyAction, canPlace } from './actions';
 import { isLine } from './entities';
 import { canMove, entitiesInRect } from './move';
@@ -13,6 +13,7 @@ import { stageMachines } from './stages/machines';
 import { stageNetworks } from './stages/networks';
 import type { Action, Entity, EntityType, GameState, LineType, MachineEntity } from './types';
 import { newCompany } from './company';
+import { payroll } from './cash';
 import { finishedTutorial, newTutorial, unlockedTypes } from './tutorial';
 import { UNDOABLE, UndoHistory } from './undo';
 import { World, type NetworkInfo, type SimEvent } from './world';
@@ -79,6 +80,7 @@ export class Sim {
     state.blueprints ??= {}; // saves from before the model designer
     state.tutorial ??= finishedTutorial(); // saves from before the tutorial
     state.company ??= newCompany(state); // saves from before valuation and growth
+    state.company.cash ??= CASH.start; // saves from before cash
     return new Sim(state);
   }
 
@@ -247,6 +249,11 @@ export class Sim {
   headcount(): { supply: number; demand: number; seated: number } {
     const s = this.w.staffing();
     return { supply: s.supply, demand: s.demand, seated: s.seated.size };
+  }
+
+  /** $ per minute the seated humans cost right now (0 in a sandbox). */
+  payroll(): number {
+    return payroll(this.w);
   }
 
   availableResearch(): string[] {

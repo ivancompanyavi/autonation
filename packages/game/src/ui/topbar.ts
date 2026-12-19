@@ -1,5 +1,5 @@
 /** Top bar: speed controls, clock, milestone, models and training progress. */
-import { RESEARCH, TICKS_PER_SECOND, companyView, currentRound, workforce } from '@autonation/sim';
+import { RESEARCH, TICKS_PER_SECOND, cashView, companyView, currentRound, workforce } from '@autonation/sim';
 import type { Controller } from '../controller';
 import { isMuted, setMuted } from '../sound';
 import { $, money } from './format';
@@ -59,6 +59,17 @@ export function mountTopbar(ctl: Controller): () => void {
         valueEl.classList.add('pulse');
       }
       shownValue = value;
+    }
+    // Cash: the bank and what the humans cost per minute. A sandbox has no bank.
+    const cash = cashView(sim);
+    const cashEl = $('cash');
+    cashEl.hidden = !cash;
+    if (cash) {
+      cashEl.textContent = `🏦 ${money(cash.cash)}${cash.salariesPerMinute > 0 ? ` · −${money(cash.salariesPerMinute)}/min` : ''}`;
+      cashEl.classList.toggle('bad', cash.unpaid);
+      cashEl.title =
+        `Cash in the bank. Salaries: ${money(cash.salariesPerMinute)} per minute. Each shipped feature brings in ${money(cash.revenuePerFeature)}; closing a round raises more.` +
+        (cash.unpaid ? ' The bank is empty: your humans work unpaid, at tired speed.' : '');
     }
     const st = sim.state;
     for (const b of speedEl.querySelectorAll('button'))

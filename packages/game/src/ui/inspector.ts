@@ -1,5 +1,6 @@
 /** Right sidebar: the inspector (hovered/selected thing) and the build card while placing. */
 import {
+  cashView,
   describeBuildingType,
   machineIo,
   type BuildingIoView,
@@ -21,7 +22,7 @@ import {
   type Sim,
 } from '@autonation/sim';
 import type { Controller } from '../controller';
-import { $, FLOW_LABELS, fmt } from './format';
+import { $, FLOW_LABELS, clock, fmt, money } from './format';
 
 /**
  * Throughput table: average items/min over the last 60 game seconds, next to the full-speed maximum.
@@ -100,6 +101,12 @@ function buildingInfo(sim: Sim, type: EntityType, model: ModelId): string {
   if (v.carries) rows.push(`<dt>Carries</dt><dd>up to ${fmt(v.carries.amount)} ${v.carries.unit}</dd>`);
   const ports = Object.entries(v.ports).map(([k, n]) => `${n} ${PORT_NAMES[k]![n === 1 ? 0 : 1]}`);
   if (ports.length) rows.push(`<dt>Ports</dt><dd>${ports.join(', ')}</dd>`);
+  const cash = cashView(sim);
+  if (cash) {
+    const each = type === 'belt' || isLine(type) ? ' per cell' : '';
+    rows.push(`<dt>Price</dt><dd class="${cash.cash < v.price ? 'bad' : ''}">${money(v.price)}${each}</dd>`);
+    if (v.salary) rows.push(`<dt>Salary</dt><dd>${money(v.salary)} per minute while seated</dd>`);
+  }
   return (
     `<h3>${v.name}</h3><p class="hint">${v.summary}</p>${v.io ? ioBlock(v.io) : ''}<dl>${rows.join('')}</dl>` +
     `<p class="hint">R: rotate · Right click: stop building</p>`
@@ -129,9 +136,18 @@ function personCard(sim: Sim, m: MachineEntity): string {
       .map((s) => `<span class="${s.current ? 'ok' : s.unlocked ? '' : 'muted'}">${s.current ? `<b>${s.title}</b>` : s.title}</span>`)
       .join(' → ');
     const xy = `data-x="${m.x}" data-y="${m.y}"`;
-    const up = ladder.automate
-      ? `<button class="ladder" data-act="automate" ${xy} ${ladder.automate.unlocked ? '' : 'disabled title="Unlocks with a later funding round"'}>🤖 Automate: ${ladder.automate.title}</button>`
-      : '';
+    const a = ladder.automate;
+    const cash = cashView(sim);
+    let up = '';
+    if (a) {
+      const short = !!cash && cash.cash < a.price;
+      const why = !a.unlocked ? 'Unlocks with a later funding round' : short ? `Not enough cash: it costs ${money(a.price)}` : '';
+      const cost =
+        a.price > 0
+          ? ` · ${money(a.price)}${a.paybackSeconds !== null ? ` (pays back in ${clock(a.paybackSeconds)})` : ''}`
+          : '';
+      up = `<button class="ladder" data-act="automate" ${xy} ${why ? `disabled title="${why}"` : ''}>🤖 Automate: ${a.title}${cost}</button>`;
+    }
     const down = ladder.rehire ? `<button class="ladder" data-act="rehire" ${xy}>🧑 Rehire: ${ladder.rehire.title}</button>` : '';
     parts.push(`<p class="hint">${steps}</p><div class="row">${up}${down}</div>`);
   }

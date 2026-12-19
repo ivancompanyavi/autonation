@@ -1,7 +1,7 @@
 /** Left sidebar: tool buttons, model picker and controls help. */
-import { MODELS, describeBuildingType } from '@autonation/sim';
+import { MODELS, cashView, describeBuildingType } from '@autonation/sim';
 import type { Controller, Tool } from '../controller';
-import { $ } from './format';
+import { $, money } from './format';
 import { TOOLS, sameTool } from './tools';
 
 /** Builds the toolbar; returns its render function. */
@@ -26,7 +26,7 @@ export function mountToolbar(ctl: Controller): () => void {
   for (const t of TOOLS) {
     const b = document.createElement('button');
     b.className = 'tool';
-    b.innerHTML = `${t.label}<span class="key">${t.key}</span>`;
+    b.innerHTML = `${t.label}<span class="price"></span><span class="key">${t.key}</span>`;
     b.onclick = () => ctl.setTool(t.tool);
     if (t.tool.kind === 'place') b.title = buildingTooltip(t.tool.type);
     toolbar.append(b);
@@ -59,9 +59,17 @@ export function mountToolbar(ctl: Controller): () => void {
     markEdges();
     // Onboarding locks the toolbar: only what the sim says is buildable shows.
     const buildable = ctl.sim.buildableTypes();
+    const cash = cashView(ctl.sim);
     for (const [b, tool] of buttons) {
       b.classList.toggle('active', sameTool(tool, ctl.tool));
       b.hidden = tool.kind === 'place' && !buildable.includes(tool.type);
+      if (tool.kind !== 'place') continue;
+      // Campaign games show each price and grey out what the bank can't pay for (it stays clickable).
+      const price = cash ? describeBuildingType(tool.type).price : 0;
+      const tag = b.querySelector<HTMLElement>('.price')!;
+      const text = price > 0 ? money(price) : '';
+      if (tag.textContent !== text) tag.textContent = text;
+      b.classList.toggle('unaffordable', !!cash && cash.cash < price);
     }
     const unlocked = ctl.sim.modelsUnlocked();
     if (modelSelect.options.length !== unlocked.length) {

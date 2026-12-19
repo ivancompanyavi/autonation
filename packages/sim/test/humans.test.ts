@@ -98,7 +98,12 @@ describe('the job ladder', () => {
     const events = sim.applyPending();
     expect(events.some((e) => e.level === 'warn' && /not available yet/.test(e.text))).toBe(true);
     expect(sim.canPlace('coalMine', 10, 10).ok).toBe(false);
-    expect(ladderView(sim, at(sim, { x: 5, y: 5 }).id)!.automate).toEqual({ title: 'Developer with Copilot', unlocked: false });
+    expect(ladderView(sim, at(sim, { x: 5, y: 5 }).id)!.automate).toEqual({
+      title: 'Developer with Copilot',
+      unlocked: false,
+      price: 10_000,
+      paybackSeconds: 150,
+    });
 
     sim.state.milestonesReached = [1];
     expect(sim.canPlace('coalMine', 10, 10).ok).toBe(true);

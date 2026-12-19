@@ -47,6 +47,8 @@ interface Base {
   y: number;
   /** Output direction; the input side is the opposite side. */
   dir: Dir;
+  /** $ paid for it so far (campaign games): what removing it refunds */
+  paid?: number;
 }
 
 export interface BeltEntity extends Base {
@@ -267,6 +269,8 @@ export interface Benchmark {
 export interface CompanyState {
   /** $ */
   valuation: number;
+  /** $ in the bank (campaign games spend it; a sandbox never does). Never below 0. */
+  cash: number;
   /** stats.shipped already turned into valuation */
   shippedValued: number;
   /** how many rounds and models valuation has already reacted to */

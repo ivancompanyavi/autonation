@@ -4,6 +4,7 @@
  */
 import { BUILDINGS, HUMANS, HUMAN_NAMES, LADDERS, type LadderStep, type MachineType } from './config';
 import { drinksCoffee, hasHuman } from './entities';
+import { UNPAID_SPEED, unpaid } from './cash';
 import type { Layout } from './layout';
 import type { GameState, MachineEntity } from './types';
 import type { World } from './world';
@@ -37,12 +38,13 @@ export function humanName(id: number): string {
 
 /**
  * How fast the human part of a machine lets it work, 0..1: 0 without a seat, `tiredSpeed` for a
- * desk out of coffee, 1 otherwise (and for machines with no human).
+ * desk out of coffee or a human working unpaid (empty bank), 1 otherwise (and for machines with no human).
  */
 export function humanSpeed(w: World, m: MachineEntity): number {
   if (!hasHuman(m)) return 1;
   if (!w.staffing().seated.has(m.id)) return 0;
   if (drinksCoffee(m.type) && m.burn <= 0) return HUMANS.tiredSpeed;
+  if (unpaid(w.state)) return UNPAID_SPEED;
   return 1;
 }
 

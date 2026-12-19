@@ -21,7 +21,7 @@
 body { margin: 0; overflow: hidden; overscroll-behavior: none; }
 #app {
   display: grid;
-  grid-template: 'top top top' 40px 'tools game side' 1fr 'tools log side' 110px / 150px 1fr 260px;
+  grid-template: 'top top top' 40px 'tools game side' 1fr 'tools log side' 110px / 185px 1fr 260px;
   height: 100vh;
   height: 100dvh;
 }
@@ -389,5 +389,13 @@ table.bench td.num { font-variant-numeric: tabular-nums; }
 /* Top bar: one line on desktop; long texts shrink with an ellipsis (full text on hover). */
 #topbar > span { white-space: nowrap; }
 #topbar #milestone, #topbar #models, #topbar #training { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-#topbar #clock, #topbar #valuation, #topbar #workforce, #topbar #speed { flex: none; }
+#topbar #clock, #topbar #valuation, #topbar #cash, #topbar #workforce, #topbar #speed { flex: none; }
 #topbar #workforce.bad { color: var(--bad); font-weight: bold; }
+/* Cash (campaign games): the bank, prices on build buttons, and what the bank can't pay for. */
+#topbar #cash { flex: none; font-variant-numeric: tabular-nums; }
+#topbar #cash.bad { color: var(--bad); font-weight: bold; }
+button.tool:not([hidden]):has(.price:not(:empty)) { display: flex; align-items: baseline; gap: 4px; }
+button.tool:has(.price:not(:empty)) .key { float: none; }
+button .price { margin-left: auto; flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; }
+button.tool.unaffordable { opacity: 0.45; }
+button.tool.unaffordable .price { color: var(--bad); }

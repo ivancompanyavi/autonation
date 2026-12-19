@@ -16,6 +16,12 @@ export const FLOW_LABELS: Record<string, string> = {
   item: 'Items',
 };
 
+/** Game seconds as m:ss. */
+export function clock(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 /** Dollars, short: $950k, $1.2M, $3.4B. */
 export function money(n: number): string {
   const abs = Math.abs(n);
