@@ -155,7 +155,7 @@ fn spawn_hud(mut commands: Commands, params: Res<Params>) {
                 card(),
                 TouchTarget,
             );
-            bar.spawn((key_button.clone(), observe(|_: On<Activate>, mut tool: ResMut<Tool>| tool.dir = tool.dir.cw())))
+            bar.spawn((key_button.clone(), observe(|_: On<Activate>, mut tool: ResMut<Tool>, mut sim: ResMut<SimRes>| tool.rotate(&mut sim))))
                 .with_children(|s| {
                     s.spawn(text("R", 12.0));
                     s.spawn(text("Rotate", 15.0));
@@ -269,13 +269,13 @@ fn capture_ready(params: Res<Params>, mut frames: Local<u32>) {
 fn update_help(mode: Res<ViewMode>, touch: Res<TouchInput>, mut q: Query<&mut Text, With<HelpText>>) {
     let s = match *mode {
         ViewMode::Overhead if touch.seen => {
-            "one finger: drag to pan  |  two fingers: pinch zoom, twist rotate\ntap the bar to pick, tap the map to build (drag to lay belts)\nHand: tap to inspect  |  long press removes"
+            "Hand: drag to pan, tap a building to select it, Rotate turns it\npick a building, then tap to build or drag to lay several\ntwo fingers: pinch zoom, twist rotate  |  long press removes"
         }
         ViewMode::Overhead => {
-            "WASD pan  |  Q/E rotate  |  wheel zoom  |  middle drag tilt\n1-6 or click the bar to build  |  0 hand  |  R rotate\nleft click build (hold to lay belts)  |  right click remove\nF frame the factory  |  V walk on the factory floor"
+            "WASD pan  |  Q/E rotate  |  wheel zoom  |  middle drag tilt\n1-6 or click the bar to build  |  0 hand: click selects  |  R rotates\nleft click build (hold to lay several)  |  right click remove\nF frame the factory  |  V walk on the factory floor"
         }
         ViewMode::Walk => {
-            "WASD walk  |  Shift run  |  Space jump\n1-6 build  |  0 hand  |  wheel cycles  |  R rotate\nleft click build (hold to lay belts)  |  right click remove\nV back to the overhead view  |  Esc free mouse"
+            "WASD walk  |  Shift run  |  Space jump\n1-6 build  |  0 hand  |  wheel cycles  |  R rotates\nleft click build (hold to lay several)  |  right click remove\nV back to the overhead view  |  Esc free mouse"
         }
     };
     for mut t in &mut q {

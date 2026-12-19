@@ -6,7 +6,7 @@ question: is Rust + Bevy a good way to build this game? It is not the real game:
 its own tiny simulation (one production line), not a port of `packages/sim`.
 
 - Play (desktop browser): https://ivancompanyavi.github.io/autonation/3d/
-- Latest screenshots (works on a phone): https://ivancompanyavi.github.io/autonation/3d/captures/
+- Screenshots: the "3D spike" workflow attaches them to each pull request as the `screenshots` artifact (deploys to Pages no longer take them).
 
 ## What is in it
 

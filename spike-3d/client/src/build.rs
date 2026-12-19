@@ -17,7 +17,8 @@ pub struct BuildPlugin;
 
 impl Plugin for BuildPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Tool { slot: 1, dir: Dir::E, painted: None })
+        // Start with the empty hand: nothing gets built until the player picks a building.
+        app.insert_resource(Tool { slot: 0, dir: Dir::E, painted: None, selected: None })
             .init_resource::<Target>()
             .add_systems(Startup, spawn_ghost)
             .add_systems(Update, (pick_tool, aim, act, draw_ghost).chain().after(crate::player::PlayerSet));
@@ -41,13 +42,24 @@ const OVERHEAD_REACH: f32 = 450.0;
 pub struct Tool {
     pub slot: usize,
     pub dir: Dir,
-    /// Last cell a held click placed a belt on, for painting belt runs.
+    /// Last anchor a held click or a dragged finger built on, for laying runs.
     painted: Option<(i32, i32)>,
+    /// With the empty hand: the cell of the building last clicked or tapped (inspected).
+    pub selected: Option<(i32, i32)>,
 }
 
 impl Tool {
     pub fn kind(&self) -> Option<Kind> {
         SLOTS[self.slot]
+    }
+
+    /// R or the Rotate button: turns the selected building when holding nothing, otherwise
+    /// the building about to be placed.
+    pub fn rotate(&mut self, sim: &mut SimRes) {
+        match (self.kind(), self.selected) {
+            (None, Some((x, z))) => sim.0.queue(Action::Rotate { x, z }),
+            _ => self.dir = self.dir.cw(),
+        }
     }
 }
 
@@ -66,6 +78,7 @@ fn pick_tool(
     scroll: Res<AccumulatedMouseScroll>,
     mode: Res<ViewMode>,
     mut tool: ResMut<Tool>,
+    mut sim: ResMut<SimRes>,
 ) {
     let digits = [
         KeyCode::Digit0,
@@ -89,7 +102,7 @@ fn pick_tool(
         tool.slot = (tool.slot + 1) % SLOTS.len();
     }
     if keys.just_pressed(KeyCode::KeyR) {
-        tool.dir = tool.dir.cw();
+        tool.rotate(&mut sim);
     }
 }
 
@@ -187,17 +200,36 @@ fn act(
             sim.0.queue(Action::Remove { x, z });
         }
     }
-    let Some(kind) = tool.kind() else { return };
+    let Some(kind) = tool.kind() else {
+        // The empty hand selects what it clicks (to inspect or rotate it); empty ground clears it.
+        if just_pressed {
+            tool.selected = target.cell.filter(|&(x, z)| sim.0.entity_at(x, z).is_some());
+        }
+        return;
+    };
     let Some(anchor) = target.anchor else { return };
-    let paint = kind == Kind::Belt && pressed && tool.painted.is_some_and(|c| c != anchor);
-    if (just_pressed || paint) && target.can_place {
-        if paint {
-            // Point the belt from the last painted cell towards this one.
-            let last = tool.painted.unwrap();
-            if let Some(d) = Dir::ALL.into_iter().find(|d| d.delta() == (anchor.0 - last.0, anchor.1 - last.1)) {
-                tool.dir = d;
+    // Holding the button (or dragging a finger) lays one copy on every free spot it crosses.
+    let paint = pressed && tool.painted.is_some_and(|c| c != anchor);
+    if paint && kind == Kind::Belt {
+        // Walk from the last painted cell to this one a cell at a time, so a fast swipe (or a
+        // slow frame) still lays an unbroken run; each belt points along the way it was laid.
+        let mut at = tool.painted.unwrap();
+        while at != anchor {
+            let d = if at.0 != anchor.0 {
+                if anchor.0 > at.0 { Dir::E } else { Dir::W }
+            } else if anchor.1 > at.1 {
+                Dir::S
+            } else {
+                Dir::N
+            };
+            let (dx, dz) = d.delta();
+            at = (at.0 + dx, at.1 + dz);
+            tool.dir = d;
+            if sim.0.can_place(kind, at.0, at.1).is_ok() {
+                sim.0.queue(Action::Place { kind, x: at.0, z: at.1, dir: d });
             }
         }
+    } else if (just_pressed || paint) && target.can_place {
         sim.0.queue(Action::Place { kind, x: anchor.0, z: anchor.1, dir: tool.dir });
     }
     if pressed {
@@ -241,7 +273,7 @@ fn draw_ghost(
             .with_scale(Vec3::new(d.size as f32 * CELL_METRES * 0.96, h, d.size as f32 * CELL_METRES * 0.96));
         gm.0 = if target.can_place { palette.ghost_ok.clone() } else { palette.ghost_bad.clone() };
         **gv = Visibility::Visible;
-    } else if let Some(e) = target.cell.and_then(|(x, z)| sim.0.entity_at(x, z)) {
+    } else if let Some(e) = tool.selected.or(target.cell).and_then(|(x, z)| sim.0.entity_at(x, z)) {
         let d = def(e.kind);
         let h = d.height_m.max(0.4) + 0.1;
         let c = footprint_centre(e.x, e.z, d.size);
