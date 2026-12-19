@@ -47,7 +47,7 @@ fn text(s: impl Into<String>, size: f32) -> (Text, TextFont, TextColor) {
 }
 
 fn spawn_hud(mut commands: Commands, params: Res<Params>) {
-    let capture = params.capture.is_some();
+    let capture = params.recording();
     // Stats, top-left.
     commands.spawn((
         Node {
@@ -162,7 +162,7 @@ fn update_stats(sim: Res<SimRes>, diagnostics: Res<DiagnosticsStore>, params: Re
         s.rejected,
         sim.0.state().tick / (20 * 60) + 1
     );
-    if params.capture.is_none()
+    if !params.recording()
         && let Some(fps) = diagnostics.get(&FrameTimeDiagnosticsPlugin::FPS).and_then(|d| d.smoothed())
     {
         out.push_str(&format!("\n{fps:.0} fps"));
@@ -178,7 +178,7 @@ fn update_target(
     mut q: Single<&mut Text, With<TargetText>>,
 ) {
     // Screenshots show the factory, not whatever the idle cursor happens to point at.
-    if params.capture.is_some() {
+    if params.recording() {
         return;
     }
     q.0 = match (tool.kind(), target.cell.and_then(|(x, z)| sim.0.inspect_at(x, z))) {

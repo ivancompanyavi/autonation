@@ -15,7 +15,7 @@ its own tiny simulation (one production line), not a port of `packages/sim`.
 | `sim/` | Pure Rust simulation: buildings table in `config.rs`, actions, the tick, read-only views in `inspect.rs`, scenarios. No engine, no clock, seeded RNG, plain-data state. |
 | `client/` | Bevy 0.20 client: first-person walking with collision, the build tool, the HUD, the map overview and capture mode. It only draws sim views and queues actions. |
 | `web/` | The page that loads the WebAssembly build. |
-| `tools/` | `build-web.sh` (WASM build) and `capture.mjs` (Playwright screenshots + gallery). |
+| `tools/` | `build-web.sh` (WASM build) `capture.mjs` (Playwright screenshots + gallery) and `record-demo.mjs` (demo video). |
 
 The same rule as the rest of the repo holds: every game rule and number lives in `sim/`;
 `client/` must not re-derive rules.
@@ -39,11 +39,14 @@ cargo run -p spike-sim --release --bin bench  # 10,000 ticks, 304 buildings
 cargo run -p spike-client --release           # native window (Windows/macOS/Linux)
 tools/build-web.sh                            # web build into dist/ (needs wasm-bindgen-cli 0.2.130)
 node tools/capture.mjs dist captures          # screenshots (needs Playwright)
+node tools/record-demo.mjs dist demo.mp4      # 30 s demo video (needs Playwright + ffmpeg)
 ```
 
 URL or command-line options: `scenario=sample|stress|empty`, `seed=N`, `ticks=N`
 (warm-up), `capture=overhead|overhead-close|map|entrance|coder` (freezes the world at a fixed
-viewpoint and sets the page title to `ready:<view>` for the screenshot script). Native
+viewpoint and sets the page title to `ready:<view>` for the screenshot script), `demo=1` (the
+scripted 30 s camera flight that builds a second line; time moves 1/30 s per frame, only when
+the recorder allows it, so slow software rendering still gives a smooth video). Native
 builds take them as `--scenario=stress`.
 
 ## Screenshots from CI

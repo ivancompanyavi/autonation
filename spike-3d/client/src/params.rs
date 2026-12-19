@@ -11,20 +11,31 @@ pub struct Params {
     pub warmup_ticks: u64,
     /// Viewpoint name when in capture mode.
     pub capture: Option<String>,
+    /// `?demo=1`: plays the scripted demo flight, one frame at a time for video recording.
+    pub demo: bool,
 }
 
 impl Params {
     pub fn read() -> Params {
         let get = |key: &str| lookup(key);
         let capture = get("capture");
+        let demo = get("demo").is_some();
         Params {
             scenario: get("scenario").unwrap_or_else(|| "sample".into()),
             seed: get("seed").and_then(|s| s.parse().ok()).unwrap_or(1),
             warmup_ticks: get("ticks")
                 .and_then(|s| s.parse().ok())
-                .unwrap_or(if capture.is_some() { 1200 } else { 200 }),
+                .unwrap_or(if capture.is_some() || demo { 1200 } else { 200 }),
             capture,
+            demo,
         }
+    }
+}
+
+impl Params {
+    /// True for screenshots and demo videos: no cursor, ghost, help or FPS on screen.
+    pub fn recording(&self) -> bool {
+        self.capture.is_some() || self.demo
     }
 }
 

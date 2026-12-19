@@ -216,7 +216,7 @@ fn draw_ghost(
     let (gt, gv, gm) = &mut *ghost;
     **gv = Visibility::Hidden;
     *highlight.1 = Visibility::Hidden;
-    if params.capture.is_some() {
+    if params.recording() {
         return;
     }
     if let (Some(kind), Some(anchor)) = (tool.kind(), target.anchor) {
