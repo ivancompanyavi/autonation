@@ -34,6 +34,7 @@ pub const SLOTS: [Option<Kind>; 7] = [
     Some(Kind::Trash),
 ];
 const REACH: f32 = 16.0;
+const OVERHEAD_REACH: f32 = 450.0;
 
 #[derive(Resource)]
 pub struct Tool {
@@ -59,7 +60,12 @@ pub struct Target {
     pub can_place: bool,
 }
 
-fn pick_tool(keys: Res<ButtonInput<KeyCode>>, scroll: Res<AccumulatedMouseScroll>, mut tool: ResMut<Tool>) {
+fn pick_tool(
+    keys: Res<ButtonInput<KeyCode>>,
+    scroll: Res<AccumulatedMouseScroll>,
+    mode: Res<ViewMode>,
+    mut tool: ResMut<Tool>,
+) {
     let digits = [
         KeyCode::Digit0,
         KeyCode::Digit1,
@@ -74,10 +80,9 @@ fn pick_tool(keys: Res<ButtonInput<KeyCode>>, scroll: Res<AccumulatedMouseScroll
             tool.slot = i;
         }
     }
-    if keys.just_pressed(KeyCode::KeyQ) {
-        tool.slot = 0;
-    }
-    if scroll.delta.y > 0.0 {
+    // The wheel zooms the overhead camera; on foot it cycles the hotbar.
+    if *mode != ViewMode::Walk {
+    } else if scroll.delta.y > 0.0 {
         tool.slot = (tool.slot + SLOTS.len() - 1) % SLOTS.len();
     } else if scroll.delta.y < 0.0 {
         tool.slot = (tool.slot + 1) % SLOTS.len();
@@ -87,24 +92,35 @@ fn pick_tool(keys: Res<ButtonInput<KeyCode>>, scroll: Res<AccumulatedMouseScroll
     }
 }
 
-/// March along the view ray: the first solid building or the ground is the target.
+/// March along the aim ray (the crosshair on foot, the mouse cursor overhead): the first
+/// solid building or the ground is the target.
 fn aim(
     sim: Res<SimRes>,
     mode: Res<ViewMode>,
     tool: Res<Tool>,
     player: Single<&Player>,
-    camera: Single<&Transform, With<MainCamera>>,
+    camera: Single<(&Camera, &GlobalTransform, &Transform), With<MainCamera>>,
+    window: Single<&Window>,
+    over_ui: Query<&bevy::picking::hover::Hovered, With<crate::hud::HotbarSlot>>,
     mut target: ResMut<Target>,
 ) {
     *target = Target::default();
-    if *mode != ViewMode::Walk {
-        return;
-    }
-    let origin = camera.translation;
-    let dir = camera.forward().as_vec3();
+    let (cam, global, transform) = *camera;
+    let (origin, dir, reach) = match *mode {
+        ViewMode::Walk => (transform.translation, transform.forward().as_vec3(), REACH),
+        ViewMode::Overhead => {
+            if over_ui.iter().any(|h| h.get()) {
+                return;
+            }
+            let Some(ray) = window.cursor_position().and_then(|p| cam.viewport_to_world(global, p).ok()) else {
+                return;
+            };
+            (ray.origin, ray.direction.as_vec3(), OVERHEAD_REACH)
+        }
+    };
     let mut hit = None;
     let mut t = 0.0;
-    while t < REACH {
+    while t < reach {
         let p = origin + dir * t;
         let cell = ((p.x / CELL_METRES).floor() as i32, (p.z / CELL_METRES).floor() as i32);
         if let Some(h) = sim.0.solid_height(cell.0, cell.1) {
@@ -117,14 +133,15 @@ fn aim(
             hit = Some((cell, false));
             break;
         }
-        t += 0.05;
+        t += 0.08;
     }
     let Some((cell, on_building)) = hit else { return };
     target.cell = Some(cell);
     if let (Some(kind), false) = (tool.kind(), on_building) {
         let size = def(kind).size;
         let anchor = (cell.0 - (size - 1) / 2, cell.1 - (size - 1) / 2);
-        let on_me = body_cells(player.feet)
+        let on_me = *mode == ViewMode::Walk
+            && body_cells(player.feet)
             .any(|(x, z)| x >= anchor.0 && x < anchor.0 + size && z >= anchor.1 && z < anchor.1 + size);
         target.anchor = Some(anchor);
         target.can_place = sim.0.can_place(kind, anchor.0, anchor.1).is_ok() && !on_me;
@@ -135,11 +152,17 @@ fn act(
     mouse: Res<ButtonInput<MouseButton>>,
     cursor: Single<&CursorOptions>,
     grab: Res<Grab>,
+    mode: Res<ViewMode>,
     target: Res<Target>,
     mut tool: ResMut<Tool>,
     mut sim: ResMut<SimRes>,
 ) {
-    if !is_playing(&cursor) || grab.just_grabbed {
+    let active = match *mode {
+        ViewMode::Walk => is_playing(&cursor) && !grab.just_grabbed,
+        // Overhead, `aim` already found no target while the cursor is over the HUD.
+        ViewMode::Overhead => true,
+    };
+    if !active {
         tool.painted = None;
         return;
     }

@@ -22,10 +22,13 @@ The same rule as the rest of the repo holds: every game rule and number lives in
 
 ## Controls
 
-Click the game to capture the mouse. WASD walk, Shift run, Space jump. 1-6 pick a
-building, 0 or Q the empty hand (inspect), mouse wheel cycles, R rotates. Left click
-builds (hold and sweep to lay a belt run), right click removes. M (or Tab) toggles the
-map overview. Esc frees the mouse.
+Overhead (the default): WASD or arrows pan, Q/E rotate, the wheel zooms, a middle-button
+drag tilts. 1-6 or a click on the bar picks a building, 0 the empty hand (inspect), R
+rotates. Left click builds (hold and sweep to lay a belt run), right click removes. F
+frames the whole factory. V drops you onto the factory floor.
+
+On foot: click to capture the mouse, WASD walk, Shift run, Space jump, the wheel cycles
+the bar, V goes back overhead, Esc frees the mouse.
 
 ## Run it
 
@@ -39,7 +42,7 @@ node tools/capture.mjs dist captures          # screenshots (needs Playwright)
 ```
 
 URL or command-line options: `scenario=sample|stress|empty`, `seed=N`, `ticks=N`
-(warm-up), `capture=entrance|coder|reviewer|ship|map` (freezes the world at a fixed
+(warm-up), `capture=overhead|overhead-close|map|entrance|coder` (freezes the world at a fixed
 viewpoint and sets the page title to `ready:<view>` for the screenshot script). Native
 builds take them as `--scenario=stress`.
 

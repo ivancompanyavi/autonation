@@ -2,7 +2,9 @@
 //! Every number shown comes from the sim's views.
 
 use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui_widgets::{Activate, Button, observe};
 use bevy::window::CursorOptions;
 use spike_sim::config::def;
 
@@ -17,7 +19,7 @@ pub struct HudPlugin;
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(Startup, spawn_hud)
-            .add_systems(Update, (update_stats, update_target, update_hotbar, update_overlay, capture_ready));
+            .add_systems(Update, (update_stats, update_target, update_hotbar, update_overlay, update_help, capture_ready));
     }
 }
 
@@ -26,9 +28,11 @@ struct StatsText;
 #[derive(Component)]
 struct TargetText;
 #[derive(Component)]
-struct HotbarSlot(usize);
+pub struct HotbarSlot(pub usize);
 #[derive(Component)]
 struct ClickOverlay;
+#[derive(Component)]
+struct HelpText;
 #[derive(Component)]
 struct Crosshair;
 
@@ -70,10 +74,7 @@ fn spawn_hud(mut commands: Commands, params: Res<Params>) {
             },
             card(),
         ))
-        .with_child(text(
-            "WASD walk  |  Shift run  |  Space jump\n1-6 build  |  0/Q hand  |  wheel cycles\nR rotate  |  left click build (hold to lay belts)\nright click remove  |  M map  |  Esc free mouse",
-            14.0,
-        ));
+        .with_child((text("", 14.0), HelpText));
     }
     // Crosshair.
     commands
@@ -113,6 +114,9 @@ fn spawn_hud(mut commands: Commands, params: Res<Params>) {
             for (i, slot) in SLOTS.iter().enumerate() {
                 let name = slot.map(|k| def(k).name).unwrap_or("Hand");
                 bar.spawn((
+                    Button,
+                    Hovered::default(),
+                    observe(move |_: On<Activate>, mut tool: ResMut<Tool>| tool.slot = i),
                     Node {
                         padding: UiRect::axes(px(10), px(6)),
                         border: UiRect::all(px(2)),
@@ -166,7 +170,17 @@ fn update_stats(sim: Res<SimRes>, diagnostics: Res<DiagnosticsStore>, params: Re
     q.0 = out;
 }
 
-fn update_target(sim: Res<SimRes>, target: Res<Target>, tool: Res<Tool>, mut q: Single<&mut Text, With<TargetText>>) {
+fn update_target(
+    params: Res<Params>,
+    sim: Res<SimRes>,
+    target: Res<Target>,
+    tool: Res<Tool>,
+    mut q: Single<&mut Text, With<TargetText>>,
+) {
+    // Screenshots show the factory, not whatever the idle cursor happens to point at.
+    if params.capture.is_some() {
+        return;
+    }
     q.0 = match (tool.kind(), target.cell.and_then(|(x, z)| sim.0.inspect_at(x, z))) {
         (None, Some(i)) => {
             let mut s = format!("{}: {}", i.name, i.status);
@@ -194,7 +208,7 @@ fn update_overlay(
     mut cross: Single<&mut Visibility, (With<Crosshair>, Without<ClickOverlay>)>,
 ) {
     for mut v in &mut overlay {
-        *v = if is_playing(&cursor) { Visibility::Hidden } else { Visibility::Inherited };
+        *v = if is_playing(&cursor) || *mode != ViewMode::Walk { Visibility::Hidden } else { Visibility::Inherited };
     }
     **cross = if *mode == ViewMode::Walk { Visibility::Inherited } else { Visibility::Hidden };
 }
@@ -205,5 +219,21 @@ fn capture_ready(params: Res<Params>, mut frames: Local<u32>) {
     *frames += 1;
     if *frames == 90 {
         signal_ready(view);
+    }
+}
+
+fn update_help(mode: Res<ViewMode>, mut q: Query<&mut Text, With<HelpText>>) {
+    let s = match *mode {
+        ViewMode::Overhead => {
+            "WASD pan  |  Q/E rotate  |  wheel zoom  |  middle drag tilt\n1-6 or click the bar to build  |  0 hand  |  R rotate\nleft click build (hold to lay belts)  |  right click remove\nF frame the factory  |  V walk on the factory floor"
+        }
+        ViewMode::Walk => {
+            "WASD walk  |  Shift run  |  Space jump\n1-6 build  |  0 hand  |  wheel cycles  |  R rotate\nleft click build (hold to lay belts)  |  right click remove\nV back to the overhead view  |  Esc free mouse"
+        }
+    };
+    for mut t in &mut q {
+        if t.0 != s {
+            t.0 = s.into();
+        }
     }
 }
