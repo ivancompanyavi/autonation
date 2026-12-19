@@ -16,21 +16,29 @@ const server = http.createServer((req, res) => {
   await page.goto('http://localhost:8765/index.html?scenario=sample&ticks=400');
   await page.waitForTimeout(25000);
   await page.screenshot({ path: path.join(out, 'play-0.png') });
-  await page.mouse.click(640, 360);
-  await page.waitForTimeout(1500);
-  const locked = await page.evaluate(() => !!document.pointerLockElement);
-  console.log('pointer locked:', locked);
-  await page.keyboard.down('KeyS'); await page.waitForTimeout(1200); await page.keyboard.up('KeyS');
+  // Overhead (default): pick the data mine from the bar, place it where the cursor is.
+  await page.mouse.move(640, 600, { steps: 4 });
   await page.keyboard.press('Digit2');
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(out, 'play-1.png') });
   await page.mouse.down(); await page.waitForTimeout(200); await page.mouse.up();
-  await page.waitForTimeout(3000);
-  await page.keyboard.press('Digit0');
   await page.waitForTimeout(1500);
+  // Lay a belt run by holding the button and sweeping.
+  await page.keyboard.press('Digit1');
+  await page.mouse.move(700, 560, { steps: 2 });
+  await page.mouse.down();
+  await page.mouse.move(900, 560, { steps: 12 });
+  await page.mouse.up();
+  await page.keyboard.press('Digit0');
+  await page.waitForTimeout(2000);
   await page.screenshot({ path: path.join(out, 'play-2.png') });
-  await page.keyboard.press('KeyM');
-  await page.waitForTimeout(2500);
+  // Drop to the floor and walk.
+  await page.keyboard.press('KeyV');
+  await page.mouse.click(640, 360);
+  await page.waitForTimeout(1000);
+  console.log('pointer locked:', await page.evaluate(() => !!document.pointerLockElement));
+  await page.keyboard.down('KeyS'); await page.waitForTimeout(1200); await page.keyboard.up('KeyS');
+  await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(out, 'play-3.png') });
   await browser.close(); server.close();
 })();

@@ -8,12 +8,12 @@ import { extname, join, resolve } from 'node:path';
 
 const [dist = 'dist', out = 'captures'] = process.argv.slice(2);
 const VIEWS = [
-  { name: 'entrance', query: 'capture=entrance', title: 'Walking up to the sample line' },
-  { name: 'coder', query: 'capture=coder', title: 'Coder agent at work' },
-  { name: 'reviewer', query: 'capture=reviewer', title: 'Reviewer, reject belt and trash' },
-  { name: 'ship', query: 'capture=ship', title: 'Ship it' },
-  { name: 'map', query: 'capture=map', title: 'Map overview' },
+  { name: 'overhead', query: 'capture=overhead', title: 'The sample line from above (the default view)' },
+  { name: 'overhead-close', query: 'capture=overhead-close', title: 'Coder and reviewer agents, close up from above' },
+  { name: 'map', query: 'capture=map', title: 'The whole factory' },
   { name: 'stress-map', query: 'capture=map&scenario=stress', title: 'Stress test: 304 buildings' },
+  { name: 'entrance', query: 'capture=entrance', title: 'On foot: walking up to the sample line' },
+  { name: 'coder', query: 'capture=coder', title: 'On foot: a coder agent at work' },
 ];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
