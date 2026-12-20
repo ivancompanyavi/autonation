@@ -13,6 +13,9 @@ export {
   garageLine,
   garageLineActions,
   GARAGE_LINE,
+  seriesALine,
+  seriesALineActions,
+  SERIES_A_LINE,
   type GarageLineOptions,
 } from './scenarios';
 export { FlowRates, maxRates, slowestLink, TICKS_PER_MINUTE, type LinkView, type Rates } from './rates';
