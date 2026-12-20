@@ -2,8 +2,8 @@ import {
   FlowRates,
   Sim,
   TICKS_PER_SECOND,
-  basicLineActions,
   garageLineActions,
+  seriesALineActions,
   sizeOf,
   type Action,
   type Dir,
@@ -142,13 +142,14 @@ export class Controller {
     this.say('New game. A garage and a dream. Build a university and a product owner, then an office to turn them into code.');
   }
 
+  /** The Series A line (people and AI together) in a sandbox. */
   loadSampleLine(): void {
     this.sim = Sim.create(42);
-    for (const a of basicLineActions()) this.sim.queue(a);
+    for (const a of seriesALineActions()) this.sim.queue(a);
     this.sim.applyPending();
     this.log = [];
     this.overlay = null;
-    this.say('Loaded the sample line from the design doc (coal → power, data → coder → reviewer → assembler → Ship it).');
+    this.say('Loaded the Series A sample line: juniors and user stories feed a Copilot office (coal → generator → server powers it); bugs make intermediates, a hackathon makes seniors, and seniors review every code block before the assembler and Ship it.');
   }
 
   /** The people-run garage chain (university, product owner, office, bug bash, Ship it) in a sandbox. */

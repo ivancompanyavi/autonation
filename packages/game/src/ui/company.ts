@@ -37,7 +37,7 @@ export function mountCompany(ctl: Controller): () => void {
   designer.title = 'Open a model and rebuild how it runs. Opens at Series A.';
   mk('Save', () => ctl.save());
   mk('Load', () => ctl.load());
-  mk('Sample line', () => ctl.loadSampleLine());
+  mk('Sample line', () => ctl.loadSampleLine()).title = 'A Series A line, people and AI together, built for you in a sandbox.';
   mk('Garage line', () => ctl.loadGarageLine()).title = 'The people-run first phase, built for you in a sandbox.';
   mk('New game', () => ctl.newGame());
   actions.append(row);
