@@ -1,10 +1,11 @@
-//! Mirrors the game into the scene: a model per entity, a model per item on a belt, mood
-//! colours and alert signs, the build ghost, the highlight and port markers. Everything it draws
-//! comes from `autonation_client::scene` and `models`.
+//! Mirrors the game into the scene: a model per entity (a Blender glTF where `models` names one,
+//! shapes otherwise), a model per item on a belt, mood colours and alert signs, the build ghost,
+//! the highlight and port markers. Everything it draws comes from `autonation_client::scene` and
+//! `models`.
 
 use std::collections::HashMap;
 
-use autonation_client::models::{self, CELL, Ink, Part, Shape, belt_parts, item_parts, line_parts, machine_parts};
+use autonation_client::models::{self, CELL, Ink, Part, Shape, belt_model, item_parts, line_parts, machine_model, machine_parts};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark, footprint_centre, yaw_of};
 use autonation_client::{Game, View};
 use autonation_sim::config::PortKind;
@@ -19,7 +20,7 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Spawned>()
-            .add_systems(Startup, (setup_kit, spawn_markers).chain())
+            .add_systems(Startup, (setup_kit, load_models, spawn_markers).chain())
             .add_systems(Update, (sync_entities, sync_items, sync_moods, draw_tool).chain().in_set(DrawSet));
     }
 }
@@ -47,6 +48,26 @@ fn setup_kit(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
     m.insert(Shape::Capsule, meshes.add(Capsule3d::new(0.5, 1.0)));
     m.insert(Shape::Torus, meshes.add(Torus::new(0.4, 0.5)));
     commands.insert_resource(Kit { meshes: m });
+}
+
+/// The Blender models, loaded once at start and shared by every copy.
+#[derive(Resource)]
+pub struct Models(HashMap<&'static str, Handle<WorldAsset>>);
+
+impl Models {
+    fn get(&self, file: &str) -> Handle<WorldAsset> {
+        self.0[file].clone()
+    }
+
+    /// Every model and its textures has loaded (screenshots wait for this).
+    pub fn ready(&self, server: &AssetServer) -> bool {
+        self.0.values().all(|h| server.is_loaded_with_dependencies(h))
+    }
+}
+
+fn load_models(mut commands: Commands, server: Res<AssetServer>) {
+    let files = models::model_files().into_iter().map(|f| (f, server.load(GltfAssetLabel::Scene(0).from_asset(f)))).collect();
+    commands.insert_resource(Models(files));
 }
 
 #[derive(Resource, Default)]
@@ -89,7 +110,14 @@ fn spawn_parts(parent: &mut ChildSpawnerCommands, kit: &Kit, pal: &Palette, part
     }
 }
 
-fn sync_entities(mut commands: Commands, game: Res<GameRes>, kit: Res<Kit>, pal: Res<Palette>, mut spawned: ResMut<Spawned>) {
+fn sync_entities(
+    mut commands: Commands,
+    game: Res<GameRes>,
+    kit: Res<Kit>,
+    pal: Res<Palette>,
+    models: Res<Models>,
+    mut spawned: ResMut<Spawned>,
+) {
     let drawn = scene::drawn(&game.0.sim);
     let want: HashMap<u32, &scene::Drawn> = drawn.iter().map(|d| (d.id, d)).collect();
     spawned.entities.retain(|id, (e, key, pos, yaw)| match want.get(id) {
@@ -104,14 +132,17 @@ fn sync_entities(mut commands: Commands, game: Res<GameRes>, kit: Res<Kit>, pal:
             continue;
         }
         let pos = d.pos;
-        let (parts, machine, top) = match d.key {
-            ModelKey::Machine(t) => (machine_parts(t), Some(d.id), models::height(t.into())),
-            ModelKey::Belt(tier) => (belt_parts(tier), None, 0.0),
-            ModelKey::Line(kind, tier, links) => (line_parts(kind, tier, links), None, 0.0),
+        let (parts, machine, top, file) = match d.key {
+            ModelKey::Machine(t) => (machine_parts(t), Some(d.id), models::height(t.into()), machine_model(t).map(|m| m.file)),
+            ModelKey::Belt(tier) => (Vec::new(), None, 0.0, Some(belt_model(tier).file)),
+            ModelKey::Line(kind, tier, links) => (line_parts(kind, tier, links), None, 0.0, None),
         };
         let root = commands
             .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)), Visibility::default()))
             .with_children(|p| {
+                if let Some(f) = file {
+                    p.spawn(WorldAssetRoot(models.get(f)));
+                }
                 spawn_parts(p, &kit, &pal, &parts, machine);
                 if let Some(id) = machine {
                     p.spawn((

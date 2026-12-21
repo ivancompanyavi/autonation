@@ -214,3 +214,41 @@ fn capture_viewpoints_freeze_the_world() {
         assert_eq!(g.sim.state().tick, t, "{v}");
     }
 }
+
+/// The Blender models exist, and the heights and lamps in `models.rs` match the files.
+#[test]
+fn blender_models_match_their_files() {
+    let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets");
+    for file in autonation_client::models::model_files() {
+        let path = assets.join(file);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file}: {e}"));
+        let gltf: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let mut top = f64::MIN;
+        let mut half = 0.0f64;
+        for mesh in gltf["meshes"].as_array().unwrap() {
+            for prim in mesh["primitives"].as_array().unwrap() {
+                let acc = &gltf["accessors"][prim["attributes"]["POSITION"].as_u64().unwrap() as usize];
+                top = top.max(acc["max"][1].as_f64().unwrap());
+                for i in [0, 2] {
+                    half = half.max(acc["max"][i].as_f64().unwrap()).max(-acc["min"][i].as_f64().unwrap());
+                }
+            }
+            // every image it uses is there too
+        }
+        for img in gltf["images"].as_array().into_iter().flatten() {
+            let uri = img["uri"].as_str().unwrap();
+            assert!(path.parent().unwrap().join(uri).exists(), "{file}: missing {uri}");
+        }
+        let model = MachineType::ALL
+            .iter()
+            .filter_map(|&t| autonation_client::models::machine_model(t).map(|m| (t, m)))
+            .find(|(_, m)| m.file == file);
+        if let Some((t, m)) = model {
+            assert!((top - m.height as f64).abs() < 0.05, "{file} is {top} m tall, models.rs says {}", m.height);
+            // inside its footprint, lamp included
+            let size = autonation_sim::config::building(t).size as f64 * CELL as f64;
+            assert!(half <= size / 2.0 + 0.01, "{file} reaches {half} m from its centre, footprint {size} m");
+            assert!(m.lamp[0].abs() as f64 <= size / 2.0 && m.lamp[2].abs() as f64 <= size / 2.0, "{file} lamp outside");
+        }
+    }
+}

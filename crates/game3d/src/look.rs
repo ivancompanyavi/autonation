@@ -1,11 +1,12 @@
-//! The sketchbook look in 3D (from the spike): graph-paper ground, paper sky, flat marker colours and
-//! ink outlines (an "inverted hull": a slightly bigger black copy drawn inside-out).
+//! The clean industrial look (Ivan's pick, 2026-12-21): a concrete factory floor, grass around it, a
+//! hazy sky and sunlight with shadows. Buildings come from Blender models (see `world`); shapes that
+//! have no model yet keep the flat marker colours and ink outlines of the old sketchbook look (an
+//! "inverted hull": a slightly bigger black copy drawn inside-out).
 
-use bevy::asset::RenderAssetUsages;
-use bevy::image::{ImageAddressMode, ImageFilterMode, ImageSampler, ImageSamplerDescriptor};
+use bevy::image::{ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::math::Affine2;
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, Face, TextureDimension, TextureFormat};
+use bevy::render::render_resource::{Face, TextureFormat};
 use autonation_client::models::{CELL, Ink};
 use autonation_sim::config::{MAP_HEIGHT, MAP_WIDTH};
 
@@ -13,14 +14,15 @@ pub struct LookPlugin;
 
 impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(ClearColor(PAPER_SKY))
-            .insert_resource(GlobalAmbientLight { color: Color::WHITE, brightness: 900.0, ..default() })
+        app.insert_resource(ClearColor(SKY))
+            .insert_resource(GlobalAmbientLight { color: Color::srgb(0.85, 0.9, 1.0), brightness: 700.0, ..default() })
             .add_systems(PreStartup, setup_palette)
-            .add_systems(Startup, (spawn_ground, spawn_light));
+            .add_systems(Startup, (spawn_ground, spawn_light))
+            .add_systems(PostUpdate, add_mips);
     }
 }
 
-pub const PAPER_SKY: Color = Color::srgb(0.93, 0.91, 0.86);
+pub const SKY: Color = Color::srgb(0.74, 0.82, 0.90);
 pub const INK: Color = Color::srgb(0.14, 0.13, 0.16);
 
 fn color(ink: Ink) -> Color {
@@ -74,92 +76,64 @@ fn setup_palette(mut commands: Commands, mut materials: ResMut<Assets<StandardMa
     });
 }
 
-/// One square of graph paper, tiled once per grid cell: a blue line on two edges and a
-/// fainter half line. Comes with hand-made mip levels so it doesn't shimmer far away.
-fn graph_paper() -> Image {
-    const N: usize = 128;
-    let paper = [246.0f32, 241.0, 228.0];
-    let line = [150.0f32, 180.0, 220.0];
-    let half = [214.0f32, 223.0, 235.0];
-    let mut level: Vec<[f32; 3]> = Vec::with_capacity(N * N);
-    for y in 0..N {
-        for x in 0..N {
-            let edge = x < 3 || y < 3;
-            let mid = (N / 2..N / 2 + 2).contains(&x) || (N / 2..N / 2 + 2).contains(&y);
-            level.push(if edge { line } else if mid { half } else { paper });
-        }
-    }
-    let mut data = Vec::new();
-    let mut size = N;
-    let mut levels = 0;
-    loop {
-        for p in &level {
-            data.extend_from_slice(&[p[0] as u8, p[1] as u8, p[2] as u8, 255]);
-        }
-        levels += 1;
-        if size == 1 {
-            break;
-        }
-        let next = size / 2;
-        let mut down = Vec::with_capacity(next * next);
-        for y in 0..next {
-            for x in 0..next {
-                let mut acc = [0.0f32; 3];
-                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                    let p = level[(2 * y + dy) * size + 2 * x + dx];
-                    for c in 0..3 {
-                        acc[c] += p[c] / 4.0;
-                    }
-                }
-                down.push(acc);
-            }
-        }
-        level = down;
-        size = next;
-    }
-    let mut image = Image::new_uninit(
-        Extent3d { width: N as u32, height: N as u32, depth_or_array_layers: 1 },
-        TextureDimension::D2,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    );
-    image.texture_descriptor.mip_level_count = levels;
-    image.data = Some(data);
-    image.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
+/// Repeat a texture across a surface, filtered smoothly at a distance.
+fn repeat(s: &mut ImageLoaderSettings) {
+    s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
         address_mode_u: ImageAddressMode::Repeat,
         address_mode_v: ImageAddressMode::Repeat,
         mipmap_filter: ImageFilterMode::Linear,
         anisotropy_clamp: 8,
         ..ImageSamplerDescriptor::linear()
     });
-    image
 }
 
+fn repeat_linear(s: &mut ImageLoaderSettings) {
+    repeat(s);
+    s.is_srgb = false;
+}
+
+/// The factory floor: one concrete slab per grid cell, and grass beyond the map.
 fn spawn_ground(
     mut commands: Commands,
+    server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
-    mut images: ResMut<Assets<Image>>,
 ) {
     let w = MAP_WIDTH as f32 * CELL;
     let d = MAP_HEIGHT as f32 * CELL;
-    let paper = images.add(graph_paper());
+    let tex = |file: &str, linear: bool| -> Handle<Image> {
+        let path = format!("models/textures/{file}");
+        if linear { server.load_builder().with_settings(repeat_linear).load(path) } else { server.load_builder().with_settings(repeat).load(path) }
+    };
+    let slab = Plane3d::new(Vec3::Y, Vec2::new(w / 2.0, d / 2.0)).mesh().build().with_generated_tangents().expect("a plane has UVs");
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::new(w / 2.0, d / 2.0)))),
+        Mesh3d(meshes.add(slab)),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(paper),
-            uv_transform: Affine2::from_scale(Vec2::new(MAP_WIDTH as f32, MAP_HEIGHT as f32)),
+            base_color_texture: Some(tex("concrete_color.jpg", false)),
+            metallic_roughness_texture: Some(tex("concrete_orm.jpg", true)),
+            normal_map_texture: Some(tex("concrete_floor_worn_001_normal.jpg", true)),
+            metallic: 1.0,
             perceptual_roughness: 1.0,
-            reflectance: 0.0,
+            uv_transform: Affine2::from_scale(Vec2::new(MAP_WIDTH as f32, MAP_HEIGHT as f32)),
             ..default()
         })),
         Transform::from_xyz(w / 2.0, 0.0, d / 2.0),
     ));
-    // The desk the sheet lies on, reaching to the horizon.
+    // Seams between the slabs: thin dark strips along every grid line.
+    let joint = materials.add(StandardMaterial { base_color: Color::srgb(0.16, 0.16, 0.16), perceptual_roughness: 1.0, ..default() });
+    let along_x = meshes.add(Cuboid::new(w, 0.01, 0.05));
+    let along_z = meshes.add(Cuboid::new(0.05, 0.01, d));
+    for i in 0..=MAP_HEIGHT {
+        commands.spawn((Mesh3d(along_x.clone()), MeshMaterial3d(joint.clone()), Transform::from_xyz(w / 2.0, 0.004, i as f32 * CELL)));
+    }
+    for i in 0..=MAP_WIDTH {
+        commands.spawn((Mesh3d(along_z.clone()), MeshMaterial3d(joint.clone()), Transform::from_xyz(i as f32 * CELL, 0.004, d / 2.0)));
+    }
+    // Grass around the site, reaching to the horizon.
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::splat(1200.0)))),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.72, 0.60, 0.45),
+            base_color: Color::srgb(0.30, 0.40, 0.22),
             perceptual_roughness: 1.0,
             reflectance: 0.0,
             ..default()
@@ -168,9 +142,50 @@ fn spawn_ground(
     ));
 }
 
+/// Image files come without smaller versions of themselves; make them, so textures don't shimmer
+/// far away (a box filter, once per image as it loads).
+fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Assets<Image>>) {
+    for event in events.read() {
+        let AssetEvent::LoadedWithDependencies { id } = event else { continue };
+        let Some(mut image) = images.get_mut(*id) else { continue };
+        let desc = &image.texture_descriptor;
+        let fmt = desc.format;
+        if desc.mip_level_count != 1
+            || desc.size.depth_or_array_layers != 1
+            || !matches!(fmt, TextureFormat::Rgba8UnormSrgb | TextureFormat::Rgba8Unorm)
+        {
+            continue;
+        }
+        let (mut w, mut h) = (desc.size.width as usize, desc.size.height as usize);
+        let Some(base) = image.data.take() else { continue };
+        let mut data = base.clone();
+        let mut level = base;
+        let mut levels = 1;
+        while w > 1 && h > 1 {
+            let (nw, nh) = (w / 2, h / 2);
+            let mut next = vec![0u8; nw * nh * 4];
+            for y in 0..nh {
+                for x in 0..nw {
+                    for c in 0..4 {
+                        let at = |xx: usize, yy: usize| level[(yy * w + xx) * 4 + c] as u32;
+                        let sum = at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1);
+                        next[(y * nw + x) * 4 + c] = ((sum + 2) / 4) as u8;
+                    }
+                }
+            }
+            data.extend_from_slice(&next);
+            level = next;
+            (w, h) = (nw, nh);
+            levels += 1;
+        }
+        image.texture_descriptor.mip_level_count = levels;
+        image.data = Some(data);
+    }
+}
+
 fn spawn_light(mut commands: Commands) {
     commands.spawn((
-        DirectionalLight { illuminance: 6000.0, shadow_maps_enabled: true, ..default() },
+        DirectionalLight { illuminance: 9000.0, color: Color::srgb(1.0, 0.96, 0.9), shadow_maps_enabled: true, ..default() },
         Transform::from_xyz(40.0, 80.0, 30.0).looking_at(Vec3::new(64.0, 0.0, 64.0), Vec3::Y),
     ));
 }

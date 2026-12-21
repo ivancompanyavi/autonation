@@ -1,6 +1,8 @@
-//! How things look: every building, item and line as a few simple shapes with an ink outline
-//! (Ivan's pick, 2026-12-18: shapes built in code, a sketchbook look). Pure data, so it is tested
-//! without an engine; the Bevy adapter only turns parts into meshes.
+//! How things look. Buildings and belts that have a model made in Blender (the "clean industrial"
+//! look, Ivan's pick 2026-12-21; the scripts are in `crates/game3d/models`) name its glTF file here;
+//! everything else (items, lines, buildings still waiting for a model) is a few simple shapes with an
+//! ink outline. Pure data, so it is tested without an engine; the Bevy adapter loads the files and
+//! turns parts into meshes.
 //!
 //! A model is in local space: metres, the footprint's centre on the ground at the origin, the
 //! front (the building's output side, `dir`) towards -Z.
@@ -138,6 +140,74 @@ impl Part {
     }
 }
 
+/// A model file made in Blender, in `crates/game3d/assets/models/`.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Model {
+    /// path under the assets folder
+    pub file: &'static str,
+    /// top of the model in metres (the exporter prints it; a test checks the file)
+    pub height: f32,
+    /// where the status lamp sits, in the model's space (metres, front towards -Z)
+    pub lamp: [f32; 3],
+}
+
+const fn model(file: &'static str, height: f32, lamp: [f32; 3]) -> Model {
+    Model { file, height, lamp }
+}
+
+const DESK_LAMP: [f32; 3] = [1.8, 1.45, -0.9];
+
+/// The Blender model of a building type, if it has one yet.
+pub fn machine_model(t: MachineType) -> Option<Model> {
+    use MachineType as M;
+    Some(match t {
+        M::Generator => model("models/generator.gltf", 10.02, [-1.6, 1.4, -3.3]),
+        M::Assembler => model("models/assembler.gltf", 7.72, [0.0, 5.45, -4.25]),
+        M::Server => model("models/server.gltf", 4.95, [-2.9, 1.4, -3.55]),
+        M::Office => model("models/office.gltf", 1.48, DESK_LAMP),
+        M::CopilotDesk => model("models/copilot_desk.gltf", 1.48, DESK_LAMP),
+        M::SeniorDesk => model("models/senior_desk.gltf", 1.48, DESK_LAMP),
+        M::LabelDesk => model("models/label_desk.gltf", 1.48, DESK_LAMP),
+        M::Coder => model("models/coder.gltf", 1.65, DESK_LAMP),
+        M::Reviewer => model("models/reviewer.gltf", 1.65, DESK_LAMP),
+        M::CoalMine => model("models/coal_mine.gltf", 9.38, [-2.05, 1.55, -2.05]),
+        M::DataMine => model("models/data_mine.gltf", 9.20, [0.45, 2.2, -3.3]),
+        M::ShipIt => model("models/ship_it.gltf", 9.55, [-3.3, 1.7, -3.3]),
+        M::Trash => model("models/trash.gltf", 2.10, [-1.3, 2.1, -0.8]),
+        M::University => model("models/university.gltf", 5.10, [-3.05, 1.52, -3.3]),
+        M::ProductOwner => model("models/product_owner.gltf", 3.92, [-2.8, 1.31, -0.05]),
+        M::BugBash => model("models/bug_bash.gltf", 4.85, [-1.05, 1.45, -1.8]),
+        M::Hackathon => model("models/hackathon.gltf", 4.85, [-1.05, 1.05, -0.8]),
+        M::CoffeeMachine => model("models/coffee_machine.gltf", 4.85, [2.2, 1.41, 0.8]),
+    })
+}
+
+/// The Blender model of a belt cell of `tier`.
+pub fn belt_model(tier: usize) -> Model {
+    [
+        model("models/belt_0.gltf", 0.26, [0.0; 3]),
+        model("models/belt_1.gltf", 0.26, [0.0; 3]),
+        model("models/belt_2.gltf", 0.26, [0.0; 3]),
+    ][tier.min(2)]
+}
+
+/// Every model file, for loading them up front.
+pub fn model_files() -> Vec<&'static str> {
+    let mut files: Vec<&'static str> = MachineType::ALL.iter().filter_map(|&t| machine_model(t)).map(|m| m.file).collect();
+    files.extend((0..3).map(|t| belt_model(t).file));
+    files
+}
+
+/// The shapes drawn on top of a Blender model: a status lamp on a short post, green while the
+/// machine works (its colour follows the machine's mood).
+fn lamp_parts(m: Model) -> Vec<Part> {
+    let [x, y, z] = m.lamp;
+    vec![
+        h(Shape::Cylinder, Ink::Dark, [x, y + 0.08, z], [0.06, 0.16, 0.06]).plain(),
+        h(Shape::Sphere, Ink::Green, [x, y + 0.24, z], [0.22, 0.22, 0.22]).plain().mood(),
+    ]
+}
+
 /// Footprint side in design units.
 fn side(t: MachineType) -> f32 {
     autonation_sim::config::building(t).size as f32 * 2.0
@@ -180,8 +250,12 @@ fn sign(out: &mut Vec<Part>, s: f32, y: f32, ink: Ink) {
     out.push(p(Shape::Cube, ink, [0.0, y, -s * 0.47], [s * 0.6, 0.35, 0.05]).plain());
 }
 
-/// The model of a building type.
+/// The shapes of a building type: its whole model, or only the status lamp when it has a
+/// Blender model (`machine_model`).
 pub fn machine_parts(t: MachineType) -> Vec<Part> {
+    if let Some(m) = machine_model(t) {
+        return lamp_parts(m);
+    }
     use MachineType as M;
     let s = side(t);
     let mut o = Vec::new();
@@ -440,7 +514,10 @@ pub fn height(t: EntityType) -> f32 {
         EntityType::Machine(m) => HEIGHTS.get_or_init(|| {
             MachineType::ALL
                 .iter()
-                .map(|&m| machine_parts(m).iter().map(|p| p.pos.y + p.scale.y / 2.0).fold(0.0, f32::max))
+                .map(|&m| match machine_model(m) {
+                    Some(model) => model.height,
+                    None => machine_parts(m).iter().map(|p| p.pos.y + p.scale.y / 2.0).fold(0.0, f32::max),
+                })
                 .collect()
         })[m.index()],
         EntityType::Belt => 0.4,

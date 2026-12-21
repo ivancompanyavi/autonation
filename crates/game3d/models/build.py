@@ -1,0 +1,753 @@
+"""Builds the 3D game's models in Blender and exports them as glTF into crates/game3d/assets/models/.
+
+The look is "clean industrial" (Ivan's pick, 2026-12-21): painted steel and corrugated cladding with
+scanned CC0 textures (see textures.py), bevelled edges, pipes, bolts and railings. Every model is a
+script, so a change is a code change: edit, run, commit the .gltf/.bin it writes.
+
+    pip install bpy==5.3.1 pillow numpy      # Blender as a Python module (Python 3.13)
+    python crates/game3d/models/textures.py  # once, or after changing a surface
+    python crates/game3d/models/build.py [name ...]
+
+A model's origin is the centre of its footprint on the ground; its front (the output side) faces -Z
+in glTF, as `crates/client/src/models.rs` expects. Parts are merged into one mesh per material, with
+box-projected UVs in metres so the shared textures tile at real size.
+"""
+import math
+import os
+import sys
+
+import bpy  # noqa: I001 (bpy must come first: it makes bmesh importable)
+import bmesh
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import shapes  # noqa: E402
+from shapes import (Ctx, bollard, box, cable, cyl, desk, drum, flange, gauge, hazard_edge, lamp_wall, lattice,  # noqa: E402
+                    limb, pad, pipe, railing, seated, sphere, standing, text, torus, tree, valve)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.normpath(os.path.join(HERE, "..", "assets", "models"))
+TEX = os.path.join(OUT, "textures")
+
+# ---------------------------------------------------------------- materials
+
+# textured surfaces: metres per texture repeat, and the scan its normal map comes from
+TEXTURED = {
+    "cladding": (2.0, "corrugated_iron"), "teal": (1.5, "blue_metal_plate"), "dark": (1.5, "blue_metal_plate"),
+    "yellow": (1.5, "blue_metal_plate"), "red": (1.5, "blue_metal_plate"), "white": (1.5, "blue_metal_plate"),
+    "steel": (1.0, "blue_metal_plate"), "concrete": (4.0, "concrete_floor_worn_001"), "wood": (1.5, "wood_table_001"),
+    "carpet": (1.5, "dirty_carpet"), "fabric": (1.2, "rough_linen"), "chair": (0.6, "rough_linen"),
+    "hazard": (0.6, None),
+}
+# flat surfaces: sRGB colour, metalness, roughness
+FLAT = {
+    "black": ((0.06, 0.065, 0.07), 0.3, 0.5), "rubber": ((0.03, 0.03, 0.035), 0.0, 0.8),
+    "window": ((0.05, 0.09, 0.12), 0.5, 0.1), "skin": ((0.80, 0.58, 0.45), 0.0, 0.5),
+    "hair": ((0.08, 0.05, 0.03), 0.0, 0.6), "pants": ((0.10, 0.12, 0.18), 0.0, 0.8),
+    "shoe": ((0.05, 0.04, 0.04), 0.0, 0.5), "cardboard": ((0.62, 0.45, 0.26), 0.0, 0.85),
+    "leaf": ((0.25, 0.45, 0.18), 0.0, 0.7), "paper": ((0.92, 0.92, 0.9), 0.0, 0.8),
+    "shirt_green": ((0.20, 0.45, 0.30), 0.0, 0.8), "shirt_blue": ((0.20, 0.32, 0.60), 0.0, 0.8),
+    "shirt_purple": ((0.42, 0.28, 0.60), 0.0, 0.8), "shirt_orange": ((0.85, 0.45, 0.15), 0.0, 0.8),
+    "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "bug": ((0.70, 0.10, 0.08), 0.0, 0.35),
+    "coffee": ((0.25, 0.14, 0.07), 0.0, 0.3), "pizza": ((0.85, 0.55, 0.20), 0.0, 0.8),
+}
+GLOW = {
+    "glow_cyan": (0.2, 0.85, 1.0), "glow_green": (0.2, 1.0, 0.4), "glow_amber": (1.0, 0.55, 0.1),
+    "glow_white": (1.0, 0.95, 0.85), "glow_red": (1.0, 0.12, 0.08), "glow_purple": (0.6, 0.3, 1.0),
+}
+# surfaces that collect grime toward the ground on buildings (baked into vertex colours)
+GRIMY = {"cladding", "teal", "dark", "yellow", "red", "white", "steel"}
+
+_mats = {}
+_images = {}
+
+
+def lin(c):
+    return tuple(x ** 2.2 for x in c)
+
+
+def image(name, color):
+    if name not in _images:
+        im = bpy.data.images.load(os.path.join(TEX, name))
+        if not color:
+            im.colorspace_settings.name = "Non-Color"
+        _images[name] = im
+    return _images[name]
+
+
+def material(key):
+    if key in _mats:
+        return _mats[key]
+    m = bpy.data.materials.new(key)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    if key in TEXTURED:
+        _, scan = TEXTURED[key]
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = image(f"{key}_color.jpg", True)
+        nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+        if scan:
+            orm = nt.nodes.new("ShaderNodeTexImage")
+            orm.image = image(f"{key}_orm.jpg", False)
+            sep = nt.nodes.new("ShaderNodeSeparateColor")
+            nt.links.new(orm.outputs["Color"], sep.inputs["Color"])
+            nt.links.new(sep.outputs["Green"], b.inputs["Roughness"])
+            nt.links.new(sep.outputs["Blue"], b.inputs["Metallic"])
+            nor = nt.nodes.new("ShaderNodeTexImage")
+            nor.image = image(f"{scan}_normal.jpg", False)
+            nm = nt.nodes.new("ShaderNodeNormalMap")
+            nt.links.new(nor.outputs["Color"], nm.inputs["Color"])
+            nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
+        else:
+            b.inputs["Roughness"].default_value = 0.6
+    elif key in FLAT:
+        c, metal, rough = FLAT[key]
+        b.inputs["Base Color"].default_value = (*lin(c), 1)
+        b.inputs["Metallic"].default_value = metal
+        b.inputs["Roughness"].default_value = rough
+    else:
+        c = GLOW[key]
+        b.inputs["Base Color"].default_value = (*c, 1)
+        b.inputs["Emission Color"].default_value = (*c, 1)
+        b.inputs["Emission Strength"].default_value = 4.0
+    _mats[key] = m
+    return m
+
+
+# ---------------------------------------------------------------- models (front towards -Y here)
+
+def generator():
+    """Coal power station, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 1.0, 2.1), (5.6, 4.2, 3.6), "cladding")
+    box((0, 1.0, 4.0), (5.9, 4.5, 0.25), "teal")
+    railing(-2.9, 2.9, -1.2, 3.2, 4.12)
+    # turbine with bolted rings
+    cyl((0, -2.1, 1.35), 1.05, 4.4, "steel", axis="X", seg=40)
+    for x in (-2.2, -0.8, 0.8, 2.2):
+        cyl((x, -2.1, 1.35), 1.15, 0.18, "teal", axis="X", seg=40)
+        for k in range(16):
+            a = k * math.tau / 16
+            sphere((x + (0.1 if x > 0 else -0.1), -2.1 + 1.12 * math.cos(a), 1.35 + 1.12 * math.sin(a)), 0.035, "steel", seg=6)
+    cyl((2.65, -2.1, 1.35), 0.6, 0.6, "dark", axis="X", seg=32)
+    for x in (-1.8, 1.8):
+        box((x, -2.1, 0.55), (0.5, 1.6, 0.5), "dark")
+    # stacks with platforms and ladders
+    for x in (-1.5, 1.5):
+        cyl((x, 1.9, 6.0), 0.55, 8.0, "white", seg=32)
+        cyl((x, 1.9, 9.9), 0.62, 0.25, "teal", seg=32)
+        cyl((x, 1.9, 9.6), 0.56, 0.4, "black", seg=32, bevel=0)
+        for z in (5.0, 7.5):
+            cyl((x, 1.9, z), 0.6, 0.12, "dark", seg=32)
+        cyl((x, 1.9, 6.4), 1.05, 0.08, "dark", seg=32, bevel=0.01)
+        for k in range(10):
+            a = k * math.tau / 10
+            limb((x + math.cos(a), 1.9 + math.sin(a), 6.44), (x + math.cos(a), 1.9 + math.sin(a), 7.4), 0.018, "yellow", seg=6, joint=False)
+        torus((x, 1.9, 7.4), 1.0, 0.025, "yellow", seg=32)
+        torus((x, 1.9, 6.95), 1.0, 0.018, "yellow", seg=32)
+        for z in range(16):
+            box((x, 1.28, 4.15 + z * 0.3), (0.4, 0.04, 0.035), "steel", bevel=0)
+        for sx in (-0.2, 0.2):
+            box((x + sx, 1.28, 5.3), (0.04, 0.04, 2.4), "steel", bevel=0)
+    # louvres on the hall front, steam lines, valves, gauges
+    box((0, -1.12, 3.15), (3.5, 0.05, 1.45), "black", bevel=0.01)
+    for k in range(5):
+        box((0, -1.13, 2.6 + k * 0.26), (3.2, 0.1, 0.1), "dark", bevel=0.02, rot=(0.5, 0, 0))
+    for x in (-0.6, 0.6):
+        pipe([(x, -1.1, 3.2), (x, -1.7, 3.2), (x, -1.7, 2.45)], 0.13)
+        valve((x, -1.95, 3.2))
+    for x in (-0.95, 0.95):
+        gauge((x, -1.17, 1.9))
+    for (x, y) in ((-2.2, 0.0), (2.2, 0.0), (0, 2.8)):
+        cyl((x, y, 4.35), 0.16, 0.5, "steel", seg=16, bevel=0)
+        cyl((x, y, 4.65), 0.32, 0.18, "steel", seg=16, r2=0.05, bevel=0)
+    # coal hopper and the conveyor that feeds it
+    cyl((2.9, 1.6, 3.9), 0.35, 1.8, "steel", r2=1.0, seg=24)
+    cyl((2.9, 1.6, 4.82), 1.0, 0.06, "black", seg=24, bevel=0)
+    for sx in (-0.6, 0.6):
+        for sy in (-0.6, 0.6):
+            box((2.9 + sx, 1.6 + sy, 1.6), (0.15, 0.15, 3.0), "dark", bevel=0.02)
+    a, b = Vector((2.9, -3.3, 0.9)), Vector((2.9, 0.9, 4.9))
+    d = b - a
+    tilt = (math.atan2(d.z, d.y), 0, 0)
+    box(tuple((a + b) / 2), (0.7, d.length, 0.12), "rubber", bevel=0.01, rot=tilt)
+    for sx in (-0.38, 0.38):
+        box(tuple((a + b) / 2 + Vector((sx, 0, 0.05))), (0.06, d.length, 0.25), "teal", bevel=0.01, rot=tilt)
+    for t in (0.15, 0.5, 0.82):
+        p = a.lerp(b, t)
+        for sx in (-0.35, 0.35):
+            limb((p.x + sx, p.y, 0.3), (p.x + sx, p.y, p.z - 0.05), 0.04, "steel", seg=8, joint=False)
+    # transformer with insulators and fins, control panel, bollards, drums, ladder
+    box((-2.9, -3.0, 0.95), (1.4, 1.0, 1.3), "teal")
+    for k in range(6):
+        box((-2.2, -3.25 + k * 0.1, 0.95), (0.25, 0.03, 1.0), "teal", bevel=0)
+    for k in range(3):
+        for r in range(4):
+            cyl((-3.4 + k * 0.5, -3.0, 1.7 + r * 0.12), 0.09, 0.05, "white", seg=12, bevel=0)
+        cyl((-3.4 + k * 0.5, -3.0, 1.95), 0.03, 0.6, "steel", seg=8, bevel=0)
+    box((-2.9, -3.51, 1.35), (0.5, 0.01, 0.28), "white", bevel=0)
+    box((1.6, -3.3, 0.85), (1.2, 0.5, 1.1), "dark")
+    box((1.6, -3.56, 1.05), (0.9, 0.02, 0.45), "glow_cyan", bevel=0)
+    for k in range(3):
+        sphere((1.3 + k * 0.3, -3.56, 0.7), 0.045, ["glow_green", "glow_amber", "glow_red"][k], seg=8)
+    for (x, y) in ((-3.75, -3.75), (-1.9, -3.75)):
+        bollard((x, y))
+    for i, (x, y) in enumerate(((3.2, 3.2), (2.6, 3.3), (3.3, 2.6))):
+        drum((x, y), "teal" if i != 1 else "yellow")
+    for z in range(10):
+        box((-3.0, 2.0, 0.6 + z * 0.38), (0.05, 0.5, 0.04), "steel", bevel=0)
+    for sy in (1.75, 2.25):
+        box((-3.0, sy, 2.4), (0.05, 0.05, 3.8), "steel", bevel=0)
+    hazard_edge(8, -3.75)
+
+
+def assembler():
+    """Feature assembly hall, 3x3 cells (12 m)."""
+    H = 5.6
+    pad(12)
+    box((0, 0.6, 0.3 + H / 2), (10.0, 9.4, H), "cladding")
+    for x in (-5.05, 5.05):
+        for y in (-4.15, 5.35):
+            box((x, y, 0.3 + (H + 0.6) / 2), (0.45, 0.45, H + 0.6), "teal")
+    for x in (-5.03, 5.03):
+        box((x, 0.6, 4.3), (0.08, 8.0, 0.8), "window", bevel=0.01)
+    box((0, 0.6, 0.3 + H + 0.2), (10.6, 10.0, 0.4), "teal")
+    box((0, 1.0, H + 1.3), (5.0, 4.0, 1.4), "cladding")
+    box((0, 1.0, H + 2.05), (5.4, 4.4, 0.15), "teal")
+    box((0, -1.02, H + 1.3), (4.6, 0.05, 0.9), "window", bevel=0)
+    railing(-5.0, 5.0, -4.2, 5.4, 6.3)
+    for x in (-3.6, 3.6):
+        box((x, 3.0, H + 1.0), (1.8, 2.4, 0.9), "steel")
+        cyl((x, 3.0, H + 1.47), 0.6, 0.06, "black", seg=24, bevel=0)
+    # roller door with hazard frame, sign, lamps
+    box((0, -4.15, 2.1), (4.2, 0.1, 3.6), "black", bevel=0.01)
+    for k in range(14):
+        box((0, -4.22, 0.45 + k * 0.24), (3.9, 0.06, 0.12), "steel", bevel=0.02)
+    for (cx, cz, sx, sz) in ((-2.2, 2.1, 0.25, 3.9), (2.2, 2.1, 0.25, 3.9), (0, 4.05, 4.65, 0.25)):
+        box((cx, -4.22, cz), (sx, 0.12, sz), "hazard", bevel=0.02)
+    box((0, -4.25, 4.85), (4.6, 0.12, 0.9), "teal")
+    text("ASSEMBLER", (0, -4.33, 4.85), 0.6, "white")
+    for x in (-1.5, 1.5):
+        box((x, -4.35, 4.25), (0.4, 0.2, 0.08), "dark", bevel=0.01)
+        box((x, -4.35, 4.2), (0.32, 0.14, 0.02), "glow_white", bevel=0)
+    # personnel door, awning, exit sign, wall lamps, fire cabinet
+    box((-3.5, -4.17, 1.4), (1.2, 0.08, 2.3), "dark", bevel=0.02)
+    box((-3.5, -4.21, 1.35), (1.0, 0.04, 2.15), "steel", bevel=0.01)
+    box((-3.5, -4.6, 2.75), (1.6, 0.9, 0.08), "teal", bevel=0.02, rot=(-0.12, 0, 0))
+    box((-3.5, -4.22, 3.05), (0.5, 0.04, 0.2), "glow_green", bevel=0)
+    for x in (-4.2, 4.2):
+        lamp_wall((x, -4.17, 4.6))
+    box((2.9, -4.2, 1.4), (0.5, 0.12, 0.7), "red", bevel=0.02)
+    box((2.9, -4.27, 1.4), (0.4, 0.01, 0.55), "white", bevel=0)
+    # gutter and downspouts, louvres, duct, ladder
+    box((0, -4.42, 6.05), (10.6, 0.18, 0.15), "dark", bevel=0.02)
+    for x in (-4.7, 4.7):
+        limb((x, -4.45, 6.0), (x, -4.45, 0.55), 0.07, "dark")
+    for x in (-5.06, 5.06):
+        for y in (-2.0, 2.5):
+            box((x, y, 2.4), (0.08, 1.4, 1.0), "dark", bevel=0.01)
+            for k in range(6):
+                box((x + (0.05 if x > 0 else -0.05), y, 2.0 + k * 0.16), (0.06, 1.3, 0.05), "steel", bevel=0, rot=(0, 0.5 if x > 0 else -0.5, 0))
+    box((5.4, 3.0, 3.2), (0.7, 0.7, 5.8), "steel", bevel=0.03)
+    box((4.6, 3.0, 6.3), (1.8, 0.7, 0.7), "steel", bevel=0.03)
+    for z in range(16):
+        box((-5.15, 4.2, 0.6 + z * 0.37), (0.05, 0.45, 0.035), "steel", bevel=0)
+    for sy in (-0.22, 0.22):
+        box((-5.15, 4.2 + sy, 3.3), (0.05, 0.04, 6.0), "steel", bevel=0)
+    # robot arm on the pad
+    rx, ry = 3.9, -5.0
+    cyl((rx, ry, 0.55), 0.5, 0.5, "dark", seg=32)
+    cyl((rx, ry, 0.95), 0.38, 0.3, "yellow", seg=32)
+    limb((rx, ry, 1.0), (rx - 0.4, ry + 0.2, 2.6), 0.2, "yellow")
+    limb((rx - 0.4, ry + 0.2, 2.6), (rx - 1.5, ry - 0.2, 2.2), 0.15, "yellow")
+    sphere((rx - 0.4, ry + 0.2, 2.6), 0.26, "dark")
+    limb((rx - 1.5, ry - 0.2, 2.2), (rx - 1.6, ry - 0.2, 1.7), 0.08, "dark")
+    for d in (-0.08, 0.08):
+        box((rx - 1.6 + d, ry - 0.2, 1.55), (0.04, 0.12, 0.2), "steel", bevel=0)
+    hazard_edge(12, -5.75)
+
+
+def server():
+    """Server room under a roof, 2x2 cells (8 m), open at the front."""
+    pad(8)
+    box((0, 0, 0.33), (6.6, 6.6, 0.06), "concrete", bevel=0)
+    for x in (-3.4, 3.4):
+        for y in (-3.4, 3.4):
+            box((x, y, 2.0), (0.3, 0.3, 3.4), "teal")
+    box((0, 0, 3.85), (7.4, 7.4, 0.3), "cladding")
+    box((0, 3.4, 2.0), (6.5, 0.12, 3.4), "cladding")
+    for x in (-3.4, 3.4):
+        box((x, 0.6, 2.0), (0.12, 5.4, 3.4), "cladding")
+    for x in (-1.8, 1.8):
+        box((x, 0.3, 4.45), (2.6, 2.6, 0.9), "steel")
+        for fx in (-0.6, 0.6):
+            for fy in (-0.6, 0.6):
+                cyl((x + fx, 0.3 + fy, 4.91), 0.45, 0.04, "black", seg=20, bevel=0)
+                cyl((x + fx, 0.3 + fy, 4.93), 0.1, 0.04, "steel", seg=10, bevel=0)
+    for ry in (-1.4, 1.4):
+        for k in range(5):
+            x = -2.4 + k * 1.2
+            box((x, ry, 1.45), (1.05, 1.1, 2.3), "black", bevel=0.02)
+            box((x, ry - 0.56, 1.45), (0.9, 0.02, 2.1), "dark", bevel=0)
+            box((x + 0.38, ry - 0.58, 1.45), (0.03, 0.03, 0.5), "steel", bevel=0)
+            for r in range(7):
+                box((x - 0.25, ry - 0.575, 0.6 + r * 0.28), (0.3, 0.01, 0.025), "glow_green" if (k + r) % 3 else "glow_cyan", bevel=0)
+            for j, m in enumerate(("teal", "yellow", "black")):
+                cable((x - 0.25 + j * 0.2, ry, 2.62), (x - 0.25 + j * 0.2, 0, 2.98), sag=-0.15, n=4, r=0.02, m=m)
+    box((0, 0, 3.0), (6.4, 0.4, 0.08), "steel", bevel=0)
+    for k, m in enumerate(("white", "steel")):
+        pipe([(-1.8 + k * 0.3, 0.3, 4.0), (-1.8 + k * 0.3, 3.1, 4.0), (-1.8 + k * 0.3, 3.1, 0.4)], 0.09, m, flanges=(k == 1))
+    box((2.9, -3.55, 0.8), (0.9, 0.4, 1.0), "teal")
+    box((2.9, -3.76, 0.95), (0.5, 0.02, 0.25), "glow_cyan", bevel=0)
+    for x in (-2.5, -0.8, 0.8):
+        bollard((x, -3.7))
+    lamp_wall((0, -3.35, 3.4))
+    hazard_edge(8, -3.75)
+
+
+def office(shirt="shirt_green", top="white", extra=None):
+    """A person at a desk in a cubicle, 1 cell (4 m)."""
+    desk("human", shirt, top)
+    # pedestal, desk lamp, papers, sticky notes, plant, pinned papers
+    box((0.55, -0.45, 0.35), (0.4, 0.6, 0.6), "white", bevel=0.01)
+    limb((-0.65, -0.7, 0.76), (-0.6, -0.6, 1.15), 0.012, "dark", seg=6)
+    limb((-0.6, -0.6, 1.15), (-0.45, -0.5, 1.12), 0.012, "dark", seg=6)
+    cyl((-0.45, -0.5, 1.08), 0.07, 0.08, "dark", r2=0.03, seg=16, bevel=0)
+    cyl((-0.65, -0.7, 0.765), 0.08, 0.02, "dark", seg=16, bevel=0)
+    for k in range(4):
+        box((-0.35, -0.3, 0.76 + k * 0.006), (0.21, 0.29, 0.005), "paper", bevel=0, rot=(0, 0, 0.1 * k))
+    for (x, z) in ((-0.22, 1.2), (0.27, 0.95)):
+        box((x, -0.68, z), (0.07, 0.005, 0.07), "yellow", bevel=0)
+    cyl((0.62, -0.62, 0.84), 0.07, 0.16, "teal", seg=16, bevel=0.01)
+    for k in range(6):
+        a = k * math.tau / 6
+        sphere((0.62 + 0.07 * math.cos(a), -0.62 + 0.07 * math.sin(a), 1.0), 0.07, "leaf", scale=(1, 1, 1.4), seg=8)
+    for k in range(4):
+        box((-1.2 + k * 0.32, 1.66, 1.0 + (k % 2) * 0.12), (0.21, 0.01, 0.29), "paper", bevel=0)
+    if extra:
+        extra()
+
+
+def copilot_extra():
+    # a small robot helper on the desk
+    box((0.15, -0.55, 0.92), (0.26, 0.24, 0.3), "white", bevel=0.04)
+    box((0.15, -0.68, 0.95), (0.2, 0.01, 0.08), "glow_cyan", bevel=0)
+
+
+def senior_extra():
+    # two monitors and a mug that has seen things
+    box((-0.45, -0.68, 1.08), (0.5, 0.03, 0.32), "black", bevel=0.008)
+    box((-0.45, -0.664, 1.08), (0.46, 0.004, 0.28), "glow_purple", bevel=0)
+
+
+def label_extra():
+    for k in range(6):
+        box((-0.55, -0.45, 0.77 + k * 0.03), (0.3, 0.22, 0.025), "paper", bevel=0, rot=(0, 0, 0.05 * k))
+
+
+def coder(reviewer=False):
+    """An AI agent at a desk, 1 cell (4 m)."""
+    desk("robot")
+    box((0.55, -0.45, 0.32), (0.25, 0.5, 0.55), "black", bevel=0.01)
+    for k in range(3):
+        box((0.55, -0.71, 0.2 + k * 0.15), (0.2, 0.004, 0.02), "glow_green", bevel=0)
+    cable((0.55, -0.2, 0.5), (0.05, 0.25, 0.9), sag=0.3, n=6, r=0.015, m="black")
+    box((-0.9, 1.66, 1.0), (0.5, 0.01, 0.22), "yellow", bevel=0)
+    text("DO NOT UNPLUG", (-0.9, 1.65, 1.0), 0.07, "black")
+    if reviewer:
+        # a magnifying glass on the desk
+        torus((0.5, -0.35, 0.79), 0.09, 0.015, "black", axis="Z")
+        limb((0.5, -0.26, 0.79), (0.5, -0.05, 0.79), 0.015, "black", seg=6)
+
+
+def belt(tier):
+    """One 4 m belt cell, low to the ground (items ride at 0.6 m). Rails show the tier."""
+    rail = ["yellow", "teal", "red"][tier]
+    length = 4.0
+    z = 0.16
+    for x in (-0.68, 0.68):
+        box((x, 0, z), (0.1, length, 0.2), rail, bevel=0.02)
+    box((0, 0, z + 0.05), (1.2, length, 0.06), "rubber", bevel=0.02)
+    for k in range(16):
+        box((0, -length / 2 + (k + 0.5) * length / 16, z + 0.085), (1.15, 0.04, 0.012), "rubber", bevel=0)
+    for y in (-length / 2 + 0.4, length / 2 - 0.4):
+        for x in (-0.6, 0.6):
+            box((x, y, 0.03), (0.2, 0.2, 0.06), "steel", bevel=0.01)
+        cyl((0, y, z - 0.03), 0.05, 1.25, "steel", axis="X", seg=10, bevel=0)
+
+
+def coal_mine():
+    """Coal mine: a headframe over the shaft, a winding house and a coal heap, 2x2 cells (8 m)."""
+    pad(8)
+    lattice(-0.8, 0.8, 2.6, 8.0, "teal", r=0.09)
+    torus((-0.8, 0.8, 8.4), 0.9, 0.08, "dark", axis="X", seg=32)
+    for k in range(8):
+        a = k * math.tau / 8
+        limb((-0.8, 0.8, 8.4), (-0.8, 0.8 + 0.9 * math.cos(a), 8.4 + 0.9 * math.sin(a)), 0.03, "dark", seg=6, joint=False)
+    box((-0.8, 0.8, 8.05), (3.0, 3.0, 0.15), "dark")
+    railing(-2.3, 0.7, -0.7, 2.3, 8.12)
+    box((-0.8, 0.8, 1.0), (2.2, 2.2, 1.4), "cladding")
+    box((-0.8, -0.32, 0.9), (1.2, 0.05, 1.1), "black", bevel=0)
+    box((2.4, 2.4, 1.6), (2.6, 2.6, 2.6), "cladding")
+    box((2.4, 2.4, 3.0), (2.8, 2.8, 0.2), "teal")
+    cable((2.4, 1.2, 2.6), (-0.8, 0.8, 8.3), sag=0.2, n=8, r=0.03, m="dark")
+    for k in range(5):
+        box((2.4, 1.08, 1.0 + k * 0.3), (1.6, 0.06, 0.08), "dark", bevel=0, rot=(0.5, 0, 0))
+    # the heap of coal and a chute down to the output
+    cyl((1.8, -1.9, 0.9), 1.7, 1.3, "coal", r2=0.2, seg=24, bevel=0)
+    a, b = Vector((-0.8, -0.4, 2.6)), Vector((-0.8, -3.6, 0.5))
+    d = b - a
+    box(tuple((a + b) / 2), (0.8, d.length, 0.1), "steel", bevel=0.01, rot=(math.atan2(-d.z, -d.y) * -1, 0, 0))
+    for (x, y) in ((-3.6, -3.6), (3.6, -3.6)):
+        bollard((x, y))
+    hazard_edge(8, -3.75)
+
+
+def data_mine():
+    """Data mine: a drilling rig that pulls data out of the ground, with storage tanks, 2x2 cells (8 m)."""
+    pad(8)
+    lattice(-1.2, 0.6, 2.0, 9.0, "yellow", r=0.08, step=1.5)
+    box((-1.2, 0.6, 9.1), (2.4, 2.4, 0.2), "dark")
+    cyl((-1.2, 0.6, 4.5), 0.25, 8.0, "steel", seg=16)
+    box((-1.2, 0.6, 6.5), (1.0, 1.0, 1.2), "black")
+    for z in (6.1, 6.5, 6.9):
+        box((-1.2, 0.09, z), (0.8, 0.02, 0.05), "glow_cyan", bevel=0)
+    cyl((-1.2, 0.6, 0.5), 0.9, 0.4, "dark", seg=24)
+    for (x, y) in ((2.0, 2.0), (2.0, -0.4)):
+        cyl((x, y, 1.9), 1.0, 3.2, "white", seg=32)
+        cyl((x, y, 3.55), 1.0, 0.15, "teal", seg=32, r2=0.6)
+        for z in (1.0, 2.0, 3.0):
+            cyl((x, y, z), 1.03, 0.06, "glow_cyan", seg=32, bevel=0)
+        pipe([(x - 1.0, y, 1.0), (-0.5, y, 1.0)], 0.1, flanges=False)
+    box((-1.6, -2.6, 1.2), (2.2, 1.6, 1.8), "cladding")
+    box((-1.6, -3.41, 1.4), (1.6, 0.04, 0.6), "window", bevel=0)
+    box((-1.6, -2.6, 2.15), (2.4, 1.8, 0.1), "teal")
+    hazard_edge(8, -3.75)
+
+
+def ship_it():
+    """Ship it: a rocket on a launch pad that sends features to customers, 2x2 cells (8 m)."""
+    pad(8)
+    cyl((0.4, 0.4, 0.5), 2.2, 0.4, "concrete", seg=40)
+    cyl((0.4, 0.4, 4.2), 0.9, 7.0, "white", seg=40)
+    cyl((0.4, 0.4, 8.5), 0.9, 1.6, "red", r2=0.05, seg=40)
+    for z in (2.0, 6.0):
+        cyl((0.4, 0.4, z), 0.92, 0.15, "dark", seg=40)
+    cyl((0.4, -0.5, 5.4), 0.25, 0.05, "window", axis="Y", seg=24, bevel=0)
+    text("v1.0", (0.4, -0.52, 4.2), 0.35, "black")
+    for k in range(4):
+        a = k * math.tau / 4 + math.pi / 4
+        box((0.4 + math.cos(a) * 1.05, 0.4 + math.sin(a) * 1.05, 1.5), (0.08, 0.9, 1.6), "red", bevel=0.02, rot=(0, 0, a + math.pi / 2))
+    # gantry tower with an arm to the rocket
+    lattice(-2.6, 2.6, 1.4, 9.0, "steel", r=0.07)
+    box((-1.5, 1.5, 7.0), (2.2, 0.4, 0.2), "steel", rot=(0, 0, -math.pi / 4))
+    box((-2.6, 2.6, 9.1), (1.8, 1.8, 0.15), "dark")
+    sphere((-2.6, 2.6, 9.4), 0.15, "glow_red", seg=8)
+    # a countdown board at the front
+    box((2.6, -3.3, 1.2), (1.6, 0.2, 1.0), "dark")
+    box((2.6, -3.41, 1.25), (1.4, 0.02, 0.7), "black", bevel=0)
+    text("T-0", (2.6, -3.43, 1.25), 0.45, "glow_amber")
+    for (x, y) in ((-3.6, -3.6), (-1.0, -3.6)):
+        bollard((x, y))
+    hazard_edge(8, -3.75)
+
+
+def trash():
+    """Trash: a skip for rejected work, 1 cell (4 m)."""
+    box((0, 0, 0.1), (3.6, 3.6, 0.2), "dark", bevel=0.03)
+    box((0, 0.3, 1.0), (2.8, 2.0, 1.6), "teal", bevel=0.06)
+    box((0, 0.3, 1.82), (2.9, 2.1, 0.06), "dark", bevel=0.02, rot=(-0.25, 0, 0))
+    for x in (-1.0, 0, 1.0):
+        box((x, -0.71, 1.0), (0.12, 0.04, 1.5), "teal", bevel=0.01)
+    box((0, -0.73, 1.4), (1.2, 0.02, 0.4), "white", bevel=0)
+    text("REJECTS", (0, -0.75, 1.4), 0.2, "black")
+    for (x, y) in ((-1.1, -0.6), (1.1, -0.6), (-1.1, 1.2), (1.1, 1.2)):
+        cyl((x, y, 0.28), 0.1, 0.12, "rubber", axis="X", seg=12, bevel=0)
+    cyl((-1.3, -1.3, 0.55), 0.35, 0.9, "steel", seg=20)
+    sphere((1.0, -1.3, 0.35), 0.25, "paper", scale=(1, 1, 0.7), seg=8)
+
+
+def university():
+    """University: a lecture hall with columns where juniors are trained, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0.8, 2.2), (6.4, 4.4, 3.8), "white")
+    box((0, 0.8, 4.2), (6.8, 4.8, 0.25), "dark")
+    # pediment and columns
+    for x in [-2.6 + k * 1.04 for k in range(6)]:
+        cyl((x, -2.0, 2.15), 0.22, 3.6, "white", seg=20)
+        box((x, -2.0, 0.42), (0.5, 0.5, 0.15), "white", bevel=0.02)
+        box((x, -2.0, 3.93), (0.5, 0.5, 0.12), "white", bevel=0.02)
+    box((0, -1.3, 4.15), (6.6, 1.9, 0.35), "white")
+    o = box((0, -1.3, 4.65), (6.6, 1.9, 0.9), "white", rot=(0, 0, 0))
+    text("UNIVERSITY", (0, -2.27, 4.15), 0.32, "black")
+    for k in range(3):
+        box((0, -2.6 - k * 0.3, 0.38 - k * 0.04), (5.6 - k * 0.3, 0.6, 0.12), "concrete", bevel=0.02)
+    box((0, -1.46, 1.5), (1.4, 0.06, 2.4), "wood", bevel=0.02)
+    for x in (-2.3, -1.3, 1.3, 2.3):
+        box((x, -1.43, 2.4), (0.7, 0.04, 1.2), "window", bevel=0)
+    # mortarboard on the roof, a tree, a student
+    box((0, 0.8, 4.55), (1.4, 1.4, 0.12), "black", bevel=0.01, rot=(0, 0, math.pi / 4))
+    cyl((0, 0.8, 4.4), 0.45, 0.3, "black", seg=20, bevel=0)
+    tree(-2.8, 2.8, 4.5)
+    standing(2.6, -3.2, "shirt_green")
+    hazard_edge(8, -3.75)
+
+
+def product_owner():
+    """Product owner: a person in front of a wall of sticky notes, writing stories, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    box((0, 3.3, 2.0), (7.2, 0.3, 3.4), "cladding")
+    for x in (-3.5, 3.5):
+        box((x, 0, 2.0), (0.25, 0.25, 3.4), "teal")
+    box((0, 0, 3.8), (7.6, 7.6, 0.25), "teal")
+    # the kanban board
+    box((0, 3.1, 1.9), (5.6, 0.08, 2.2), "white", bevel=0.01)
+    colours = ["yellow", "paper", "leaf", "yellow", "red"]
+    for col in range(4):
+        box((-2.1 + col * 1.4, 3.05, 2.85), (1.2, 0.01, 0.12), "dark", bevel=0)
+        for row in range(4):
+            box((-2.3 + col * 1.4 + (row % 2) * 0.35, 3.05, 2.5 - row * 0.42), (0.3, 0.01, 0.3), colours[(col + row) % 5], bevel=0)
+    standing(0.8, 2.3, "shirt_purple", arm_up=True)
+    # a meeting table with laptops
+    box((-1.0, -0.6, 0.78), (3.0, 1.2, 0.06), "wood", bevel=0.01)
+    for (x, y) in ((-2.3, -1.0), (0.3, -1.0), (-2.3, -0.2), (0.3, -0.2)):
+        box((x, y, 0.4), (0.06, 0.06, 0.74), "dark", bevel=0)
+    for x in (-1.8, -0.2):
+        box((x, -0.6, 0.83), (0.36, 0.26, 0.02), "dark", bevel=0.005)
+        box((x, -0.5, 0.95), (0.36, 0.02, 0.24), "dark", bevel=0.005, rot=(-0.3, 0, 0))
+    for (x, y) in ((-2.6, 0.6), (2.8, 0.4)):
+        cyl((x, y, 0.6), 0.25, 0.5, "teal", seg=16)
+        for k in range(5):
+            a = k * math.tau / 5
+            sphere((x + 0.15 * math.cos(a), y + 0.15 * math.sin(a), 1.1), 0.2, "leaf", scale=(1, 1, 1.5), seg=8)
+    hazard_edge(8, -3.75)
+
+
+def canopy(top=4.4):
+    """A steel frame roof over an open floor, so a 2x2 space still dwarfs a person."""
+    for x in (-3.5, 3.5):
+        for y in (-3.5, 3.5):
+            box((x, y, 0.33 + top / 2), (0.22, 0.22, top), "steel", bevel=0.02)
+            box((x, y, 0.42), (0.4, 0.4, 0.18), "concrete", bevel=0.02)
+    for x in (-3.5, 3.5):
+        box((x, 0, top + 0.25), (0.25, 7.25, 0.4), "teal", bevel=0.02)
+    for y in (-3.5, 0.0, 3.5):
+        box((0, y, top + 0.25), (7.25, 0.22, 0.35), "teal" if abs(y) > 1 else "steel", bevel=0.02)
+    for x in (-1.5, 1.5):
+        for y in (-1.75, 1.75):
+            limb((x, y, top + 0.1), (x, y, top - 0.6), 0.01, "black", seg=4, joint=False)
+            cyl((x, y, top - 0.65), 0.28, 0.12, "dark", seg=16)
+            cyl((x, y, top - 0.72), 0.24, 0.02, "glow_white", seg=16, bevel=0)
+
+
+def bug_bash():
+    """Bug bash: people hunting bugs around a bug zapper, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    # two desks facing each other, two people
+    for (y, flip) in ((-0.6, 1), (1.4, -1)):
+        box((0, y, 0.735), (3.0, 0.8, 0.04), "white", bevel=0.01)
+        for x in (-1.4, 1.4):
+            box((x, y, 0.36), (0.05, 0.7, 0.72), "dark", bevel=0.01)
+    seated(-0.8, -1.6, "human", "shirt_blue")
+    seated(0.8, -1.6, "human", "shirt_orange")
+    for x in (-0.8, 0.8):
+        box((x, -0.7, 1.08), (0.62, 0.03, 0.37), "black", bevel=0.008)
+        box((x, -0.715, 1.08), (0.58, 0.004, 0.33), "glow_red", bevel=0)
+    # the zapper
+    cyl((2.4, 2.6, 0.6), 0.4, 0.6, "dark", seg=20)
+    cyl((2.4, 2.6, 2.0), 0.35, 2.2, "glow_purple", seg=20)
+    for k in range(12):
+        a = k * math.tau / 12
+        limb((2.4 + 0.45 * math.cos(a), 2.6 + 0.45 * math.sin(a), 0.9), (2.4 + 0.45 * math.cos(a), 2.6 + 0.45 * math.sin(a), 3.1), 0.015, "steel", seg=4, joint=False)
+    cyl((2.4, 2.6, 3.2), 0.55, 0.15, "dark", seg=20)
+    # bugs on the floor and on the desks
+    for (x, y, z, r) in ((-2.6, 2.4, 0.5, 0.0), (-1.9, 0.6, 0.5, 1.0), (1.2, 1.4, 0.82, 2.0), (-2.8, -2.6, 0.5, 0.7), (3.0, -1.2, 0.5, 2.5)):
+        sphere((x, y, z), 0.18, "bug", scale=(0.8, 1.2, 0.6), seg=10)
+        sphere((x, y - 0.2 * math.cos(r), z + 0.02), 0.08, "black", seg=8)
+        for k in (-1, 1):
+            limb((x, y, z), (x + 0.22 * k, y + 0.1, z - 0.1), 0.012, "black", seg=4, joint=False)
+            limb((x, y, z), (x + 0.22 * k, y - 0.1, z - 0.1), 0.012, "black", seg=4, joint=False)
+    box((-2.0, 3.3, 1.6), (3.0, 0.08, 1.4), "white", bevel=0.01)
+    text("BUGS FOUND: 0", (-2.0, 3.25, 1.6), 0.25, "red")
+    box((-2.0, 3.4, 0.8), (0.1, 0.1, 1.6), "dark", bevel=0)
+    canopy()
+    hazard_edge(8, -3.75)
+
+
+def hackathon():
+    """Hackathon: a long night at a long table, pizza included, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    box((0, -0.6, 0.735), (4.0, 1.0, 0.04), "wood", bevel=0.01)
+    for x in (-1.9, 1.9):
+        box((x, -0.6, 0.36), (0.06, 0.9, 0.72), "dark", bevel=0.01)
+    seated(-0.9, 0.35, "human", "shirt_purple")
+    seated(0.9, 0.35, "human", "shirt_green")
+    for x in (-0.9, 0.9):
+        box((x, -0.55, 0.77), (0.36, 0.26, 0.02), "dark", bevel=0.005)
+        box((x, -0.7, 0.92), (0.36, 0.02, 0.26), "dark", bevel=0.005, rot=(0.25, 0, 0))
+        box((x, -0.685, 0.92), (0.32, 0.004, 0.22), "glow_cyan", bevel=0)
+    for (x, k) in ((-1.6, 0), (0.0, 1), (1.5, 2)):
+        box((x, -0.8, 0.77 + k * 0.0), (0.45, 0.45, 0.04), "cardboard", bevel=0.005)
+    box((0.0, -0.8, 0.8), (0.4, 0.4, 0.01), "pizza", bevel=0)
+    for k in range(5):
+        cyl((-1.2 + k * 0.5, -1.0, 0.82), 0.035, 0.12, "glow_green" if k % 2 else "teal", seg=10, bevel=0)
+    # a banner on a frame and beanbags
+    for x in (-3.0, 3.0):
+        box((x, 2.8, 1.5), (0.1, 0.1, 3.0), "steel", bevel=0)
+    box((0, 2.8, 2.7), (6.0, 0.04, 0.8), "teal", bevel=0)
+    text("HACKATHON", (0, 2.77, 2.7), 0.5, "white")
+    for (x, y, m) in ((-2.6, 1.8, "red"), (2.6, 1.6, "yellow")):
+        sphere((x, y, 0.62), 0.55, m, scale=(1.1, 1.1, 0.6), seg=12)
+    canopy()
+    hazard_edge(8, -3.75)
+
+
+def coffee_machine():
+    """Coffee machine: an espresso bar that keeps the people going, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "concrete", bevel=0)
+    box((0, 0.8, 0.85), (5.0, 1.0, 1.0), "wood", bevel=0.02)
+    box((0, 0.8, 1.38), (5.2, 1.1, 0.06), "dark", bevel=0.01)
+    # the machine
+    box((0.6, 1.0, 1.85), (2.2, 0.8, 0.9), "steel", bevel=0.04)
+    for x in (-0.1, 0.6, 1.3):
+        cyl((x, 0.56, 1.7), 0.08, 0.15, "dark", axis="Y", seg=12)
+        cyl((x, 0.5, 1.55), 0.05, 0.12, "dark", seg=10, bevel=0)
+    for x in (0.1, 1.1):
+        gauge((x, 0.58, 2.1))
+    cyl((1.9, 1.0, 2.6), 0.35, 1.4, "white", seg=20)
+    cyl((1.9, 1.0, 3.4), 0.4, 0.2, "dark", seg=20)
+    for k in range(4):
+        cyl((-1.8 + k * 0.25, 0.5, 1.47), 0.05, 0.1, "white", seg=10, bevel=0)
+        cyl((-1.8 + k * 0.25, 0.5, 1.52), 0.045, 0.005, "coffee", seg=10, bevel=0)
+    # sacks of beans and a chalk menu
+    for (x, y) in ((-3.0, 2.8), (-2.4, 3.0), (-2.7, 2.3)):
+        sphere((x, y, 0.65), 0.35, "cardboard", scale=(1, 0.8, 0.9), seg=10)
+    box((0, 3.4, 2.2), (3.0, 0.1, 1.6), "black", bevel=0.02)
+    text("COFFEE 0.00", (0, 3.34, 2.4), 0.3, "white")
+    text("(paid in sleep)", (0, 3.34, 1.9), 0.18, "white")
+    for x in (-1.5, 0.0, 1.5):
+        cyl((x, -0.4, 0.75), 0.22, 0.06, "dark", seg=16)
+        cyl((x, -0.4, 0.5), 0.04, 0.45, "steel", seg=8, bevel=0)
+    standing(-0.5, 1.8, "shirt_orange")
+    canopy()
+    hazard_edge(8, -3.75)
+
+
+MODELS = {
+    "generator": (generator, True),
+    "assembler": (assembler, True),
+    "server": (server, True),
+    "office": (lambda: office(), False),
+    "copilot_desk": (lambda: office("shirt_green", "teal", copilot_extra), False),
+    "senior_desk": (lambda: office("shirt_purple", "white", senior_extra), False),
+    "label_desk": (lambda: office("shirt_orange", "white", label_extra), False),
+    "coder": (lambda: coder(), False),
+    "reviewer": (lambda: coder(True), False),
+    "coal_mine": (coal_mine, True),
+    "data_mine": (data_mine, True),
+    "ship_it": (ship_it, True),
+    "trash": (trash, True),
+    "university": (university, True),
+    "product_owner": (product_owner, True),
+    "bug_bash": (bug_bash, True),
+    "hackathon": (hackathon, True),
+    "coffee_machine": (coffee_machine, True),
+    "belt_0": (lambda: belt(0), False),
+    "belt_1": (lambda: belt(1), False),
+    "belt_2": (lambda: belt(2), False),
+}
+
+# ---------------------------------------------------------------- merge, UVs, grime, export
+
+TURN = Matrix.Rotation(math.pi, 4, "Z")  # front -Y here becomes -Z in glTF
+
+
+def merged(objects, grimy):
+    deps = bpy.context.evaluated_depsgraph_get()
+    by_mat = {}
+    for o in objects:
+        ev = o.evaluated_get(deps)
+        me = ev.to_mesh()
+        key = o.data.materials[0].name if o.type == "MESH" else o.data.materials[0].name
+        bm = by_mat.setdefault(key, bmesh.new())
+        tmp = bpy.data.meshes.new("tmp")
+        tmp.from_pydata([], [], [])
+        part = bmesh.new()
+        part.from_mesh(me)
+        bmesh.ops.transform(part, matrix=TURN @ o.matrix_world, verts=part.verts)
+        part.to_mesh(tmp)
+        part.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+        ev.to_mesh_clear()
+    out = []
+    for key, bm in by_mat.items():
+        bmesh.ops.triangulate(bm, faces=bm.faces)
+        tile = TEXTURED.get(key, (1.0, None))[0]
+        uv = bm.loops.layers.uv.new("UVMap")
+        for f in bm.faces:
+            n = f.normal
+            ax = max(range(3), key=lambda i: abs(n[i]))
+            for loop in f.loops:
+                c = loop.vert.co
+                u, v = {0: (c.y, c.z), 1: (c.x, c.z), 2: (c.x, c.y)}[ax]
+                loop[uv].uv = (u / tile, v / tile)
+        me = bpy.data.meshes.new(key)
+        bm.to_mesh(me)
+        bm.free()
+        if grimy and key in GRIMY:
+            attr = me.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
+            for li, loop in enumerate(me.loops):
+                z = me.vertices[loop.vertex_index].co.z
+                t = min(1.0, max(0.0, z / 3.0))
+                g = 0.62 + 0.38 * (t * t * (3 - 2 * t))
+                attr.data[li].color = (g, g, g, 1.0)
+            me.color_attributes.active_color = attr
+        me.materials.append(material(key))
+        ob = bpy.data.objects.new(key, me)
+        out.append(ob)
+    return out
+
+
+def build(name):
+    fn, grimy = MODELS[name]
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    _mats.clear()
+    _images.clear()
+    scene = bpy.context.scene
+    work = bpy.data.collections.new("work")
+    scene.collection.children.link(work)
+    Ctx.collection = work
+    Ctx.material = material
+    fn()
+    parts = merged(list(work.objects), grimy)
+    for o in list(work.objects):
+        bpy.data.objects.remove(o)
+    final = bpy.data.collections.new("final")
+    scene.collection.children.link(final)
+    for o in parts:
+        final.objects.link(o)
+        o.select_set(True)
+    path = os.path.join(OUT, f"{name}.gltf")
+    bpy.ops.export_scene.gltf(
+        filepath=path, export_format="GLTF_SEPARATE", use_selection=True, export_keep_originals=True,
+        export_tangents=True, export_vertex_color="ACTIVE", export_yup=True, export_extras=False,
+    )
+    top = max(v.co.z for o in parts for v in o.data.vertices)
+    tris = sum(len(p.vertices) - 2 for o in parts for p in o.data.polygons)
+    print(f"{name}: {len(parts)} meshes, {tris} triangles, {top:.2f} m tall")
+
+
+def main():
+    names = sys.argv[1:] or list(MODELS)
+    for n in names:
+        build(n)
+
+
+if __name__ == "__main__":
+    main()

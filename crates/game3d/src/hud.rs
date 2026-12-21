@@ -351,8 +351,12 @@ fn scroll_window(
 }
 
 /// In capture mode, tell the screenshot script when the scene has settled.
-fn capture_ready(params: Res<ParamsRes>, mut frames: Local<u32>) {
+fn capture_ready(params: Res<ParamsRes>, models: Res<crate::world::Models>, server: Res<AssetServer>, mut frames: Local<u32>) {
     let Some(view) = &params.0.capture else { return };
+    // count settled frames only once every model has loaded
+    if *frames == 0 && !models.ready(&server) {
+        return;
+    }
     *frames += 1;
     if *frames == 60 {
         crate::signal_ready(view);
