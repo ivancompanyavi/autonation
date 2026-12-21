@@ -5,6 +5,7 @@
 mod hud;
 mod input;
 mod look;
+mod panels;
 mod touch;
 mod world;
 

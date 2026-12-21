@@ -29,8 +29,6 @@ pub struct Touch {
 pub enum Button {
     /// place (or paint, while held) what is in hand, at the crosshair
     Build,
-    /// remove what the crosshair points at
-    Remove,
     Jump,
     Command(Command),
 }
@@ -85,7 +83,6 @@ pub struct TouchFrame {
     pub tap: bool,
     pub build_pressed: bool,
     pub build_held: bool,
-    pub remove: bool,
     pub jump: bool,
     pub commands: Vec<Command>,
     /// with a window open: pixels to scroll it by (down positive)
@@ -135,7 +132,7 @@ impl TouchPad {
                 .collect::<Vec<_>>()
         };
         if window_open {
-            return top(vec![(cmd(Command::ToggleResearch), "Close")]);
+            return top(vec![(cmd(Command::Close), "Close")]);
         }
         match view {
             View::Walk => {
@@ -143,7 +140,7 @@ impl TouchPad {
                 build.radius = r * 1.2;
                 let mut out = vec![
                     build,
-                    at(Button::Remove, "Remove", 1.0, 0.0),
+                    at(cmd(Command::ToggleDismantle), "Dismantle", 1.0, 0.0),
                     at(Button::Jump, "Jump", 0.0, 1.0),
                     at(cmd(Command::Rotate), "Rotate", 1.0, 1.0),
                     at(cmd(Command::NextSlot), "Next", 0.0, 2.0),
@@ -152,6 +149,7 @@ impl TouchPad {
                 out.extend(top(vec![
                     (cmd(Command::ToggleResearch), "Research"),
                     (cmd(Command::ToggleView), "Map"),
+                    (cmd(Command::ToggleBuildMenu), "Menu"),
                     (cmd(Command::Slot(0)), "Hand"),
                     (cmd(Command::Undo), "Undo"),
                     (cmd(Command::Upgrade), "Upgrade"),
@@ -186,7 +184,6 @@ impl TouchPad {
                     let role = if let Some(b) = buttons.iter().find(|b| b.hit(t.pos)) {
                         match &b.button {
                             Button::Build => f.build_pressed = true,
-                            Button::Remove => f.remove = true,
                             Button::Jump => f.jump = true,
                             Button::Command(c) => f.commands.push(c.clone()),
                         }
@@ -251,7 +248,6 @@ impl TouchPad {
                 input.mouse += f.look * LOOK_GAIN;
                 input.primary_pressed |= f.tap || f.build_pressed;
                 input.primary_held |= f.tap || f.build_held;
-                input.secondary_pressed |= f.remove;
                 input.jump |= f.jump;
             }
             View::Overhead => {

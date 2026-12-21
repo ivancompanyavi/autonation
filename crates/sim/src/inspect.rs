@@ -9,25 +9,26 @@ use crate::blueprint::{
     BlueprintCheck, applied_blueprint, blueprint_effect, check_blueprint, draft_blueprint,
     model_designer_unlocked, with_blueprint,
 };
-use crate::cash::{charges, price_of, research_price};
+use crate::cash::{charges, money, price_of, research_price};
 use crate::company::{feature_value, hype_multiple};
 use crate::config::{
     AgentRole, AgentStats, BLUEPRINT_HEIGHT, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
-    FUTURE_ROUNDS, HISTORY, LadderStep, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
+    FUTURE_ROUNDS, HISTORY, HUMANS, LadderStep, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
     PlacedPiece, PortKind, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
-    TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, stall_alert_ticks,
-    stall_tip, tiers_of,
+    TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, milestone,
+    stall_alert_ticks, stall_tip, tiers_of, upgrade_def,
 };
 use crate::entities::{
     compute_demand, crew_of_m, cycle_ticks, entity_name, has_human, input_capacity,
     input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
-    slot_per_cycle, slots_of,
+    slot_capacity, slot_per_cycle, slot_takes, slots_of,
 };
 use crate::grid::{js_round, opposite};
 use crate::humans::{approver_catch_chance, human_name, ladder_position};
 use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
-use crate::tutorial::unlocked_types;
+use crate::stages::generation::is_burner;
+use crate::tutorial::{is_unlocked, required_milestone, unlocked_types};
 use crate::types::{
     Benchmark, BlueprintSource, Entity, EntityType, ItemKind, Layer, LineEntity, LineType,
     MachineEntity, MachineType, StallReason, src,
@@ -1566,4 +1567,196 @@ pub fn research_view(w: &mut World) -> ResearchView {
         pitch,
         training,
     }
+}
+
+/// One cell a building would stand on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct PlacementCell {
+    pub x: i32,
+    pub y: i32,
+    pub free: bool,
+}
+
+/// What would happen if `ty` were placed: the build hologram.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PlacementView {
+    pub cells: Vec<PlacementCell>,
+    /// every reason it can't be built there now, in words; empty when it can
+    pub problems: Vec<String>,
+}
+
+/// Whether `ty` can be built with its top-left cell at (x, y), cell by cell, and why not.
+pub fn placement_view(w: &mut World, ty: EntityType, x: i32, y: i32, tier: usize) -> PlacementView {
+    let mut problems: Vec<String> = unlock_hint(w, ty).into_iter().collect();
+    let layer = Layer::of(ty);
+    let size = size_of(ty);
+    let mut cells = vec![];
+    let mut outside = false;
+    let mut in_the_way: Vec<&'static str> = vec![];
+    for cy in y..y + size {
+        for cx in x..x + size {
+            let inside = w.in_bounds(cx, cy);
+            outside |= !inside;
+            let taken = inside.then(|| w.id_at(cx, cy, layer)).flatten();
+            if let Some(id) = taken {
+                let name = entity_name(w.state.entities[&id].ty());
+                if !in_the_way.contains(&name) {
+                    in_the_way.push(name);
+                }
+            }
+            cells.push(PlacementCell {
+                x: cx,
+                y: cy,
+                free: inside && taken.is_none(),
+            });
+        }
+    }
+    if outside {
+        problems.push("Outside the map".into());
+    }
+    if !in_the_way.is_empty() {
+        problems.push(format!("In the way: {}", in_the_way.join(", ")));
+    }
+    let price = price_of(ty, tier);
+    let cash = w.state.company.cash;
+    if charges(&w.state) && cash < price {
+        problems.push(format!(
+            "Not enough cash: it costs {} and you have {}",
+            money(price),
+            money(cash)
+        ));
+    }
+    PlacementView { cells, problems }
+}
+
+/// How a building type the player can't build yet opens, or None if they can build it now.
+pub fn unlock_hint(w: &World, ty: EntityType) -> Option<String> {
+    let st = &w.state;
+    if is_unlocked(st, ty) {
+        return None;
+    }
+    if st.campaign {
+        let needs = required_milestone(ty);
+        if needs > 0 && !st.milestone_reached(needs) {
+            let round = milestone(needs).map_or("next", |m| m.round);
+            return Some(format!("Opens when you close the {round} round"));
+        }
+        let upgrade = ty
+            .machine()
+            .and_then(|m| building(m).requires_upgrade)
+            .filter(|u| !owns_upgrade(st, u))
+            .and_then(upgrade_def);
+        if let Some(u) = upgrade {
+            return Some(format!("Buy {} in Research", u.name));
+        }
+    }
+    Some(
+        match TUTORIAL.iter().position(|s| s.unlocks.contains(&ty)) {
+            Some(i) => format!("Opens at onboarding step {}", i + 1),
+            None => "Opens after the onboarding".into(),
+        },
+    )
+}
+
+/// What dismantling an entity gives back and what goes with it.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DismantleView {
+    pub name: &'static str,
+    /// $ back: all that was paid for it (None in a sandbox, where nothing costs money)
+    pub refund: Option<f64>,
+    /// items on or inside it, lost with it
+    pub items_lost: usize,
+}
+
+pub fn dismantle_view(w: &World, id: u32) -> Option<DismantleView> {
+    let e = w.state.entities.get(&id)?;
+    let items_lost = match e {
+        Entity::Belt(b) => b.item.is_some() as usize,
+        Entity::Line(_) => 0,
+        Entity::Machine(m) => {
+            m.input.len()
+                + m.working.len()
+                + m.output.len()
+                + m.rejects.len()
+                + m.bugs.as_ref().map_or(0, Vec::len)
+                + m.crew.as_ref().map_or(0, Vec::len)
+        }
+    };
+    Some(DismantleView {
+        name: entity_name(e.ty()),
+        refund: charges(&w.state).then(|| e.paid().unwrap_or(0.0)),
+        items_lost,
+    })
+}
+
+/// How far through its cycle a machine is, 0..1 (generators: how much of the piece they burn is
+/// used up). None for machines that run no cycle.
+pub fn cycle_progress(w: &World, id: u32) -> Option<f64> {
+    let m = machine_of(w, id)?;
+    let ticks = cycle_ticks(m, src(&w.state));
+    if ticks <= 0.0 {
+        return None;
+    }
+    let done = if is_burner(m.ty) {
+        if m.burn > 0.0 { ticks - m.burn } else { 0.0 }
+    } else {
+        m.progress
+    };
+    Some((done / ticks).clamp(0.0, 1.0))
+}
+
+/// Items of one kind held inside a machine.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StockLine {
+    pub name: &'static str,
+    pub count: usize,
+    pub capacity: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct StockView {
+    /// waiting to be used, one line per input slot, and the developers waiting to work here
+    pub inputs: Vec<StockLine>,
+    /// finished, waiting to leave by a belt
+    pub outputs: Vec<StockLine>,
+}
+
+/// What a machine holds right now, kind by kind.
+pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
+    let m = machine_of(w, id)?;
+    let def = building(m.ty);
+    let mut inputs: Vec<StockLine> = slots_of(m.ty)
+        .into_iter()
+        // sinks use up what arrives at once and hold nothing
+        .filter(|slot| slot_capacity(m, slot) > 0.0)
+        .map(|slot| StockLine {
+            name: item_words(slot.kind),
+            count: m.input.iter().filter(|i| slot_takes(slot, i.kind)).count(),
+            capacity: slot_capacity(m, slot),
+        })
+        .collect();
+    if crew_of_m(m).is_some() {
+        inputs.push(StockLine {
+            name: "Developers",
+            count: m.crew.as_ref().map_or(0, Vec::len),
+            capacity: HUMANS.crew_buffer as f64,
+        });
+    }
+    let mut outputs = vec![];
+    if let Some(kind) = def.output {
+        outputs.push(StockLine {
+            name: item_words(kind),
+            count: m.output.len(),
+            capacity: def.storage.unwrap_or(1) as f64,
+        });
+    }
+    if def.writes_code.is_some() {
+        outputs.push(StockLine {
+            name: item_words(ItemKind::Bug),
+            count: m.bugs.as_ref().map_or(0, Vec::len),
+            capacity: bug_storage(&w.state),
+        });
+    }
+    Some(StockView { inputs, outputs })
 }
