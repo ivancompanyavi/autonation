@@ -1,0 +1,158 @@
+//! Turns keys, the mouse and HUD clicks into one `Input` per frame and runs the game's frame.
+//! Which key does what lives here; what it does lives in `autonation_client`.
+
+use autonation_client::{Command, Game, Input, Panel, Storage, View};
+use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::prelude::*;
+use bevy::window::{CursorGrabMode, CursorOptions};
+
+use crate::{GameRes, ParamsRes};
+
+pub struct InputPlugin;
+
+impl Plugin for InputPlugin {
+    fn build(&self, app: &mut App) {
+        app.init_resource::<UiCommands>().init_resource::<Store>().add_systems(Update, run_frame.in_set(FrameSet));
+    }
+}
+
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct FrameSet;
+
+/// Commands from HUD buttons, handed to the game on the next frame.
+#[derive(Resource, Default)]
+pub struct UiCommands(pub Vec<Command>);
+
+const KEYS: [(KeyCode, Command); 17] = [
+    (KeyCode::Digit1, Command::Slot(1)),
+    (KeyCode::Digit2, Command::Slot(2)),
+    (KeyCode::Digit3, Command::Slot(3)),
+    (KeyCode::Digit4, Command::Slot(4)),
+    (KeyCode::Digit5, Command::Slot(5)),
+    (KeyCode::Digit6, Command::Slot(6)),
+    (KeyCode::Digit7, Command::Slot(7)),
+    (KeyCode::Digit8, Command::Slot(8)),
+    (KeyCode::Digit9, Command::Slot(9)),
+    (KeyCode::Digit0, Command::Slot(10)),
+    (KeyCode::KeyR, Command::Rotate),
+    (KeyCode::KeyU, Command::Upgrade),
+    (KeyCode::KeyT, Command::Automate),
+    (KeyCode::KeyY, Command::Rehire),
+    (KeyCode::KeyJ, Command::ClearJam),
+    (KeyCode::KeyZ, Command::Undo),
+    (KeyCode::KeyP, Command::Pause),
+];
+
+const MORE_KEYS: [(KeyCode, Command); 7] = [
+    (KeyCode::Tab, Command::ToggleResearch),
+    (KeyCode::Minus, Command::Slower),
+    (KeyCode::Equal, Command::Faster),
+    (KeyCode::KeyM, Command::ToggleView),
+    (KeyCode::KeyK, Command::Save),
+    (KeyCode::KeyL, Command::Load),
+    (KeyCode::Escape, Command::Close),
+];
+
+/// Saves: the browser's local storage on the web, a file next to the game natively.
+#[derive(Resource, Default)]
+pub struct Store;
+
+const SAVE_KEY: &str = "autonation-3d-save";
+
+impl Storage for Store {
+    #[cfg(target_arch = "wasm32")]
+    fn read(&self) -> Option<String> {
+        web_sys::window()?.local_storage().ok()??.get_item(SAVE_KEY).ok()?
+    }
+    #[cfg(target_arch = "wasm32")]
+    fn write(&mut self, json: &str) -> bool {
+        web_sys::window()
+            .and_then(|w| w.local_storage().ok().flatten())
+            .is_some_and(|s| s.set_item(SAVE_KEY, json).is_ok())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read(&self) -> Option<String> {
+        std::fs::read_to_string(format!("{SAVE_KEY}.json")).ok()
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    fn write(&mut self, json: &str) -> bool {
+        std::fs::write(format!("{SAVE_KEY}.json"), json).is_ok()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_frame(
+    time: Res<Time>,
+    keys: Res<ButtonInput<KeyCode>>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    motion: Res<AccumulatedMouseMotion>,
+    scroll: Res<AccumulatedMouseScroll>,
+    params: Res<ParamsRes>,
+    mut cursor: Single<&mut CursorOptions>,
+    mut ui: ResMut<UiCommands>,
+    mut store: ResMut<Store>,
+    mut game: ResMut<GameRes>,
+) {
+    let g: &mut Game = &mut game.0;
+    let mut commands: Vec<Command> = ui.0.drain(..).collect();
+    let recording = params.0.recording();
+    if !recording {
+        for (k, c) in KEYS.iter().chain(MORE_KEYS.iter()) {
+            if keys.just_pressed(*k) {
+                commands.push(c.clone());
+            }
+        }
+        if keys.just_pressed(KeyCode::KeyQ) && g.view == View::Walk {
+            commands.push(Command::Slot(0));
+        }
+    }
+
+    // The mouse is captured while walking with no window open; a click captures it again.
+    let wants_lock = g.view == View::Walk && g.panel.is_none() && !recording;
+    let mut just_grabbed = false;
+    if !wants_lock || keys.just_pressed(KeyCode::Escape) {
+        if cursor.grab_mode != CursorGrabMode::None {
+            cursor.grab_mode = CursorGrabMode::None;
+            cursor.visible = true;
+        }
+    } else if mouse.just_pressed(MouseButton::Left) && cursor.grab_mode == CursorGrabMode::None {
+        cursor.grab_mode = CursorGrabMode::Locked;
+        cursor.visible = false;
+        just_grabbed = true;
+    }
+    let locked = cursor.grab_mode != CursorGrabMode::None && !just_grabbed;
+
+    let axis = |pos: &[KeyCode], neg: &[KeyCode]| {
+        let p = pos.iter().any(|k| keys.pressed(*k)) as i32 as f32;
+        let n = neg.iter().any(|k| keys.pressed(*k)) as i32 as f32;
+        p - n
+    };
+    let wish = if recording {
+        Vec2::ZERO
+    } else {
+        Vec2::new(
+            axis(&[KeyCode::KeyD, KeyCode::ArrowRight], &[KeyCode::KeyA, KeyCode::ArrowLeft]),
+            axis(&[KeyCode::KeyW, KeyCode::ArrowUp], &[KeyCode::KeyS, KeyCode::ArrowDown]),
+        )
+    };
+    let overhead = g.view == View::Overhead && !recording;
+    let input = Input {
+        dt: time.delta_secs(),
+        mouse: motion.delta,
+        wish,
+        sprint: keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight),
+        jump: keys.just_pressed(KeyCode::Space),
+        turn: if overhead { axis(&[KeyCode::KeyQ], &[KeyCode::KeyE]) } else { 0.0 },
+        wheel: if recording { 0.0 } else { scroll.delta.y },
+        primary_held: locked && mouse.pressed(MouseButton::Left),
+        primary_pressed: locked && mouse.just_pressed(MouseButton::Left),
+        secondary_pressed: locked && mouse.just_pressed(MouseButton::Right),
+        pointer_locked: locked,
+        commands,
+    };
+    g.frame(&input, &mut *store);
+    if g.panel == Some(Panel::Research) && cursor.grab_mode != CursorGrabMode::None {
+        cursor.grab_mode = CursorGrabMode::None;
+        cursor.visible = true;
+    }
+}

@@ -32,10 +32,15 @@ The graphics will be replaced over time, so no behaviour may live in them.
 - `crates/sim/tests/golden/*.json` replay scripted games and compare every state, event and view. They were written by the retired TypeScript sim. After a deliberate rule or balance change, rewrite them with `UPDATE_GOLDEN=1 cargo test -p autonation-sim --test golden` and review the diff.
 - Out of MVP scope unless the design doc says otherwise: solar, wind, nuclear, batteries, water, higher tiers, startups, lawsuits, extra quirks. (Humans are in: the game starts all-human and hands jobs to AI round by round.)
 
-## 3D spike
+## The 3D game (first person)
 
-- `spike-3d/` is a throwaway Rust + Bevy test build for the planned move to first-person 3D (see its README). It has its own small sim and does not replace `packages/sim`. Its sim follows the same rules: rules and numbers in `spike-3d/sim`, the Bevy client only draws views and queues actions.
-- `cd spike-3d && cargo test -p spike-sim`; the web build is `spike-3d/tools/build-web.sh`; screenshots are `spike-3d/tools/capture.mjs`.
+- Three layers, so Bevy's API churn stays in one thin crate (Ivan, 2026-12-21):
+  - `crates/sim`: the rules (shared with the 2D game);
+  - `crates/client` (`autonation-client`): the client's logic with no engine: player movement and collision, aiming, the build tool, the Research window's buttons, what to draw (`scene.rs`), how things look as simple shapes (`models.rs`), and every HUD text (`hud.rs`). Tested headless in `crates/client/tests`;
+  - `crates/game3d` (`autonation-3d`): the Bevy adapter. It turns keys and the mouse into an `Input`, calls `Game::frame` and draws `scene`, `models` and `hud`. No wording, game number or behaviour lives here. Bevy is pinned (`=0.20.1`); upgrade it on purpose, in its own change.
+- Only `crates/game3d` may depend on Bevy; the `3D game` workflow fails if `autonation-sim` or `autonation-client` does.
+- `cargo test -p autonation-client`; the web build is `crates/game3d/tools/build-web.sh` (into `crates/game3d/dist/`); screenshots are `crates/game3d/tools/capture.mjs` (named viewpoints in `crates/client/src/capture.rs`, `?capture=<name>` freezes the world there); `tools/playtest.cjs` plays it in a headless browser. Native `cargo check` of `autonation-3d` fails in Linux containers without Wayland headers: check it with `--target wasm32-unknown-unknown --profile web`.
+- Pages serves it at `/3d/`. Page options: `scenario=tutorial|sandbox|sample|garage`, `seed=N`, `ticks=N` (warm-up), `capture=<viewpoint>`.
 
 ## Working
 

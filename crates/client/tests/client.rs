@@ -1,0 +1,212 @@
+//! The 3D client's logic, headless: walking, aiming, building, the Research window and saves.
+
+use autonation_client::capture::{Params, VIEWPOINTS, apply_viewpoint, start};
+use autonation_client::hud::hud;
+use autonation_client::models::{CELL, height, machine_parts};
+use autonation_client::scene::{drawn, items, moods, port_marks};
+use autonation_client::{Command, Game, Input, Start, Storage, View};
+use autonation_sim::{EntityType, Layer, MachineType};
+use glam::{Vec2, Vec3};
+
+#[derive(Default)]
+struct Memory(Option<String>);
+
+impl Storage for Memory {
+    fn read(&self) -> Option<String> {
+        self.0.clone()
+    }
+    fn write(&mut self, json: &str) -> bool {
+        self.0 = Some(json.to_string());
+        true
+    }
+}
+
+fn frame(g: &mut Game, input: Input) {
+    g.frame(&Input { dt: 0.05, pointer_locked: true, ..input }, &mut Memory::default());
+}
+
+fn idle(g: &mut Game, frames: usize) {
+    for _ in 0..frames {
+        frame(g, Input::default());
+    }
+}
+
+/// Stand at cell (x, y), looking north and down at the cell about one ahead.
+fn stand(g: &mut Game, x: f32, y: f32) {
+    g.player.feet = Vec3::new(x * CELL, 0.0, y * CELL);
+    g.player.yaw = 0.0;
+    g.player.pitch = -0.35;
+}
+
+fn pick(g: &mut Game, ty: EntityType) {
+    let slot = g.hotbar().iter().position(|s| *s == Some(ty)).expect("buildable");
+    frame(g, Input { commands: vec![Command::Slot(slot)], ..Input::default() });
+}
+
+fn click(g: &mut Game) {
+    frame(g, Input { primary_pressed: true, primary_held: true, ..Input::default() });
+    frame(g, Input::default());
+}
+
+#[test]
+fn every_building_has_a_model_with_a_height() {
+    for t in MachineType::ALL {
+        assert!(!machine_parts(t).is_empty(), "{t:?}");
+        let h = height(EntityType::Machine(t));
+        assert!(h > 0.5 && h < 6.0, "{t:?} is {h} m tall");
+    }
+}
+
+#[test]
+fn builds_where_the_crosshair_points_and_pays_for_it() {
+    let mut g = Game::new(Start::Tutorial(7));
+    let cash = g.sim.state().company.cash;
+    stand(&mut g, 20.5, 20.5);
+    pick(&mut g, EntityType::Machine(MachineType::University));
+    let anchor = g.target.anchor.expect("aims at the ground");
+    assert_eq!(g.target.blocked, None);
+    click(&mut g);
+    let e = g.sim.entity_at(anchor.0, anchor.1, Layer::Building).expect("built").clone();
+    assert_eq!(e.ty(), EntityType::Machine(MachineType::University));
+    assert!(g.sim.state().company.cash < cash);
+}
+
+#[test]
+fn walls_stop_the_player() {
+    let mut g = Game::new(Start::SeriesA);
+    // Walk north into the assembler (cells 17-19, 5-7) from just south of it.
+    stand(&mut g, 18.5, 8.6);
+    g.player.pitch = 0.0;
+    for _ in 0..40 {
+        frame(&mut g, Input { wish: Vec2::new(0.0, 1.0), ..Input::default() });
+    }
+    assert!(g.player.feet.z > 8.0 * CELL, "walked into the assembler: z = {}", g.player.feet.z);
+}
+
+#[test]
+fn holding_the_button_lays_an_unbroken_belt_run() {
+    let mut g = Game::new(Start::Sandbox(3));
+    stand(&mut g, 30.5, 30.5);
+    pick(&mut g, EntityType::Belt);
+    let first = g.target.anchor.unwrap();
+    frame(&mut g, Input { primary_pressed: true, primary_held: true, ..Input::default() });
+    // Turn right while holding: the crosshair sweeps east along the row.
+    for _ in 0..20 {
+        frame(&mut g, Input { primary_held: true, mouse: Vec2::new(-12.0, 0.0), ..Input::default() });
+        g.player.yaw = g.player.yaw.min(0.0);
+        let f = g.player.feet;
+        // keep looking at the same row: slide east instead of turning
+        g.player.feet = Vec3::new(f.x + 0.4, 0.0, f.z);
+        g.player.yaw = 0.0;
+    }
+    idle(&mut g, 3);
+    let last = g.target.anchor.unwrap();
+    assert!(last.0 > first.0 + 2, "swept from {first:?} to {last:?}");
+    for x in first.0..=last.0 {
+        let e = g.sim.entity_at(x, first.1, Layer::Building).unwrap_or_else(|| panic!("gap at {x}")).clone();
+        assert_eq!(e.ty(), EntityType::Belt);
+    }
+}
+
+#[test]
+fn right_click_removes_and_z_undoes() {
+    let mut g = Game::new(Start::Sandbox(3));
+    stand(&mut g, 30.5, 30.5);
+    pick(&mut g, EntityType::Machine(MachineType::Trash));
+    let a = g.target.anchor.unwrap();
+    click(&mut g);
+    assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_some());
+    frame(&mut g, Input { commands: vec![Command::Slot(0)], ..Input::default() });
+    stand(&mut g, a.0 as f32 + 0.5, a.1 as f32 + 2.5);
+    idle(&mut g, 1);
+    assert!(g.target.entity.is_some(), "aims at the trash");
+    frame(&mut g, Input { secondary_pressed: true, ..Input::default() });
+    idle(&mut g, 2);
+    assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_none());
+    frame(&mut g, Input { commands: vec![Command::Undo], ..Input::default() });
+    idle(&mut g, 2);
+    assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_some());
+}
+
+#[test]
+fn research_window_buys_upgrades_and_hud_reads_the_sim() {
+    let mut g = Game::new(Start::SeriesA);
+    frame(&mut g, Input { commands: vec![Command::ToggleResearch], ..Input::default() });
+    let h = hud(&mut g, false);
+    let sections = h.research.expect("open");
+    let buy = sections
+        .iter()
+        .flat_map(|s| &s.buttons)
+        .find(|b| b.enabled && matches!(b.command, Command::Buy(_)))
+        .expect("an upgrade to buy in a sandbox")
+        .command
+        .clone();
+    let Command::Buy(id) = buy.clone() else { unreachable!() };
+    frame(&mut g, Input { commands: vec![buy], ..Input::default() });
+    idle(&mut g, 2);
+    assert!(g.sim.state().upgrades.contains(&id));
+    assert!(h.top.contains("Valuation"));
+    assert!(h.hotbar.len() > 10);
+}
+
+#[test]
+fn the_inspector_describes_what_the_crosshair_points_at() {
+    let mut g = Game::new(Start::SeriesA);
+    g.sim.run(600);
+    apply_viewpoint(&mut g, "copilot");
+    idle(&mut g, 1);
+    let h = hud(&mut g, false);
+    let (title, lines) = h.inspector.expect("aims at something");
+    assert!(!title.is_empty() && !lines.is_empty(), "{title}: {lines:?}");
+}
+
+#[test]
+fn saves_and_loads() {
+    let mut g = Game::new(Start::SeriesA);
+    g.sim.run(200);
+    let mut store = Memory::default();
+    let tick = g.sim.state().tick;
+    g.frame(&Input { dt: 0.0, commands: vec![Command::Save], ..Input::default() }, &mut store);
+    g.frame(&Input { dt: 0.05, commands: vec![Command::Start(Start::Sandbox(1))], ..Input::default() }, &mut store);
+    assert!(g.sim.state().entities.is_empty());
+    g.frame(&Input { dt: 0.0, commands: vec![Command::Load], ..Input::default() }, &mut store);
+    assert_eq!(g.sim.state().tick, tick);
+}
+
+#[test]
+fn the_scene_mirrors_the_sim() {
+    let mut g = Game::new(Start::SeriesA);
+    g.sim.run(1200);
+    assert_eq!(drawn(&g.sim).len(), g.sim.state().entities.len());
+    assert!(!items(&g.sim, 0.5).is_empty(), "items ride the belts");
+    assert!(!moods(&mut g.sim).is_empty());
+    let id = g.sim.state().entities.values().find_map(|e| e.as_machine().map(|m| m.id)).unwrap();
+    assert!(!port_marks(&g.sim, id).is_empty());
+}
+
+#[test]
+fn time_runs_at_twenty_ticks_a_second_and_pauses() {
+    let mut g = Game::new(Start::SeriesA);
+    idle(&mut g, 20); // one second
+    assert_eq!(g.sim.state().tick, 20);
+    frame(&mut g, Input { commands: vec![Command::Pause], ..Input::default() });
+    let t = g.sim.state().tick;
+    idle(&mut g, 20);
+    assert_eq!(g.sim.state().tick, t);
+}
+
+#[test]
+fn capture_viewpoints_freeze_the_world() {
+    for v in VIEWPOINTS {
+        let p = Params::read(|k| match k {
+            "capture" => Some(v.to_string()),
+            "ticks" => Some("100".into()),
+            _ => None,
+        });
+        let mut g = start(&p);
+        assert_eq!(g.view == View::Overhead, v == "map");
+        let t = g.sim.state().tick;
+        idle(&mut g, 5);
+        assert_eq!(g.sim.state().tick, t, "{v}");
+    }
+}

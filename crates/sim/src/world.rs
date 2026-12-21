@@ -2,7 +2,7 @@
 //! (layout, networks) and the events of the current step. The stage and action modules all work on
 //! a World; `Sim` is the public face that owns one.
 
-use std::rc::Rc;
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
@@ -54,7 +54,7 @@ pub enum FlowDir {
 
 pub struct World {
     pub state: GameState,
-    cached: Option<Rc<Layout>>,
+    cached: Option<Arc<Layout>>,
     /// network supply ratios for this tick, set by stage 2 (index = LineType as usize)
     pub nets: [Vec<NetworkInfo>; 2],
     pub events: Vec<SimEvent>,
@@ -70,9 +70,9 @@ impl World {
         }
     }
 
-    pub fn layout(&mut self) -> Rc<Layout> {
+    pub fn layout(&mut self) -> Arc<Layout> {
         if self.cached.is_none() {
-            self.cached = Some(Rc::new(build_layout(&self.state)));
+            self.cached = Some(Arc::new(build_layout(&self.state)));
         }
         self.cached.clone().unwrap()
     }

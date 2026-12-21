@@ -1,0 +1,68 @@
+name: 3D game
+on:
+  push:
+    branches: [main]
+    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml']
+  pull_request:
+    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml']
+jobs:
+  logic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: client
+      - name: Client logic tests (no engine)
+        run: cargo test -p autonation-client
+      - name: Only the adapter may depend on Bevy
+        run: |
+          for c in autonation-sim autonation-client; do
+            if cargo tree -p "$c" -e normal --prefix none | grep -q '^bevy'; then
+              echo "::error::$c depends on Bevy: keep game logic engine-free (see AGENTS.md)"; exit 1
+            fi
+          done
+  web-and-screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: web
+      - name: Install wasm-bindgen (must match Cargo.lock)
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: Build the web version
+        run: crates/game3d/tools/build-web.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright Chromium
+        run: |
+          npm install -g playwright@1
+          npx playwright install --with-deps chromium
+      - name: Take screenshots
+        run: NODE_PATH=$(npm root -g) node crates/game3d/tools/capture.mjs crates/game3d/dist captures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: captures
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+      - run: cargo build -p autonation-3d --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autonation-3d-windows
+          path: target/release/autonation-3d.exe

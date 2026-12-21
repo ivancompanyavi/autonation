@@ -108,7 +108,8 @@ export class Sim {
     }
   }
 
-  /** After the Rust state changed. */
+  /** After the Rust state changed. In sync mode the copy is refreshed at once, so objects a
+   * test holds from before keep tracking the game. */
   private changed(): void {
     if (syncWrites) this.refresh();
     else this.stale = true;
