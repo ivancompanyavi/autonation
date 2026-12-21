@@ -160,6 +160,8 @@ pub struct Game {
     pub log: Vec<SimEvent>,
     /// a short message from the client itself (saved, can't build here...)
     pub notice: Option<(String, f32)>,
+    /// played by touch: the HUD names the on-screen buttons instead of keys
+    pub touch: bool,
     acc: f32,
     /// last cell a held click built on, to lay runs
     painted: Option<(i32, i32)>,
@@ -212,6 +214,7 @@ impl Game {
             frozen: false,
             log: Vec::new(),
             notice: None,
+            touch: false,
             acc: 0.0,
             painted: None,
             gesture: 0,
@@ -226,7 +229,9 @@ impl Game {
     fn replace(&mut self, sim: Sim, say: &str) {
         let view = self.view;
         let speed = self.speed.max(1);
+        let touch = self.touch;
         *self = Game::with_sim(sim);
+        self.touch = touch;
         self.view = view;
         self.speed = speed;
         self.say(say);

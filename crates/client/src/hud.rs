@@ -86,12 +86,24 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     if g.panel == Some(Panel::Research) {
         h.research = Some(research(g));
     }
-    h.help = match (g.view, g.panel) {
+    h.help = if g.touch { touch_help(g) } else { key_help(g) };
+    h
+}
+
+fn touch_help(g: &Game) -> String {
+    match (g.view, g.panel) {
+        (_, Some(_)) => "Tap a button  |  drag to scroll  |  Close".into(),
+        (View::Walk, None) => "Left thumb: move  |  right: drag to look, tap to use\nBuild: tap, or hold and look to lay belts and lines\nNext / Prev: hotbar  Hand: empty hand  Map: from above".into(),
+        (View::Overhead, None) => "Map: left thumb pans, drag up or down to zoom  |  Walk: back on foot".into(),
+    }
+}
+
+fn key_help(g: &Game) -> String {
+    match (g.view, g.panel) {
         (_, Some(_)) => "Click a button  |  Tab or Esc closes".into(),
         (View::Walk, None) => "WASD walk  Shift run  Space jump  |  1-9, 0 or wheel: hotbar  Q: empty hand  R rotate\nleft click build (hold to lay belts and lines)  right click remove  Z undo\nU upgrade  T automate  Y rehire  J clear jam  |  Tab research  P pause  - + speed  M map  K save  L load".into(),
         (View::Overhead, None) => "Map view: WASD pan  Q/E rotate  wheel zoom  |  M back on foot  Tab research".into(),
-    };
-    h
+    }
 }
 
 fn top(g: &mut Game, h: &mut Hud) {

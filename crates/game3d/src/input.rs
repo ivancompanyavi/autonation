@@ -6,6 +6,7 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions};
 
+use crate::touch::Pad;
 use crate::{GameRes, ParamsRes};
 
 pub struct InputPlugin;
@@ -88,6 +89,9 @@ fn run_frame(
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
     params: Res<ParamsRes>,
+    touches: Res<bevy::input::touch::Touches>,
+    window: Single<&Window>,
+    mut pad: ResMut<Pad>,
     mut cursor: Single<&mut CursorOptions>,
     mut ui: ResMut<UiCommands>,
     mut store: ResMut<Store>,
@@ -107,8 +111,18 @@ fn run_frame(
         }
     }
 
+    // Touch: the client decides what each finger does.
+    let screen = Vec2::new(window.width(), window.height());
+    let open = g.panel.is_some();
+    let fingers = if recording { Vec::new() } else { crate::touch::read(&touches) };
+    let tf = pad.pad.update(time.delta_secs(), &fingers, screen, g.view, open);
+    pad.scroll = tf.scroll;
+    let touch = pad.pad.active;
+    g.touch = touch;
+
     // The mouse is captured while walking with no window open; a click captures it again.
-    let wants_lock = g.view == View::Walk && g.panel.is_none() && !recording;
+    // A touch device has no pointer to capture.
+    let wants_lock = g.view == View::Walk && g.panel.is_none() && !recording && !touch;
     let mut just_grabbed = false;
     if !wants_lock || keys.just_pressed(KeyCode::Escape) {
         if cursor.grab_mode != CursorGrabMode::None {
@@ -136,7 +150,7 @@ fn run_frame(
         )
     };
     let overhead = g.view == View::Overhead && !recording;
-    let input = Input {
+    let mut input = Input {
         dt: time.delta_secs(),
         mouse: motion.delta,
         wish,
@@ -150,6 +164,7 @@ fn run_frame(
         pointer_locked: locked,
         commands,
     };
+    pad.pad.apply(&tf, g.view, open, &mut input);
     g.frame(&input, &mut *store);
     if g.panel == Some(Panel::Research) && cursor.grab_mode != CursorGrabMode::None {
         cursor.grab_mode = CursorGrabMode::None;
