@@ -47,13 +47,13 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
     let walk = |feet: Vec3, yaw: f32, pitch: f32| (View::Walk, Some(Player::at(feet, yaw, pitch)));
     let (view, player) = match name {
         // From the south end, looking north over the whole line.
-        "line" => walk(m(12.0, 18.0), 0.0, -0.2),
+        "line" => walk(m(12.0, 14.0), 0.0, -0.08),
         // At the Copilot office: a person and a robot helper at one desk.
-        "copilot" => walk(m(7.8, 10.8), 0.2, -0.3),
+        "copilot" => walk(m(6.8, 8.2), 0.15, -0.3),
         // The people's corner: bug bash, coffee and hackathon.
-        "people" => walk(m(11.0, 9.0), 0.0, -0.2),
+        "people" => walk(m(11.0, 7.6), 0.0, -0.06),
         // Assembler and Ship it.
-        "ship" => walk(m(20.5, 12.0), 0.0, -0.22),
+        "ship" => walk(m(20.0, 10.6), 0.0, -0.05),
         "map" => {
             if let Some((lo, hi)) = bounds_of(&g.sim) {
                 g.overhead = Overhead::frame(lo - Vec2::splat(2.0), hi + Vec2::splat(2.0));

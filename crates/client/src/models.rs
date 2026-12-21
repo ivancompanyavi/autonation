@@ -11,8 +11,20 @@ use std::sync::OnceLock;
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 use glam::{Quat, Vec3};
 
-/// Metres per grid cell.
-pub const CELL: f32 = 2.0;
+/// Metres per grid cell. Buildings grow with it; people, desks and belts keep their real size
+/// (Ivan, 2026-12-21: buildings must dwarf a person, as in Satisfactory).
+pub const CELL: f32 = 4.0;
+
+/// Buildings are drawn in design units where a cell is 2 units wide; `p` grows them by this.
+const GROW: f32 = CELL / 2.0;
+
+/// How much larger than life items on belts are drawn.
+const ITEM_SIZE: f32 = 1.3;
+
+/// Design units to metres, for placing a real-size thing inside a building.
+fn at(v: [f32; 3]) -> [f32; 3] {
+    [v[0] * GROW, v[1] * GROW, v[2] * GROW]
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Shape {
@@ -98,7 +110,16 @@ pub struct Part {
 
 const O: f32 = 0.06;
 
+/// A building part, in design units (grown to the cell size).
 fn p(shape: Shape, ink: Ink, pos: [f32; 3], scale: [f32; 3]) -> Part {
+    let mut part = h(shape, ink, pos, scale);
+    part.pos *= GROW;
+    part.scale *= GROW;
+    part
+}
+
+/// A real-size part (people, desks, belts, cables), in metres.
+fn h(shape: Shape, ink: Ink, pos: [f32; 3], scale: [f32; 3]) -> Part {
     Part { shape, ink, pos: Vec3::from(pos), scale: Vec3::from(scale), rot: Quat::IDENTITY, outline: O, mood: false }
 }
 
@@ -117,35 +138,36 @@ impl Part {
     }
 }
 
-/// Footprint side in metres.
+/// Footprint side in design units.
 fn side(t: MachineType) -> f32 {
-    autonation_sim::config::building(t).size as f32 * CELL
+    autonation_sim::config::building(t).size as f32 * 2.0
 }
 
-/// A person standing or sitting at `at` (feet), facing -Z, in a shirt of `shirt`.
+/// A real-size person standing or sitting at `at` (feet, metres), facing -Z, in a shirt of `shirt`.
 fn person(out: &mut Vec<Part>, at: [f32; 3], shirt: Ink) {
     let [x, y, z] = at;
-    out.push(p(Shape::Capsule, shirt, [x, y + 0.75, z], [0.55, 0.45, 0.5]));
-    out.push(p(Shape::Sphere, Ink::Skin, [x, y + 1.45, z], [0.5, 0.55, 0.5]).mood());
-    out.push(p(Shape::Sphere, Ink::Dark, [x - 0.1, y + 1.5, z - 0.23], [0.08, 0.1, 0.06]).plain());
-    out.push(p(Shape::Sphere, Ink::Dark, [x + 0.1, y + 1.5, z - 0.23], [0.08, 0.1, 0.06]).plain());
+    out.push(h(Shape::Capsule, shirt, [x, y + 0.75, z], [0.55, 0.45, 0.5]));
+    out.push(h(Shape::Sphere, Ink::Skin, [x, y + 1.45, z], [0.5, 0.55, 0.5]).mood());
+    out.push(h(Shape::Sphere, Ink::Dark, [x - 0.1, y + 1.5, z - 0.23], [0.08, 0.1, 0.06]).plain());
+    out.push(h(Shape::Sphere, Ink::Dark, [x + 0.1, y + 1.5, z - 0.23], [0.08, 0.1, 0.06]).plain());
 }
 
 /// An AI agent: a robot with an antenna.
 fn robot(out: &mut Vec<Part>, at: [f32; 3], body: Ink) {
     let [x, y, z] = at;
-    out.push(p(Shape::Capsule, body, [x, y + 0.7, z], [0.6, 0.45, 0.6]));
-    out.push(p(Shape::Cube, Ink::Grey, [x, y + 1.45, z], [0.6, 0.5, 0.55]).mood());
-    out.push(p(Shape::Cube, Ink::Screen, [x, y + 1.47, z - 0.28], [0.45, 0.22, 0.02]).plain());
-    out.push(p(Shape::Cylinder, Ink::Dark, [x, y + 1.85, z], [0.04, 0.3, 0.04]).plain());
-    out.push(p(Shape::Sphere, Ink::Red, [x, y + 2.02, z], [0.14, 0.14, 0.14]).plain());
+    out.push(h(Shape::Capsule, body, [x, y + 0.7, z], [0.6, 0.45, 0.6]));
+    out.push(h(Shape::Cube, Ink::Grey, [x, y + 1.45, z], [0.6, 0.5, 0.55]).mood());
+    out.push(h(Shape::Cube, Ink::Screen, [x, y + 1.47, z - 0.28], [0.45, 0.22, 0.02]).plain());
+    out.push(h(Shape::Cylinder, Ink::Dark, [x, y + 1.85, z], [0.04, 0.3, 0.04]).plain());
+    out.push(h(Shape::Sphere, Ink::Red, [x, y + 2.02, z], [0.14, 0.14, 0.14]).plain());
 }
 
 /// A desk across the front of a 1-cell job, with a monitor facing the worker.
 fn desk(out: &mut Vec<Part>, top: Ink) {
-    out.push(p(Shape::Cube, top, [0.0, 0.4, -0.45], [1.6, 0.8, 0.7]));
-    out.push(p(Shape::Cube, Ink::Dark, [0.0, 1.05, -0.62], [0.8, 0.5, 0.06]));
-    out.push(p(Shape::Cube, Ink::Screen, [0.0, 1.05, -0.58], [0.7, 0.4, 0.02]).plain());
+    out.push(h(Shape::Cube, Ink::Grey, [0.0, 0.03, 0.0], [CELL * 0.9, 0.06, CELL * 0.9]).plain());
+    out.push(h(Shape::Cube, top, [0.0, 0.4, -0.45], [1.6, 0.8, 0.7]));
+    out.push(h(Shape::Cube, Ink::Dark, [0.0, 1.05, -0.62], [0.8, 0.5, 0.06]));
+    out.push(h(Shape::Cube, Ink::Screen, [0.0, 1.05, -0.58], [0.7, 0.4, 0.02]).plain());
 }
 
 /// A low platform under a 2- or 3-cell building.
@@ -205,7 +227,7 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
         M::Reviewer => {
             desk(&mut o, Ink::Cardboard);
             robot(&mut o, [0.0, 0.0, 0.35], Ink::Blue);
-            o.push(p(Shape::Torus, Ink::Dark, [0.55, 1.3, 0.0], [0.45, 0.45, 0.45]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
+            o.push(h(Shape::Torus, Ink::Dark, [0.55, 1.3, 0.0], [0.45, 0.45, 0.45]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
         }
         M::Assembler => {
             base(&mut o, s, Ink::Grey);
@@ -249,8 +271,8 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
                 let ink = [Ink::Yellow, Ink::Paper, Ink::Green, Ink::Yellow][i];
                 o.push(p(Shape::Cube, ink, [x, 1.4 + (i % 2) as f32 * 0.4, 1.08], [0.45, 0.4, 0.03]).plain());
             }
-            person(&mut o, [0.0, 0.2, 0.2], Ink::Purple);
-            o.push(p(Shape::Cube, Ink::Wood, [0.0, 0.6, -0.8], [1.8, 0.8, 0.8]));
+            person(&mut o, at([0.0, 0.2, 0.2]), Ink::Purple);
+            o.push(h(Shape::Cube, Ink::Wood, [0.0, 0.8, -0.8 * GROW], [1.8, 0.8, 0.8]));
         }
         M::Office | M::CopilotDesk | M::SeniorDesk | M::LabelDesk => {
             let top = match t {
@@ -269,15 +291,15 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             match t {
                 M::CopilotDesk => {
                     // a small robot helper on the desk
-                    o.push(p(Shape::Cube, Ink::Grey, [0.55, 0.95, -0.35], [0.3, 0.3, 0.3]));
-                    o.push(p(Shape::Cube, Ink::Screen, [0.55, 0.97, -0.51], [0.22, 0.1, 0.02]).plain());
+                    o.push(h(Shape::Cube, Ink::Grey, [0.55, 0.95, -0.35], [0.3, 0.3, 0.3]));
+                    o.push(h(Shape::Cube, Ink::Screen, [0.55, 0.97, -0.51], [0.22, 0.1, 0.02]).plain());
                 }
                 M::SeniorDesk => {
-                    o.push(p(Shape::Torus, Ink::Dark, [0.0, 1.5, 0.11], [0.35, 0.35, 0.35]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
+                    o.push(h(Shape::Torus, Ink::Dark, [0.0, 1.5, 0.11], [0.35, 0.35, 0.35]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
                 }
                 M::LabelDesk => {
                     for k in 0..3 {
-                        o.push(p(Shape::Cube, Ink::Paper, [-0.55, 0.85 + k as f32 * 0.06, -0.35], [0.4, 0.05, 0.3]).plain());
+                        o.push(h(Shape::Cube, Ink::Paper, [-0.55, 0.85 + k as f32 * 0.06, -0.35], [0.4, 0.05, 0.3]).plain());
                     }
                 }
                 _ => {}
@@ -289,16 +311,16 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             for (x, z) in [(-0.9f32, -0.2f32), (0.2, 0.0), (1.0, 0.8), (-0.3, 0.9)] {
                 o.push(p(Shape::Sphere, Ink::Red, [x, 2.0, z], [0.45, 0.3, 0.6]));
             }
-            person(&mut o, [-0.8, 0.2, -1.0], Ink::Blue);
-            person(&mut o, [0.8, 0.2, -1.0], Ink::Orange);
+            person(&mut o, at([-0.8, 0.2, -1.0]), Ink::Blue);
+            person(&mut o, at([0.8, 0.2, -1.0]), Ink::Orange);
         }
         M::Hackathon => {
             base(&mut o, s, Ink::Grey);
             o.push(p(Shape::Cube, Ink::Orange, [0.0, 1.0, 0.6], [3.2, 1.6, 1.8]).mood());
             o.push(p(Shape::Cylinder, Ink::Yellow, [0.0, 1.85, 0.6], [1.2, 0.1, 1.2]));
             o.push(p(Shape::Cylinder, Ink::Red, [0.0, 1.92, 0.6], [1.0, 0.04, 1.0]).plain());
-            person(&mut o, [-0.8, 0.2, -0.9], Ink::Purple);
-            person(&mut o, [0.8, 0.2, -0.9], Ink::Green);
+            person(&mut o, at([-0.8, 0.2, -0.9]), Ink::Purple);
+            person(&mut o, at([0.8, 0.2, -0.9]), Ink::Green);
         }
         M::CoffeeMachine => {
             base(&mut o, s, Ink::Grey);
@@ -314,15 +336,16 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
 
 /// A belt cell: a dark track with side rails and chevrons, one more per tier.
 pub fn belt_parts(tier: usize) -> Vec<Part> {
+    let len = CELL * 0.95;
     let mut o = vec![
-        p(Shape::Cube, Ink::Dark, [0.0, 0.12, 0.0], [1.9, 0.24, 1.9]),
-        p(Shape::Cube, Ink::Grey, [-0.85, 0.3, 0.0], [0.18, 0.18, 1.9]).plain(),
-        p(Shape::Cube, Ink::Grey, [0.85, 0.3, 0.0], [0.18, 0.18, 1.9]).plain(),
+        h(Shape::Cube, Ink::Dark, [0.0, 0.12, 0.0], [1.9, 0.24, len]),
+        h(Shape::Cube, Ink::Grey, [-0.85, 0.3, 0.0], [0.18, 0.18, len]).plain(),
+        h(Shape::Cube, Ink::Grey, [0.85, 0.3, 0.0], [0.18, 0.18, len]).plain(),
     ];
     let ink = [Ink::Yellow, Ink::Orange, Ink::Red][tier.min(2)];
     for k in 0..=tier.min(2) {
         o.push(
-            p(Shape::Cone, ink, [0.0, 0.26, -0.2 + k as f32 * 0.45], [0.7, 0.6, 0.05])
+            h(Shape::Cone, ink, [0.0, 0.26, (-0.2 + k as f32 * 0.45) * GROW], [0.7, 0.6, 0.05])
                 .rot(Quat::from_rotation_x(-FRAC_PI_2))
                 .plain(),
         );
@@ -341,8 +364,8 @@ pub fn line_ink(kind: LineType) -> Ink {
 /// Where a line runs inside its cell, so power and compute in one cell don't overlap.
 pub fn line_offset(kind: LineType) -> f32 {
     match kind {
-        LineType::PowerLine => -0.45,
-        LineType::ComputeLine => 0.45,
+        LineType::PowerLine => -0.45 * GROW,
+        LineType::ComputeLine => 0.45 * GROW,
     }
 }
 
@@ -352,7 +375,7 @@ pub fn line_parts(kind: LineType, tier: usize, links: [bool; 4]) -> Vec<Part> {
     let ink = line_ink(kind);
     let off = line_offset(kind);
     let thick = 0.07 + tier as f32 * 0.04;
-    let mut o = vec![p(Shape::Cylinder, ink, [off, 0.12, off], [0.2, 0.24, 0.2]).plain()];
+    let mut o = vec![h(Shape::Cylinder, ink, [off, 0.12, off], [0.2, 0.24, 0.2]).plain()];
     for (d, linked) in links.into_iter().enumerate() {
         if !linked {
             continue;
@@ -360,7 +383,7 @@ pub fn line_parts(kind: LineType, tier: usize, links: [bool; 4]) -> Vec<Part> {
         let (dx, dz) = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)][d];
         let len = CELL / 2.0;
         o.push(
-            p(Shape::Cube, ink, [off + dx * len / 2.0, 0.18, off + dz * len / 2.0], [
+            h(Shape::Cube, ink, [off + dx * len / 2.0, 0.18, off + dz * len / 2.0], [
                 if dx != 0.0 { len } else { thick },
                 thick,
                 if dz != 0.0 { len } else { thick },
@@ -376,17 +399,17 @@ pub fn item_parts(kind: ItemKind, defective_looking: bool) -> Vec<Part> {
     use ItemKind as K;
     let mut o = Vec::new();
     match kind {
-        K::Coal => o.push(p(Shape::Sphere, Ink::Dark, [0.0, 0.0, 0.0], [0.55, 0.45, 0.5])),
-        K::Data => o.push(p(Shape::Cube, Ink::Blue, [0.0, 0.0, 0.0], [0.5, 0.5, 0.5])),
-        K::Code => o.push(p(Shape::Cube, if defective_looking { Ink::Red } else { Ink::Green }, [0.0, 0.0, 0.0], [0.55, 0.45, 0.55])),
+        K::Coal => o.push(h(Shape::Sphere, Ink::Dark, [0.0, 0.0, 0.0], [0.55, 0.45, 0.5])),
+        K::Data => o.push(h(Shape::Cube, Ink::Blue, [0.0, 0.0, 0.0], [0.5, 0.5, 0.5])),
+        K::Code => o.push(h(Shape::Cube, if defective_looking { Ink::Red } else { Ink::Green }, [0.0, 0.0, 0.0], [0.55, 0.45, 0.55])),
         K::Feature => {
-            o.push(p(Shape::Cube, Ink::Yellow, [0.0, 0.0, 0.0], [0.7, 0.5, 0.7]));
-            o.push(p(Shape::Cube, Ink::Red, [0.0, 0.0, 0.0], [0.72, 0.1, 0.72]).plain());
+            o.push(h(Shape::Cube, Ink::Yellow, [0.0, 0.0, 0.0], [0.7, 0.5, 0.7]));
+            o.push(h(Shape::Cube, Ink::Red, [0.0, 0.0, 0.0], [0.72, 0.1, 0.72]).plain());
         }
-        K::Story => o.push(p(Shape::Cube, Ink::Yellow, [0.0, -0.1, 0.0], [0.6, 0.08, 0.45])),
+        K::Story => o.push(h(Shape::Cube, Ink::Yellow, [0.0, -0.1, 0.0], [0.6, 0.08, 0.45])),
         K::Coffee => {
-            o.push(p(Shape::Cylinder, Ink::Paper, [0.0, 0.0, 0.0], [0.35, 0.45, 0.35]));
-            o.push(p(Shape::Cylinder, Ink::Brown, [0.0, 0.23, 0.0], [0.3, 0.02, 0.3]).plain());
+            o.push(h(Shape::Cylinder, Ink::Paper, [0.0, 0.0, 0.0], [0.35, 0.45, 0.35]));
+            o.push(h(Shape::Cylinder, Ink::Brown, [0.0, 0.23, 0.0], [0.3, 0.02, 0.3]).plain());
         }
         K::Junior | K::Intermediate | K::Senior => {
             let shirt = match kind {
@@ -394,13 +417,18 @@ pub fn item_parts(kind: ItemKind, defective_looking: bool) -> Vec<Part> {
                 K::Intermediate => Ink::Blue,
                 _ => Ink::Purple,
             };
-            o.push(p(Shape::Capsule, shirt, [0.0, 0.05, 0.0], [0.35, 0.3, 0.35]));
-            o.push(p(Shape::Sphere, Ink::Skin, [0.0, 0.5, 0.0], [0.32, 0.32, 0.32]));
+            o.push(h(Shape::Capsule, shirt, [0.0, 0.05, 0.0], [0.35, 0.3, 0.35]));
+            o.push(h(Shape::Sphere, Ink::Skin, [0.0, 0.5, 0.0], [0.32, 0.32, 0.32]));
         }
         K::Bug => {
-            o.push(p(Shape::Sphere, Ink::Red, [0.0, 0.0, 0.0], [0.45, 0.3, 0.55]));
-            o.push(p(Shape::Sphere, Ink::Dark, [0.0, 0.05, -0.25], [0.22, 0.2, 0.2]).plain());
+            o.push(h(Shape::Sphere, Ink::Red, [0.0, 0.0, 0.0], [0.45, 0.3, 0.55]));
+            o.push(h(Shape::Sphere, Ink::Dark, [0.0, 0.05, -0.25], [0.22, 0.2, 0.2]).plain());
         }
+    }
+    // a little larger than life, so they read from across the floor
+    for part in &mut o {
+        part.pos *= ITEM_SIZE;
+        part.scale *= ITEM_SIZE;
     }
     o
 }

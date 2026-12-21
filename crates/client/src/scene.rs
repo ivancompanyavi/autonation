@@ -104,7 +104,7 @@ pub struct ItemDrawn {
 }
 
 /// Height items ride at on a belt.
-pub const ITEM_HEIGHT: f32 = 0.55;
+pub const ITEM_HEIGHT: f32 = 0.6;
 
 /// Items on belts, `alpha` of the way into the next tick.
 pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
