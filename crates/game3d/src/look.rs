@@ -157,7 +157,7 @@ fn spawn_ground(
     ));
     // The desk the sheet lies on, reaching to the horizon.
     commands.spawn((
-        Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::splat(600.0)))),
+        Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::splat(1200.0)))),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: Color::srgb(0.72, 0.60, 0.45),
             perceptual_roughness: 1.0,

@@ -138,7 +138,7 @@ pub struct Target {
 /// Seconds a notice stays on screen.
 const NOTICE_SECONDS: f32 = 4.0;
 /// Metres the build tool reaches on foot.
-pub const REACH: f32 = 20.0;
+pub const REACH: f32 = 30.0;
 const SPEEDS: [u32; 5] = [0, 1, 2, 4, 8];
 
 pub struct Game {
@@ -176,7 +176,7 @@ fn opening_view(sim: &Sim) -> (Player, Overhead) {
     // Stand south of what is built (or the middle of an empty map), looking north at it.
     let (lo, hi) = bounds_of(sim).unwrap_or((Vec2::new(w * 0.3, h * 0.3), Vec2::new(w * 0.45, h * 0.45)));
     let centre = (lo + hi) / 2.0;
-    let feet = Vec3::new(centre.x, 0.0, (hi.y + 6.0).min(h - 1.0));
+    let feet = Vec3::new(centre.x, 0.0, (hi.y + 3.0 * CELL).min(h - 1.0));
     (Player::at(feet, 0.0, -0.25), Overhead::frame(lo, hi))
 }
 

@@ -53,7 +53,11 @@ fn every_building_has_a_model_with_a_height() {
     for t in MachineType::ALL {
         assert!(!machine_parts(t).is_empty(), "{t:?}");
         let h = height(EntityType::Machine(t));
-        assert!(h > 0.5 && h < 6.0, "{t:?} is {h} m tall");
+        assert!(h > 0.5 && h < 12.0, "{t:?} is {h} m tall");
+        // buildings dwarf a person (eye height 1.7 m); one-cell desk jobs stay human-size
+        if autonation_sim::config::building(t).size >= 2 {
+            assert!(h > 3.5, "{t:?} is only {h} m tall");
+        }
     }
 }
 
@@ -96,7 +100,7 @@ fn holding_the_button_lays_an_unbroken_belt_run() {
         g.player.yaw = g.player.yaw.min(0.0);
         let f = g.player.feet;
         // keep looking at the same row: slide east instead of turning
-        g.player.feet = Vec3::new(f.x + 0.4, 0.0, f.z);
+        g.player.feet = Vec3::new(f.x + 0.2 * CELL, 0.0, f.z);
         g.player.yaw = 0.0;
     }
     idle(&mut g, 3);
@@ -117,7 +121,7 @@ fn right_click_removes_and_z_undoes() {
     click(&mut g);
     assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_some());
     frame(&mut g, Input { commands: vec![Command::Slot(0)], ..Input::default() });
-    stand(&mut g, a.0 as f32 + 0.5, a.1 as f32 + 2.5);
+    stand(&mut g, a.0 as f32 + 0.5, a.1 as f32 + 1.5);
     idle(&mut g, 1);
     assert!(g.target.entity.is_some(), "aims at the trash");
     frame(&mut g, Input { secondary_pressed: true, ..Input::default() });

@@ -120,7 +120,7 @@ pub struct Overhead {
 }
 
 pub const MIN_DISTANCE: f32 = 12.0;
-pub const MAX_DISTANCE: f32 = 220.0;
+pub const MAX_DISTANCE: f32 = 440.0;
 
 impl Overhead {
     pub fn rotation(&self) -> Quat {
