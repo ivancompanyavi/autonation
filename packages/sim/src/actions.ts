@@ -1,20 +1,20 @@
 /** Player actions other than move and undo: build, remove, rotate, models, training, clearing jams. */
-import { MILESTONES, MODELS, PIECES, RESEARCH, modelOrder, type ModelId, type PieceType } from './config';
+import { MILESTONES, MODELS, PIECES, RESEARCH, modelOrder, tiersOf, type ModelId, type PieceType } from './config';
 import { checkBlueprint, editableBlueprint, inBlueprint, modelDesignerUnlocked } from './blueprint';
 import { isAgent, isLine, sizeOf } from './entities';
 import { becomeStep, humanName, ladderPosition } from './humans';
-import { pay, payToBuild, refund } from './cash';
-import { buyPitch, buyUpgrade } from './upgrades';
+import { pay, payToBuild, priceOf, refund } from './cash';
+import { bestTier, buyPitch, buyUpgrade, tierOpen, type ConnectionType } from './upgrades';
 import { opposite, rotateCW } from './grid';
 import { move } from './move';
 import { isUnlocked, skipTutorial } from './tutorial';
 import { portsOf } from './ports';
-import type { Action, BeltEntity, Dir, Entity, EntityType, LineType, MachineEntity } from './types';
+import type { Action, BeltEntity, Dir, Entity, EntityType, LineEntity, LineType, MachineEntity } from './types';
 import type { World } from './world';
 
 export function applyAction(w: World, a: Action): void {
   switch (a.kind) {
-    case 'place': return place(w, a.type, a.x, a.y, a.dir ?? 1, a.model);
+    case 'place': return place(w, a.type, a.x, a.y, a.dir ?? 1, a.model, a.tier);
     case 'remove': return remove(w, a.x, a.y, a.layer);
     case 'rotate': {
       const e = w.entityAt(a.x, a.y);
@@ -33,7 +33,16 @@ export function applyAction(w: World, a: Action): void {
     }
     case 'upgrade': {
       const e = w.entityAt(a.x, a.y);
-      if (!e || !isAgent(e.type)) return w.emit('warn', 'Only agents can be upgraded.');
+      if (e?.type === 'belt') return raiseTier(w, e);
+      if (!e || !isAgent(e.type)) {
+        // Every line on the cell (power and compute can share one) rises; warn only if none can.
+        const lines = (['computeLine', 'powerLine'] as const).map((l) => w.entityAt(a.x, a.y, l) as LineEntity | undefined).filter((l): l is LineEntity => !!l);
+        if (!lines.length) return w.emit('warn', 'Only agents, belts and lines can be upgraded.');
+        const raisable = lines.filter((l) => l.tier < bestTier(w.state, l.type as ConnectionType));
+        if (!raisable.length) return raiseTier(w, lines[0]!);
+        for (const l of raisable) raiseTier(w, l);
+        return;
+      }
       const m = e as MachineEntity;
       const next = nextModel(w, m.model!);
       if (!next) return w.emit('warn', `Model ${m.model} is already the smartest model ever created.`);
@@ -161,15 +170,19 @@ export function canPlace(w: World, type: EntityType, x: number, y: number): { ok
   return { ok: true };
 }
 
-export function place(w: World, type: EntityType, x: number, y: number, dir: Dir, model?: ModelId): void {
+export function place(w: World, type: EntityType, x: number, y: number, dir: Dir, model?: ModelId, tier = 0): void {
   const fit = canPlace(w, type, x, y);
   if (!fit.ok) return w.emit('warn', fit.reason!);
+  const connection = type === 'belt' || isLine(type);
+  if (!connection) tier = 0;
+  else if (!Number.isInteger(tier) || !tierOpen(w.state, type, tier))
+    return w.emit('warn', `${tiersOf(type)[tier]?.name ?? 'That tier'} is not open yet: buy it in Research.`);
   const id = w.state.nextId++;
   let entity: Entity;
   if (type === 'belt') {
-    entity = { id, type, x, y, dir, tier: 0, item: null, progress: 0 };
+    entity = { id, type, x, y, dir, tier, item: null, progress: 0 };
   } else if (isLine(type)) {
-    entity = { id, type, x, y, dir, tier: 0 };
+    entity = { id, type, x, y, dir, tier };
   } else {
     let agentModel: ModelId | undefined;
     if (isAgent(type)) {
@@ -195,10 +208,30 @@ export function place(w: World, type: EntityType, x: number, y: number, dir: Dir
       jammed: false,
     };
   }
-  const paid = payToBuild(w, type);
+  const paid = payToBuild(w, type, tier);
   if (paid === null) return;
   if (paid > 0) entity.paid = paid;
   w.state.entities[id] = entity;
+  w.invalidate();
+}
+
+/**
+ * The Upgrade tool on a belt or line: raise it to the fastest open tier, paying the difference in
+ * price (refunds on removal then give back the whole amount paid).
+ */
+function raiseTier(w: World, e: Entity): void {
+  const type = e.type as ConnectionType;
+  const tiers = tiersOf(type);
+  const target = bestTier(w.state, type);
+  const now = (e as { tier: number }).tier;
+  if (now >= target) {
+    const next = tiers[now + 1];
+    return w.emit('warn', next ? `${tiers[now]!.name}: already the fastest open tier. ${next.name}s open in Research.` : `${tiers[now]!.name}: already the fastest there is.`);
+  }
+  const cost = priceOf(type, target) - priceOf(type, now);
+  if (!pay(w, cost, `a ${tiers[target]!.name.toLowerCase()}`)) return;
+  if (w.state.campaign) e.paid = (e.paid ?? 0) + cost;
+  (e as { tier: number }).tier = target;
   w.invalidate();
 }
 

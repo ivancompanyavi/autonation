@@ -5,6 +5,7 @@ import type { Layout } from '../layout';
 import type { LineType, MachineEntity } from '../types';
 import type { NetworkInfo, World } from '../world';
 import { isBurner } from './generation';
+import { upgradeSupply } from '../upgrades';
 
 export function stageNetworks(w: World, layout: Layout): void {
   const ent = w.state.entities;
@@ -13,7 +14,7 @@ export function stageNetworks(w: World, layout: Layout): void {
     let demand = 0;
     for (const id of n.machines) {
       const m = ent[id] as MachineEntity;
-      if (isBurner(m.type) && m.burn > 0) supply += BUILDINGS[m.type].supplies!.amount;
+      if (isBurner(m.type) && m.burn > 0) supply += BUILDINGS[m.type].supplies!.amount * upgradeSupply(w.state, m.type);
       demand += powerDemand(m, w.state);
     }
     return netInfo('powerLine', index, n, supply, demand);
@@ -33,7 +34,7 @@ export function stageNetworks(w: World, layout: Layout): void {
         // Servers turn power into compute: they supply in proportion to their own power ratio.
         const pIdx = layout.netOfMachine.powerLine.get(m.id);
         const pRatio = pIdx === undefined ? 0 : power[pIdx]!.ratio;
-        supply += supplies.amount * pRatio;
+        supply += supplies.amount * upgradeSupply(w.state, m.type) * pRatio;
       }
       demand += computeDemand(m, w.state);
     }

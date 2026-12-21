@@ -21,7 +21,7 @@ export {
 export { FlowRates, maxRates, slowestLink, TICKS_PER_MINUTE, type LinkView, type Rates } from './rates';
 export { featureValue, hypeMultiple } from './company';
 export { money, priceOf } from './cash';
-export { ownsUpgrade, upgradeSpeed, bugStorage, trashTakesBugs } from './upgrades';
+export { ownsUpgrade, upgradeSpeed, upgradeSupply, bugStorage, trashTakesBugs, bestTier, tierOpen, type ConnectionType } from './upgrades';
 export {
   describeMachine,
   machineStatus,
@@ -35,6 +35,8 @@ export {
   type IoLine,
   networkUsage,
   lineCapacity,
+  connectionTiers,
+  type TierView,
   type MachineView,
   type NetworkUsage,
   type PortView,

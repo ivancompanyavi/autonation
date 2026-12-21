@@ -3,7 +3,7 @@
  * cost, and what shipping and closing rounds bring in. People cost nothing to run (Ivan,
  * 2026-12-19). Only campaign games charge; a sandbox builds for free.
  */
-import { BUILDINGS, CONNECTIONS, RESEARCH } from './config';
+import { BUILDINGS, CONNECTIONS, RESEARCH, tiersOf } from './config';
 import { entityName, isMachineType } from './entities';
 import type { EntityType, GameState } from './types';
 import type { World } from './world';
@@ -13,9 +13,10 @@ export function charges(state: GameState): boolean {
   return !!state.campaign;
 }
 
-/** $ to build one of `type` (one cell, for belts and lines). */
-export function priceOf(type: EntityType): number {
-  return isMachineType(type) ? BUILDINGS[type].price : CONNECTIONS[type].price;
+/** $ to build one of `type` (one cell, for belts and lines, at `tier`). */
+export function priceOf(type: EntityType, tier = 0): number {
+  if (isMachineType(type)) return BUILDINGS[type].price;
+  return CONNECTIONS[type].price * (tiersOf(type)[tier]?.priceFactor ?? 1);
 }
 
 /** $ to start a training run. */
@@ -46,8 +47,8 @@ export function pay(w: World, amount: number, what: string): boolean {
 }
 
 /** Pay for building `type` and return what the entity should remember as paid (0 in a sandbox). */
-export function payToBuild(w: World, type: EntityType): number | null {
-  const price = priceOf(type);
+export function payToBuild(w: World, type: EntityType, tier = 0): number | null {
+  const price = priceOf(type, tier);
   if (!pay(w, price, `a ${entityName(type).toLowerCase()}`)) return null;
   return charges(w.state) ? price : 0;
 }

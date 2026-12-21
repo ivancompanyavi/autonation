@@ -208,10 +208,10 @@ export class MapInput {
         this.ctl.dir = dir;
         // Re-place the previous belt facing the new direction instead of rotating blindly.
         this.ctl.act({ kind: 'remove', ...this.dragging!, layer: 'building' });
-        this.ctl.act({ kind: 'place', type: 'belt', ...this.dragging!, dir });
+        this.ctl.act({ kind: 'place', type: 'belt', ...this.dragging!, dir, ...this.ctl.layTier('belt') });
       }
       this.ctl.click(c.x, c.y, false);
-    } else if (tool.kind === 'remove' || tool.kind === 'clearJam') {
+    } else if (tool.kind === 'remove' || tool.kind === 'clearJam' || tool.kind === 'upgrade') {
       this.ctl.click(c.x, c.y, false, c.layer);
     }
     this.dragging = c;
@@ -228,7 +228,7 @@ export class MapInput {
   private dragPaints(): boolean {
     const tool = this.ctl.tool;
     if (tool.kind === 'place') return tool.type === 'belt' || isLine(tool.type);
-    return tool.kind === 'remove' || tool.kind === 'clearJam' || tool.kind === 'move';
+    return tool.kind === 'remove' || tool.kind === 'clearJam' || tool.kind === 'upgrade' || tool.kind === 'move';
   }
 
   /**
