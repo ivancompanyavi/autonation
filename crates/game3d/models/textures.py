@@ -1,0 +1,112 @@
+"""Makes the shared texture sets the 3D models use, from CC0 scans on Poly Haven (polyhaven.com).
+
+Each surface is a scan tinted to a colour of the clean-industrial look: the scan gives the light and dark
+detail, the tint gives the colour. Writes, for every surface, `<name>_color.jpg`, `<name>_orm.jpg`
+(glTF packing: R occlusion, G roughness, B metalness), and one `<scan>_normal.jpg` per scan (OpenGL, as
+glTF wants), shared by the surfaces made from it.
+
+    python crates/game3d/models/textures.py            # into crates/game3d/assets/models/textures/
+
+Downloads go to a cache (~/.cache/autonation-textures). Needs Pillow and numpy.
+"""
+import json
+import os
+import sys
+import urllib.request
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "..", "assets", "models", "textures")
+CACHE = os.path.expanduser("~/.cache/autonation-textures")
+SIZE = 1024
+QUALITY = 85
+
+# surface: (scan, tint in sRGB or None to keep the scan's colour, how much of the scan's own hue to keep,
+#           roughness = a + b * scan roughness, metalness)
+SURFACES = {
+    "cladding": ("corrugated_iron", (0.80, 0.78, 0.72), 0.0, (0.25, 0.5), 0.0),
+    "teal": ("blue_metal_plate", (0.04, 0.33, 0.37), 0.0, (0.2, 0.45), 0.0),
+    "dark": ("blue_metal_plate", (0.22, 0.24, 0.27), 0.0, (0.2, 0.4), 0.5),
+    "yellow": ("blue_metal_plate", (0.95, 0.70, 0.08), 0.0, (0.2, 0.45), 0.0),
+    "red": ("blue_metal_plate", (0.75, 0.08, 0.06), 0.0, (0.2, 0.45), 0.0),
+    "white": ("blue_metal_plate", (0.85, 0.85, 0.83), 0.0, (0.15, 0.4), 0.0),
+    "steel": ("blue_metal_plate", (0.62, 0.62, 0.64), 0.0, (0.15, 0.4), 1.0),
+    "concrete": ("concrete_floor_worn_001", None, 1.0, (0.1, 0.9), 0.0),
+    "wood": ("wood_table_001", None, 1.0, (0.05, 0.8), 0.0),
+    "carpet": ("dirty_carpet", (0.22, 0.25, 0.30), 0.3, (0.3, 0.7), 0.0),
+    "fabric": ("rough_linen", (0.38, 0.42, 0.48), 0.0, (0.5, 0.5), 0.0),
+    "chair": ("rough_linen", (0.06, 0.06, 0.07), 0.0, (0.4, 0.5), 0.0),
+}
+
+
+def fetch(scan, kind):
+    """kind: diff, rough, nor_gl. Returns a local path."""
+    os.makedirs(CACHE, exist_ok=True)
+    path = os.path.join(CACHE, f"{scan}_{kind}.jpg")
+    if os.path.exists(path):
+        return path
+    files_path = os.path.join(CACHE, f"{scan}.json")
+    if not os.path.exists(files_path):
+        urllib.request.urlretrieve(f"https://api.polyhaven.com/files/{scan}", files_path)
+    files = json.load(open(files_path))
+    key = {"diff": "Diffuse", "rough": "Rough", "nor_gl": "nor_gl"}[kind]
+    url = files[key]["2k"]["jpg"]["url"]
+    urllib.request.urlretrieve(url, path)
+    return path
+
+
+def to_lin(a):
+    return np.where(a <= 0.04045, a / 12.92, ((a + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(a):
+    a = np.clip(a, 0, 1)
+    return np.where(a <= 0.0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - 0.055)
+
+
+def load(path, mode="RGB"):
+    return np.asarray(Image.open(path).convert(mode).resize((SIZE, SIZE), Image.LANCZOS), dtype=np.float32) / 255.0
+
+
+def save(a, path):
+    Image.fromarray((np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, quality=QUALITY)
+
+
+def make(name, spec):
+    scan, tint, keep, (ra, rb), metal = spec
+    diff = to_lin(load(fetch(scan, "diff")))
+    if tint is None:
+        color = diff
+    else:
+        lum = diff @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+        detail = np.clip(lum / lum.mean(), 0, 2.5)[..., None]
+        tinted = to_lin(np.array(tint, dtype=np.float32)) * detail
+        color = tinted * (1 - keep) + diff * keep
+    save(to_srgb(color), os.path.join(OUT, f"{name}_color.jpg"))
+    rough = load(fetch(scan, "rough"), "L")
+    orm = np.stack([np.ones_like(rough), ra + rb * rough, np.full_like(rough, metal)], axis=-1)
+    save(orm, os.path.join(OUT, f"{name}_orm.jpg"))
+    normal = os.path.join(OUT, f"{scan}_normal.jpg")
+    if not os.path.exists(normal):
+        Image.open(fetch(scan, "nor_gl")).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS).save(normal, quality=QUALITY)
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    only = sys.argv[1:]
+    for name, spec in SURFACES.items():
+        if not only or name in only:
+            make(name, spec)
+            print("made", name)
+    # the hazard stripes: a drawn texture, no scan
+    n = 512
+    y, x = np.mgrid[0:n, 0:n]
+    band = ((x + y) // (n // 4)) % 2
+    col = np.where(band[..., None] == 0, np.array([0.03, 0.03, 0.03]), np.array([0.92, 0.62, 0.05]))
+    Image.fromarray((col * 255).astype(np.uint8)).save(os.path.join(OUT, "hazard_color.jpg"), quality=QUALITY)
+
+
+if __name__ == "__main__":
+    main()

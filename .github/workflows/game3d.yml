@@ -62,7 +62,11 @@ jobs:
         with:
           key: windows
       - run: cargo build -p autonation-3d --release
+      - name: Put the models next to the game
+        run: Copy-Item -Recurse crates/game3d/assets target/release/assets
       - uses: actions/upload-artifact@v4
         with:
           name: autonation-3d-windows
-          path: target/release/autonation-3d.exe
+          path: |
+            target/release/autonation-3d.exe
+            target/release/assets

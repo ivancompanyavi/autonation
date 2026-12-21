@@ -13,4 +13,5 @@ if command -v wasm-opt >/dev/null; then
     "$out/autonation-3d_bg.wasm" -o "$out/autonation-3d_bg.wasm"
 fi
 cp crates/game3d/web/index.html "$out/"
+cp -r crates/game3d/assets "$out/assets"
 ls -l "$out"

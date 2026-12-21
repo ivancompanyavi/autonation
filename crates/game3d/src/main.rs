@@ -53,7 +53,7 @@ fn spawn_camera(mut commands: Commands) {
         Projection::from(PerspectiveProjection { fov: 70f32.to_radians(), ..default() }),
         MainCamera,
         Transform::default(),
-        DistanceFog { color: look::PAPER_SKY, falloff: FogFalloff::Linear { start: 280.0, end: 840.0 }, ..default() },
+        DistanceFog { color: look::SKY, falloff: FogFalloff::Linear { start: 280.0, end: 840.0 }, ..default() },
     ));
 }
 
