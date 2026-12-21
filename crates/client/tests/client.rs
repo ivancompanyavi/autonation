@@ -39,8 +39,8 @@ fn stand(g: &mut Game, x: f32, y: f32) {
 }
 
 fn pick(g: &mut Game, ty: EntityType) {
-    let slot = g.hotbar().iter().position(|s| *s == Some(ty)).expect("buildable");
-    frame(g, Input { commands: vec![Command::Slot(slot)], ..Input::default() });
+    frame(g, Input { commands: vec![Command::Hold(ty)], ..Input::default() });
+    assert_eq!(g.hand, Some(ty), "buildable");
 }
 
 fn click(g: &mut Game) {
@@ -110,26 +110,6 @@ fn holding_the_button_lays_an_unbroken_belt_run() {
         let e = g.sim.entity_at(x, first.1, Layer::Building).unwrap_or_else(|| panic!("gap at {x}")).clone();
         assert_eq!(e.ty(), EntityType::Belt);
     }
-}
-
-#[test]
-fn right_click_removes_and_z_undoes() {
-    let mut g = Game::new(Start::Sandbox(3));
-    stand(&mut g, 30.5, 30.5);
-    pick(&mut g, EntityType::Machine(MachineType::Trash));
-    let a = g.target.anchor.unwrap();
-    click(&mut g);
-    assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_some());
-    frame(&mut g, Input { commands: vec![Command::Slot(0)], ..Input::default() });
-    stand(&mut g, a.0 as f32 + 0.5, a.1 as f32 + 1.5);
-    idle(&mut g, 1);
-    assert!(g.target.entity.is_some(), "aims at the trash");
-    frame(&mut g, Input { secondary_pressed: true, ..Input::default() });
-    idle(&mut g, 2);
-    assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_none());
-    frame(&mut g, Input { commands: vec![Command::Undo], ..Input::default() });
-    idle(&mut g, 2);
-    assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_some());
 }
 
 #[test]

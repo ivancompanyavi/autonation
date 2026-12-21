@@ -43,13 +43,13 @@ for (const v of VIEWS) {
     await page.waitForFunction((n) => document.title === `ready:${n}`, v.name, { timeout: 240_000, polling: 500 });
   } catch (e) {
     console.error(`${v.name}: never became ready`, errors.slice(0, 5));
-    await page.screenshot({ path: join(out, `${v.name}-failed.png`) });
+    await page.screenshot({ timeout: 120_000, path: join(out, `${v.name}-failed.png`) });
     process.exitCode = 1;
     await page.close();
     continue;
   }
   await page.waitForTimeout(500);
-  await page.screenshot({ path: join(out, `${v.name}.png`) });
+  await page.screenshot({ timeout: 120_000, path: join(out, `${v.name}.png`) });
   const secs = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`${v.name}: ok in ${secs} s`);
   results.push({ ...v, secs });

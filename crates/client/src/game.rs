@@ -2,16 +2,17 @@
 //! hands in one `Input` per frame and draws what `Game` and `hud::hud` report. Every rule and
 //! number comes from the sim; this only aims, turns input into actions and keeps time.
 
-use autonation_sim::cash::{charges, price_of};
+use autonation_sim::cash::{charges, money, price_of};
 use autonation_sim::config::{ConnectionType, TICKS_PER_SECOND, building};
 use autonation_sim::entities::size_of;
-use autonation_sim::inspect::connection_tiers;
+use autonation_sim::inspect::{connection_tiers, dismantle_view, placement_view, unlock_hint};
 use autonation_sim::scenarios::{GarageLineOptions, garage_line, series_a_line};
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, Entity, EntityType, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
 };
 use glam::{Vec2, Vec3};
 
+use crate::build_menu::menu_order;
 use crate::models::{CELL, height, solid};
 use crate::player::{Overhead, Player};
 use crate::room;
@@ -19,8 +20,19 @@ use crate::room;
 /// Things a key or a button asks for (the adapter maps keys and clicks to these).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// 0 is the empty hand (inspect), 1.. the hotbar
+    /// 0 is the empty hand (inspect), 1..=10 the hotbar. With the build menu open, puts the type
+    /// under the pointer on that slot instead
     Slot(usize),
+    /// take a type in hand, from the build menu
+    Hold(EntityType),
+    ToggleBuildMenu,
+    /// build menu: the type under the pointer, whose card is shown
+    Hover(EntityType),
+    ToggleDismantle,
+    /// open (or close) the panel of the building aimed at
+    Interact,
+    /// machine panel: dismantle the machine it shows
+    DismantleOpen,
     NextSlot,
     PrevSlot,
     Rotate,
@@ -30,7 +42,7 @@ pub enum Command {
     ClearJam,
     Undo,
     ToggleResearch,
-    /// close the open window
+    /// close the open window; with none open, put away what is in hand
     Close,
     Pause,
     Faster,
@@ -115,6 +127,10 @@ pub enum View {
 pub enum Panel {
     /// upgrades, the pitch, the training run, and game options
     Research,
+    /// everything that can be built, by category
+    Build,
+    /// one machine, by entity id
+    Machine(u32),
 }
 
 /// Where saves go: the browser's local storage, or a file natively.
@@ -134,7 +150,14 @@ pub struct Target {
     pub anchor: Option<(i32, i32)>,
     /// with a building in hand: why it can't go there, if it can't
     pub blocked: Option<String>,
+    /// with a building in hand: every cell it would cover, and whether that cell is free
+    pub cells: Vec<((i32, i32), bool)>,
+    /// with a building or belt in hand: the crosshair is on a building, not on the floor
+    pub on_building: bool,
 }
+
+/// Slots on the hotbar, not counting the empty hand.
+pub const HOTBAR_SLOTS: usize = 10;
 
 /// Seconds a notice stays on screen.
 const NOTICE_SECONDS: f32 = 4.0;
@@ -149,6 +172,14 @@ pub struct Game {
     pub overhead: Overhead,
     /// the building, belt or line in hand; None is the empty hand
     pub hand: Option<EntityType>,
+    /// dismantle mode: a click removes what the crosshair points at (the hand is empty then)
+    pub dismantling: bool,
+    /// the hotbar's types; new types take the free slots, the build menu can reassign them
+    bar: [Option<EntityType>; HOTBAR_SLOTS],
+    /// types that already had their chance at a free slot
+    bar_seen: Vec<EntityType>,
+    /// build menu: the type whose card is shown
+    pub hovered: Option<EntityType>,
     /// direction of the next building (its output side)
     pub dir: Dir,
     pub target: Target,
@@ -169,6 +200,10 @@ pub struct Game {
     gesture: u32,
     /// the last cell the tool queued a piece on, and its direction
     last_laid: Option<((i32, i32), Dir)>,
+    /// dismantle mode: the layer to remove first where a cell holds several things
+    layer: Option<Layer>,
+    /// dismantle mode: the kind of belt or line a held click is sweeping up
+    sweeping: Option<EntityType>,
     /// height of the solid thing on each cell, rebuilt each frame
     solid: Vec<Option<f32>>,
 }
@@ -211,6 +246,10 @@ impl Game {
             player,
             overhead,
             hand: None,
+            dismantling: false,
+            bar: [None; HOTBAR_SLOTS],
+            bar_seen: Vec::new(),
+            hovered: None,
             dir: 1,
             target: Target::default(),
             panel: None,
@@ -223,8 +262,11 @@ impl Game {
             painted: None,
             gesture: 0,
             last_laid: None,
+            layer: None,
+            sweeping: None,
             solid: Vec::new(),
         };
+        g.fill_bar();
         g.rebuild_solid();
         g
     }
@@ -249,14 +291,72 @@ impl Game {
         Vec2::new(self.sim.state().width as f32, self.sim.state().height as f32) * CELL
     }
 
-    /// The hotbar: the empty hand, then every type the player may build now.
+    /// The hotbar: the empty hand, then its ten slots (None where a slot is free).
     pub fn hotbar(&self) -> Vec<Option<EntityType>> {
-        std::iter::once(None).chain(self.sim.buildable_types().into_iter().map(Some)).collect()
+        std::iter::once(None).chain(self.bar).collect()
     }
 
-    /// The hotbar slot of the hand.
+    /// The hotbar slot of the hand: 0 when it is empty or holds something that is on no slot.
     pub fn slot(&self) -> usize {
-        self.hotbar().iter().position(|s| *s == self.hand).unwrap_or(0)
+        self.hand.and_then(|ty| self.hotbar().iter().position(|s| *s == Some(ty))).unwrap_or(0)
+    }
+
+    /// Give every newly buildable type a free hotbar slot, while there are any.
+    fn fill_bar(&mut self) {
+        let buildable = self.sim.buildable_types();
+        if buildable.iter().all(|ty| self.bar_seen.contains(ty)) {
+            return;
+        }
+        for ty in menu_order().into_iter().filter(|ty| buildable.contains(ty)) {
+            if self.bar_seen.contains(&ty) {
+                continue;
+            }
+            self.bar_seen.push(ty);
+            if let Some(free) = self.bar.iter_mut().find(|s| s.is_none()) {
+                *free = Some(ty);
+            }
+        }
+    }
+
+    /// Put `ty` on a hotbar slot; if it was on another one, the two swap.
+    fn assign(&mut self, slot: usize, ty: EntityType) {
+        let displaced = self.bar[slot];
+        if let Some(old) = self.bar.iter().position(|s| *s == Some(ty)) {
+            self.bar[old] = displaced;
+        }
+        self.bar[slot] = Some(ty);
+    }
+
+    /// Take something in hand, or empty it. Either way dismantle mode ends.
+    fn hold(&mut self, ty: Option<EntityType>) {
+        self.hand = ty;
+        self.dismantling = false;
+    }
+
+    /// The next hotbar slot with something on it (or the empty hand), going `by` (+1 or -1).
+    fn step_slot(&mut self, by: usize) {
+        let bar = self.hotbar();
+        let mut i = self.slot();
+        loop {
+            i = (i + by) % bar.len();
+            if i == 0 || bar[i].is_some() {
+                return self.hold(bar[i]);
+            }
+        }
+    }
+
+    fn toggle(&mut self, panel: Panel) {
+        self.panel = if self.panel == Some(panel) { None } else { Some(panel) };
+        self.hovered = None;
+    }
+
+    /// The cell a machine command (upgrade, automate...) acts on: the open machine's, else the
+    /// one aimed at.
+    fn acting_cell(&self) -> Option<(i32, i32)> {
+        match self.panel {
+            Some(Panel::Machine(id)) => self.sim.entity(id).map(|e| (e.x(), e.y())),
+            _ => self.target.cell,
+        }
     }
 
     /// Fraction of the next tick already elapsed, for smooth item motion.
@@ -313,6 +413,12 @@ impl Game {
         }
         for c in &input.commands {
             self.command(c.clone(), storage);
+        }
+        self.fill_bar();
+        if let Some(Panel::Machine(id)) = self.panel
+            && self.sim.entity(id).is_none()
+        {
+            self.panel = None;
         }
         self.rebuild_solid();
         let free = self.panel.is_none() && !self.frozen;
@@ -393,18 +499,52 @@ impl Game {
     }
 
     fn command(&mut self, c: Command, storage: &mut dyn Storage) {
-        let bar = self.hotbar();
-        let cell = self.target.cell;
+        let cell = self.acting_cell();
+        let on_foot = self.view == View::Walk;
         match c {
-            Command::Slot(i) => {
-                if let Some(&s) = bar.get(i) {
-                    self.hand = s;
+            Command::Slot(0) => self.hold(None),
+            Command::Slot(i) => match (self.panel, self.hovered) {
+                (Some(Panel::Build), Some(ty)) if i <= HOTBAR_SLOTS => match unlock_hint(self.sim.world(), ty) {
+                    None => self.assign(i - 1, ty),
+                    Some(why) => self.say(why),
+                },
+                _ => {
+                    if let Some(&Some(ty)) = self.bar.get(i - 1) {
+                        self.hold(Some(ty));
+                    }
+                }
+            },
+            Command::NextSlot => self.step_slot(1),
+            Command::PrevSlot => self.step_slot(HOTBAR_SLOTS),
+            Command::Hold(ty) => match unlock_hint(self.sim.world(), ty) {
+                None => {
+                    self.hold(Some(ty));
+                    self.panel = None;
+                }
+                Some(why) => self.say(why),
+            },
+            Command::ToggleBuildMenu if on_foot => self.toggle(Panel::Build),
+            Command::Hover(ty) => self.hovered = Some(ty),
+            Command::ToggleDismantle if on_foot => {
+                self.hand = None;
+                self.layer = None;
+                self.dismantling = !self.dismantling;
+                self.panel = None;
+            }
+            Command::Interact if on_foot => self.interact(),
+            Command::ToggleBuildMenu | Command::ToggleDismantle | Command::Interact => {}
+            Command::DismantleOpen => {
+                if let Some(Panel::Machine(id)) = self.panel {
+                    self.gesture += 1;
+                    self.dismantle(id);
+                    self.panel = None;
                 }
             }
-            Command::NextSlot => self.hand = bar[(self.slot() + 1) % bar.len()],
-            Command::PrevSlot => self.hand = bar[(self.slot() + bar.len() - 1) % bar.len()],
-            Command::Rotate => match (self.hand, cell) {
-                (None, Some((x, y))) => self.queue(ActionKind::Rotate { x, y }),
+            Command::Rotate if self.dismantling => self.next_layer(),
+            Command::Rotate => match cell {
+                Some((x, y)) if self.hand.is_none() || matches!(self.panel, Some(Panel::Machine(_))) => {
+                    self.queue(ActionKind::Rotate { x, y })
+                }
                 _ => self.dir = (self.dir + 1) % 4,
             },
             Command::Upgrade => {
@@ -429,9 +569,13 @@ impl Game {
             }
             Command::Undo => self.queue(ActionKind::Undo),
             Command::ToggleResearch => {
-                self.panel = if self.panel.is_some() { None } else { Some(Panel::Research) };
+                self.toggle(Panel::Research);
             }
-            Command::Close => self.panel = None,
+            Command::Close => {
+                if self.panel.take().is_none() {
+                    self.hold(None);
+                }
+            }
             Command::Pause => self.speed = if self.speed == 0 { 1 } else { 0 },
             Command::Faster => {
                 let i = SPEEDS.iter().position(|&s| s == self.speed).unwrap_or(1);
@@ -461,8 +605,16 @@ impl Game {
             }
             Command::Load => match storage.read().map(|json| Sim::deserialize(&json)) {
                 Some(Ok(sim)) => {
+                    // the player's hotbar stays, minus what this save can't build yet
+                    let mut bar = self.bar;
                     self.replace(sim, "Game loaded.");
-                    self.panel = None;
+                    let buildable = self.sim.buildable_types();
+                    for s in &mut bar {
+                        *s = s.filter(|ty| buildable.contains(ty));
+                    }
+                    self.bar = bar;
+                    self.bar_seen = bar.into_iter().flatten().collect();
+                    self.fill_bar();
                 }
                 Some(Err(e)) => self.say(format!("Could not load the save: {e}")),
                 None => self.say("No saved game yet."),
@@ -475,7 +627,6 @@ impl Game {
                     Start::Garage => "Loaded the Garage line in a sandbox.",
                 };
                 self.replace(start.sim(), say);
-                self.panel = None;
             }
             Command::Buy(upgrade) => self.queue(ActionKind::Buy { upgrade }),
             Command::Pitch => self.queue(ActionKind::Pitch),
@@ -549,13 +700,11 @@ impl Game {
             return;
         }
         self.target.cell = Some(cell);
-        self.target.entity = [Layer::Building, Layer::PowerLine, Layer::ComputeLine]
-            .into_iter()
-            .find_map(|l| self.sim.entity_at(cell.0, cell.1, l).map(Entity::id));
+        let layers = self.layers_at(cell);
+        let preferred = layers.iter().find(|(l, _)| self.dismantling && Some(*l) == self.layer);
+        self.target.entity = preferred.or(layers.first()).map(|&(_, id)| id);
         let Some(ty) = self.hand else { return };
-        if on_building && !ty.is_line() {
-            return;
-        }
+        self.target.on_building = on_building && !ty.is_line();
         let size = size_of(ty);
         // The aimed cell is the footprint's near edge, centred across the view: a big building
         // goes in front of the player rather than on top of them.
@@ -567,30 +716,68 @@ impl Game {
         self.target.blocked = self.why_not(ty, anchor);
     }
 
+    /// What is on a cell, layer by layer: the building or belt first, then the lines.
+    fn layers_at(&mut self, (x, y): (i32, i32)) -> Vec<(Layer, u32)> {
+        [Layer::Building, Layer::PowerLine, Layer::ComputeLine]
+            .into_iter()
+            .filter_map(|l| self.sim.entity_at(x, y, l).map(|e| (l, e.id())))
+            .collect()
+    }
+
+    /// Dismantle mode: how many things share the cell aimed at.
+    pub fn stacked(&mut self) -> usize {
+        self.target.cell.map_or(0, |c| self.layers_at(c).len())
+    }
+
+    /// Dismantle mode: point at the next thing on the same cell.
+    fn next_layer(&mut self) {
+        let Some(cell) = self.target.cell else { return };
+        let layers = self.layers_at(cell);
+        if let Some(i) = layers.iter().position(|(_, id)| Some(*id) == self.target.entity) {
+            self.layer = Some(layers[(i + 1) % layers.len()].0);
+        }
+    }
+
+    /// Open the panel of the machine aimed at, or close the one that is open.
+    fn interact(&mut self) {
+        if let Some(Panel::Machine(_)) = self.panel {
+            self.panel = None;
+        } else if let Some(id) = self.target.entity.filter(|&id| self.sim.state().machine(id).is_some()) {
+            self.panel = Some(Panel::Machine(id));
+        }
+    }
+
+    /// Remove one entity and say what came back for it. Undoable, with the rest of its gesture.
+    fn dismantle(&mut self, id: u32) {
+        let Some(v) = dismantle_view(self.sim.world(), id) else { return };
+        let e = &self.sim.state().entities[&id];
+        let layer = match e.ty() {
+            EntityType::Line(LineType::PowerLine) => RemoveLayer::PowerLine,
+            EntityType::Line(LineType::ComputeLine) => RemoveLayer::ComputeLine,
+            _ => RemoveLayer::Building,
+        };
+        let kind = ActionKind::Remove { x: e.x(), y: e.y(), layer: Some(layer) };
+        self.sim.queue(Action::grouped(kind, self.gesture as f64));
+        let back = v.refund.map(|r| format!(": {} back", money(r))).unwrap_or_default();
+        self.say(format!("{} dismantled{back}", v.name));
+    }
+
     /// Why `ty` can't be built at `anchor` right now, if it can't.
     fn why_not(&mut self, ty: EntityType, anchor: (i32, i32)) -> Option<String> {
-        if let Err(reason) = self.sim.can_place(ty, anchor.0, anchor.1) {
-            return Some(reason.to_string());
+        let tier = self.lay_tier(ty).unwrap_or(0);
+        let mut view = placement_view(self.sim.world(), ty, anchor.0, anchor.1, tier);
+        let body = if solid(ty) { self.player.body_cells() } else { Vec::new() };
+        let stood_on = |c: (i32, i32)| body.contains(&c);
+        if view.cells.iter().any(|c| stood_on((c.x, c.y))) {
+            view.problems.push("You are standing there".into());
         }
-        let size = size_of(ty);
-        if let Some(wall) = room::why_not(ty, anchor.0, anchor.1, size) {
-            return Some(wall.into());
+        let walled = |(x, y): (i32, i32)| room::why_not(ty, x, y, 1).is_some();
+        if let Some(wall) = room::why_not(ty, anchor.0, anchor.1, size_of(ty)) {
+            view.problems.push(wall.into());
         }
-        if solid(ty)
-            && self
-                .player
-                .body_cells()
-                .iter()
-                .any(|&(x, y)| x >= anchor.0 && x < anchor.0 + size && y >= anchor.1 && y < anchor.1 + size)
-        {
-            return Some("You are standing there".into());
-        }
-        if let Some(price) = self.hand_price() {
-            if self.sim.state().company.cash < price {
-                return Some("Not enough cash".into());
-            }
-        }
-        None
+        let free = |c: (i32, i32)| !stood_on(c) && !walled(c);
+        self.target.cells = view.cells.iter().map(|c| ((c.x, c.y), c.free && free((c.x, c.y)))).collect();
+        (!view.problems.is_empty()).then(|| view.problems.join(". "))
     }
 
     fn place(&mut self, ty: EntityType, x: i32, y: i32, dir: Dir) {
@@ -601,7 +788,8 @@ impl Game {
         self.sim.queue(Action::grouped(kind, self.gesture as f64));
     }
 
-    /// Left click builds (held, it lays a run of belts or lines); right click removes.
+    /// Left click builds (held, it lays a run of belts or lines) or, in dismantle mode, removes
+    /// (held, it sweeps up belts or lines of the same kind). Right click puts the tool away.
     fn act(&mut self, input: &Input) {
         if input.primary_pressed {
             self.gesture += 1;
@@ -610,17 +798,24 @@ impl Game {
             self.painted = None;
         }
         if input.secondary_pressed {
-            if let Some((x, y)) = self.target.cell {
-                let layer = match self.hand {
-                    Some(EntityType::Line(LineType::PowerLine)) => Some(RemoveLayer::PowerLine),
-                    Some(EntityType::Line(LineType::ComputeLine)) => Some(RemoveLayer::ComputeLine),
-                    _ => None,
-                };
-                self.queue(ActionKind::Remove { x, y, layer });
-            }
+            self.hold(None);
+        }
+        if self.dismantling {
+            return self.sweep(input);
+        }
+        if self.touch && self.hand.is_none() && input.primary_pressed {
+            // by touch, a tap uses what the crosshair points at
+            return self.interact();
         }
         let Some(ty) = self.hand else { return };
         let Some(anchor) = self.target.anchor else { return };
+        if self.target.on_building {
+            // Nothing goes on top of a building, and a run being laid waits until it is off it.
+            if let Some(why) = self.target.blocked.clone().filter(|_| input.primary_pressed) {
+                self.say(why);
+            }
+            return;
+        }
         let run = ty == EntityType::Belt || ty.is_line();
         let dragged = input.primary_held && self.painted.is_some_and(|c| c != anchor);
         if dragged && run {
@@ -664,6 +859,21 @@ impl Game {
         }
         if input.primary_held {
             self.painted = Some(anchor);
+        }
+    }
+
+    /// Dismantle mode's click: one building, or as many belts or lines of one kind as it sweeps.
+    fn sweep(&mut self, input: &Input) {
+        if !input.primary_held {
+            self.sweeping = None;
+        }
+        let Some(id) = self.target.entity else { return };
+        let ty = self.sim.state().entities[&id].ty();
+        if input.primary_pressed {
+            self.sweeping = (!solid(ty)).then_some(ty);
+            self.dismantle(id);
+        } else if input.primary_held && self.sweeping == Some(ty) {
+            self.dismantle(id);
         }
     }
 }

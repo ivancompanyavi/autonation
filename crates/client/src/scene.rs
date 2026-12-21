@@ -8,10 +8,11 @@ use autonation_sim::config::{BELT_TIERS, PortKind};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{LiveState, StatusState, machine_status};
 use autonation_sim::ports::ports_of;
-use autonation_sim::{Dir, Entity, ItemKind, LineType, MachineType, Sim};
+use autonation_sim::{Dir, Entity, EntityType, ItemKind, LineType, MachineType, Sim};
 use glam::Vec3;
 
-use crate::models::CELL;
+use crate::game::{Game, View};
+use crate::models::{CELL, Placed, belt_model, height, line_models, machine_model};
 
 /// Which model an entity uses; a change of key means a new model.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -182,4 +183,76 @@ pub fn ports_at(ty: MachineType, x: i32, y: i32, dir: Dir) -> Vec<PortMark> {
 pub fn footprint(sim: &Sim, id: u32) -> Option<(i32, i32, i32)> {
     let e = sim.state().entities.get(&id)?;
     Some((e.x(), e.y(), size_of(e.ty())))
+}
+
+/// The building in hand, drawn see-through where it would go.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Hologram {
+    /// model files, placed relative to `centre` and `yaw`
+    pub files: Vec<Placed>,
+    pub centre: Vec3,
+    pub yaw: f32,
+    /// it can be built here now
+    pub ok: bool,
+    /// the floor under it: centre of each cell, and whether that cell is free
+    pub cells: Vec<(Vec3, bool)>,
+    /// where belts and lines will connect
+    pub ports: Vec<PortMark>,
+}
+
+pub fn hologram(g: &mut Game) -> Option<Hologram> {
+    if g.view != View::Walk {
+        return None;
+    }
+    let (ty, (x, y)) = (g.hand?, g.target.anchor?);
+    let tier = g.lay_tier(ty).unwrap_or(0);
+    let whole = |file| vec![Placed { file, pos: Vec3::ZERO, yaw: 0.0 }];
+    let centre = footprint_centre(x, y, size_of(ty));
+    let (files, yaw, ports) = match ty {
+        EntityType::Machine(m) => {
+            (machine_model(m).map(|m| whole(m.file)).unwrap_or_default(), yaw_of(g.dir), ports_at(m, x, y, g.dir))
+        }
+        // a belt's one mark shows which way it runs
+        EntityType::Belt => {
+            let d = g.dir as usize;
+            let end = centre + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * CELL * 0.5 + Vec3::Y * ITEM_HEIGHT;
+            (whole(belt_model(tier).file), yaw_of(g.dir), vec![PortMark { kind: PortKind::Out, pos: end, yaw: yaw_of(g.dir) }])
+        }
+        EntityType::Line(kind) => (line_models(kind, tier, [false; 4]), 0.0, Vec::new()),
+    };
+    Some(Hologram {
+        files,
+        centre,
+        yaw,
+        ok: g.target.blocked.is_none(),
+        cells: g.target.cells.iter().map(|&((x, y), free)| (footprint_centre(x, y, 1), free)).collect(),
+        ports,
+    })
+}
+
+/// The box around what the crosshair points at.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Highlight {
+    pub centre: Vec3,
+    /// width of the footprint and height, in metres
+    pub width: f32,
+    pub height: f32,
+    /// it would be dismantled by a click
+    pub dismantle: bool,
+    pub ports: Vec<PortMark>,
+}
+
+pub fn highlight(g: &Game) -> Option<Highlight> {
+    if g.view != View::Walk || g.hand.is_some() {
+        return None;
+    }
+    let id = g.target.entity?;
+    let (x, y, size) = footprint(&g.sim, id)?;
+    Some(Highlight {
+        centre: footprint_centre(x, y, size),
+        width: size as f32 * CELL,
+        height: height(g.sim.state().entities[&id].ty()).max(0.4),
+        dismantle: g.dismantling,
+        ports: if g.dismantling { Vec::new() } else { port_marks(&g.sim, id) },
+    })
 }

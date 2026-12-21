@@ -5,6 +5,7 @@
 mod hud;
 mod input;
 mod look;
+mod panels;
 mod room;
 #[cfg(not(target_arch = "wasm32"))]
 mod shot;

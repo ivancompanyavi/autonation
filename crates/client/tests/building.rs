@@ -1,0 +1,439 @@
+//! The build menu, the hologram, dismantle mode and the machine panel, headless.
+
+use autonation_client::build_menu::{Category, menu_order};
+use autonation_client::hud::{Hud, hud};
+use autonation_client::machine_panel::Tone;
+use autonation_client::models::CELL;
+use autonation_client::scene::{highlight, hologram};
+use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
+use autonation_sim::inspect::ladder_view;
+use autonation_sim::tutorial::all_types;
+use autonation_sim::{ActionKind, EntityType, Layer, LineType, MachineType};
+use glam::{Vec2, Vec3};
+
+#[derive(Default)]
+struct Memory(Option<String>);
+
+impl Storage for Memory {
+    fn read(&self) -> Option<String> {
+        self.0.clone()
+    }
+    fn write(&mut self, json: &str) -> bool {
+        self.0 = Some(json.to_string());
+        true
+    }
+}
+
+const TRASH: EntityType = EntityType::Machine(MachineType::Trash);
+const UNIVERSITY: EntityType = EntityType::Machine(MachineType::University);
+const GENERATOR: EntityType = EntityType::Machine(MachineType::Generator);
+const POWER: EntityType = EntityType::Line(LineType::PowerLine);
+
+fn frame(g: &mut Game, input: Input) {
+    g.frame(&Input { dt: 0.05, pointer_locked: true, ..input }, &mut Memory::default());
+}
+
+fn run(g: &mut Game, c: Command) {
+    frame(g, Input { commands: vec![c], ..Input::default() });
+}
+
+fn click(g: &mut Game) {
+    frame(g, Input { primary_pressed: true, primary_held: true, ..Input::default() });
+    frame(g, Input::default());
+}
+
+/// Stand at cell (x, y), looking north and down at the cell about one ahead.
+fn stand(g: &mut Game, x: f32, y: f32) {
+    g.player.feet = Vec3::new(x * CELL, 0.0, y * CELL);
+    g.player.yaw = 0.0;
+    g.player.pitch = -0.35;
+    frame(g, Input::default());
+}
+
+fn put(g: &mut Game, ty: EntityType, x: i32, y: i32) -> u32 {
+    let next = g.sim.state().next_id;
+    g.sim.queue(ActionKind::Place { ty, x, y, dir: Some(1), model: None, tier: None });
+    g.sim.apply_pending();
+    assert!(g.sim.entity(next).is_some(), "placed {ty:?}");
+    next
+}
+
+fn look(g: &mut Game) -> Hud {
+    hud(g, false)
+}
+
+// ---- build menu ----
+
+#[test]
+fn the_menu_lists_every_type_once_under_its_category() {
+    let mut g = Game::new(Start::Sandbox(1));
+    run(&mut g, Command::ToggleBuildMenu);
+    assert_eq!(g.panel, Some(Panel::Build));
+    let menu = look(&mut g).build_menu.expect("open");
+    assert_eq!(menu.columns.len(), Category::ALL.len());
+    let listed: Vec<EntityType> = menu.columns.iter().flat_map(|c| c.entries.iter().map(|e| e.ty)).collect();
+    assert_eq!(listed, menu_order());
+    assert_eq!(listed.len(), all_types().len());
+    assert!(menu.columns.iter().all(|c| !c.entries.is_empty()));
+    assert!(menu.columns.iter().flat_map(|c| &c.entries).all(|e| e.unlocked && e.affordable && e.note.is_empty()));
+    run(&mut g, Command::ToggleBuildMenu);
+    assert_eq!(g.panel, None);
+}
+
+#[test]
+fn a_new_game_shows_prices_and_how_locked_buildings_open() {
+    let mut g = Game::new(Start::Tutorial(1));
+    run(&mut g, Command::ToggleBuildMenu);
+    let entries: Vec<_> = look(&mut g).build_menu.unwrap().columns.into_iter().flat_map(|c| c.entries).collect();
+    let find = |ty| entries.iter().find(|e| e.ty == ty).unwrap();
+    assert!(find(UNIVERSITY).unlocked && find(UNIVERSITY).note.starts_with('$'));
+    assert!(!find(GENERATOR).unlocked);
+    assert_eq!(find(GENERATOR).note, "Opens when you close the Seed round");
+    // a locked building can't be taken in hand, and says why
+    run(&mut g, Command::Hold(GENERATOR));
+    assert_eq!(g.hand, None);
+    assert_eq!(g.panel, Some(Panel::Build), "the menu stays open");
+    assert!(g.notice.as_ref().unwrap().0.contains("Seed"));
+    // an open one can, and the menu closes
+    run(&mut g, Command::Hold(UNIVERSITY));
+    assert_eq!((g.hand, g.panel), (Some(UNIVERSITY), None));
+}
+
+#[test]
+fn pointing_at_a_building_shows_its_card() {
+    let mut g = Game::new(Start::Tutorial(1));
+    run(&mut g, Command::ToggleBuildMenu);
+    for ty in all_types() {
+        run(&mut g, Command::Hover(ty));
+        let (title, lines) = look(&mut g).build_menu.unwrap().card;
+        assert!(!title.is_empty() && lines.iter().any(|l| l.contains("Cost $")), "{title}: {lines:?}");
+        if ty.machine().is_some() {
+            assert!(lines.iter().any(|l| l.starts_with("Needs")) && lines.iter().any(|l| l.starts_with("Makes")), "{title}");
+        }
+    }
+}
+
+#[test]
+fn the_hotbar_fills_itself_and_the_menu_reassigns_it() {
+    let mut g = Game::new(Start::Tutorial(1));
+    assert_eq!(g.hotbar().len(), 11);
+    let filled = g.hotbar().iter().flatten().count();
+    assert_eq!(filled, g.sim.buildable_types().len(), "everything buildable has a slot");
+    assert_eq!(g.hotbar()[1], Some(EntityType::Belt));
+    // what unlocks later takes the next free slots, without moving the rest
+    let before = g.hotbar();
+    run(&mut g, Command::SkipTutorial);
+    frame(&mut g, Input::default());
+    assert_eq!(g.hotbar()[..=filled], before[..=filled]);
+    assert!(g.hotbar().iter().flatten().count() > filled);
+
+    // point at one in the menu and press a number
+    run(&mut g, Command::ToggleBuildMenu);
+    run(&mut g, Command::Hover(TRASH));
+    run(&mut g, Command::Slot(1));
+    assert_eq!(g.hotbar()[1], Some(TRASH));
+    assert_eq!(g.hotbar().iter().filter(|s| **s == Some(TRASH)).count(), 1, "it moved");
+    assert!(g.hotbar().contains(&Some(EntityType::Belt)), "and swapped with the belt");
+    assert_eq!(g.panel, Some(Panel::Build));
+    // a locked one gets no slot
+    run(&mut g, Command::Hover(GENERATOR));
+    run(&mut g, Command::Slot(1));
+    assert_eq!(g.hotbar()[1], Some(TRASH));
+    // with the menu closed the number picks it again
+    run(&mut g, Command::Close);
+    run(&mut g, Command::Slot(1));
+    assert_eq!(g.hand, Some(TRASH));
+}
+
+#[test]
+fn next_and_previous_walk_the_filled_slots_and_the_hand() {
+    let mut g = Game::new(Start::Tutorial(1));
+    let filled = g.hotbar().iter().flatten().count();
+    for _ in 0..filled {
+        run(&mut g, Command::NextSlot);
+        assert!(g.hand.is_some());
+    }
+    run(&mut g, Command::NextSlot);
+    assert_eq!(g.hand, None, "free slots are skipped");
+    run(&mut g, Command::PrevSlot);
+    assert_eq!(g.slot(), filled);
+}
+
+#[test]
+fn loading_a_save_keeps_the_hotbar() {
+    let mut g = Game::new(Start::Sandbox(1));
+    let mut store = Memory::default();
+    run(&mut g, Command::ToggleBuildMenu);
+    run(&mut g, Command::Hover(GENERATOR));
+    run(&mut g, Command::Slot(1));
+    let bar = g.hotbar();
+    g.frame(&Input { dt: 0.05, commands: vec![Command::Save, Command::Load], ..Input::default() }, &mut store);
+    assert_eq!(g.hotbar(), bar);
+    assert_eq!(g.panel, None);
+}
+
+// ---- hologram ----
+
+#[test]
+fn the_hologram_shows_free_and_taken_cells_and_names_the_obstacle() {
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 30.5, 30.5);
+    run(&mut g, Command::Hold(UNIVERSITY));
+    let holo = hologram(&mut g).expect("aims at the floor");
+    assert!(holo.ok && holo.cells.iter().all(|c| c.1));
+    assert!(!holo.files.is_empty() && !holo.ports.is_empty());
+    let (x, y) = g.target.anchor.unwrap();
+    // something small on one corner of it
+    put(&mut g, EntityType::Belt, x, y);
+    frame(&mut g, Input::default());
+    let holo = hologram(&mut g).unwrap();
+    assert!(!holo.ok);
+    assert_eq!(holo.cells.iter().filter(|c| !c.1).count(), 1);
+    assert!(holo.cells.len() > 1);
+    let text = look(&mut g).target;
+    assert!(text.contains("In the way: Belt"), "{text}");
+    // a click builds nothing and says why
+    let n = g.sim.state().entities.len();
+    click(&mut g);
+    assert_eq!(g.sim.state().entities.len(), n);
+    assert!(g.notice.as_ref().unwrap().0.contains("Belt"));
+}
+
+#[test]
+fn aiming_at_a_building_with_one_in_hand_says_it_is_taken() {
+    let mut g = Game::new(Start::Sandbox(1));
+    put(&mut g, UNIVERSITY, 30, 28);
+    run(&mut g, Command::Hold(TRASH));
+    stand(&mut g, 31.0, 30.4);
+    g.player.pitch = 0.0;
+    frame(&mut g, Input::default());
+    assert!(!hologram(&mut g).expect("still drawn").ok);
+    assert!(g.target.blocked.as_ref().unwrap().contains("University"));
+    let n = g.sim.state().entities.len();
+    click(&mut g);
+    assert_eq!(g.sim.state().entities.len(), n);
+}
+
+#[test]
+fn the_hologram_says_when_you_stand_there_or_cannot_pay() {
+    let mut g = Game::new(Start::Tutorial(1));
+    stand(&mut g, 30.5, 30.5);
+    g.player.pitch = -1.4;
+    run(&mut g, Command::Hold(UNIVERSITY));
+    assert!(g.target.blocked.as_ref().unwrap().contains("You are standing there"));
+    assert!(g.target.cells.iter().any(|c| !c.1));
+    g.player.pitch = -0.35;
+    g.sim.state_mut().company.cash = 1.0;
+    frame(&mut g, Input::default());
+    let why = g.target.blocked.clone().unwrap();
+    assert!(why.contains("Not enough cash") && why.contains("you have $1"), "{why}");
+}
+
+#[test]
+fn belts_and_lines_have_holograms_and_the_map_view_has_none() {
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 30.5, 30.5);
+    for ty in [EntityType::Belt, POWER] {
+        run(&mut g, Command::Hold(ty));
+        let h = hologram(&mut g).unwrap();
+        assert!(h.ok && !h.files.is_empty() && h.cells.len() == 1);
+    }
+    run(&mut g, Command::ToggleView);
+    assert_eq!(g.view, View::Overhead);
+    assert_eq!(hologram(&mut g), None);
+}
+
+// ---- dismantle ----
+
+#[test]
+fn dismantle_mode_shows_the_refund_pays_it_and_z_undoes() {
+    let mut g = Game::new(Start::Tutorial(1));
+    let id = put(&mut g, UNIVERSITY, 30, 28);
+    let paid = g.sim.entity(id).unwrap().paid().unwrap();
+    stand(&mut g, 31.0, 30.4);
+    assert_eq!(g.target.entity, Some(id));
+    assert!(!highlight(&g).unwrap().dismantle);
+    run(&mut g, Command::Hold(TRASH)); // locked: nothing in hand
+    run(&mut g, Command::Hold(UNIVERSITY));
+    run(&mut g, Command::ToggleDismantle);
+    assert!(g.dismantling && g.hand.is_none(), "the tool replaces what was in hand");
+    assert!(highlight(&g).unwrap().dismantle);
+    let text = look(&mut g).target;
+    let back = autonation_sim::cash::money(paid);
+    assert!(text.starts_with("Dismantle University") && text.contains(&format!("{back} back")), "{text}");
+    let cash = g.sim.state().company.cash;
+    click(&mut g);
+    assert!(g.sim.entity(id).is_none());
+    assert_eq!(g.sim.state().company.cash, cash + paid);
+    assert!(g.notice.as_ref().unwrap().0.contains(&back));
+    run(&mut g, Command::Undo);
+    assert!(g.sim.entity(id).is_some());
+    assert_eq!(g.sim.state().company.cash, cash);
+}
+
+#[test]
+fn right_click_puts_the_tool_away_and_never_removes() {
+    let mut g = Game::new(Start::Sandbox(1));
+    let id = put(&mut g, UNIVERSITY, 30, 28);
+    stand(&mut g, 31.0, 30.4);
+    let right = || Input { secondary_pressed: true, ..Input::default() };
+    run(&mut g, Command::Hold(TRASH));
+    frame(&mut g, right());
+    assert_eq!(g.hand, None);
+    run(&mut g, Command::ToggleDismantle);
+    frame(&mut g, right());
+    assert!(!g.dismantling);
+    frame(&mut g, right());
+    frame(&mut g, Input::default());
+    assert!(g.sim.entity(id).is_some());
+    // choosing something to build also ends the mode
+    run(&mut g, Command::ToggleDismantle);
+    run(&mut g, Command::Slot(1));
+    assert!(!g.dismantling && g.hand.is_some());
+}
+
+#[test]
+fn a_held_click_sweeps_up_a_belt_but_not_the_machine_beside_it() {
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 30.5, 30.5);
+    let (x, y) = g.target.cell.unwrap();
+    for i in 0..4 {
+        put(&mut g, EntityType::Belt, x + i, y);
+    }
+    let trash = put(&mut g, TRASH, x + 4, y);
+    run(&mut g, Command::ToggleDismantle);
+    frame(&mut g, Input { primary_pressed: true, primary_held: true, ..Input::default() });
+    for _ in 0..25 {
+        g.player.feet.x += 0.2 * CELL;
+        frame(&mut g, Input { primary_held: true, ..Input::default() });
+    }
+    let left: Vec<u32> = g.sim.state().entities.keys().copied().collect();
+    assert_eq!(left, [trash]);
+    // one gesture, one undo
+    run(&mut g, Command::Undo);
+    assert_eq!(g.sim.state().entities.len(), 5);
+}
+
+#[test]
+fn rotate_picks_the_line_under_a_belt_in_dismantle_mode() {
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 30.5, 30.5);
+    let (x, y) = g.target.cell.unwrap();
+    let belt = put(&mut g, EntityType::Belt, x, y);
+    let line = put(&mut g, POWER, x, y);
+    run(&mut g, Command::ToggleDismantle);
+    assert_eq!(g.target.entity, Some(belt));
+    assert!(look(&mut g).target.contains("R: the other thing"));
+    run(&mut g, Command::Rotate);
+    assert_eq!(g.target.entity, Some(line));
+    click(&mut g);
+    assert!(g.sim.entity(line).is_none());
+    assert!(g.sim.entity_at(x, y, Layer::Building).is_some(), "the belt stays");
+}
+
+// ---- machine panel ----
+
+/// Stand in front of an office on the sample Garage line and open it.
+fn open_office() -> (Game, u32) {
+    let mut g = Game::new(Start::Garage);
+    g.sim.run(1500);
+    let office = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::Office).unwrap().clone();
+    g.panel = Some(Panel::Machine(office.id));
+    (g, office.id)
+}
+
+#[test]
+fn e_opens_the_machine_aimed_at_and_closes_it() {
+    let mut g = Game::new(Start::Sandbox(1));
+    let id = put(&mut g, UNIVERSITY, 30, 28);
+    stand(&mut g, 31.0, 30.4);
+    run(&mut g, Command::Interact);
+    assert_eq!(g.panel, Some(Panel::Machine(id)));
+    let h = look(&mut g);
+    assert_eq!(h.machine.as_ref().unwrap().title, "University");
+    assert!(h.inspector.is_none() && h.target.is_empty(), "the panel says it all");
+    // no walking or building behind it
+    let feet = g.player.feet;
+    frame(&mut g, Input { wish: Vec2::new(0.0, -1.0), primary_pressed: true, ..Input::default() });
+    assert_eq!(g.player.feet, feet);
+    run(&mut g, Command::Interact);
+    assert_eq!(g.panel, None);
+    // belts have no panel
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 30.5, 30.5);
+    let (x, y) = g.target.cell.unwrap();
+    put(&mut g, EntityType::Belt, x, y);
+    frame(&mut g, Input::default());
+    run(&mut g, Command::Interact);
+    assert_eq!(g.panel, None);
+}
+
+#[test]
+fn the_panel_shows_status_progress_needs_makes_and_stock() {
+    let (mut g, _) = open_office();
+    let mut seen = Vec::new();
+    for _ in 0..40 {
+        frame(&mut g, Input::default());
+        let p = look(&mut g).machine.unwrap();
+        assert!(!p.status.is_empty() && !p.summary.is_empty());
+        assert!(p.needs.iter().any(|l| l.contains("User stories")), "{:?}", p.needs);
+        assert!(p.makes.iter().any(|l| l.contains("Code blocks")) && p.makes.iter().any(|l| l.contains("Bugs")), "{:?}", p.makes);
+        assert!(p.holds.iter().any(|l| l.contains(" / ")), "{:?}", p.holds);
+        seen.push(p.progress.expect("an office runs cycles").0);
+    }
+    assert!(seen.windows(2).any(|w| w[1] > w[0]), "it moves: {seen:?}");
+}
+
+#[test]
+fn every_building_has_a_panel_and_an_idle_one_says_what_is_missing() {
+    let mut g = Game::new(Start::Sandbox(1));
+    for (i, m) in MachineType::ALL.into_iter().enumerate() {
+        let id = put(&mut g, m.into(), 2 + (i as i32 % 6) * 5, 2 + (i as i32 / 6) * 5);
+        frame(&mut g, Input::default());
+        g.panel = Some(Panel::Machine(id));
+        let p = look(&mut g).machine.unwrap_or_else(|| panic!("{m:?}"));
+        assert!(!p.needs.is_empty() && !p.makes.is_empty(), "{m:?}");
+        if m == MachineType::Server {
+            assert_ne!(p.tone, Tone::Good);
+            assert!(p.needs.iter().any(|l| l.contains("Power") && l.contains("not connected")), "{:?}", p.needs);
+        }
+    }
+}
+
+#[test]
+fn the_panel_buttons_act_on_its_machine_wherever_the_crosshair_is() {
+    let (mut g, id) = open_office();
+    g.hand = Some(TRASH);
+    g.player.pitch = 1.0; // looking at the sky
+    let dir = g.sim.entity(id).unwrap().dir();
+    let press = |g: &mut Game, find: &str| {
+        let b = look(g).machine.unwrap().buttons.into_iter().find(|b| b.label.contains(find)).unwrap_or_else(|| panic!("no {find}"));
+        assert!(b.enabled, "{find}");
+        run(g, b.command);
+        frame(g, Input::default());
+    };
+    press(&mut g, "Rotate");
+    assert_eq!(g.sim.entity(id).unwrap().dir(), (dir + 1) % 4);
+    let step = |g: &mut Game| ladder_view(g.sim.world(), id).unwrap().steps.iter().position(|s| s.current).unwrap();
+    let at = step(&mut g);
+    press(&mut g, "Automate");
+    assert_eq!(step(&mut g), at + 1);
+    press(&mut g, "Rehire");
+    assert_eq!(step(&mut g), at);
+    press(&mut g, "Dismantle");
+    assert!(g.sim.entity(id).is_none());
+    assert_eq!(g.panel, None);
+}
+
+#[test]
+fn the_panel_closes_when_its_machine_goes() {
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 30.5, 30.5);
+    run(&mut g, Command::Hold(TRASH));
+    click(&mut g);
+    run(&mut g, Command::Interact);
+    assert!(matches!(g.panel, Some(Panel::Machine(_))));
+    run(&mut g, Command::Undo);
+    frame(&mut g, Input::default());
+    assert_eq!(g.panel, None);
+}

@@ -6,10 +6,9 @@
 use std::collections::HashMap;
 
 use autonation_client::models::{self, CELL, Ink, Part, Placed, Shape, belt_model, item_model, line_models, machine_model, machine_parts};
-use autonation_client::scene::{self, ModelKey, Mood, PortMark, footprint_centre, yaw_of};
-use autonation_client::{Game, View};
+use autonation_client::scene::{self, ModelKey, Mood, PortMark};
 use autonation_sim::config::PortKind;
-use autonation_sim::entities::size_of;
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use crate::GameRes;
@@ -21,7 +20,7 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Spawned>()
             .add_systems(Startup, (setup_kit, load_models.in_set(ModelSet), spawn_markers).chain())
-            .add_systems(Update, (sync_entities, sync_items, sync_moods, draw_tool).chain().in_set(DrawSet));
+            .add_systems(Update, (sync_entities, sync_items, sync_moods, draw_tool, tint_ghost).chain().in_set(DrawSet));
     }
 }
 
@@ -227,22 +226,28 @@ fn sync_moods(
     }
 }
 
+/// The see-through model of what is in hand; hidden until every part of it is tinted.
 #[derive(Component)]
 struct Ghost;
 #[derive(Component)]
 struct Highlight;
-/// Port markers of the aimed building or the ghost; rebuilt when they change.
+/// Port markers and floor cells of the hologram or the aimed building; rebuilt when they change.
 #[derive(Component)]
-struct PortMarker;
+struct Marker;
 
+/// What the markers and the ghost show now.
 #[derive(Resource, Default)]
-struct ShownPorts(Vec<(i32, i32, i32)>);
+struct ShownTool {
+    files: Vec<Placed>,
+    ports: Vec<PortMark>,
+    cells: Vec<(Vec3, bool)>,
+    /// the ghost's colour: it can be built there
+    ok: bool,
+}
 
-fn spawn_markers(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, pal: Res<Palette>) {
-    let cube = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
-    commands.spawn((Mesh3d(cube.clone()), MeshMaterial3d(pal.ghost_ok.clone()), Transform::default(), Visibility::Hidden, Ghost));
-    commands.spawn((Mesh3d(cube), MeshMaterial3d(pal.highlight.clone()), Transform::default(), Visibility::Hidden, Highlight));
-    commands.insert_resource(ShownPorts::default());
+fn spawn_markers(mut commands: Commands, kit: Res<Kit>, pal: Res<Palette>) {
+    commands.spawn((Mesh3d(kit.mesh(Shape::Cube)), MeshMaterial3d(pal.highlight.clone()), Transform::default(), Visibility::Hidden, Highlight));
+    commands.insert_resource(ShownTool::default());
 }
 
 fn port_ink(kind: PortKind) -> Ink {
@@ -255,63 +260,81 @@ fn port_ink(kind: PortKind) -> Ink {
     }
 }
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn draw_tool(
     mut commands: Commands,
     mut game: ResMut<GameRes>,
     params: Res<crate::ParamsRes>,
     kit: Res<Kit>,
     pal: Res<Palette>,
-    mut shown: ResMut<ShownPorts>,
-    markers: Query<Entity, With<PortMarker>>,
-    mut ghost: Single<(&mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>), (With<Ghost>, Without<Highlight>)>,
-    mut highlight: Single<(&mut Transform, &mut Visibility), (With<Highlight>, Without<Ghost>)>,
+    models: Res<Models>,
+    mut shown: ResMut<ShownTool>,
+    markers: Query<Entity, With<Marker>>,
+    mut ghosts: Query<(Entity, &mut Transform), (With<Ghost>, Without<Highlight>)>,
+    mut highlight: Single<(&mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>), (With<Highlight>, Without<Ghost>)>,
 ) {
-    let g: &mut Game = &mut game.0;
-    let (gt, gv, gm) = &mut *ghost;
-    **gv = Visibility::Hidden;
-    *highlight.1 = Visibility::Hidden;
-    let mut marks: Vec<PortMark> = Vec::new();
-    let mut key = Vec::new();
-    if !params.0.recording() && g.view == View::Walk {
-        if let (Some(ty), Some(anchor)) = (g.hand, g.target.anchor) {
-            let size = size_of(ty);
-            let h = models::height(ty).max(0.4);
-            let c = footprint_centre(anchor.0, anchor.1, size);
-            let along = if ty.machine().is_some() { yaw_of(g.dir) } else { 0.0 };
-            **gt = Transform::from_translation(c + Vec3::Y * h / 2.0)
-                .with_rotation(Quat::from_rotation_y(along))
-                .with_scale(Vec3::new(size as f32 * CELL * 0.96, h, size as f32 * CELL * 0.96));
-            gm.0 = if g.target.blocked.is_none() { pal.ghost_ok.clone() } else { pal.ghost_bad.clone() };
-            **gv = Visibility::Visible;
-            if let Some(m) = ty.machine() {
-                marks = scene::ports_at(m, anchor.0, anchor.1, g.dir);
-                key = vec![(anchor.0, anchor.1, g.dir as i32 + 10 * m.index() as i32)];
-            }
-        } else if let Some(id) = g.target.entity
-            && let Some((x, y, size)) = scene::footprint(&g.sim, id)
-        {
-            let ty = g.sim.state().entities[&id].ty();
-            let h = models::height(ty).max(0.4) + 0.1;
-            let c = footprint_centre(x, y, size);
-            *highlight.0 = Transform::from_translation(c + Vec3::Y * h / 2.0)
-                .with_scale(Vec3::new(size as f32 * CELL + 0.1, h, size as f32 * CELL + 0.1));
-            *highlight.1 = Visibility::Visible;
-            marks = scene::port_marks(&g.sim, id);
-            key = vec![(x, y, id as i32 * 4 + g.sim.state().entities[&id].dir() as i32 + 1_000_000)];
+    let recording = params.0.recording();
+    let holo = scene::hologram(&mut game.0).filter(|_| !recording);
+    let aimed = scene::highlight(&game.0).filter(|_| !recording);
+
+    let (ht, hv, hm) = &mut *highlight;
+    **hv = if aimed.is_some() { Visibility::Visible } else { Visibility::Hidden };
+    if let Some(a) = &aimed {
+        let tall = a.height + 0.1;
+        **ht = Transform::from_translation(a.centre + Vec3::Y * tall / 2.0).with_scale(Vec3::new(a.width + 0.1, tall, a.width + 0.1));
+        let want = if a.dismantle { &pal.ghost_bad } else { &pal.highlight };
+        if hm.0 != *want {
+            hm.0 = want.clone();
         }
     }
-    if shown.0 == key {
+
+    // The ghost: the building's own model, tinted by `tint_ghost`.
+    let files = holo.as_ref().map(|h| h.files.clone()).unwrap_or_default();
+    if files != shown.files {
+        for (e, _) in &ghosts {
+            commands.entity(e).despawn();
+        }
+        if let Some(h) = &holo {
+            commands.spawn((ghost_place(h), Visibility::Hidden, Ghost)).with_children(|p| {
+                for f in &files {
+                    p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw))));
+                }
+            });
+        }
+        shown.files = files;
+    } else if let Some(h) = &holo {
+        for (_, mut t) in &mut ghosts {
+            *t = ghost_place(h);
+        }
+    }
+    shown.ok = holo.as_ref().is_some_and(|h| h.ok);
+
+    let (ports, cells) = match (holo, aimed) {
+        (Some(h), _) => (h.ports, h.cells),
+        (None, Some(a)) => (a.ports, Vec::new()),
+        _ => Default::default(),
+    };
+    if shown.ports == ports && shown.cells == cells {
         return;
     }
-    shown.0 = key;
     for e in &markers {
         commands.entity(e).despawn();
     }
-    for m in marks {
-        let pos = m.pos;
+    for (pos, free) in &cells {
+        let mat = if *free { &pal.ghost_ok } else { &pal.ghost_bad };
+        commands.spawn((
+            Mesh3d(kit.mesh(Shape::Cube)),
+            MeshMaterial3d(mat.clone()),
+            Transform::from_translation(*pos + Vec3::Y * 0.03).with_scale(Vec3::new(CELL * 0.94, 0.04, CELL * 0.94)),
+            NotShadowCaster,
+            Marker,
+        ));
+    }
+    for m in &ports {
         let (shape, scale) = match m.kind {
             PortKind::Power | PortKind::Compute => (Shape::Cube, Vec3::new(0.35, 0.12, 0.35)),
-            _ => (Shape::Cone, Vec3::new(0.7, 0.12, 0.5)),
+            // width, length and thickness: the cone lies flat, an arrow on the floor
+            _ => (Shape::Cone, Vec3::new(0.9, 1.1, 0.15)),
         };
         // Cones point out of the building for outputs and in for inputs.
         let flip = if m.kind == PortKind::In { std::f32::consts::PI } else { 0.0 };
@@ -319,8 +342,41 @@ fn draw_tool(
         commands.spawn((
             Mesh3d(kit.mesh(shape)),
             MeshMaterial3d(pal.ink(port_ink(m.kind))),
-            Transform::from_translation(pos).with_rotation(if shape == Shape::Cone { rot } else { Quat::IDENTITY }).with_scale(scale),
-            PortMarker,
+            Transform::from_translation(m.pos).with_rotation(if shape == Shape::Cone { rot } else { Quat::IDENTITY }).with_scale(scale),
+            Marker,
         ));
+    }
+    shown.ports = ports;
+    shown.cells = cells;
+}
+
+/// A little bigger than life, so the ghost doesn't flicker against what it overlaps.
+fn ghost_place(h: &scene::Hologram) -> Transform {
+    Transform::from_translation(h.centre + Vec3::Y * 0.02).with_rotation(Quat::from_rotation_y(h.yaw)).with_scale(Vec3::splat(1.005))
+}
+
+/// Paint every part of the ghost's model green or red once it has spawned, then show it.
+fn tint_ghost(
+    mut commands: Commands,
+    shown: Res<ShownTool>,
+    pal: Res<Palette>,
+    children: Query<&Children>,
+    mut ghosts: Query<(Entity, &mut Visibility), With<Ghost>>,
+    mut parts: Query<&mut MeshMaterial3d<StandardMaterial>>,
+) {
+    let want = if shown.ok { &pal.ghost_ok } else { &pal.ghost_bad };
+    for (ghost, mut vis) in &mut ghosts {
+        let mut any = false;
+        for e in children.iter_descendants(ghost) {
+            let Ok(mut mat) = parts.get_mut(e) else { continue };
+            any = true;
+            if mat.0 != *want {
+                mat.0 = want.clone();
+                commands.entity(e).insert(NotShadowCaster);
+            }
+        }
+        if any && *vis != Visibility::Visible {
+            *vis = Visibility::Visible;
+        }
     }
 }

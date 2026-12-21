@@ -1,13 +1,12 @@
 //! Draws `autonation_client::hud::Hud` with Bevy UI: text cards, the hotbar and the Research
-//! window's buttons. No wording or numbers are made here.
+//! window's buttons (the build menu and the machine panel are in `panels`). No wording or numbers are made here.
 
 use autonation_client::hud::{self, Hud, Section, Slot};
-use autonation_client::{Command, View};
+use autonation_client::{Panel, View};
 use bevy::prelude::*;
-use bevy::ui_widgets::{Activate, Button, observe};
 use bevy::window::{CursorGrabMode, CursorOptions};
 
-use crate::input::UiCommands;
+use crate::panels;
 use crate::touch::Pad;
 use crate::look::INK;
 use crate::{GameRes, ParamsRes};
@@ -16,13 +15,15 @@ pub struct HudPlugin;
 
 impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, spawn_hud).add_systems(Update, (fit_ui, update_hud, scroll_window, capture_ready));
+        app.init_resource::<panels::Latest>()
+            .add_systems(Startup, (spawn_hud, panels::spawn_panels).chain())
+            .add_systems(Update, (fit_ui, (update_hud, panels::update_panels, panels::hover_entries).chain(), scroll_window, capture_ready));
     }
 }
 
-const CARD: Color = Color::srgba(0.98, 0.96, 0.90, 0.92);
-const PICKED: Color = Color::srgb(0.96, 0.79, 0.30);
-const WARN: Color = Color::srgb(0.75, 0.2, 0.15);
+pub const CARD: Color = Color::srgba(0.98, 0.96, 0.90, 0.92);
+pub const PICKED: Color = Color::srgb(0.96, 0.79, 0.30);
+pub const WARN: Color = Color::srgb(0.75, 0.2, 0.15);
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 enum Field {
@@ -51,6 +52,9 @@ struct Hotbar;
 struct ResearchWindow;
 #[derive(Component)]
 struct ResearchBody;
+/// A window's body, scrolled by the wheel or a dragged finger.
+#[derive(Component)]
+pub struct Scrolls;
 
 /// What the hotbar and the Research window show now, so they are rebuilt only on change.
 #[derive(Default)]
@@ -59,11 +63,11 @@ struct Shown {
     research: Option<Vec<Section>>,
 }
 
-fn card() -> (BackgroundColor, BorderColor) {
+pub fn card() -> (BackgroundColor, BorderColor) {
     (BackgroundColor(CARD), BorderColor::all(INK))
 }
 
-fn text(s: impl Into<String>, size: f32) -> (Text, TextFont, TextColor) {
+pub fn text(s: impl Into<String>, size: f32) -> (Text, TextFont, TextColor) {
     (Text::new(s), TextFont::from_font_size(size), TextColor(INK))
 }
 
@@ -185,6 +189,7 @@ fn spawn_hud(mut commands: Commands, params: Res<ParamsRes>) {
             },
             card(),
             ResearchBody,
+            Scrolls,
         ));
 }
 
@@ -216,6 +221,7 @@ fn update_hud(
     mut game: ResMut<GameRes>,
     params: Res<ParamsRes>,
     cursor: Single<&CursorOptions>,
+    mut latest: ResMut<panels::Latest>,
     mut shown: Local<Shown>,
     mut texts: Query<(&Field, &mut Text, &mut TextColor)>,
     mut cards: Query<(&CardOf, &mut Visibility), (Without<Crosshair>, Without<ClickToPlay>, Without<ResearchWindow>)>,
@@ -276,6 +282,7 @@ fn update_hud(
                             flex_direction: FlexDirection::Column,
                             align_items: AlignItems::Center,
                             min_width: px(70),
+                            min_height: px(48),
                             ..default()
                         },
                         BackgroundColor(if s.selected { PICKED } else { CARD }),
@@ -302,28 +309,7 @@ fn update_hud(
                     for s in sections {
                         w.spawn(text(s.title.clone(), 17.0));
                         for btn in &s.buttons {
-                            let cmd: Command = btn.command.clone();
-                            let enabled = btn.enabled;
-                            let mut e = w.spawn((
-                                Button,
-                                Node {
-                                    padding: UiRect::axes(px(10), px(5)),
-                                    border: UiRect::all(px(2)),
-                                    flex_direction: FlexDirection::Column,
-                                    ..default()
-                                },
-                                BackgroundColor(if enabled { Color::WHITE } else { Color::srgba(0.85, 0.83, 0.78, 0.9) }),
-                                BorderColor::all(if enabled { INK } else { Color::srgb(0.6, 0.6, 0.6) }),
-                            ));
-                            if enabled {
-                                e.insert(observe(move |_: On<Activate>, mut ui: ResMut<UiCommands>| ui.0.push(cmd.clone())));
-                            }
-                            e.with_children(|c| {
-                                c.spawn(text(btn.label.clone(), 15.0));
-                                if !btn.detail.is_empty() {
-                                    c.spawn(text(btn.detail.clone(), 12.0));
-                                }
-                            });
+                            panels::spawn_button(w, btn);
                         }
                     }
                 });
@@ -331,15 +317,24 @@ fn update_hud(
         }
         shown.research = h.research.clone();
     }
+    latest.0 = h;
 }
 
-/// The wheel, or a finger dragged on a touch screen, scrolls the Research window.
+/// The wheel, or a finger dragged on a touch screen, scrolls the open window.
 fn scroll_window(
     scroll: Res<bevy::input::mouse::AccumulatedMouseScroll>,
     pad: Res<Pad>,
     game: Res<GameRes>,
-    mut body: Query<&mut ScrollPosition, With<ResearchBody>>,
+    mut last: Local<Option<Panel>>,
+    mut body: Query<&mut ScrollPosition, With<Scrolls>>,
 ) {
+    // every window opens at its top
+    if *last != game.0.panel {
+        *last = game.0.panel;
+        for mut p in &mut body {
+            p.0.y = 0.0;
+        }
+    }
     let step = if scroll.unit == bevy::input::mouse::MouseScrollUnit::Line { 40.0 } else { 1.0 };
     let by = pad.scroll - scroll.delta.y * step;
     if game.0.panel.is_none() || by == 0.0 {
@@ -358,7 +353,8 @@ fn capture_ready(params: Res<ParamsRes>, models: Res<crate::world::Models>, serv
         return;
     }
     *frames += 1;
-    if *frames == 30 {
+    // (software rendering in CI takes seconds a frame, so no more than it needs)
+    if *frames == 15 {
         crate::signal_ready(view);
     }
 }

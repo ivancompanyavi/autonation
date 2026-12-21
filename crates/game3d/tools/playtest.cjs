@@ -1,5 +1,5 @@
-// Plays the web build like a person: starts the tutorial game, captures the mouse, builds,
-// walks, opens the Research window and skips the tutorial. Saves a screenshot after each step.
+// Plays the web build like a person: starts the tutorial game, captures the mouse, opens the build
+// menu, builds, opens the machine's panel, dismantles it, walks and opens the Research window. Saves a screenshot after each step.
 // Usage: NODE_PATH=$(npm root -g) node crates/game3d/tools/playtest.cjs <dist dir> <out dir>
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -22,29 +22,43 @@ const server = http.createServer((req, res) => {
   await page.waitForFunction(() => document.querySelector('#bevy').width > 300, null, { timeout: 120000 });
   await page.waitForTimeout(8000);
   let n = 0;
-  const shot = async (name) => { await page.screenshot({ path: path.join(out, `${String(n++).padStart(2, '0')}-${name}.png`) }); };
+  const shot = async (name) => { await page.screenshot({ timeout: 120000, path: path.join(out, `${String(n++).padStart(2, '0')}-${name}.png`) }); };
+  // Software rendering runs at about a frame a second, so wait for frames, not time.
+  const frames = (k) => page.evaluate((k) => new Promise((ok) => { const f = () => (k-- > 0 ? requestAnimationFrame(f) : ok()); f(); }), k);
+  const locked = () => page.evaluate(() => !!document.pointerLockElement);
+  const click = async () => { await page.mouse.down(); await frames(2); await page.mouse.up(); await frames(3); };
+  const key = async (k, wait = 3) => { await page.keyboard.press(k); await frames(wait); };
   await shot('start');
-  await page.mouse.click(640, 360);
-  await page.waitForTimeout(1000);
-  console.log('pointer locked:', await page.evaluate(() => !!document.pointerLockElement));
-  // Look down a little, pick the university (slot 2 in the first tutorial step) and build it.
+  await page.mouse.move(640, 360);
+  await click();
+  console.log('pointer locked:', await locked());
+  // Look down a little and open the build menu.
   await page.mouse.move(640, 420, { steps: 5 });
-  await page.keyboard.press('Digit2');
-  await page.waitForTimeout(1500);
-  await shot('ghost');
-  await page.mouse.down(); await page.waitForTimeout(150); await page.mouse.up();
-  await page.waitForTimeout(2500);
-  await shot('built');
-  // Walk back and look at it.
-  await page.keyboard.down('KeyS'); await page.waitForTimeout(800); await page.keyboard.up('KeyS');
-  await page.keyboard.press('KeyQ');
-  await page.waitForTimeout(1500);
-  await shot('walked');
-  // Research window, then skip the tutorial from it.
-  await page.keyboard.press('Tab');
-  await page.waitForTimeout(2000);
+  await key('KeyQ');
+  console.log('pointer locked with the build menu open:', await locked());
+  // Point at the university (first in the People column) and pick it with a click.
+  await page.mouse.move(430, 160, { steps: 4 });
+  await frames(3);
+  await shot('build-menu');
+  await click();
+  console.log('pointer locked after picking:', await locked());
+  await shot('hologram');
+  await click();
+  await shot('hologram-blocked');
+  // Its panel, then dismantle mode.
+  await key('KeyE');
+  await shot('machine-panel');
+  await key('KeyE');
+  await key('KeyF');
+  await shot('dismantle');
+  await click();
+  await shot('dismantled');
+  await key('KeyF', 1);
+  // Walk back, then the Research window.
+  await page.keyboard.down('KeyS'); await frames(3); await page.keyboard.up('KeyS');
+  await key('Tab');
   await shot('research');
-  console.log('pointer locked with the window open:', await page.evaluate(() => !!document.pointerLockElement));
+  console.log('pointer locked with the Research window open:', await locked());
   await browser.close(); server.close();
   console.log(errors.length ? errors.join('\n') : 'no console errors');
 })();
