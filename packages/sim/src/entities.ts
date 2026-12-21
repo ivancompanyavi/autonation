@@ -1,7 +1,6 @@
 import {
   BUILDINGS,
   CONNECTIONS,
-  DEVELOPERS,
   DEVELOPER_KINDS,
   HUMANS,
   INPUT_BUFFER_CYCLES,
@@ -11,7 +10,8 @@ import {
   type InputSlot,
   type MachineType,
 } from './config';
-import { appliedBlueprint, blueprintEffect, withBlueprint, type BlueprintSource } from './blueprint';
+import { callRust } from './engine';
+import type { BlueprintSource } from './view-types';
 import type { BuildingType, EntityType, Item, LineType, MachineEntity } from './types';
 
 /*
@@ -79,22 +79,19 @@ export function isExtractor(type: EntityType): boolean {
   return isMachineType(type) && !!BUILDINGS[type].output && !BUILDINGS[type].input && !needsPower(type);
 }
 
-/**
- * An agent's numbers: its model's spec sheet, changed by the model's applied blueprint in `src`
- * (pass null for the plain spec sheet).
- */
-function agentStats(m: MachineEntity, src: BlueprintSource) {
-  const role = BUILDINGS[m.type].agent;
-  if (!role) return undefined;
-  return withBlueprint(getModel(m.model!)[role], blueprintEffect(appliedBlueprint(src, m.model!)));
+/** What a blueprint-dependent query sends to the sim: only the blueprints matter. */
+function bp(src: BlueprintSource): BlueprintSource {
+  return src ? { blueprints: src.blueprints } : null;
 }
 
+/** Power an agent or building draws, in MW (agents: by their model and its applied blueprint in `src`). */
 export function powerDemand(m: MachineEntity, src: BlueprintSource): number {
-  return agentStats(m, src)?.power ?? BUILDINGS[m.type].power;
+  return callRust('powerDemand', m, bp(src));
 }
 
+/** Compute it draws, in tok/s. */
 export function computeDemand(m: MachineEntity, src: BlueprintSource): number {
-  return agentStats(m, src)?.compute ?? BUILDINGS[m.type].compute ?? 0;
+  return callRust('computeDemand', m, bp(src));
 }
 
 /**
@@ -108,9 +105,7 @@ export function officeDeveloper(m: Pick<MachineEntity, 'working' | 'input'>): De
 
 /** Ticks per cycle at full speed (0 for machines that run no cycle). Offices: by the developer's level. */
 export function cycleTicks(m: MachineEntity, src: BlueprintSource): number {
-  const writes = BUILDINGS[m.type].writesCode;
-  if (writes) return Math.round(DEVELOPERS[officeDeveloper(m)].cycleTicks / writes.speedFactor);
-  return agentStats(m, src)?.cycleTicks ?? BUILDINGS[m.type].cycleTicks;
+  return callRust('cycleTicks', m, bp(src));
 }
 
 /** Every kind of input a building takes, one slot per kind (most buildings have one). */

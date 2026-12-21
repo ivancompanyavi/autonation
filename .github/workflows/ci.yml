@@ -12,7 +12,18 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # The game rules run in the Rust sim, built to WebAssembly for the TypeScript package.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: sim-wasm
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
       - run: npm ci
+      - run: npm run build:wasm
       - run: npm run typecheck
       - run: npm test
       - name: Benchmark (reports speed, never blocks)
@@ -27,8 +38,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: sim
-      - name: Rust sim tests (golden trace of the TypeScript sim)
-        run: cargo test -p autonation-sim
+      - name: Rust sim tests (golden trace of the old TypeScript sim)
+        run: cargo test -p autonation-sim -p autonation-sim-wasm
       - name: Rust sim benchmark (reports speed, never blocks)
         run: cargo run --release -p autonation-sim --bin bench
         continue-on-error: true

@@ -8,10 +8,12 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = join(__dirname, '..', 'src');
 
+/** TypeScript sources (the wasm build and generated data are not hand-written). */
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((f) => {
     const p = join(dir, f);
-    return statSync(p).isDirectory() ? sourceFiles(p) : [p];
+    if (statSync(p).isDirectory()) return f === 'wasm' || f === 'generated' ? [] : sourceFiles(p);
+    return p.endsWith('.ts') ? [p] : [];
   });
 }
 
@@ -33,8 +35,15 @@ describe('architecture', () => {
     }
   });
 
-  it('sees every module, including the stages folder', () => {
+  it('sees every module', () => {
     const files = sourceFiles(SRC).map((p) => relative(SRC, p));
-    expect(files).toContain(join('stages', 'machines.ts'));
+    expect(files).toContain('sim.ts');
+    expect(files).toContain('views.ts');
+  });
+
+  it('keeps the rules in the Rust sim: the TypeScript package only wraps it', () => {
+    // The tick stages, actions and views run in crates/sim; this package must not grow them back.
+    const files = sourceFiles(SRC).map((p) => relative(SRC, p)).sort();
+    expect(files).toEqual(['config.ts', 'engine.ts', 'entities.ts', 'grid.ts', 'index.ts', 'sim.ts', 'types.ts', 'view-types.ts', 'views.ts']);
   });
 });
