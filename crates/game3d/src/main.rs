@@ -6,13 +6,14 @@ mod hud;
 mod input;
 mod look;
 mod panels;
+mod room;
+#[cfg(not(target_arch = "wasm32"))]
+mod shot;
 mod touch;
 mod world;
 
 use autonation_client::capture::{self, Params};
 use autonation_client::{Game, View};
-use bevy::pbr::{DistanceFog, FogFalloff};
-use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 
@@ -25,29 +26,47 @@ pub struct ParamsRes(pub Params);
 fn main() {
     let params = Params::read(lookup);
     let game = capture::start(&params);
-    App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
+    let mut app = App::new();
+    let plugins = DefaultPlugins.build();
+    #[cfg(not(target_arch = "wasm32"))]
+    let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: shot::wanted(), ..default() });
+    app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Autonation".into(),
                 canvas: Some("#bevy".into()),
                 fit_canvas_to_parent: true,
                 prevent_default_event_handling: true,
-                resolution: WindowResolution::new(1280, 720),
+                resolution: window_size(),
                 ..default()
             }),
+            ..default()
+        }).set(AssetPlugin {
+            // our files have no settings files beside them: don't ask the web server for each
+            meta_check: bevy::asset::AssetMetaCheck::Never,
             ..default()
         }))
         .insert_resource(GameRes(game))
         .insert_resource(ParamsRes(params))
-        .add_plugins((look::LookPlugin, input::InputPlugin, world::WorldPlugin, hud::HudPlugin, touch::TouchPlugin))
+        .add_plugins((look::LookPlugin, room::RoomPlugin, input::InputPlugin, world::WorldPlugin, hud::HudPlugin, touch::TouchPlugin))
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))
-        .configure_sets(Update, world::DrawSet.after(input::FrameSet))
-        .run();
+        .configure_sets(Update, world::DrawSet.after(input::FrameSet));
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_plugins(shot::ShotPlugin);
+    app.run();
+}
+
+/// `size=1920x1080`, or a window that fits most screens.
+fn window_size() -> WindowResolution {
+    let asked = lookup("size").and_then(|s| {
+        let (w, h) = s.split_once('x')?;
+        Some(WindowResolution::new(w.parse().ok()?, h.parse().ok()?))
+    });
+    asked.unwrap_or(WindowResolution::new(1280, 720))
 }
 
 #[derive(Component)]
-struct MainCamera;
+pub struct MainCamera;
 
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((
@@ -55,8 +74,7 @@ fn spawn_camera(mut commands: Commands) {
         Projection::from(PerspectiveProjection { fov: 70f32.to_radians(), ..default() }),
         MainCamera,
         Transform::default(),
-        DistanceFog { color: look::SKY, falloff: FogFalloff::Linear { start: 150.0, end: 840.0 }, ..default() },
-        Bloom { intensity: 0.1, ..Bloom::NATURAL },
+        look::lens(),
     ));
 }
 
@@ -74,13 +92,13 @@ fn place_camera(game: Res<GameRes>, mut camera: Single<(&mut Transform, &mut Pro
 }
 
 #[cfg(target_arch = "wasm32")]
-fn lookup(key: &str) -> Option<String> {
+pub fn lookup(key: &str) -> Option<String> {
     let search = web_sys::window()?.location().search().ok()?;
     web_sys::UrlSearchParams::new_with_str(&search).ok()?.get(key)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn lookup(key: &str) -> Option<String> {
+pub fn lookup(key: &str) -> Option<String> {
     let prefix = format!("--{key}=");
     std::env::args().find_map(|a| a.strip_prefix(&prefix).map(str::to_string))
 }

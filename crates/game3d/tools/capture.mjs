@@ -7,11 +7,11 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 
 const [dist = 'dist', out = 'captures'] = process.argv.slice(2);
+// Few and small: this checks that the web demo still draws, and a runner without a graphics card needs
+// minutes per picture. The pictures that set the bar come from the native build (tools/shots.sh).
 const VIEWS = [
+  { name: 'garage', query: 'capture=garage', title: 'The Garage from its south-east corner' },
   { name: 'line', query: 'capture=line', title: 'On foot: the Series A line from its south end' },
-  { name: 'copilot', query: 'capture=copilot', title: 'A Copilot office: a person with a robot helper' },
-  { name: 'people', query: 'capture=people', title: 'The people: bug bash, coffee and hackathon' },
-  { name: 'ship', query: 'capture=ship', title: 'Assembler and Ship it' },
   { name: 'map', query: 'capture=map', title: 'The whole factory from above' },
 ];
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
@@ -33,7 +33,7 @@ await mkdir(out, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const results = [];
 for (const v of VIEWS) {
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

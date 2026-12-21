@@ -1,15 +1,19 @@
-//! The clean industrial look (Ivan's pick, 2026-12-21): a concrete factory floor, grass around it, a
-//! hazy sky and late-morning sunlight with shadows; lights on the models glow through bloom. Every
-//! entity and item comes from a Blender model (see `world`); the few shapes left (status lamps,
-//! markers) keep the flat marker colours and ink outlines of the old sketchbook look (an
-//! "inverted hull": a slightly bigger black copy drawn inside-out).
+//! The look of the world (the clean industrial style, Ivan's pick, 2026-12-21): sun, sky, ground and how
+//! the camera sees them. The native build sets the bar (Ivan, 2026-12-21): a real atmosphere, ambient
+//! occlusion, light shafts and temporal anti-aliasing. The web build is a demo that runs on WebGL 2,
+//! which has none of those, so it gets a plain sky, fog and one shadow cascade. The Garage and its lamps
+//! are in `room`. The few shapes left (status lamps, markers) keep the flat marker colours of the old
+//! sketchbook look.
 
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
-use bevy::light::CascadeShadowConfigBuilder;
-use bevy::math::Affine2;
+use bevy::asset::RenderAssetUsages;
+use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap};
+use bevy::mesh::{Indices, PrimitiveTopology};
+use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Face, TextureFormat};
 use autonation_client::models::{CELL, Ink};
+use autonation_client::room;
 use autonation_sim::config::{MAP_HEIGHT, MAP_WIDTH};
 
 pub struct LookPlugin;
@@ -17,12 +21,18 @@ pub struct LookPlugin;
 impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(SKY))
-            .insert_resource(GlobalAmbientLight { color: Color::srgb(0.85, 0.9, 1.0), brightness: 450.0, ..default() })
-            .add_systems(PreStartup, setup_palette)
+            .insert_resource(GlobalAmbientLight { color: Color::srgb(0.85, 0.9, 1.0), brightness: AMBIENT, ..default() })
+            .insert_resource(DirectionalLightShadowMap { size: if WEB { 2048 } else { 4096 } })
+            .add_systems(PreStartup, (setup_palette, sort_lights_on_the_cpu))
             .add_systems(Startup, (spawn_ground, spawn_light))
             .add_systems(PostUpdate, add_mips);
     }
 }
+
+/// The web build runs on WebGL 2: no compute shaders, so none of the effects built on them.
+pub const WEB: bool = cfg!(target_arch = "wasm32");
+/// Light from everywhere. Natively the sky and the baked light of the room do this job.
+const AMBIENT: f32 = if WEB { 250.0 } else { 0.0 };
 
 pub const SKY: Color = Color::srgb(0.58, 0.74, 0.93);
 pub const INK: Color = Color::srgb(0.14, 0.13, 0.16);
@@ -78,6 +88,12 @@ fn setup_palette(mut commands: Commands, mut materials: ResMut<Assets<StandardMa
     });
 }
 
+/// Which lamps and light probes reach which part of the view: on the GPU the list starts too short for
+/// the Garage, and until it has grown the baked light goes missing. There are few enough for the CPU.
+fn sort_lights_on_the_cpu(mut settings: ResMut<bevy::light::cluster::GlobalClusterSettings>) {
+    settings.gpu_clustering = None;
+}
+
 /// Repeat a texture across a surface, filtered smoothly at a distance.
 fn repeat(s: &mut ImageLoaderSettings) {
     s.sampler = ImageSampler::Descriptor(ImageSamplerDescriptor {
@@ -94,7 +110,39 @@ fn repeat_linear(s: &mut ImageLoaderSettings) {
     s.is_srgb = false;
 }
 
-/// The factory floor: one concrete slab per grid cell, and grass beyond the map.
+/// A flat rectangle of the ground, with its texture coordinates per corner and a shade.
+#[derive(Default)]
+struct Sheet {
+    pos: Vec<[f32; 3]>,
+    uv: Vec<[f32; 2]>,
+    color: Vec<[f32; 4]>,
+    index: Vec<u32>,
+}
+
+impl Sheet {
+    fn quad(&mut self, lo: Vec2, hi: Vec2, y: f32, uv: [[f32; 2]; 4], shade: f32) {
+        let at = self.pos.len() as u32;
+        self.pos.extend([[lo.x, y, lo.y], [lo.x, y, hi.y], [hi.x, y, hi.y], [hi.x, y, lo.y]]);
+        self.uv.extend(uv);
+        self.color.extend([[shade, shade, shade, 1.0]; 4]);
+        self.index.extend([at, at + 1, at + 2, at, at + 2, at + 3]);
+    }
+
+    fn mesh(self) -> Mesh {
+        let n = self.pos.len();
+        Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 1.0, 0.0]; n])
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uv)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.color)
+            .with_inserted_indices(Indices::U32(self.index))
+            .with_generated_tangents()
+            .expect("the ground has UVs")
+    }
+}
+
+/// The ground: one concrete slab per grid cell (each laid its own way, see `room::slab`), the painted
+/// lines of the Garage's floor, and grass beyond the map.
 fn spawn_ground(
     mut commands: Commands,
     server: Res<AssetServer>,
@@ -107,30 +155,47 @@ fn spawn_ground(
         let path = format!("models/textures/{file}");
         if linear { server.load_builder().with_settings(repeat_linear).load(path) } else { server.load_builder().with_settings(repeat).load(path) }
     };
-    let slab = Plane3d::new(Vec3::Y, Vec2::new(w / 2.0, d / 2.0)).mesh().build().with_generated_tangents().expect("a plane has UVs");
+    let mut slabs = Sheet::default();
+    // Two rows more to the north and west, under the Garage's aisle and walls.
+    for y in -2..MAP_HEIGHT {
+        for x in -2..MAP_WIDTH {
+            let (turns, shade) = room::slab(x, y);
+            let lo = Vec2::new(x as f32, y as f32) * CELL;
+            let mut uv = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
+            uv.rotate_left(turns as usize);
+            slabs.quad(lo, lo + CELL, 0.0, uv, shade);
+        }
+    }
     commands.spawn((
-        Mesh3d(meshes.add(slab)),
+        Mesh3d(meshes.add(slabs.mesh())),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color_texture: Some(tex("concrete_color.jpg", false)),
             metallic_roughness_texture: Some(tex("concrete_orm.jpg", true)),
             normal_map_texture: Some(tex("concrete_floor_worn_001_normal.jpg", true)),
             metallic: 1.0,
-            perceptual_roughness: 1.0,
-            uv_transform: Affine2::from_scale(Vec2::new(MAP_WIDTH as f32, MAP_HEIGHT as f32)),
+            perceptual_roughness: 0.75,
             ..default()
         })),
-        Transform::from_xyz(w / 2.0, 0.0, d / 2.0),
     ));
     // Seams between the slabs: thin dark strips along every grid line.
-    let joint = materials.add(StandardMaterial { base_color: Color::srgb(0.16, 0.16, 0.16), perceptual_roughness: 1.0, ..default() });
-    let along_x = meshes.add(Cuboid::new(w, 0.01, 0.05));
-    let along_z = meshes.add(Cuboid::new(0.05, 0.01, d));
-    for i in 0..=MAP_HEIGHT {
-        commands.spawn((Mesh3d(along_x.clone()), MeshMaterial3d(joint.clone()), Transform::from_xyz(w / 2.0, 0.004, i as f32 * CELL)));
+    let mut seams = Sheet::default();
+    let e = 0.018;
+    let none = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
+    for i in -1..=MAP_HEIGHT {
+        let z = i as f32 * CELL;
+        seams.quad(Vec2::new(-2.0 * CELL, z - e), Vec2::new(w, z + e), 0.003, none, 1.0);
     }
-    for i in 0..=MAP_WIDTH {
-        commands.spawn((Mesh3d(along_z.clone()), MeshMaterial3d(joint.clone()), Transform::from_xyz(i as f32 * CELL, 0.004, d / 2.0)));
+    for i in -1..=MAP_WIDTH {
+        let x = i as f32 * CELL;
+        seams.quad(Vec2::new(x - e, -2.0 * CELL), Vec2::new(x + e, d), 0.003, none, 1.0);
     }
+    let flat = |c: Color, rough: f32| StandardMaterial { base_color: c, perceptual_roughness: rough, reflectance: 0.3, ..default() };
+    commands.spawn((Mesh3d(meshes.add(seams.mesh())), MeshMaterial3d(materials.add(flat(Color::srgb(0.33, 0.32, 0.30), 1.0)))));
+    let mut paint = Sheet::default();
+    for (lo, hi) in room::painted_lines() {
+        paint.quad(lo, hi, 0.006, none, 1.0);
+    }
+    commands.spawn((Mesh3d(meshes.add(paint.mesh())), MeshMaterial3d(materials.add(flat(Color::srgb(0.80, 0.58, 0.10), 0.7)))));
     // Grass around the site, reaching to the horizon.
     commands.spawn((
         Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::splat(1200.0)))),
@@ -185,13 +250,59 @@ fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Ass
     }
 }
 
-/// Late-morning sun, about 40 degrees up, so buildings cast long readable shadows. The web build
-/// (WebGL 2) gets a single shadow cascade, so it covers a shorter distance to stay sharp.
-fn spawn_light(mut commands: Commands) {
-    let reach = if cfg!(target_arch = "wasm32") { 100.0 } else { 150.0 };
-    commands.spawn((
-        DirectionalLight { illuminance: 13000.0, color: Color::srgb(1.0, 0.95, 0.86), shadow_maps_enabled: true, ..default() },
-        Transform::from_xyz(20.0, 50.0, 20.0).looking_at(Vec3::new(64.0, 0.0, 64.0), Vec3::Y),
-        CascadeShadowConfigBuilder { maximum_distance: reach, first_cascade_far_bound: 12.0, ..default() }.build(),
+/// The sun (see `room::SUN_TOWARD`), and natively the air it shines through.
+fn spawn_light(mut commands: Commands, #[cfg(not(target_arch = "wasm32"))] mut media: ResMut<Assets<bevy::light::atmosphere::ScatteringMedium>>) {
+    let [r, g, b] = room::SUN_RGB;
+    // The web build gets a single shadow cascade, so it covers a shorter distance to stay sharp.
+    let reach = if WEB { 100.0 } else { 160.0 };
+    #[allow(unused_mut, unused_variables)]
+    let mut sun = commands.spawn((
+        DirectionalLight { illuminance: room::SUN_LUX, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
+        Transform::default().looking_to(room::SUN_TOWARD, Vec3::Y),
+        CascadeShadowConfigBuilder { maximum_distance: reach, first_cascade_far_bound: 14.0, ..default() }.build(),
     ));
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // The air dims and warms sunlight by itself, so above it the light is white and stronger.
+        sun.insert((
+            DirectionalLight { illuminance: room::SUN_LUX * 1.3, color: Color::WHITE, shadow_maps_enabled: true, ..default() },
+            bevy::light::SunDisk::EARTH,
+            bevy::light::VolumetricLight,
+        ));
+        commands.spawn(bevy::light::Atmosphere::earth(media.add(bevy::light::atmosphere::ScatteringMedium::earth(256, 256))));
+    }
+}
+
+/// How much brighter (in stops) the picture is made: the eye opens up indoors and closes in daylight.
+pub const EXPOSURE_INDOORS: f32 = 0.4;
+pub const EXPOSURE_OUTDOORS: f32 = -0.8;
+
+/// How the camera sees: glow around bright things, and tonemapping that keeps the lamps' colours
+/// (TonyMcMapface) after a little more contrast.
+pub fn lens() -> impl Bundle {
+    use bevy::core_pipeline::tonemapping::Tonemapping;
+    use bevy::render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection};
+    let section = ColorGradingSection { contrast: 1.06, ..default() };
+    (
+        Bloom { intensity: 0.08, ..Bloom::NATURAL },
+        Tonemapping::TonyMcMapface,
+        ColorGrading {
+            global: ColorGradingGlobal { exposure: EXPOSURE_INDOORS, post_saturation: 1.08, ..default() },
+            shadows: section,
+            midtones: section,
+            highlights: section,
+        },
+        #[cfg(target_arch = "wasm32")]
+        bevy::pbr::DistanceFog { color: SKY, falloff: bevy::pbr::FogFalloff::Linear { start: 150.0, end: 840.0 }, ..default() },
+        #[cfg(not(target_arch = "wasm32"))]
+        (
+            Msaa::Off,
+            bevy::anti_alias::smaa::Smaa::default(),
+            bevy::pbr::ScreenSpaceAmbientOcclusion { quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::High, radius: 1.0, ..default() },
+            bevy::pbr::AtmosphereSettings::default(),
+            // the sky lights the yard; the room has its own baked light
+            bevy::light::AtmosphereEnvironmentMapLight::default(),
+            bevy::light::VolumetricFog { ambient_intensity: 0.0, ..default() },
+        ),
+    )
 }

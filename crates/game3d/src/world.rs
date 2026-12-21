@@ -19,13 +19,17 @@ pub struct WorldPlugin;
 impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Spawned>()
-            .add_systems(Startup, (setup_kit, load_models, spawn_markers).chain())
+            .add_systems(Startup, (setup_kit, load_models.in_set(ModelSet), spawn_markers).chain())
             .add_systems(Update, (sync_entities, sync_items, sync_moods, draw_tool, tint_ghost).chain().in_set(DrawSet));
     }
 }
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DrawSet;
+
+/// After this set, `Models` is there to draw with.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ModelSet;
 
 #[derive(Resource)]
 pub struct Kit {
@@ -54,7 +58,7 @@ fn setup_kit(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>) {
 pub struct Models(HashMap<&'static str, Handle<WorldAsset>>);
 
 impl Models {
-    fn get(&self, file: &str) -> Handle<WorldAsset> {
+    pub fn get(&self, file: &str) -> Handle<WorldAsset> {
         self.0[file].clone()
     }
 

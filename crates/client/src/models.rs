@@ -194,6 +194,7 @@ pub fn model_files() -> Vec<&'static str> {
     files.extend((0..3).map(|t| belt_model(t).file));
     files.extend(ITEM_MODELS.iter().map(|&(k, bad)| item_model(k, bad).file));
     files.extend(LINE_FILES.iter().flatten().flat_map(|&(hub, run)| [hub, run]));
+    files.extend(crate::room::model_files());
     files
 }
 

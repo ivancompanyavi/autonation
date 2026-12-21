@@ -22,7 +22,12 @@ impl Params {
     pub fn read(get: impl Fn(&str) -> Option<String>) -> Params {
         let seed = get("seed").and_then(|s| s.parse().ok()).unwrap_or(1);
         let capture = get("capture");
-        let scenario = get("scenario").unwrap_or_else(|| if capture.is_some() { "sample".into() } else { "tutorial".into() });
+        let scenario = get("scenario").unwrap_or_else(|| match &capture {
+            // the garage viewpoints look at the people-run Garage line
+            Some(view) if view.starts_with("garage") => "garage".into(),
+            Some(_) => "sample".into(),
+            None => "tutorial".into(),
+        });
         let start = Start::from_name(&scenario, seed).unwrap_or(Start::Tutorial(seed));
         let warmup = get("ticks").and_then(|s| s.parse().ok()).unwrap_or(if capture.is_some() { 2400 } else { 0 });
         Params { start, warmup, capture }
@@ -35,17 +40,27 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 5] = ["line", "copilot", "people", "ship", "map"];
+pub const VIEWPOINTS: [&str; 10] = ["garage", "garage-floor", "garage-gate", "garage-sign", "garage-yard", "line", "copilot", "people", "ship", "map"];
 
 /// Metres from cell coordinates.
 fn m(x: f32, y: f32) -> Vec3 {
     Vec3::new(x * CELL, 0.0, y * CELL)
 }
 
-/// Put the camera at a named viewpoint (made for the Series A sample line). False if unknown.
+/// Put the camera at a named viewpoint (made for the Series A sample line, `garage*` for the Garage line). False if unknown.
 pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
     let walk = |feet: Vec3, yaw: f32, pitch: f32| (View::Walk, Some(Player::at(feet, yaw, pitch)));
     let (view, player) = match name {
+        // The whole Garage from its south-east corner.
+        "garage" => walk(m(19.6, 10.2), 0.72, 0.05),
+        // Close to the lounge and the north wall.
+        "garage-floor" => walk(m(9.9, 1.5), -0.95, 0.0),
+        // The east gate, with daylight on the floor.
+        "garage-gate" => walk(m(14.0, 9.5), -1.05, 0.04),
+        // Beside the belts, looking at the people, the machines and the sign.
+        "garage-sign" => walk(m(4.4, 5.45), -0.72, 0.03),
+        // Outside, looking back at the building and its east gate.
+        "garage-yard" => walk(m(34.0, 8.5), 1.25, 0.08),
         // From the south end, looking north over the whole line.
         "line" => walk(m(12.0, 14.0), 0.0, -0.08),
         // At the Copilot office: a person and a robot helper at one desk.

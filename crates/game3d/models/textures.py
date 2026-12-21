@@ -37,8 +37,16 @@ SURFACES = {
     "wood": ("wood_table_001", None, 1.0, (0.05, 0.8), 0.0),
     "carpet": ("dirty_carpet", (0.22, 0.25, 0.30), 0.3, (0.3, 0.7), 0.0),
     "fabric": ("rough_linen", (0.38, 0.42, 0.48), 0.0, (0.5, 0.5), 0.0),
+    "brick": ("red_brick_03", None, 1.0, (0.1, 0.9), 0.0),
     "chair": ("rough_linen", (0.06, 0.06, 0.07), 0.0, (0.4, 0.5), 0.0),
 }
+
+
+def download(url, path):
+    # Poly Haven's API asks clients to name themselves and refuses Python's default name
+    req = urllib.request.Request(url, headers={"User-Agent": "texture-fetcher/1.0"})
+    with urllib.request.urlopen(req) as r, open(path, "wb") as f:
+        f.write(r.read())
 
 
 def fetch(scan, kind):
@@ -49,11 +57,11 @@ def fetch(scan, kind):
         return path
     files_path = os.path.join(CACHE, f"{scan}.json")
     if not os.path.exists(files_path):
-        urllib.request.urlretrieve(f"https://api.polyhaven.com/files/{scan}", files_path)
+        download(f"https://api.polyhaven.com/files/{scan}", files_path)
     files = json.load(open(files_path))
     key = {"diff": "Diffuse", "rough": "Rough", "nor_gl": "nor_gl"}[kind]
     url = files[key]["2k"]["jpg"]["url"]
-    urllib.request.urlretrieve(url, path)
+    download(url, path)
     return path
 
 
