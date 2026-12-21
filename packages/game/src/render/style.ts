@@ -53,6 +53,9 @@ export const LABELS: Record<string, string> = {
 export const HAND_FONT = '"Caveat", "Patrick Hand", cursive';
 export const LABEL_STYLE = { fontFamily: HAND_FONT, fontSize: '14px', fontStyle: 'bold', color: '#2b2a35', align: 'center' } as const;
 
+/** Belt lane marker per tier: plain grey, fast red, express blue. */
+export const BELT_TIER_COLORS: readonly number[] = [0xcfc8b8, 0xf2a29a, 0x9cc3f0];
+
 /** Power lines are yellow highlighter, compute lines blue ballpoint. */
 export const POWER_COLOR = 0xffd92e;
 export const COMPUTE_COLOR = BLUE_INK;

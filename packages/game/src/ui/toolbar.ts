@@ -1,5 +1,5 @@
 /** Left sidebar: tool buttons, model picker and controls help. */
-import { MODELS, cashView, describeBuildingType } from '@autonation/sim';
+import { MODELS, cashView, connectionTiers, describeBuildingType, isLine } from '@autonation/sim';
 import type { Controller, Tool } from '../controller';
 import { $, money } from './format';
 import { TOOLS, sameTool } from './tools';
@@ -26,9 +26,10 @@ export function mountToolbar(ctl: Controller): () => void {
   for (const t of TOOLS) {
     const b = document.createElement('button');
     b.className = 'tool';
-    b.innerHTML = `${t.label}<span class="price"></span><span class="key">${t.key}</span>`;
+    b.innerHTML = `<span class="label">${t.label}</span><span class="price"></span><span class="key">${t.key}</span>`;
     b.onclick = () => ctl.setTool(t.tool);
     if (t.tool.kind === 'place') b.title = buildingTooltip(t.tool.type);
+    else if (t.tool.kind === 'upgrade') b.title = 'Raise an agent to the newest model, or a belt or line to the fastest tier bought in Research. Drag along a belt to raise it all.';
     toolbar.append(b);
     buttons.push([b, t.tool]);
   }
@@ -65,7 +66,12 @@ export function mountToolbar(ctl: Controller): () => void {
       b.hidden = tool.kind === 'place' && !buildable.includes(tool.type);
       if (tool.kind !== 'place') continue;
       // Campaign games show each price and grey out what the bank can't pay for (it stays clickable).
-      const price = cash ? describeBuildingType(tool.type).price : 0;
+      // Belts and lines show the tier they are laid at now (bought in Research).
+      const tier = tool.type === 'belt' || isLine(tool.type) ? connectionTiers(ctl.sim, tool.type).lay : 0;
+      const v = describeBuildingType(tool.type, undefined, null, tier);
+      const label = b.querySelector<HTMLElement>('.label')!;
+      if (label.textContent !== v.name) label.textContent = v.name;
+      const price = cash ? v.price : 0;
       const tag = b.querySelector<HTMLElement>('.price')!;
       const text = price > 0 ? money(price) : '';
       if (tag.textContent !== text) tag.textContent = text;

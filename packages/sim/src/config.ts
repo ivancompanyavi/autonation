@@ -77,15 +77,39 @@ export function modelOrder(id: ModelId): number {
 
 export interface TierDef {
   id: string;
+  /** shown in the UI: "Fast belt" */
+  name: string;
   capacity: number;
+  /** price per cell, as a multiple of the connection's base price (CONNECTIONS) */
+  priceFactor: number;
 }
 
-/** Belt: one item per cell, moves 1 cell every `ticksPerCell` ticks (20/4 = 5 items/s). */
+/**
+ * Tiers of belts and lines (Ivan, 2026-12-21: Satisfactory-style upgrades that make you rebuild).
+ * Tier 0 is always open; each higher tier opens with a `tier` upgrade (UPGRADES). New belts and
+ * lines can be laid at any open tier; the Upgrade tool raises placed ones to the best open tier.
+ * Belt: one item per cell, moves 1 cell every `ticksPerCell` ticks (20/4 = 5 items/s).
+ */
 export const BELT_TIERS: readonly (TierDef & { ticksPerCell: number })[] = [
-  { id: 'basic', capacity: 5, ticksPerCell: 4 },
+  { id: 'basic', name: 'Belt', capacity: 5, ticksPerCell: 4, priceFactor: 1 },
+  { id: 'fast', name: 'Fast belt', capacity: 10, ticksPerCell: 2, priceFactor: 4 },
+  { id: 'express', name: 'Express belt', capacity: 20, ticksPerCell: 1, priceFactor: 16 },
 ];
-export const POWER_LINE_TIERS: readonly TierDef[] = [{ id: 'simple', capacity: 100 }];
-export const COMPUTE_LINE_TIERS: readonly TierDef[] = [{ id: 'simple', capacity: 200 }];
+export const POWER_LINE_TIERS: readonly TierDef[] = [
+  { id: 'simple', name: 'Power line', capacity: 100, priceFactor: 1 },
+  { id: 'heavy', name: 'Heavy power line', capacity: 300, priceFactor: 4 },
+  { id: 'superconducting', name: 'Superconducting line', capacity: 1000, priceFactor: 16 },
+];
+export const COMPUTE_LINE_TIERS: readonly TierDef[] = [
+  { id: 'simple', name: 'Compute line', capacity: 200, priceFactor: 1 },
+  { id: 'fibre', name: 'Fibre compute line', capacity: 600, priceFactor: 4 },
+  { id: 'infiniband', name: 'InfiniBand line', capacity: 2000, priceFactor: 16 },
+];
+
+/** The tier table of a belt or line type. */
+export function tiersOf(type: 'belt' | 'powerLine' | 'computeLine'): readonly TierDef[] {
+  return type === 'belt' ? BELT_TIERS : type === 'powerLine' ? POWER_LINE_TIERS : COMPUTE_LINE_TIERS;
+}
 
 export interface ResearchDef {
   id: string;
@@ -241,11 +265,14 @@ export const MILESTONES: readonly MilestoneDef[] = [
 
 /**
  * What an upgrade does. `unlock` opens every building whose `requiresUpgrade` names it; `speed`
- * makes every building of a type work faster; `trashBugs` lets trashes take bugs ("won't fix").
+ * makes every building of a type work faster; `supply` makes generators or servers supply more;
+ * `tier` opens a faster tier of belts or lines; `trashBugs` lets trashes take bugs ("won't fix").
  */
 export type UpgradeEffect =
   | { kind: 'unlock' }
   | { kind: 'speed'; building: MachineType; factor: number }
+  | { kind: 'supply'; building: MachineType; factor: number }
+  | { kind: 'tier'; line: 'belt' | 'powerLine' | 'computeLine'; tier: number }
   | { kind: 'bugStorage'; extra: number }
   | { kind: 'trashBugs' };
 
@@ -337,6 +364,112 @@ export const UPGRADES: readonly UpgradeDef[] = [
     requiresMilestone: 1,
     price: 10_000,
     effect: { kind: 'trashBugs' },
+  },
+  // Series A onwards: faster infrastructure and boosts that move the bottleneck, so lines need
+  // rebalancing after each purchase (Ivan, 2026-12-21).
+  {
+    id: 'fast-belts',
+    name: 'Fast belts',
+    summary: 'Opens fast belts: 10 items/s, twice the plain belt. Lay new ones, or raise old ones with the Upgrade tool.',
+    requiresMilestone: 2,
+    price: 120_000,
+    effect: { kind: 'tier', line: 'belt', tier: 1 },
+  },
+  {
+    id: 'heavy-power',
+    name: 'Heavy power lines',
+    summary: 'Opens heavy power lines: 300 MW per network instead of 100.',
+    requiresMilestone: 2,
+    price: 100_000,
+    effect: { kind: 'tier', line: 'powerLine', tier: 1 },
+  },
+  {
+    id: 'data-pipeline',
+    name: 'Data pipeline',
+    summary: 'Data mines dig 50% faster. Check that their belts keep up.',
+    requiresMilestone: 2,
+    price: 80_000,
+    effect: { kind: 'speed', building: 'dataMine', factor: 1.5 },
+  },
+  {
+    id: 'prompt-library',
+    name: 'Prompt library',
+    summary: 'Coder agents write 25% faster, and eat 25% more data.',
+    requiresMilestone: 2,
+    price: 150_000,
+    effect: { kind: 'speed', building: 'coder', factor: 1.25 },
+  },
+  {
+    id: 'overclocked-servers',
+    name: 'Overclocked servers',
+    summary: 'Servers supply 50% more compute from the same power.',
+    requiresMilestone: 2,
+    price: 200_000,
+    effect: { kind: 'supply', building: 'server', factor: 1.5 },
+  },
+  {
+    id: 'fibre-compute',
+    name: 'Fibre compute lines',
+    summary: 'Opens fibre compute lines: 600 tok/s per network instead of 200.',
+    requiresMilestone: 3,
+    price: 400_000,
+    effect: { kind: 'tier', line: 'computeLine', tier: 1 },
+  },
+  {
+    id: 'review-rubrics',
+    name: 'Review rubrics',
+    summary: 'Reviewer agents check code 25% faster.',
+    requiresMilestone: 3,
+    price: 450_000,
+    effect: { kind: 'speed', building: 'reviewer', factor: 1.25 },
+  },
+  {
+    id: 'ci-pipeline',
+    name: 'CI pipeline',
+    summary: 'Assemblers build features 50% faster. Feed them more code.',
+    requiresMilestone: 3,
+    price: 350_000,
+    effect: { kind: 'speed', building: 'assembler', factor: 1.5 },
+  },
+  {
+    id: 'turbo-generators',
+    name: 'Turbo generators',
+    summary: 'Generators supply 50% more power from the same coal.',
+    requiresMilestone: 3,
+    price: 300_000,
+    effect: { kind: 'supply', building: 'generator', factor: 1.5 },
+  },
+  {
+    id: 'express-belts',
+    name: 'Express belts',
+    summary: 'Opens express belts: 20 items/s, four times the plain belt.',
+    requiresMilestone: 4,
+    price: 1_500_000,
+    effect: { kind: 'tier', line: 'belt', tier: 2 },
+  },
+  {
+    id: 'superconducting-power',
+    name: 'Superconducting lines',
+    summary: 'Opens superconducting power lines: 1,000 MW per network.',
+    requiresMilestone: 4,
+    price: 1_200_000,
+    effect: { kind: 'tier', line: 'powerLine', tier: 2 },
+  },
+  {
+    id: 'infiniband',
+    name: 'InfiniBand',
+    summary: 'Opens InfiniBand compute lines: 2,000 tok/s per network.',
+    requiresMilestone: 4,
+    price: 2_000_000,
+    effect: { kind: 'tier', line: 'computeLine', tier: 2 },
+  },
+  {
+    id: 'gpu-cluster',
+    name: 'GPU cluster',
+    summary: 'Servers supply twice the compute from the same power.',
+    requiresMilestone: 4,
+    price: 2_500_000,
+    effect: { kind: 'supply', building: 'server', factor: 2 },
   },
 ];
 

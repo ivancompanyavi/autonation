@@ -9,6 +9,8 @@ import {
   isLine,
   ladderView,
   lineCapacity,
+  connectionTiers,
+  type LineType,
   machineStatus,
   maxRates,
   networkUsage,
@@ -90,9 +92,18 @@ function ioBlock(io: BuildingIoView): string {
   return `<div class="iohead">Needs</div>${list(io.needs)}<div class="iohead">Makes</div>${list(io.makes)}`;
 }
 
+/** A faster tier is open: say how to raise this belt or line to it. */
+function tierHint(sim: Sim, type: 'belt' | LineType, tier: number): string {
+  const tiers = connectionTiers(sim, type);
+  if (tiers.lay <= tier) return '';
+  const next = tiers.tiers[tiers.lay]!;
+  return `<p class="hint">${next.name}s are open: the Upgrade tool (U) raises this one${next.price ? ` for ${money(next.price - (tiers.tiers[tier]?.price ?? 0))}` : ''}.</p>`;
+}
+
 /** The build-mode card: everything the sim says about a building type. */
 function buildingInfo(sim: Sim, type: EntityType, model: ModelId): string {
-  const v = describeBuildingType(type, model, sim.state);
+  const tier = type === 'belt' || isLine(type) ? connectionTiers(sim, type).lay : 0;
+  const v = describeBuildingType(type, model, sim.state, tier);
   const rows: string[] = [];
   rows.push(`<dt>Size</dt><dd>${v.size}×${v.size}</dd>`);
   if (isAgent(type)) rows.push(`<dt>Model</dt><dd>${model}</dd>`);
@@ -178,10 +189,11 @@ export function renderInspector(ctl: Controller): void {
     const it = e.item;
     // Fake-green blocks are reported as good on purpose: the player has to find out the hard way.
     const desc = it ? (it.kind === 'code' ? `code block (${it.defective && !it.fakeGreen ? 'defective' : 'looks good'}${it.validated ? ', validated' : ''})` : it.kind) : 'empty';
-    insp.innerHTML = `<h3>Belt</h3><dl><dt>Carrying</dt><dd>${desc}</dd></dl>${throughput(ctl, e)}`;
+    const tier = describeBuildingType('belt', undefined, null, e.tier);
+    insp.innerHTML = `<h3>${tier.name}</h3><dl><dt>Carrying</dt><dd>${desc}</dd><dt>Speed</dt><dd>up to ${fmt(tier.carries!.amount)} items/s</dd></dl>${tierHint(sim, 'belt', e.tier)}${throughput(ctl, e)}`;
   } else if (isLine(e.type)) {
     const t = lineCapacity(e as LineEntity);
-    insp.innerHTML = `<h3>${entityName(e.type)}</h3><p class="hint">${t.tier} tier: carries up to ${t.capacity} ${t.unit}</p>`;
+    insp.innerHTML = `<h3>${t.name}</h3><p class="hint">Carries up to ${t.capacity} ${t.unit}. A network carries what its slowest cell carries.</p>${tierHint(sim, e.type as LineType, (e as LineEntity).tier)}`;
   } else {
     const m = e as MachineEntity;
     const v = describeMachine(sim, m.id)!;

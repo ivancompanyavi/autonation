@@ -22,7 +22,7 @@ import type { Controller } from '../controller';
 import * as ch from './characters';
 import * as sk from './sketch';
 import { BLUE_INK, INK, PAPER, PENCIL, RED_INK, seedOf } from './sketch';
-import { CELL, COLORS, COMPUTE_COLOR, LABELS, LABEL_STYLE, LINE_OFFSET, POWER_COLOR, cablePort, isCablePort, itemPort } from './style';
+import { BELT_TIER_COLORS, CELL, COLORS, COMPUTE_COLOR, LABELS, LABEL_STYLE, LINE_OFFSET, POWER_COLOR, cablePort, isCablePort, itemPort } from './style';
 import { drawPaper } from './paper';
 
 /** Stall badge colours; power and jams have their own markers (bolt, blinking scribble). */
@@ -78,7 +78,8 @@ export class WorldRenderer {
       [mx + fx * hw + px * lane, my + fy * hw + py * lane],
       [mx - fx * hw + px * lane, my - fy * hw + py * lane],
     ];
-    sk.blob(g, corners, seed, 0xcfc8b8, 0.45, 1.2);
+    // Marker colour by tier (plain grey, fast red, express blue), so slow belts stand out after an upgrade.
+    sk.blob(g, corners, seed, BELT_TIER_COLORS[b.tier] ?? BELT_TIER_COLORS[0]!, b.tier ? 0.7 : 0.45, 1.2);
     for (const side of [-1, 1])
       sk.line(g, mx - fx * hw + px * lane * side, my - fy * hw + py * lane * side, mx + fx * hw + px * lane * side, my + fy * hw + py * lane * side, seed + side, {
         width: 1.1, color: PENCIL, alpha: 0.55, passes: 1, rough: 0.9,
@@ -86,9 +87,13 @@ export class WorldRenderer {
     // Arrow shaft and head.
     sk.line(g, mx - fx * hw * 0.8, my - fy * hw * 0.8, mx + fx * hw * 0.55, my + fy * hw * 0.55, seed + 5, { width: 1.3, color: INK, alpha: 0.42, passes: 1, rough: 0.8 });
     const tx = mx + fx * 7, ty = my + fy * 7, s = 5;
-    sk.polyline(g, [[tx - fx * s + px * s, ty - fy * s + py * s], [tx, ty], [tx - fx * s - px * s, ty - fy * s - py * s]], seed + 9, {
-      width: 1.7, color: INK, alpha: 0.6, passes: 1, rough: 0.6,
-    });
+    // One chevron per tier step: faster belts get more.
+    for (let k = 0; k <= b.tier; k++) {
+      const ax = tx - fx * k * 5, ay = ty - fy * k * 5;
+      sk.polyline(g, [[ax - fx * s + px * s, ay - fy * s + py * s], [ax, ay], [ax - fx * s - px * s, ay - fy * s - py * s]], seed + 9 + k, {
+        width: 1.7, color: INK, alpha: 0.6, passes: 1, rough: 0.6,
+      });
+    }
   }
 
   private drawBeltItem(b: BeltEntity): void {
@@ -400,8 +405,10 @@ export class WorldRenderer {
       if (!n || n.id < e.id) continue;
       const nx = cx + DX[d]! * CELL, ny = cy + DY[d]! * CELL;
       const seed = seedOf(e.id, n.id);
-      if (power) sk.line(g, cx, cy, nx, ny, seed, { width: 8, color: HIGHLIGHTER, passes: 1, rough: 0.5 }); // opaque, so joints don't show seams
-      else sk.line(g, cx, cy, nx, ny, seed, { width: 1.5, color: COMPUTE_COLOR, rough: 0.9 });
+      // Faster tiers draw thicker; a link is as thick as its slower end.
+      const tier = Math.min((e as { tier: number }).tier, (n as { tier: number }).tier);
+      if (power) sk.line(g, cx, cy, nx, ny, seed, { width: 8 + tier * 3, color: HIGHLIGHTER, passes: 1, rough: 0.5 }); // opaque, so joints don't show seams
+      else sk.line(g, cx, cy, nx, ny, seed, { width: 1.5 + tier * 1.5, color: COMPUTE_COLOR, rough: 0.9 });
     }
     const seed = seedOf(e.id, 99);
     // Straight runs get a small tick per cell; ends, corners and junctions get a circled node.

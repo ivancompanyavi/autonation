@@ -130,7 +130,7 @@ export interface Flow {
 export type Entity = BeltEntity | LineEntity | MachineEntity;
 
 export type Action = (
-  | { kind: 'place'; type: EntityType; x: number; y: number; dir?: Dir; model?: ModelId }
+  | { kind: 'place'; type: EntityType; x: number; y: number; dir?: Dir; model?: ModelId; /** belts and lines: the tier to lay (default 0) */ tier?: number }
   | { kind: 'remove'; x: number; y: number; layer?: 'building' | LineType }
   | { kind: 'rotate'; x: number; y: number }
   | { kind: 'setModel'; x: number; y: number; model: ModelId }

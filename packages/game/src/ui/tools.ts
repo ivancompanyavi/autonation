@@ -38,7 +38,7 @@ export const TOOLS: ToolButton[] = [
   { label: 'Move', key: 'M', tool: { kind: 'move' } },
   { label: 'Remove', key: 'X', tool: { kind: 'remove' } },
   { label: 'Clear jam', key: 'J', tool: { kind: 'clearJam' } },
-  { label: 'Upgrade model', key: 'U', tool: { kind: 'upgrade' } },
+  { label: 'Upgrade', key: 'U', tool: { kind: 'upgrade' } },
   { label: 'Automate job', key: 'T', tool: { kind: 'automate' } },
 ];
 

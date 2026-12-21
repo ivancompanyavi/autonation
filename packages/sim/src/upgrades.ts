@@ -3,7 +3,7 @@
  * 2026-12-19): upgrades bought once with cash, and each funding round's pitch, which closes the
  * round. Model training is a separate track (`startTraining`).
  */
-import { BUGS, MILESTONES, UPGRADES, type MachineType, type MilestoneDef, type UpgradeDef } from './config';
+import { BUGS, MILESTONES, UPGRADES, tiersOf, type MachineType, type MilestoneDef, type UpgradeDef } from './config';
 import { money, pay } from './cash';
 import type { GameState } from './types';
 import type { World } from './world';
@@ -29,6 +29,33 @@ export function upgradeSpeed(state: GameState, type: MachineType): number {
   let factor = 1;
   for (const u of owned(state)) if (u.effect.kind === 'speed' && u.effect.building === type) factor *= u.effect.factor;
   return factor;
+}
+
+/** How much more bought upgrades make every generator or server of `type` supply (1 = no boost). */
+export function upgradeSupply(state: GameState, type: MachineType): number {
+  let factor = 1;
+  for (const u of owned(state)) if (u.effect.kind === 'supply' && u.effect.building === type) factor *= u.effect.factor;
+  return factor;
+}
+
+export type ConnectionType = 'belt' | 'powerLine' | 'computeLine';
+
+/**
+ * Whether belts or lines of `tier` can be laid: tier 0 always; a higher tier once an upgrade that
+ * opens it (or a higher one) is bought. A sandbox has every tier, like every other unlock.
+ */
+export function tierOpen(state: GameState, type: ConnectionType, tier: number): boolean {
+  if (tier <= 0) return true;
+  if (tier >= tiersOf(type).length) return false;
+  if (!state.campaign) return true;
+  return owned(state).some((u) => u.effect.kind === 'tier' && u.effect.line === type && u.effect.tier >= tier);
+}
+
+/** The fastest open tier of belts or lines: what the build tool lays and the Upgrade tool raises to. */
+export function bestTier(state: GameState, type: ConnectionType): number {
+  let t = 0;
+  while (tierOpen(state, type, t + 1)) t++;
+  return t;
 }
 
 /** Bugs an office stores before it stops. */

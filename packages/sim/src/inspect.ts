@@ -13,12 +13,10 @@ import {
   type AgentRole,
   type PieceType,
   type PlacedPiece,
-  BELT_TIERS,
+  tiersOf,
   BUILDINGS,
   CASH,
   CONNECTIONS,
-  COMPUTE_LINE_TIERS,
-  POWER_LINE_TIERS,
   RESEARCH,
   STALL_ALERT_TICKS,
   STARTING_MODELS,
@@ -71,7 +69,7 @@ import type { NetworkInfo, Sim } from './sim';
 import { maxRates, TICKS_PER_MINUTE } from './rates';
 import { featureValue, hypeMultiple } from './company';
 import { charges, priceOf, researchPrice } from './cash';
-import { bugStorage, nextPitch, ownsUpgrade, pitchModelReady, upgradeAvailable } from './upgrades';
+import { bestTier, bugStorage, nextPitch, ownsUpgrade, pitchModelReady, tierOpen, upgradeAvailable, upgradeSupply, type ConnectionType } from './upgrades';
 import type { Benchmark, EntityType, ItemKind, LineEntity, LineType, MachineEntity, StallReason } from './types';
 
 export interface MachineView {
@@ -122,8 +120,9 @@ export function describeMachine(sim: Sim, id: number): MachineView | null {
   const capacity = inputCapacity(m);
   let supplies: MachineView['supplies'] = null;
   const rated = BUILDINGS[m.type].supplies;
-  if (rated?.unit === 'MW') supplies = { amount: m.burn > 0 ? rated.amount : 0, unit: 'MW' };
-  if (rated?.unit === 'tok/s') supplies = { amount: rated.amount * (net('powerLine')?.ratio ?? 0), unit: 'tok/s' };
+  const boost = upgradeSupply(sim.state, m.type);
+  if (rated?.unit === 'MW') supplies = { amount: m.burn > 0 ? rated.amount * boost : 0, unit: 'MW' };
+  if (rated?.unit === 'tok/s') supplies = { amount: rated.amount * boost * (net('powerLine')?.ratio ?? 0), unit: 'tok/s' };
   return {
     speed: sim.machineSpeed(m.id),
     power,
@@ -270,10 +269,28 @@ export function networkUsage(sim: Sim, net: NetworkInfo): NetworkUsage {
 }
 
 /** The capacity of one line cell's tier. */
-export function lineCapacity(line: LineEntity): { capacity: number; tier: string; unit: 'MW' | 'tok/s' } {
-  const tiers = line.type === 'powerLine' ? POWER_LINE_TIERS : COMPUTE_LINE_TIERS;
-  const tier = tiers[line.tier]!;
-  return { capacity: tier.capacity, tier: tier.id, unit: line.type === 'powerLine' ? 'MW' : 'tok/s' };
+export function lineCapacity(line: LineEntity): { capacity: number; tier: string; name: string; unit: 'MW' | 'tok/s' } {
+  const tier = tiersOf(line.type)[line.tier]!;
+  return { capacity: tier.capacity, tier: tier.id, name: tier.name, unit: line.type === 'powerLine' ? 'MW' : 'tok/s' };
+}
+
+export interface TierView {
+  tier: number;
+  name: string;
+  /** items/s for belts, MW or tok/s for lines */
+  capacity: number;
+  /** $ per cell (0 in a sandbox) */
+  price: number;
+  open: boolean;
+}
+
+/** Every tier of belts or lines of `type`, and the one the build tool lays now (the fastest open). */
+export function connectionTiers(sim: Sim, type: ConnectionType): { lay: number; tiers: TierView[] } {
+  const free = !charges(sim.state);
+  return {
+    lay: bestTier(sim.state, type),
+    tiers: tiersOf(type).map((t, i) => ({ tier: i, name: t.name, capacity: t.capacity, price: free ? 0 : priceOf(type, i), open: tierOpen(sim.state, type, i) })),
+  };
 }
 
 export interface PortView extends Port {
@@ -327,9 +344,12 @@ export function describeBuildingType(
   type: EntityType,
   model: ModelId = STARTING_MODELS[0]!,
   src: BlueprintSource = null,
+  tier = 0,
 ): BuildingTypeView {
+  const connection = type === 'belt' || isLine(type);
+  const tierDef = connection ? tiersOf(type)[tier] : undefined;
   const view: BuildingTypeView = {
-    name: entityName(type),
+    name: tierDef?.name ?? entityName(type),
     summary: isMachineType(type) ? BUILDINGS[type].summary : CONNECTIONS[type].summary,
     size: sizeOf(type),
     takes: [],
@@ -338,11 +358,11 @@ export function describeBuildingType(
     compute: null,
     supplies: null,
     ports: {},
-    price: priceOf(type),
+    price: priceOf(type, tierDef ? tier : 0),
   };
-  if (type === 'belt') view.carries = { amount: BELT_TIERS[0]!.capacity, unit: 'items/s' };
-  if (type === 'powerLine') view.carries = { amount: POWER_LINE_TIERS[0]!.capacity, unit: 'MW' };
-  if (type === 'computeLine') view.carries = { amount: COMPUTE_LINE_TIERS[0]!.capacity, unit: 'tok/s' };
+  if (tierDef) {
+    view.carries = { amount: tierDef.capacity, unit: type === 'belt' ? 'items/s' : type === 'powerLine' ? 'MW' : 'tok/s' };
+  }
   if (type === 'belt' || isLine(type)) return view;
 
   // A stand-in instance, so the per-instance helpers give the type's numbers.
