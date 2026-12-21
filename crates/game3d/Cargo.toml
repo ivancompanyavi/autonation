@@ -1,0 +1,19 @@
+[package]
+name = "autonation-3d"
+description = "The first-person 3D game: a thin Bevy adapter over autonation-client. The only crate that depends on Bevy."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "autonation-3d"
+path = "src/main.rs"
+
+[dependencies]
+autonation-client = { path = "../client" }
+autonation-sim = { path = "../sim" }
+# Pinned: Bevy breaks its API every few months; upgrade on purpose, in its own change.
+bevy = { version = "=0.20.1", default-features = false, features = ["3d", "ui"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-sys = { version = "0.3", features = ["Window", "Location", "Document", "UrlSearchParams", "Storage"] }

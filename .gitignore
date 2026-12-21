@@ -4,3 +4,4 @@ dist/
 .DS_Store
 /target/
 /packages/sim/src/wasm/
+/crates/game3d/dist/

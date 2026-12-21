@@ -1,0 +1,426 @@
+//! How things look: every building, item and line as a few simple shapes with an ink outline
+//! (Ivan's pick, 2026-12-18: shapes built in code, a sketchbook look). Pure data, so it is tested
+//! without an engine; the Bevy adapter only turns parts into meshes.
+//!
+//! A model is in local space: metres, the footprint's centre on the ground at the origin, the
+//! front (the building's output side, `dir`) towards -Z.
+
+use std::f32::consts::{FRAC_PI_2, TAU};
+use std::sync::OnceLock;
+
+use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
+use glam::{Quat, Vec3};
+
+/// Metres per grid cell.
+pub const CELL: f32 = 2.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Shape {
+    Cube,
+    Sphere,
+    Cylinder,
+    Cone,
+    Capsule,
+    Torus,
+}
+
+/// Marker colours of the sketchbook palette.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Ink {
+    Paper,
+    Cardboard,
+    Wood,
+    Blue,
+    Yellow,
+    Red,
+    Green,
+    Grey,
+    Dark,
+    Skin,
+    Screen,
+    Purple,
+    Orange,
+    Brown,
+}
+
+impl Ink {
+    pub const ALL: [Ink; 14] = [
+        Ink::Paper,
+        Ink::Cardboard,
+        Ink::Wood,
+        Ink::Blue,
+        Ink::Yellow,
+        Ink::Red,
+        Ink::Green,
+        Ink::Grey,
+        Ink::Dark,
+        Ink::Skin,
+        Ink::Screen,
+        Ink::Purple,
+        Ink::Orange,
+        Ink::Brown,
+    ];
+
+    /// sRGB, 0..1.
+    pub fn rgb(self) -> [f32; 3] {
+        match self {
+            Ink::Paper => [0.97, 0.95, 0.90],
+            Ink::Cardboard => [0.80, 0.69, 0.52],
+            Ink::Wood => [0.66, 0.50, 0.34],
+            Ink::Blue => [0.38, 0.56, 0.85],
+            Ink::Yellow => [0.96, 0.79, 0.30],
+            Ink::Red => [0.89, 0.42, 0.33],
+            Ink::Green => [0.45, 0.74, 0.43],
+            Ink::Grey => [0.62, 0.64, 0.67],
+            Ink::Dark => [0.30, 0.30, 0.34],
+            Ink::Skin => [0.98, 0.86, 0.72],
+            Ink::Screen => [0.55, 0.85, 0.80],
+            Ink::Purple => [0.66, 0.55, 0.85],
+            Ink::Orange => [0.95, 0.60, 0.30],
+            Ink::Brown => [0.45, 0.32, 0.22],
+        }
+    }
+}
+
+/// One shape of a model.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Part {
+    pub shape: Shape,
+    pub ink: Ink,
+    pub pos: Vec3,
+    pub scale: Vec3,
+    pub rot: Quat,
+    /// ink outline thickness, as a share of the part's size (0 = none)
+    pub outline: f32,
+    /// the face of the building: changes colour with how the machine is doing
+    pub mood: bool,
+}
+
+const O: f32 = 0.06;
+
+fn p(shape: Shape, ink: Ink, pos: [f32; 3], scale: [f32; 3]) -> Part {
+    Part { shape, ink, pos: Vec3::from(pos), scale: Vec3::from(scale), rot: Quat::IDENTITY, outline: O, mood: false }
+}
+
+impl Part {
+    fn rot(mut self, q: Quat) -> Part {
+        self.rot = q;
+        self
+    }
+    fn plain(mut self) -> Part {
+        self.outline = 0.0;
+        self
+    }
+    fn mood(mut self) -> Part {
+        self.mood = true;
+        self
+    }
+}
+
+/// Footprint side in metres.
+fn side(t: MachineType) -> f32 {
+    autonation_sim::config::building(t).size as f32 * CELL
+}
+
+/// A person standing or sitting at `at` (feet), facing -Z, in a shirt of `shirt`.
+fn person(out: &mut Vec<Part>, at: [f32; 3], shirt: Ink) {
+    let [x, y, z] = at;
+    out.push(p(Shape::Capsule, shirt, [x, y + 0.75, z], [0.55, 0.45, 0.5]));
+    out.push(p(Shape::Sphere, Ink::Skin, [x, y + 1.45, z], [0.5, 0.55, 0.5]).mood());
+    out.push(p(Shape::Sphere, Ink::Dark, [x - 0.1, y + 1.5, z - 0.23], [0.08, 0.1, 0.06]).plain());
+    out.push(p(Shape::Sphere, Ink::Dark, [x + 0.1, y + 1.5, z - 0.23], [0.08, 0.1, 0.06]).plain());
+}
+
+/// An AI agent: a robot with an antenna.
+fn robot(out: &mut Vec<Part>, at: [f32; 3], body: Ink) {
+    let [x, y, z] = at;
+    out.push(p(Shape::Capsule, body, [x, y + 0.7, z], [0.6, 0.45, 0.6]));
+    out.push(p(Shape::Cube, Ink::Grey, [x, y + 1.45, z], [0.6, 0.5, 0.55]).mood());
+    out.push(p(Shape::Cube, Ink::Screen, [x, y + 1.47, z - 0.28], [0.45, 0.22, 0.02]).plain());
+    out.push(p(Shape::Cylinder, Ink::Dark, [x, y + 1.85, z], [0.04, 0.3, 0.04]).plain());
+    out.push(p(Shape::Sphere, Ink::Red, [x, y + 2.02, z], [0.14, 0.14, 0.14]).plain());
+}
+
+/// A desk across the front of a 1-cell job, with a monitor facing the worker.
+fn desk(out: &mut Vec<Part>, top: Ink) {
+    out.push(p(Shape::Cube, top, [0.0, 0.4, -0.45], [1.6, 0.8, 0.7]));
+    out.push(p(Shape::Cube, Ink::Dark, [0.0, 1.05, -0.62], [0.8, 0.5, 0.06]));
+    out.push(p(Shape::Cube, Ink::Screen, [0.0, 1.05, -0.58], [0.7, 0.4, 0.02]).plain());
+}
+
+/// A low platform under a 2- or 3-cell building.
+fn base(out: &mut Vec<Part>, s: f32, ink: Ink) {
+    out.push(p(Shape::Cube, ink, [0.0, 0.1, 0.0], [s * 0.92, 0.2, s * 0.92]));
+}
+
+/// A sign on the front of a building, in its colour.
+fn sign(out: &mut Vec<Part>, s: f32, y: f32, ink: Ink) {
+    out.push(p(Shape::Cube, ink, [0.0, y, -s * 0.47], [s * 0.6, 0.35, 0.05]).plain());
+}
+
+/// The model of a building type.
+pub fn machine_parts(t: MachineType) -> Vec<Part> {
+    use MachineType as M;
+    let s = side(t);
+    let mut o = Vec::new();
+    match t {
+        M::CoalMine => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cone, Ink::Dark, [0.4, 0.9, 0.4], [2.4, 1.6, 2.4]));
+            o.push(p(Shape::Cube, Ink::Wood, [-1.0, 1.2, -0.6], [0.2, 2.2, 0.2]));
+            o.push(p(Shape::Cube, Ink::Wood, [0.0, 2.3, -0.6], [2.2, 0.2, 0.2]));
+            o.push(p(Shape::Cylinder, Ink::Grey, [0.6, 2.0, -0.6], [0.5, 0.15, 0.5]).rot(Quat::from_rotation_x(FRAC_PI_2)));
+            o.push(p(Shape::Cube, Ink::Brown, [-1.0, 0.4, -1.4], [1.0, 0.5, 0.8]));
+        }
+        M::Generator => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Red, [0.0, 1.1, 0.2], [2.8, 1.8, 2.4]).mood());
+            o.push(p(Shape::Cylinder, Ink::Dark, [0.9, 2.8, 0.8], [0.6, 2.2, 0.6]));
+            o.push(p(Shape::Cylinder, Ink::Grey, [-0.6, 2.2, 0.6], [0.9, 0.3, 0.9]));
+            o.push(p(Shape::Cube, Ink::Yellow, [0.0, 1.3, -1.02], [1.0, 0.6, 0.05]).plain());
+        }
+        M::DataMine => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Blue, [0.0, 1.4, 0.4], [2.6, 2.4, 2.2]).mood());
+            o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.7, -0.72], [1.8, 0.25, 0.05]).plain());
+            o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.2, -0.72], [1.8, 0.25, 0.05]).plain());
+            o.push(p(Shape::Cylinder, Ink::Dark, [0.7, 3.1, 0.6], [0.12, 0.9, 0.12]).plain());
+            o.push(p(Shape::Sphere, Ink::Yellow, [0.7, 3.6, 0.6], [0.45, 0.45, 0.45]));
+        }
+        M::Server => {
+            base(&mut o, s, Ink::Grey);
+            for (i, x) in [-0.8f32, 0.8].into_iter().enumerate() {
+                o.push(p(Shape::Cube, Ink::Dark, [x, 1.6, 0.2], [1.2, 3.0, 2.6]));
+                for k in 0..5 {
+                    let ink = if (k + i) % 2 == 0 { Ink::Screen } else { Ink::Green };
+                    o.push(p(Shape::Cube, ink, [x, 0.6 + k as f32 * 0.5, -1.12], [0.9, 0.12, 0.03]).plain());
+                }
+            }
+            o.push(p(Shape::Sphere, Ink::Blue, [0.0, 3.3, 0.2], [0.5, 0.5, 0.5]).mood());
+        }
+        M::Coder => {
+            desk(&mut o, Ink::Cardboard);
+            robot(&mut o, [0.0, 0.0, 0.35], Ink::Yellow);
+        }
+        M::Reviewer => {
+            desk(&mut o, Ink::Cardboard);
+            robot(&mut o, [0.0, 0.0, 0.35], Ink::Blue);
+            o.push(p(Shape::Torus, Ink::Dark, [0.55, 1.3, 0.0], [0.45, 0.45, 0.45]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
+        }
+        M::Assembler => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Yellow, [0.0, 1.4, 0.0], [4.6, 2.6, 4.6]).mood());
+            o.push(p(Shape::Torus, Ink::Dark, [0.0, 3.0, 0.0], [1.6, 1.6, 1.6]));
+            o.push(p(Shape::Cylinder, Ink::Grey, [0.0, 3.0, 0.0], [0.8, 0.5, 0.8]));
+            sign(&mut o, 4.6, 1.8, Ink::Paper);
+        }
+        M::ShipIt => {
+            o.push(p(Shape::Cylinder, Ink::Grey, [0.0, 0.15, 0.0], [3.6, 0.3, 3.6]));
+            o.push(p(Shape::Cylinder, Ink::Paper, [0.0, 1.6, 0.0], [1.2, 2.4, 1.2]).mood());
+            o.push(p(Shape::Cone, Ink::Red, [0.0, 3.3, 0.0], [1.2, 1.0, 1.2]));
+            o.push(p(Shape::Cylinder, Ink::Blue, [0.0, 2.1, -0.58], [0.45, 0.05, 0.45]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
+            for i in 0..3 {
+                let a = i as f32 * TAU / 3.0;
+                o.push(
+                    p(Shape::Cube, Ink::Red, [a.sin() * 0.7, 0.85, a.cos() * 0.7], [0.1, 0.9, 0.7])
+                        .rot(Quat::from_rotation_y(a)),
+                );
+            }
+        }
+        M::Trash => {
+            o.push(p(Shape::Cylinder, Ink::Grey, [0.0, 0.6, 0.0], [1.3, 1.2, 1.3]).mood());
+            o.push(p(Shape::Cylinder, Ink::Dark, [0.0, 1.25, 0.0], [1.45, 0.12, 1.45]));
+            o.push(p(Shape::Cube, Ink::Dark, [0.0, 1.38, 0.0], [0.4, 0.12, 0.12]).plain());
+        }
+        M::University => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.2, 0.3], [3.2, 2.0, 2.4]).mood());
+            o.push(p(Shape::Cone, Ink::Red, [0.0, 2.8, 0.3], [3.6, 1.2, 2.8]));
+            for x in [-1.1f32, -0.37, 0.37, 1.1] {
+                o.push(p(Shape::Cylinder, Ink::Paper, [x, 1.2, -1.15], [0.25, 2.0, 0.25]));
+            }
+            // a mortarboard on top
+            o.push(p(Shape::Cube, Ink::Dark, [0.0, 3.55, 0.3], [0.9, 0.08, 0.9]));
+        }
+        M::ProductOwner => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Cardboard, [0.0, 1.2, 1.2], [3.0, 2.0, 0.2]));
+            for (i, x) in [-1.0f32, -0.3, 0.4, 1.0].into_iter().enumerate() {
+                let ink = [Ink::Yellow, Ink::Paper, Ink::Green, Ink::Yellow][i];
+                o.push(p(Shape::Cube, ink, [x, 1.4 + (i % 2) as f32 * 0.4, 1.08], [0.45, 0.4, 0.03]).plain());
+            }
+            person(&mut o, [0.0, 0.2, 0.2], Ink::Purple);
+            o.push(p(Shape::Cube, Ink::Wood, [0.0, 0.6, -0.8], [1.8, 0.8, 0.8]));
+        }
+        M::Office | M::CopilotDesk | M::SeniorDesk | M::LabelDesk => {
+            let top = match t {
+                M::CopilotDesk => Ink::Blue,
+                M::SeniorDesk => Ink::Purple,
+                M::LabelDesk => Ink::Paper,
+                _ => Ink::Wood,
+            };
+            desk(&mut o, top);
+            let shirt = match t {
+                M::SeniorDesk => Ink::Purple,
+                M::LabelDesk => Ink::Orange,
+                _ => Ink::Green,
+            };
+            person(&mut o, [0.0, 0.0, 0.35], shirt);
+            match t {
+                M::CopilotDesk => {
+                    // a small robot helper on the desk
+                    o.push(p(Shape::Cube, Ink::Grey, [0.55, 0.95, -0.35], [0.3, 0.3, 0.3]));
+                    o.push(p(Shape::Cube, Ink::Screen, [0.55, 0.97, -0.51], [0.22, 0.1, 0.02]).plain());
+                }
+                M::SeniorDesk => {
+                    o.push(p(Shape::Torus, Ink::Dark, [0.0, 1.5, 0.11], [0.35, 0.35, 0.35]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
+                }
+                M::LabelDesk => {
+                    for k in 0..3 {
+                        o.push(p(Shape::Cube, Ink::Paper, [-0.55, 0.85 + k as f32 * 0.06, -0.35], [0.4, 0.05, 0.3]).plain());
+                    }
+                }
+                _ => {}
+            }
+        }
+        M::BugBash => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Green, [0.0, 1.0, 0.4], [3.2, 1.6, 2.2]).mood());
+            for (x, z) in [(-0.9f32, -0.2f32), (0.2, 0.0), (1.0, 0.8), (-0.3, 0.9)] {
+                o.push(p(Shape::Sphere, Ink::Red, [x, 2.0, z], [0.45, 0.3, 0.6]));
+            }
+            person(&mut o, [-0.8, 0.2, -1.0], Ink::Blue);
+            person(&mut o, [0.8, 0.2, -1.0], Ink::Orange);
+        }
+        M::Hackathon => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Orange, [0.0, 1.0, 0.6], [3.2, 1.6, 1.8]).mood());
+            o.push(p(Shape::Cylinder, Ink::Yellow, [0.0, 1.85, 0.6], [1.2, 0.1, 1.2]));
+            o.push(p(Shape::Cylinder, Ink::Red, [0.0, 1.92, 0.6], [1.0, 0.04, 1.0]).plain());
+            person(&mut o, [-0.8, 0.2, -0.9], Ink::Purple);
+            person(&mut o, [0.8, 0.2, -0.9], Ink::Green);
+        }
+        M::CoffeeMachine => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Dark, [0.0, 1.3, 0.4], [2.0, 2.2, 1.6]).mood());
+            o.push(p(Shape::Cube, Ink::Grey, [0.0, 1.0, -0.45], [1.0, 0.8, 0.2]));
+            o.push(p(Shape::Cylinder, Ink::Paper, [0.0, 0.85, -0.55], [0.35, 0.4, 0.35]));
+            o.push(p(Shape::Cylinder, Ink::Brown, [0.0, 1.06, -0.55], [0.3, 0.02, 0.3]).plain());
+            o.push(p(Shape::Sphere, Ink::Red, [0.6, 2.0, -0.42], [0.2, 0.2, 0.2]).plain());
+        }
+    }
+    o
+}
+
+/// A belt cell: a dark track with side rails and chevrons, one more per tier.
+pub fn belt_parts(tier: usize) -> Vec<Part> {
+    let mut o = vec![
+        p(Shape::Cube, Ink::Dark, [0.0, 0.12, 0.0], [1.9, 0.24, 1.9]),
+        p(Shape::Cube, Ink::Grey, [-0.85, 0.3, 0.0], [0.18, 0.18, 1.9]).plain(),
+        p(Shape::Cube, Ink::Grey, [0.85, 0.3, 0.0], [0.18, 0.18, 1.9]).plain(),
+    ];
+    let ink = [Ink::Yellow, Ink::Orange, Ink::Red][tier.min(2)];
+    for k in 0..=tier.min(2) {
+        o.push(
+            p(Shape::Cone, ink, [0.0, 0.26, -0.2 + k as f32 * 0.45], [0.7, 0.6, 0.05])
+                .rot(Quat::from_rotation_x(-FRAC_PI_2))
+                .plain(),
+        );
+    }
+    o
+}
+
+/// The colour of a line kind: power yellow, compute blue (as in the 2D game).
+pub fn line_ink(kind: LineType) -> Ink {
+    match kind {
+        LineType::PowerLine => Ink::Yellow,
+        LineType::ComputeLine => Ink::Blue,
+    }
+}
+
+/// Where a line runs inside its cell, so power and compute in one cell don't overlap.
+pub fn line_offset(kind: LineType) -> f32 {
+    match kind {
+        LineType::PowerLine => -0.45,
+        LineType::ComputeLine => 0.45,
+    }
+}
+
+/// A line cell: a post, and a cable towards each neighbour in `links` (N, E, S, W) that it joins.
+/// Higher tiers are thicker.
+pub fn line_parts(kind: LineType, tier: usize, links: [bool; 4]) -> Vec<Part> {
+    let ink = line_ink(kind);
+    let off = line_offset(kind);
+    let thick = 0.07 + tier as f32 * 0.04;
+    let mut o = vec![p(Shape::Cylinder, ink, [off, 0.12, off], [0.2, 0.24, 0.2]).plain()];
+    for (d, linked) in links.into_iter().enumerate() {
+        if !linked {
+            continue;
+        }
+        let (dx, dz) = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)][d];
+        let len = CELL / 2.0;
+        o.push(
+            p(Shape::Cube, ink, [off + dx * len / 2.0, 0.18, off + dz * len / 2.0], [
+                if dx != 0.0 { len } else { thick },
+                thick,
+                if dz != 0.0 { len } else { thick },
+            ])
+            .plain(),
+        );
+    }
+    o
+}
+
+/// An item travelling on a belt, centred on the origin.
+pub fn item_parts(kind: ItemKind, defective_looking: bool) -> Vec<Part> {
+    use ItemKind as K;
+    let mut o = Vec::new();
+    match kind {
+        K::Coal => o.push(p(Shape::Sphere, Ink::Dark, [0.0, 0.0, 0.0], [0.55, 0.45, 0.5])),
+        K::Data => o.push(p(Shape::Cube, Ink::Blue, [0.0, 0.0, 0.0], [0.5, 0.5, 0.5])),
+        K::Code => o.push(p(Shape::Cube, if defective_looking { Ink::Red } else { Ink::Green }, [0.0, 0.0, 0.0], [0.55, 0.45, 0.55])),
+        K::Feature => {
+            o.push(p(Shape::Cube, Ink::Yellow, [0.0, 0.0, 0.0], [0.7, 0.5, 0.7]));
+            o.push(p(Shape::Cube, Ink::Red, [0.0, 0.0, 0.0], [0.72, 0.1, 0.72]).plain());
+        }
+        K::Story => o.push(p(Shape::Cube, Ink::Yellow, [0.0, -0.1, 0.0], [0.6, 0.08, 0.45])),
+        K::Coffee => {
+            o.push(p(Shape::Cylinder, Ink::Paper, [0.0, 0.0, 0.0], [0.35, 0.45, 0.35]));
+            o.push(p(Shape::Cylinder, Ink::Brown, [0.0, 0.23, 0.0], [0.3, 0.02, 0.3]).plain());
+        }
+        K::Junior | K::Intermediate | K::Senior => {
+            let shirt = match kind {
+                K::Junior => Ink::Green,
+                K::Intermediate => Ink::Blue,
+                _ => Ink::Purple,
+            };
+            o.push(p(Shape::Capsule, shirt, [0.0, 0.05, 0.0], [0.35, 0.3, 0.35]));
+            o.push(p(Shape::Sphere, Ink::Skin, [0.0, 0.5, 0.0], [0.32, 0.32, 0.32]));
+        }
+        K::Bug => {
+            o.push(p(Shape::Sphere, Ink::Red, [0.0, 0.0, 0.0], [0.45, 0.3, 0.55]));
+            o.push(p(Shape::Sphere, Ink::Dark, [0.0, 0.05, -0.25], [0.22, 0.2, 0.2]).plain());
+        }
+    }
+    o
+}
+
+/// Height of a building type's model in metres: what a player bumps into.
+pub fn height(t: EntityType) -> f32 {
+    static HEIGHTS: OnceLock<Vec<f32>> = OnceLock::new();
+    match t {
+        EntityType::Machine(m) => HEIGHTS.get_or_init(|| {
+            MachineType::ALL
+                .iter()
+                .map(|&m| machine_parts(m).iter().map(|p| p.pos.y + p.scale.y / 2.0).fold(0.0, f32::max))
+                .collect()
+        })[m.index()],
+        EntityType::Belt => 0.4,
+        EntityType::Line(_) => 0.4,
+    }
+}
+
+/// Belts and lines can be walked over; buildings can't.
+pub fn solid(t: EntityType) -> bool {
+    matches!(t, EntityType::Machine(_))
+}

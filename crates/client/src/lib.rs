@@ -1,0 +1,15 @@
+//! The 3D client's logic, with no engine: the player and camera, the build tool, what to draw
+//! and the HUD's text. `crates/game3d` is a thin Bevy adapter over it: it reads input into an
+//! `Input`, calls `Game::frame` and draws `scene` and `hud`. Keeping this free of Bevy lets it be
+//! tested headless and survive Bevy's API changes (Ivan, 2026-12-21).
+//!
+//! Like the 2D game, it holds no game rule: every rule and number comes from `autonation-sim`.
+
+pub mod capture;
+pub mod game;
+pub mod hud;
+pub mod models;
+pub mod player;
+pub mod scene;
+
+pub use game::{Command, Game, Input, Panel, Start, Storage, View};

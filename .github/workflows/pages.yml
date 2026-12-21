@@ -24,9 +24,6 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            .
-            spike-3d
           key: web
       - name: Install wasm-bindgen (must match Cargo.lock)
         uses: taiki-e/install-action@v2
@@ -37,11 +34,11 @@ jobs:
       - run: npm run build:wasm
       - run: npm test
       - run: npm run build
-      # The 3D spike, served at /3d/. No screenshots here: deploys stay fast (Ivan, 2026-12-19).
-      - name: Build the 3D spike
+      # The first-person 3D game, served at /3d/. No screenshots here: deploys stay fast (Ivan, 2026-12-19).
+      - name: Build the 3D game
         run: |
-          spike-3d/tools/build-web.sh
-          cp -r spike-3d/dist packages/game/dist/3d
+          crates/game3d/tools/build-web.sh
+          cp -r crates/game3d/dist packages/game/dist/3d
       - uses: actions/upload-pages-artifact@v3
         with:
           path: packages/game/dist
