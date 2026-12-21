@@ -10,6 +10,7 @@ pub mod game;
 pub mod hud;
 pub mod models;
 pub mod player;
+pub mod room;
 pub mod scene;
 pub mod touch;
 

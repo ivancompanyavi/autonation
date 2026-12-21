@@ -14,6 +14,7 @@ use glam::{Vec2, Vec3};
 
 use crate::models::{CELL, height, solid};
 use crate::player::{Overhead, Player};
+use crate::room;
 
 /// Things a key or a button asks for (the adapter maps keys and clicks to these).
 #[derive(Clone, Debug, PartialEq)]
@@ -175,10 +176,13 @@ pub struct Game {
 fn opening_view(sim: &Sim) -> (Player, Overhead) {
     let w = sim.state().width as f32 * CELL;
     let h = sim.state().height as f32 * CELL;
-    // Stand south of what is built (or the middle of an empty map), looking north at it.
-    let (lo, hi) = bounds_of(sim).unwrap_or((Vec2::new(w * 0.3, h * 0.3), Vec2::new(w * 0.45, h * 0.45)));
+    // Stand south of what is built (or of the middle of an empty Garage), looking north at it.
+    let floor = Vec2::new(room::COLS as f32, room::ROWS as f32) * CELL;
+    let (lo, hi) = bounds_of(sim).unwrap_or((floor * 0.25, floor * 0.75));
     let centre = (lo + hi) / 2.0;
-    let feet = Vec3::new(centre.x, 0.0, (hi.y + 3.0 * CELL).min(h - 1.0));
+    // Everything stands in the Garage: so does the player. Else anywhere on the map will do.
+    let end = if hi.x <= floor.x && hi.y <= floor.y { floor } else { Vec2::new(w, h) - 1.0 };
+    let feet = Vec3::new(centre.x, 0.0, (hi.y + 3.0 * CELL).min(end.y));
     (Player::at(feet, 0.0, -0.25), Overhead::frame(lo, hi))
 }
 
@@ -324,7 +328,7 @@ impl Game {
                 }
                 let wish = if free && input.pointer_locked { input.wish } else { Vec2::ZERO };
                 let jump = free && input.pointer_locked && input.jump;
-                let bounds = self.bounds();
+                let bounds = (room::inner().0, self.bounds());
                 let solid = |x, y| self.solid_at(x, y);
                 let mut p = self.player;
                 p.walk(input.dt, wish, input.sprint, jump, bounds, solid);
@@ -534,6 +538,9 @@ impl Game {
                 hit = Some((cell, false));
                 break;
             }
+            if room::hides(p) {
+                return;
+            }
             t += 0.05;
         }
         let Some((cell, on_building)) = hit else { return };
@@ -566,6 +573,9 @@ impl Game {
             return Some(reason.to_string());
         }
         let size = size_of(ty);
+        if let Some(wall) = room::why_not(ty, anchor.0, anchor.1, size) {
+            return Some(wall.into());
+        }
         if solid(ty)
             && self
                 .player
@@ -641,7 +651,7 @@ impl Game {
                 }
                 at = (at.0 + [0, 1, 0, -1][d as usize], at.1 + [-1, 0, 1, 0][d as usize]);
                 self.dir = d;
-                if self.sim.can_place(ty, at.0, at.1).is_ok() {
+                if self.sim.can_place(ty, at.0, at.1).is_ok() && room::why_not(ty, at.0, at.1, 1).is_none() {
                     self.place(ty, at.0, at.1, d);
                 }
             }

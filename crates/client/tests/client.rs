@@ -264,3 +264,100 @@ fn blender_models_match_their_files() {
         }
     }
 }
+
+/// Walls, props and gates of the Garage.
+mod the_garage {
+    use super::*;
+    use autonation_client::room;
+
+    fn walk(g: &mut Game, yaw: f32, frames: usize) {
+        g.player.yaw = yaw;
+        g.player.pitch = 0.0;
+        for _ in 0..frames {
+            frame(g, Input { wish: Vec2::new(0.0, 1.0), sprint: true, ..Input::default() });
+        }
+    }
+
+    #[test]
+    fn a_new_game_starts_inside() {
+        for start in [Start::Tutorial(1), Start::Sandbox(1), Start::Garage, Start::SeriesA] {
+            let g = Game::new(start);
+            let f = g.player.feet;
+            assert!(room::indoors(f + Vec3::Y), "{start:?} starts at {f}");
+            assert!(!room::blocked(Vec2::new(f.x, f.z), 0.0, autonation_client::player::RADIUS), "{start:?} starts in a wall");
+        }
+    }
+
+    #[test]
+    fn walls_keep_the_player_in_and_gates_let_them_out() {
+        let mut g = Game::new(Start::Sandbox(1));
+        let (lo, hi) = room::inner();
+        let half_pi = std::f32::consts::FRAC_PI_2;
+        for (yaw, x, y) in [(0.0, 10.5, 8.0), (half_pi, 10.5, 9.0), (2.0 * half_pi, 4.5, 8.0), (-half_pi, 10.5, 12.0)] {
+            stand(&mut g, x, y);
+            walk(&mut g, yaw, 200);
+            let f = g.player.feet;
+            assert!(f.x > lo.x && f.x < hi.x && f.z > lo.y && f.z < hi.y, "walked out through a wall to {f}");
+        }
+        stand(&mut g, 20.0, 4.0);
+        walk(&mut g, -half_pi, 100);
+        assert!(g.player.feet.x > hi.x + 5.0, "the east gate is shut: {}", g.player.feet);
+        stand(&mut g, 11.8, 12.0);
+        walk(&mut g, 2.0 * half_pi, 100);
+        assert!(g.player.feet.z > hi.y + 5.0, "the south gate is shut: {}", g.player.feet);
+    }
+
+    #[test]
+    fn nothing_is_built_into_a_wall_but_belts_run_through_the_gates() {
+        let belt = EntityType::Belt;
+        let trash = EntityType::Machine(MachineType::Trash);
+        assert!(room::why_not(belt, 23, 8, 1).is_none());
+        assert!(room::why_not(belt, 24, 8, 1).is_some());
+        assert!(room::why_not(belt, 25, 8, 1).is_none(), "the yard is free");
+        let through: Vec<i32> = (0..room::ROWS).filter(|&y| room::why_not(belt, 24, y, 1).is_none()).collect();
+        assert_eq!(through, [3, 4]);
+        assert!(room::why_not(trash, 24, 4, 1).is_some(), "keeps the gate clear");
+        // the build tool says so
+        let mut g = Game::new(Start::Sandbox(1));
+        stand(&mut g, 21.5, 8.5);
+        g.player.yaw = -std::f32::consts::FRAC_PI_2;
+        g.player.pitch = -0.16;
+        pick(&mut g, trash);
+        assert_eq!(g.target.anchor.map(|a| a.0), Some(24));
+        assert_eq!(g.target.blocked.as_deref(), Some("The wall is in the way"));
+    }
+
+    #[test]
+    fn the_sample_lines_fit() {
+        for start in [Start::Garage, Start::SeriesA] {
+            let g = Game::new(start);
+            for e in g.sim.state().entities.values() {
+                let size = autonation_sim::entities::size_of(e.ty());
+                assert!(e.x() + size <= room::COLS && e.y() + size <= room::ROWS, "{start:?}: {:?} at {}, {}", e.ty(), e.x(), e.y());
+            }
+        }
+    }
+
+    #[test]
+    fn walls_hide_the_yard_from_the_build_tool() {
+        let mut g = Game::new(Start::Sandbox(1));
+        stand(&mut g, 23.0, 9.0);
+        g.player.yaw = -std::f32::consts::FRAC_PI_2;
+        g.player.pitch = -0.1;
+        idle(&mut g, 1);
+        assert_eq!(g.target.cell, None);
+    }
+
+    #[test]
+    fn its_models_exist_and_props_stay_clear_of_the_grid_and_each_other() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets");
+        for f in room::model_files() {
+            assert!(assets.join(f).exists(), "{f}");
+        }
+        // blocks never reach into the cells inside the room
+        for b in &room::garage().blocks {
+            let on_floor = b.hi.x > 0.01 && b.hi.y > 0.01 && b.lo.x < room::COLS as f32 * CELL - 0.01 && b.lo.y < room::ROWS as f32 * CELL - 0.01;
+            assert!(!on_floor, "{b:?} stands on a cell");
+        }
+    }
+}

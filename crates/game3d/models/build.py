@@ -12,15 +12,18 @@ A model's origin is the centre of its footprint on the ground; its front (the ou
 in glTF, as `crates/client/src/models.rs` expects. Parts are merged into one mesh per material, with
 box-projected UVs in metres so the shared textures tile at real size.
 """
+import json
 import math
 import os
 import sys
 
 import bpy  # noqa: I001 (bpy must come first: it makes bmesh importable)
 import bmesh
+import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import room  # noqa: E402
 import shapes  # noqa: E402
 from shapes import (Ctx, bollard, box, cable, cyl, desk, drum, flange, gauge, hazard_edge, lamp_wall, lattice,  # noqa: E402
                     limb, pad, pipe, railing, seated, sphere, standing, text, torus, tree, valve)
@@ -37,11 +40,11 @@ TEXTURED = {
     "yellow": (1.5, "blue_metal_plate"), "red": (1.5, "blue_metal_plate"), "white": (1.5, "blue_metal_plate"),
     "steel": (1.0, "blue_metal_plate"), "concrete": (4.0, "concrete_floor_worn_001"), "wood": (1.5, "wood_table_001"),
     "carpet": (1.5, "dirty_carpet"), "fabric": (1.2, "rough_linen"), "chair": (0.6, "rough_linen"),
-    "hazard": (0.6, None),
+    "hazard": (0.6, None), "brick": (2.0, "red_brick_03"),
 }
 # flat surfaces: sRGB colour, metalness, roughness
 FLAT = {
-    "black": ((0.06, 0.065, 0.07), 0.3, 0.5), "rubber": ((0.03, 0.03, 0.035), 0.0, 0.8),
+    "black": ((0.06, 0.065, 0.07), 0.3, 0.5), "rubber": ((0.13, 0.13, 0.14), 0.0, 0.7),
     "window": ((0.05, 0.09, 0.12), 0.5, 0.1), "skin": ((0.80, 0.58, 0.45), 0.0, 0.5),
     "hair": ((0.08, 0.05, 0.03), 0.0, 0.6), "pants": ((0.10, 0.12, 0.18), 0.0, 0.8),
     "shoe": ((0.05, 0.04, 0.04), 0.0, 0.5), "cardboard": ((0.62, 0.45, 0.26), 0.0, 0.85),
@@ -54,11 +57,18 @@ FLAT = {
     "jacket_yellow": ((0.92, 0.70, 0.08), 0.0, 0.55), "jacket_blue": ((0.12, 0.35, 0.80), 0.0, 0.55),
     "tape_red": ((0.75, 0.10, 0.08), 0.0, 0.5), "sticky": ((0.98, 0.85, 0.25), 0.0, 0.85),
     "hair_grey": ((0.62, 0.62, 0.60), 0.0, 0.6), "lanyard": ((0.10, 0.45, 0.75), 0.0, 0.7),
+    "tarp": ((0.30, 0.36, 0.42), 0.0, 0.7), "leather": ((0.36, 0.17, 0.08), 0.0, 0.45),
+    "pipe_red": ((0.62, 0.08, 0.05), 0.0, 0.4), "line_yellow": ((0.85, 0.62, 0.08), 0.0, 0.7),
 }
+# see-through surfaces: sRGB colour, roughness, opacity
+CLEAR = {"glass": ((0.62, 0.74, 0.76), 0.08, 0.16)}
 GLOW = {
     "glow_cyan": (0.2, 0.85, 1.0), "glow_green": (0.2, 1.0, 0.4), "glow_amber": (1.0, 0.55, 0.1),
     "glow_white": (1.0, 0.95, 0.85), "glow_red": (1.0, 0.12, 0.08), "glow_purple": (0.6, 0.3, 1.0),
+    "glow_lamp": (1.0, 0.86, 0.66), "glow_neon": (0.25, 0.95, 1.0),
 }
+# how strongly they glow (the lamps and the neon outshine a status light)
+GLOW_STRENGTH = {"glow_lamp": 14.0, "glow_neon": 6.0}
 # surfaces that collect grime toward the ground on buildings (baked into vertex colours)
 GRIMY = {"cladding", "teal", "dark", "yellow", "red", "white", "steel"}
 
@@ -110,11 +120,16 @@ def material(key):
         b.inputs["Base Color"].default_value = (*lin(c), 1)
         b.inputs["Metallic"].default_value = metal
         b.inputs["Roughness"].default_value = rough
+    elif key in CLEAR:
+        c, rough, alpha = CLEAR[key]
+        b.inputs["Base Color"].default_value = (*lin(c), 1)
+        b.inputs["Roughness"].default_value = rough
+        b.inputs["Alpha"].default_value = alpha
     else:
         c = GLOW[key]
         b.inputs["Base Color"].default_value = (*c, 1)
         b.inputs["Emission Color"].default_value = (*c, 1)
-        b.inputs["Emission Strength"].default_value = 4.0
+        b.inputs["Emission Strength"].default_value = GLOW_STRENGTH.get(key, 4.0)
     _mats[key] = m
     return m
 
@@ -816,6 +831,8 @@ for _kind in LINE:
         MODELS[f"line_{_kind}_{_tier}_hub"] = ((lambda k, t: lambda: line_hub(k, t))(_kind, _tier), False)
         MODELS[f"line_{_kind}_{_tier}_run"] = ((lambda k, t: lambda: line_run(k, t))(_kind, _tier), False)
 
+MODELS.update({name: (fn, False) for name, fn in room.MODELS.items()})
+
 # ---------------------------------------------------------------- merge, UVs, grime, export
 
 TURN = Matrix.Rotation(math.pi, 4, "Z")  # front -Y here becomes -Z in glTF
@@ -868,6 +885,30 @@ def merged(objects, grimy):
     return out
 
 
+def mend_tangents(path):
+    """Slivers export tangents of length zero, which the engine turns into black smears: give them any
+    direction along the surface."""
+    gltf = json.load(open(path))
+    data = bytearray(open(path[:-4] + "bin", "rb").read())
+
+    def floats(prim, name, n):
+        acc = gltf["accessors"][prim["attributes"][name]]
+        view = gltf["bufferViews"][acc["bufferView"]]
+        return np.frombuffer(data, "<f4", acc["count"] * n, view.get("byteOffset", 0) + acc.get("byteOffset", 0)).reshape(-1, n)
+    mended = 0
+    for mesh in gltf["meshes"]:
+        for prim in mesh["primitives"]:
+            if "TANGENT" not in prim["attributes"]:
+                continue
+            tan, nor = floats(prim, "TANGENT", 4), floats(prim, "NORMAL", 3)
+            for i in np.nonzero(~(np.linalg.norm(tan[:, :3], axis=1) > 0.5))[0]:
+                t = np.cross(nor[i], [1.0, 0, 0] if abs(nor[i][0]) < 0.9 else [0, 1.0, 0])
+                tan[i] = (*(t / np.linalg.norm(t)), 1.0)
+                mended += 1
+    if mended:
+        open(path[:-4] + "bin", "wb").write(data)
+
+
 def build(name):
     fn, grimy = MODELS[name]
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -892,6 +933,7 @@ def build(name):
         filepath=path, export_format="GLTF_SEPARATE", use_selection=True, export_keep_originals=True,
         export_tangents=True, export_vertex_color="ACTIVE", export_yup=True, export_extras=False,
     )
+    mend_tangents(path)
     top = max(v.co.z for o in parts for v in o.data.vertices)
     tris = sum(len(p.vertices) - 2 for o in parts for p in o.data.polygons)
     print(f"{name}: {len(parts)} meshes, {tris} triangles, {top:.2f} m tall")

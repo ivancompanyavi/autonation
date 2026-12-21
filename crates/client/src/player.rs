@@ -6,6 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 use glam::{EulerRot, Quat, Vec2, Vec3};
 
 use crate::models::CELL;
+use crate::room;
 
 pub const EYE_HEIGHT: f32 = 1.7;
 pub const RADIUS: f32 = 0.35;
@@ -54,8 +55,9 @@ impl Player {
     }
 
     /// One frame of walking: `wish` is (strafe right, forward) in -1..1. `solid` gives the height
-    /// of what stands on a cell, if anything blocks it. `bounds` is the map size in metres.
-    pub fn walk(&mut self, dt: f32, wish: Vec2, sprint: bool, jump: bool, bounds: Vec2, solid: impl Fn(i32, i32) -> Option<f32>) {
+    /// of what stands on a cell, if anything blocks it; the Garage's walls and props block too.
+    /// `bounds` are the corners of the ground the player may walk on, in metres.
+    pub fn walk(&mut self, dt: f32, wish: Vec2, sprint: bool, jump: bool, bounds: (Vec2, Vec2), solid: impl Fn(i32, i32) -> Option<f32>) {
         let dt = dt.min(0.05);
         let speed = if sprint { SPRINT_SPEED } else { WALK_SPEED };
         let forward = Vec2::new(-self.yaw.sin(), -self.yaw.cos());
@@ -77,11 +79,11 @@ impl Player {
         for axis in 0..2 {
             let mut next = p;
             next[axis] += step[axis];
-            if !blocked(next, feet_y, &solid) {
+            if !blocked(next, feet_y, &solid) && !room::blocked(next, feet_y, RADIUS) {
                 p = next;
             }
         }
-        p = p.clamp(Vec2::splat(RADIUS), bounds - RADIUS);
+        p = p.clamp(bounds.0 + RADIUS, bounds.1 - RADIUS);
         self.feet.x = p.x;
         self.feet.z = p.y;
     }

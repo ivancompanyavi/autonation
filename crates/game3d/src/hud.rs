@@ -358,7 +358,7 @@ fn capture_ready(params: Res<ParamsRes>, models: Res<crate::world::Models>, serv
         return;
     }
     *frames += 1;
-    if *frames == 60 {
+    if *frames == 30 {
         crate::signal_ready(view);
     }
 }
