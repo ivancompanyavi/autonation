@@ -2,6 +2,7 @@
 import { isLine, sizeOf } from './entities';
 import { DX, DY, opposite } from './grid';
 import { portsOf } from './ports';
+import { bestTier } from './upgrades';
 import type { Action, Dir, Entity, LineType, MachineEntity } from './types';
 import type { World } from './world';
 
@@ -263,7 +264,7 @@ export function layBeltPath(w: World, link: BeltLink): number {
       const nx = n % W;
       dir = (nx > x ? 1 : nx < x ? 3 : n > c ? 2 : 0) as Dir;
     }
-    addEntity(w, { id: w.state.nextId++, type: 'belt', x, y, dir, tier: 0, item: null, progress: 0 });
+    addEntity(w, { id: w.state.nextId++, type: 'belt', x, y, dir, tier: bestTier(w.state, 'belt'), item: null, progress: 0 });
   }
   return path.length;
 }
@@ -332,7 +333,7 @@ export function layLinePath(w: World, link: LineLink): number {
   for (let c = hit; c !== fromC; c = prev[c]!) {
     if (layout[kind][c]) continue; // the goal line cell itself
     const x = c % W;
-    w.state.entities[w.state.nextId] = { id: w.state.nextId, type: kind, x, y: (c - x) / W, dir: 1, tier: 0 };
+    w.state.entities[w.state.nextId] = { id: w.state.nextId, type: kind, x, y: (c - x) / W, dir: 1, tier: bestTier(w.state, kind) };
     w.state.nextId++;
     laid++;
   }

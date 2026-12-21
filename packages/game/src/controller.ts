@@ -13,6 +13,7 @@ import {
   type SimEvent,
   isAgent,
   isLine,
+  connectionTiers,
   modelDesignerUnlocked,
 } from '@autonation/sim';
 
@@ -104,6 +105,11 @@ export class Controller {
   /** Fraction of the next tick already elapsed, for smooth item motion. */
   get alpha(): number {
     return this.speed === 0 ? 0 : Math.min(1, this.acc / (1000 / TICKS_PER_SECOND));
+  }
+
+  /** Belts and lines are laid at the fastest tier the sim says is open. */
+  layTier(type: EntityType): { tier?: number } {
+    return type === 'belt' || isLine(type) ? { tier: connectionTiers(this.sim, type).lay } : {};
   }
 
   act(action: Action): void {
@@ -291,7 +297,7 @@ export class Controller {
         // A building is placed once: back to Inspect, so the next tap doesn't build another
         // (hold Shift to keep placing). Belts and lines stay selected, since they are painted.
         const once = t.type !== 'belt' && !isLine(t.type) && !this.keepTool && this.sim.canPlace(t.type, x, y).ok;
-        this.act({ kind: 'place', type: t.type, x, y, dir: this.dir, model: this.model });
+        this.act({ kind: 'place', type: t.type, x, y, dir: this.dir, model: this.model, ...this.layTier(t.type) });
         if (once) this.setTool({ kind: 'inspect' });
         break;
       }
