@@ -274,10 +274,13 @@ def sign():
         box((x, -0.34, 9.4), (0.08, 0.22, 0.08), "dark", bevel=0)
     text("AUTONATION", (0, -0.50, 8.05), 3.2, "white")
     text("AUTONATION", (0, -0.55, 8.05), 3.2, "glow_neon")
-    box((0, -0.12, 5.55), (9.6, 0.06, 0.85), "dark", bevel=0.02)
-    text("DAYS SINCE LAST HALLUCINATION:", (-0.75, -0.16, 5.55), 0.42, "white")
-    box((4.1, -0.17, 5.55), (0.62, 0.03, 0.66), "black", bevel=0.01)
-    text("0", (4.1, -0.19, 5.55), 0.6, "glow_red")
+    # the board hangs from the rack, clear of the columns
+    box((0, -0.46, 5.55), (9.6, 0.06, 0.85), "dark", bevel=0.02)
+    for x in (-4.2, 0, 4.2):
+        box((x, -0.42, 6.28), (0.05, 0.03, 0.64), "dark", bevel=0)
+    text("DAYS SINCE LAST HALLUCINATION:", (-0.75, -0.50, 5.55), 0.42, "white")
+    box((4.1, -0.51, 5.55), (0.62, 0.03, 0.66), "black", bevel=0.01)
+    text("0", (4.1, -0.53, 5.55), 0.6, "glow_red")
 
 
 # ---------------------------------------------------------------- props
