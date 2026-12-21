@@ -2,11 +2,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::config::PortKind;
+use crate::config::{ConnectionType, PortKind};
 use crate::entities::size_of;
-use crate::grid::{opposite, DX, DY};
+use crate::grid::{DX, DY, opposite};
 use crate::ports::ports_of;
 use crate::types::{ActionKind, BeltEntity, BeltTag, Dir, Entity, Layer, LineEntity, LineType};
+use crate::upgrades::best_tier;
 use crate::world::{EventLevel, World};
 
 #[derive(Clone, Debug)]
@@ -69,7 +70,18 @@ pub fn can_move(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, dx: i32, dy: 
 }
 
 pub fn do_move(w: &mut World, a: &ActionKind) {
-    let ActionKind::Move { x0, y0, x1, y1, dx, dy, reconnect } = *a else { return };
+    let ActionKind::Move {
+        x0,
+        y0,
+        x1,
+        y1,
+        dx,
+        dy,
+        reconnect,
+    } = *a
+    else {
+        return;
+    };
     if dx == 0 && dy == 0 {
         return;
     }
@@ -78,8 +90,16 @@ pub fn do_move(w: &mut World, a: &ActionKind) {
     }
     let ids = entities_in_rect(w, x0, y0, x1, y1);
     let reconnect = reconnect.unwrap_or(true);
-    let belt_links = if reconnect { broken_belt_links(w, &ids, dx, dy) } else { vec![] };
-    let line_links = if reconnect { broken_line_links(w, &ids, dx, dy) } else { vec![] };
+    let belt_links = if reconnect {
+        broken_belt_links(w, &ids, dx, dy)
+    } else {
+        vec![]
+    };
+    let line_links = if reconnect {
+        broken_line_links(w, &ids, dx, dy)
+    } else {
+        vec![]
+    };
 
     // Items on belts and in machine buffers travel with their entity.
     for id in &ids {
@@ -87,7 +107,8 @@ pub fn do_move(w: &mut World, a: &ActionKind) {
         e.set_pos(e.x() + dx, e.y() + dy);
     }
     if let Some(t) = w.state.training.as_mut() {
-        let in_rect = t.x >= x0.min(x1) && t.x <= x0.max(x1) && t.y >= y0.min(y1) && t.y <= y0.max(y1);
+        let in_rect =
+            t.x >= x0.min(x1) && t.x <= x0.max(x1) && t.y >= y0.min(y1) && t.y <= y0.max(y1);
         // Keep the training run pointed at its network if the marked cell moved.
         if in_rect {
             t.x += dx;
@@ -114,10 +135,15 @@ pub fn do_move(w: &mut World, a: &ActionKind) {
         }
     }
     if belts != 0 || lines != 0 {
-        w.emit(EventLevel::Info, format!("Reconnected: laid {belts} belt(s) and {lines} line cell(s)."));
+        w.emit(
+            EventLevel::Info,
+            format!("Reconnected: laid {belts} belt(s) and {lines} line cell(s)."),
+        );
     }
     if failed != 0 {
-        w.warn(format!("Couldn't reconnect {failed} connection(s): no free path. Reconnect them by hand."));
+        w.warn(format!(
+            "Couldn't reconnect {failed} connection(s): no free path. Reconnect them by hand."
+        ));
     }
 }
 
@@ -142,10 +168,16 @@ pub fn broken_belt_links(w: &mut World, ids: &[u32], dx: i32, dy: i32) -> Vec<Be
         }
         if !moving.contains(bid) && moving.contains(&tid) {
             // An outside belt fed something that moved: run from where it points to the target's new side.
-            links.push(BeltLink { start: (tx, ty), target: tid });
+            links.push(BeltLink {
+                start: (tx, ty),
+                target: tid,
+            });
         } else if moving.contains(bid) && !moving.contains(&tid) {
             // A moved belt fed something that stayed: run from where it now points back to its old cell.
-            links.push(BeltLink { start: (tx + dx, ty + dy), target: tid });
+            links.push(BeltLink {
+                start: (tx + dx, ty + dy),
+                target: tid,
+            });
         }
     }
     for mid in &layout.machines {
@@ -157,12 +189,17 @@ pub fn broken_belt_links(w: &mut World, ids: &[u32], dx: i32, dy: i32) -> Vec<Be
                 continue;
             }
             let id = at(p.ox, p.oy);
-            let Some(Entity::Belt(b)) = w.state.entities.get(&id) else { continue };
+            let Some(Entity::Belt(b)) = w.state.entities.get(&id) else {
+                continue;
+            };
             if moving.contains(&id) || b.dir == opposite(p.side) {
                 continue;
             }
             // A moved machine output onto a belt that stayed: run from the port's new outside cell back to that belt.
-            links.push(BeltLink { start: (p.ox + dx, p.oy + dy), target: id });
+            links.push(BeltLink {
+                start: (p.ox + dx, p.oy + dy),
+                target: id,
+            });
         }
     }
     links
@@ -192,7 +229,12 @@ pub fn broken_line_links(w: &mut World, ids: &[u32], dx: i32, dy: i32) -> Vec<Li
                 if !seen.insert((nx, ny)) {
                     continue;
                 }
-                links.push(LineLink { kind, from: (nx, ny), to_cell: Some((e.x() + dx, e.y() + dy)), to_machine: None });
+                links.push(LineLink {
+                    kind,
+                    from: (nx, ny),
+                    to_cell: Some((e.x() + dx, e.y() + dy)),
+                    to_machine: None,
+                });
             }
         }
         // Machines that moved away from a line that stayed.
@@ -211,7 +253,12 @@ pub fn broken_line_links(w: &mut World, ids: &[u32], dx: i32, dy: i32) -> Vec<Li
                 }
             }
             if let Some(from) = from {
-                links.push(LineLink { kind, from, to_cell: None, to_machine: Some(*mid) });
+                links.push(LineLink {
+                    kind,
+                    from,
+                    to_cell: None,
+                    to_machine: Some(*mid),
+                });
             }
         }
     }
@@ -293,7 +340,11 @@ pub fn lay_belt_path(w: &mut World, link: &BeltLink) -> i32 {
     let mut prev = vec![-2i64; n];
     prev[start_c] = -1;
     let mut queue = vec![start_c];
-    let mut hit: i64 = if goal_dir.contains_key(&start_c) { start_c as i64 } else { -1 };
+    let mut hit: i64 = if goal_dir.contains_key(&start_c) {
+        start_c as i64
+    } else {
+        -1
+    };
     let mut qi = 0;
     while qi < queue.len() && hit < 0 {
         let c = queue[qi];
@@ -355,7 +406,7 @@ pub fn lay_belt_path(w: &mut World, link: &BeltLink) -> i32 {
                 y,
                 dir,
                 paid: None,
-                tier: 0,
+                tier: best_tier(&w.state, ConnectionType::Belt),
                 item: None,
                 progress: 0,
                 passed: None,
@@ -399,12 +450,20 @@ pub fn lay_line_path(w: &mut World, link: &LineLink) -> i32 {
             }
         }
     }
-    let target_net = if link.to_cell.is_some() { layout.net_of_cell[k][goal[0]] } else { -1 };
+    let target_net = if link.to_cell.is_some() {
+        layout.net_of_cell[k][goal[0]]
+    } else {
+        -1
+    };
     let line_layer = layout.layer(kind.into());
     // Avoid touching unrelated networks, so a reconnect never merges them.
     let touches_other = |x: i32, y: i32| {
         for d in -1..4i32 {
-            let (nx, ny) = if d < 0 { (x, y) } else { (x + DX[d as usize], y + DY[d as usize]) };
+            let (nx, ny) = if d < 0 {
+                (x, y)
+            } else {
+                (x + DX[d as usize], y + DY[d as usize])
+            };
             if !w.in_bounds(nx, ny) {
                 continue;
             }
@@ -455,7 +514,19 @@ pub fn lay_line_path(w: &mut World, link: &LineLink) -> i32 {
         if line_layer[c] == 0 {
             let id = w.state.next_id;
             let x = c as i32 % width;
-            w.state.entities.insert(id, Entity::Line(LineEntity { id, ty: kind, x, y: c as i32 / width, dir: 1, paid: None, tier: 0 }));
+            let tier = best_tier(&w.state, ConnectionType::of(kind.into()).unwrap());
+            w.state.entities.insert(
+                id,
+                Entity::Line(LineEntity {
+                    id,
+                    ty: kind,
+                    x,
+                    y: c as i32 / width,
+                    dir: 1,
+                    paid: None,
+                    tier,
+                }),
+            );
             w.state.next_id += 1;
             laid += 1;
         }

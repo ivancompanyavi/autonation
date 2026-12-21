@@ -1,6 +1,6 @@
 //! Stage 1: extraction (producers that need no power, e.g. coal mines and universities), generators taking coal.
 
-use crate::config::{building, Unit};
+use crate::config::{Unit, building};
 use crate::entities::is_extractor;
 use crate::layout::Layout;
 use crate::types::MachineType;

@@ -25,6 +25,6 @@ pub mod undo;
 pub mod upgrades;
 pub mod world;
 
-pub use sim::{create_state, CreateOptions, Sim};
+pub use sim::{CreateOptions, Sim, create_state};
 pub use types::*;
 pub use world::{EventLevel, NetworkInfo, SimEvent};

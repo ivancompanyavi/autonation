@@ -7,18 +7,18 @@ use serde_json::Value;
 
 use crate::actions::{apply_action, can_place};
 use crate::company::new_company;
-use crate::config::{ModelId, CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, RESEARCH, STARTING_MODELS};
+use crate::config::{CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, ModelId, RESEARCH, STARTING_MODELS};
 use crate::moves::{can_move, entities_in_rect};
 use crate::stages::{
-    belts::stage_belts, consumption::stage_consumption, generation::stage_generation, machines::stage_machines,
-    networks::stage_networks,
+    belts::stage_belts, consumption::stage_consumption, generation::stage_generation,
+    machines::stage_machines, networks::stage_networks,
 };
 use crate::tutorial::{finished_tutorial, new_tutorial, unlocked_types};
 use crate::types::{
-    Action, ActionKind, CompanyState, Entity, EntityType, GameState, History, Layer, LineType, MachineType, RoundStart,
-    Stats,
+    Action, ActionKind, CompanyState, Entity, EntityType, GameState, History, Layer, LineType,
+    MachineType, RoundStart, Stats,
 };
-use crate::undo::{undoable, UndoHistory};
+use crate::undo::{UndoHistory, undoable};
 use crate::world::{EventLevel, NetworkInfo, SimEvent, World};
 
 pub fn create_state(seed: u32, width: i32, height: i32) -> GameState {
@@ -54,8 +54,19 @@ fn placeholder_company() -> CompanyState {
         rounds_seen: 0,
         models_seen: 0,
         energy: 0.0,
-        history: History { start: 0, every: 1, shipped: vec![], valuation: vec![] },
-        round_start: RoundStart { tick: 0, shipped: 0, energy: 0.0, code: 0, defective: 0 },
+        history: History {
+            start: 0,
+            every: 1,
+            shipped: vec![],
+            valuation: vec![],
+        },
+        round_start: RoundStart {
+            tick: 0,
+            shipped: 0,
+            energy: 0.0,
+            code: 0,
+            defective: 0,
+        },
         benchmarks: vec![],
     }
 }
@@ -97,7 +108,10 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(state: GameState) -> Sim {
-        Sim { w: World::new(state), history: UndoHistory::default() }
+        Sim {
+            w: World::new(state),
+            history: UndoHistory::default(),
+        }
     }
 
     /// A new game. Without options it is a sandbox: everything is buildable.
@@ -142,7 +156,10 @@ impl Sim {
         let obj = v.as_object_mut().ok_or("a save is a JSON object")?;
         // saves from before the tutorial
         if !obj.contains_key("tutorial") {
-            obj.insert("tutorial".into(), serde_json::to_value(finished_tutorial()).unwrap());
+            obj.insert(
+                "tutorial".into(),
+                serde_json::to_value(finished_tutorial()).unwrap(),
+            );
         }
         // saves from before cash
         if let Some(c) = obj.get_mut("company").and_then(Value::as_object_mut) {
@@ -150,7 +167,10 @@ impl Sim {
         }
         let had_company = obj.contains_key("company");
         if !had_company {
-            obj.insert("company".into(), serde_json::to_value(placeholder_company()).unwrap());
+            obj.insert(
+                "company".into(),
+                serde_json::to_value(placeholder_company()).unwrap(),
+            );
         }
         drop_retired_buildings(obj);
         let mut state: GameState = serde_json::from_value(v).map_err(|e| e.to_string())?;
@@ -269,18 +289,49 @@ impl Sim {
 
     /// Dry-run a move on a copy of the state: whether it is allowed, and the belts and lines
     /// auto-reconnect would lay. Used for the move preview; never touches this sim.
-    pub fn preview_move(&mut self, x0: i32, y0: i32, x1: i32, y1: i32, dx: i32, dy: i32) -> MovePreview {
+    pub fn preview_move(
+        &mut self,
+        x0: i32,
+        y0: i32,
+        x1: i32,
+        y1: i32,
+        dx: i32,
+        dy: i32,
+    ) -> MovePreview {
         if !self.can_move(x0, y0, x1, y1, dx, dy) {
-            return MovePreview { ok: false, added: vec![], failed: false };
+            return MovePreview {
+                ok: false,
+                added: vec![],
+                failed: false,
+            };
         }
         let mut state = self.w.state.clone();
         state.pending.clear();
         let mut copy = Sim::new(state);
-        copy.queue(ActionKind::Move { x0, y0, x1, y1, dx, dy, reconnect: None });
+        copy.queue(ActionKind::Move {
+            x0,
+            y0,
+            x1,
+            y1,
+            dx,
+            dy,
+            reconnect: None,
+        });
         let events = copy.apply_pending();
         let first_new = self.w.state.next_id;
-        let added = copy.w.state.entities.values().filter(|e| e.id() >= first_new).cloned().collect();
-        MovePreview { ok: true, added, failed: events.iter().any(|e| e.level == EventLevel::Warn) }
+        let added = copy
+            .w
+            .state
+            .entities
+            .values()
+            .filter(|e| e.id() >= first_new)
+            .cloned()
+            .collect();
+        MovePreview {
+            ok: true,
+            added,
+            failed: events.iter().any(|e| e.level == EventLevel::Warn),
+        }
     }
 
     /// Steps that an `undo` action can revert right now.
@@ -319,13 +370,18 @@ impl Sim {
         let st = &self.w.state;
         RESEARCH
             .iter()
-            .filter(|r| !st.completed_research.iter().any(|c| c == r.id) && st.milestone_reached(r.requires_milestone))
+            .filter(|r| {
+                !st.completed_research.iter().any(|c| c == r.id)
+                    && st.milestone_reached(r.requires_milestone)
+            })
             .map(|r| r.id.to_string())
             .collect()
     }
 
     pub fn is_complete(&self) -> bool {
-        MILESTONES.iter().all(|m| self.w.state.milestone_reached(m.index))
+        MILESTONES
+            .iter()
+            .all(|m| self.w.state.milestone_reached(m.index))
     }
 
     /// The working context, for the read-only views.
@@ -338,10 +394,15 @@ impl Sim {
 /// developer desk made way for universities, product owners and offices), and items of kinds it
 /// no longer has. Drop them, so the save still loads.
 fn drop_retired_buildings(obj: &mut serde_json::Map<String, Value>) {
-    let Some(entities) = obj.get_mut("entities").and_then(Value::as_object_mut) else { return };
+    let Some(entities) = obj.get_mut("entities").and_then(Value::as_object_mut) else {
+        return;
+    };
     entities.retain(|_, e| {
         let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
-        ty == "belt" || ty == "powerLine" || ty == "computeLine" || MachineType::from_key(ty).is_some()
+        ty == "belt"
+            || ty == "powerLine"
+            || ty == "computeLine"
+            || MachineType::from_key(ty).is_some()
     });
     for e in entities.values_mut() {
         if e.get("type").and_then(Value::as_str) == Some("belt") {

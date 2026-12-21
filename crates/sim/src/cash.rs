@@ -1,7 +1,7 @@
 //! Cash (Design doc: "Costs"): what buildings, automation, upgrades, pitches and training runs
 //! cost, and what shipping and closing rounds bring in. Only campaign games charge.
 
-use crate::config::{building, connection, research};
+use crate::config::{ConnectionType, building, connection, research, tiers_of};
 use crate::entities::entity_name;
 use crate::grid::js_round;
 use crate::types::{EntityType, GameState};
@@ -12,11 +12,16 @@ pub fn charges(state: &GameState) -> bool {
     state.campaign
 }
 
-/// $ to build one of `ty` (one cell, for belts and lines).
-pub fn price_of(ty: EntityType) -> f64 {
+/// $ to build one of `ty` (one cell, for belts and lines, at `tier`).
+pub fn price_of(ty: EntityType, tier: usize) -> f64 {
     match ty {
         EntityType::Machine(m) => building(m).price,
-        other => connection(other).map(|c| c.price).unwrap_or(0.0),
+        other => {
+            let factor = ConnectionType::of(other)
+                .and_then(|c| tiers_of(c).get(tier))
+                .map_or(1.0, |t| t.price_factor);
+            connection(other).map(|c| c.price).unwrap_or(0.0) * factor
+        }
     }
 }
 
@@ -47,7 +52,11 @@ pub fn pay(w: &mut World, amount: f64, what: &str) -> bool {
     }
     let cash = w.state.company.cash;
     if cash < amount {
-        w.warn(format!("Not enough cash for {what}: it costs {} and you have {}.", money(amount), money(cash)));
+        w.warn(format!(
+            "Not enough cash for {what}: it costs {} and you have {}.",
+            money(amount),
+            money(cash)
+        ));
         return false;
     }
     w.state.company.cash -= amount;
@@ -55,8 +64,8 @@ pub fn pay(w: &mut World, amount: f64, what: &str) -> bool {
 }
 
 /// Pay for building `ty` and return what the entity should remember as paid (0 in a sandbox).
-pub fn pay_to_build(w: &mut World, ty: EntityType) -> Option<f64> {
-    let price = price_of(ty);
+pub fn pay_to_build(w: &mut World, ty: EntityType, tier: usize) -> Option<f64> {
+    let price = price_of(ty, tier);
     if !pay(w, price, &format!("a {}", entity_name(ty).to_lowercase())) {
         return None;
     }

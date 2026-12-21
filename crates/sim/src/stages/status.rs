@@ -13,8 +13,16 @@ use super::machines::has_room;
 
 pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     let ty = w.state.machine(id)?.ty;
-    let power = if needs_power(ty.into()) { w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0) } else { 1.0 };
-    let compute = if needs_compute(ty.into()) { w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0) } else { 1.0 };
+    let power = if needs_power(ty.into()) {
+        w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0)
+    } else {
+        1.0
+    };
+    let compute = if needs_compute(ty.into()) {
+        w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0)
+    } else {
+        1.0
+    };
     let m = w.state.machine(id)?;
     let def = building(ty);
     if def.sink.is_some() {
@@ -36,7 +44,11 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
         return Some(StallReason::Blocked);
     }
     if is_burner(ty) {
-        return if m.burn > 0.0 || !m.input.is_empty() { None } else { Some(StallReason::Starved) };
+        return if m.burn > 0.0 || !m.input.is_empty() {
+            None
+        } else {
+            Some(StallReason::Starved)
+        };
     }
     if def.labels_training.is_some() && w.state.training.is_none() && !m.running {
         return Some(StallReason::Starved);

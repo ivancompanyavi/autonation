@@ -19,3 +19,16 @@ jobs:
         run: npm run bench
         continue-on-error: true
       - run: npm run build
+  rust-sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: sim
+      - name: Rust sim tests (golden trace of the TypeScript sim)
+        run: cargo test -p autonation-sim
+      - name: Rust sim benchmark (reports speed, never blocks)
+        run: cargo run --release -p autonation-sim --bin bench
+        continue-on-error: true

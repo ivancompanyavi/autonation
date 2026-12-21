@@ -6,31 +6,36 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use crate::blueprint::{
-    applied_blueprint, blueprint_effect, check_blueprint, draft_blueprint, model_designer_unlocked, with_blueprint,
-    BlueprintCheck,
+    BlueprintCheck, applied_blueprint, blueprint_effect, check_blueprint, draft_blueprint,
+    model_designer_unlocked, with_blueprint,
 };
 use crate::cash::{charges, price_of, research_price};
 use crate::company::{feature_value, hype_multiple};
 use crate::config::{
-    building, connection, get_model, stall_alert_ticks, stall_tip, AgentRole, AgentStats, LadderStep,
-    ModelId, PieceType, PlacedPiece, PortKind, Sink, Unit, BELT_TIERS, BLUEPRINT_HEIGHT, BLUEPRINT_WIDTH, CASH,
-    COMPUTE_LINE_TIERS, FAKE_GREEN_TIP, FUTURE_ROUNDS, HISTORY, MILESTONES, NARRATOR_VOICES, PIECES, POWER_LINE_TIERS,
-    RESEARCH, STARTING_MODELS, STARTING_ROUND, TICKS_PER_MINUTE, TICKS_PER_SECOND, TUTORIAL, UPGRADES,
+    AgentRole, AgentStats, BLUEPRINT_HEIGHT, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
+    FUTURE_ROUNDS, HISTORY, LadderStep, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
+    PlacedPiece, PortKind, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
+    TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, stall_alert_ticks,
+    stall_tip, tiers_of,
 };
 use crate::entities::{
-    compute_demand, crew_of_m, cycle_ticks, entity_name, has_human, input_capacity, input_per_cycle, is_agent,
-    needs_compute, needs_power, office_developer, power_demand, size_of, slot_per_cycle, slots_of,
+    compute_demand, crew_of_m, cycle_ticks, entity_name, has_human, input_capacity,
+    input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
+    slot_per_cycle, slots_of,
 };
 use crate::grid::{js_round, opposite};
 use crate::humans::{approver_catch_chance, human_name, ladder_position};
-use crate::ports::{ports_of, Port};
+use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
 use crate::tutorial::unlocked_types;
 use crate::types::{
-    src, Benchmark, BlueprintSource, Entity, EntityType, ItemKind, Layer, LineEntity, LineType, MachineEntity,
-    MachineType, StallReason,
+    Benchmark, BlueprintSource, Entity, EntityType, ItemKind, Layer, LineEntity, LineType,
+    MachineEntity, MachineType, StallReason, src,
 };
-use crate::upgrades::{bug_storage, next_pitch, owns_upgrade, pitch_model_ready, upgrade_available};
+use crate::upgrades::{
+    best_tier, bug_storage, next_pitch, owns_upgrade, pitch_model_ready, tier_open,
+    upgrade_available, upgrade_supply,
+};
 use crate::world::{NetworkInfo, World};
 
 /// A number as JavaScript prints it in a template string.
@@ -40,7 +45,11 @@ pub fn js_num(n: f64) -> String {
     } else if n.is_nan() {
         "NaN".into()
     } else if n.is_infinite() {
-        if n > 0.0 { "Infinity".into() } else { "-Infinity".into() }
+        if n > 0.0 {
+            "Infinity".into()
+        } else {
+            "-Infinity".into()
+        }
     } else {
         format!("{n}")
     }
@@ -137,19 +146,34 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
     });
     let capacity = input_capacity(&m);
     let def = building(m.ty);
+    let boost = upgrade_supply(&w.state, m.ty);
     let supplies = def.supplies.map(|r| match r.unit {
-        Unit::MW => SupplyView { amount: if m.burn > 0.0 { r.amount } else { 0.0 }, unit: Unit::MW },
-        _ => SupplyView { amount: r.amount * p_net.as_ref().map_or(0.0, |n| n.ratio), unit: r.unit },
+        Unit::MW => SupplyView {
+            amount: if m.burn > 0.0 { r.amount * boost } else { 0.0 },
+            unit: Unit::MW,
+        },
+        _ => SupplyView {
+            amount: r.amount * boost * p_net.as_ref().map_or(0.0, |n| n.ratio),
+            unit: r.unit,
+        },
     });
     let human = human_view(w, &m);
     Some(MachineView {
         speed: w.speed_of(id),
         power,
         compute,
-        buffer: (capacity != 0.0).then(|| BufferView { count: m.input.len(), capacity, per_cycle: input_per_cycle(&m) }),
+        buffer: (capacity != 0.0).then(|| BufferView {
+            count: m.input.len(),
+            capacity,
+            per_cycle: input_per_cycle(&m),
+        }),
         supplies,
-        burning: def.supplies.filter(|s| s.unit == Unit::MW).map(|_| m.burn > 0.0),
-        failure_rate: (def.agent == Some(AgentRole::Coder)).then(|| get_model(m.model.as_deref().unwrap()).defect_rate),
+        burning: def
+            .supplies
+            .filter(|s| s.unit == Unit::MW)
+            .map(|_| m.burn > 0.0),
+        failure_rate: (def.agent == Some(AgentRole::Coder))
+            .then(|| get_model(m.model.as_deref().unwrap()).defect_rate),
         jammed: m.jammed,
         human,
         office: def.writes_code.map(|_| OfficeView {
@@ -168,12 +192,16 @@ fn human_view(w: &World, m: &MachineEntity) -> Option<HumanView> {
     let crew = crew_of_m(m).unwrap();
     Some(HumanView {
         name: human_name(m.id),
-        title: pos.map(|p| p.ladder[p.index].title).unwrap_or(building(m.ty).name),
+        title: pos
+            .map(|p| p.ladder[p.index].title)
+            .unwrap_or(building(m.ty).name),
         staffed: m.shift.unwrap_or(0) > 0 || m.crew.as_ref().is_some_and(|c| !c.is_empty()),
         shift_left: m.shift.unwrap_or(0),
         waiting: m.crew.as_ref().map_or(0, Vec::len),
         accepts: crew.accepts.iter().map(|d| d.key()).collect(),
-        catch_chance: m.approver.then(|| approver_catch_chance(cycle_ticks(m, src(&w.state)))),
+        catch_chance: m
+            .approver
+            .then(|| approver_catch_chance(cycle_ticks(m, src(&w.state)))),
     })
 }
 
@@ -212,7 +240,11 @@ pub fn ladder_view(w: &World, id: u32) -> Option<LadderView> {
     let pos = ladder_position(m.ty, m.approver)?;
     let buildable = unlocked_types(&w.state);
     let up = pos.ladder.get(pos.index + 1);
-    let down = if pos.index > 0 { pos.ladder.get(pos.index - 1) } else { None };
+    let down = if pos.index > 0 {
+        pos.ladder.get(pos.index - 1)
+    } else {
+        None
+    };
     Some(LadderView {
         steps: pos
             .ladder
@@ -227,7 +259,12 @@ pub fn ladder_view(w: &World, id: u32) -> Option<LadderView> {
             .collect(),
         automate: up.map(|up| {
             let (price, payback_seconds) = automate_payback(w, m, up);
-            AutomateView { title: up.title, unlocked: buildable.contains(&up.ty.into()), price, payback_seconds }
+            AutomateView {
+                title: up.title,
+                unlocked: buildable.contains(&up.ty.into()),
+                price,
+                payback_seconds,
+            }
         }),
         rehire: down.map(|d| RehireView { title: d.title }),
     })
@@ -236,14 +273,22 @@ pub fn ladder_view(w: &World, id: u32) -> Option<LadderView> {
 /// What automating `m` into `up` costs, and how long the job's extra output takes to pay it back.
 fn automate_payback(w: &World, m: &MachineEntity, up: &LadderStep) -> (f64, Option<f64>) {
     let st = &w.state;
-    let price = if charges(st) { up.price.unwrap_or(0.0) } else { 0.0 };
+    let price = if charges(st) {
+        up.price.unwrap_or(0.0)
+    } else {
+        0.0
+    };
     let mut next = m.clone();
     next.ty = up.ty;
     next.approver = up.approver;
     if building(up.ty).agent.is_some() && next.model.is_none() {
         next.model = st.unlocked_models.last().cloned();
     }
-    let out = |x: &MachineEntity| machine_max_rates(x, src(st)).and_then(|r| r.out.get("code").copied()).unwrap_or(0.0);
+    let out = |x: &MachineEntity| {
+        machine_max_rates(x, src(st))
+            .and_then(|r| r.out.get("code").copied())
+            .unwrap_or(0.0)
+    };
     let gain_per_minute = (out(&next) - out(m)) * revenue_per_block(w);
     let payback = if price == 0.0 {
         Some(0.0)
@@ -257,7 +302,8 @@ fn automate_payback(w: &World, m: &MachineEntity, up: &LadderStep) -> (f64, Opti
 
 /// $ of revenue one code block brings in once it ships inside a feature.
 fn revenue_per_block(w: &World) -> f64 {
-    (feature_value(&w.state) * CASH.revenue_share) / building(MachineType::Assembler).input.unwrap().per_cycle
+    (feature_value(&w.state) * CASH.revenue_share)
+        / building(MachineType::Assembler).input.unwrap().per_cycle
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -271,11 +317,18 @@ pub struct WorkforceView {
 
 /// The company's people, for a top-bar meter.
 pub fn workforce(w: &World) -> WorkforceView {
-    let is_dev = |k: ItemKind| matches!(k, ItemKind::Junior | ItemKind::Intermediate | ItemKind::Senior);
+    let is_dev = |k: ItemKind| {
+        matches!(
+            k,
+            ItemKind::Junior | ItemKind::Intermediate | ItemKind::Senior
+        )
+    };
     let mut developers = 0;
     for e in w.state.entities.values() {
         match e {
-            Entity::Belt(b) => developers += b.item.as_ref().is_some_and(|i| is_dev(i.kind)) as usize,
+            Entity::Belt(b) => {
+                developers += b.item.as_ref().is_some_and(|i| is_dev(i.kind)) as usize
+            }
             Entity::Machine(m) => {
                 let crew = m.crew.as_deref().unwrap_or(&[]);
                 for list in [&m.input[..], &m.working[..], &m.output[..], crew] {
@@ -286,7 +339,10 @@ pub fn workforce(w: &World) -> WorkforceView {
             Entity::Line(_) => {}
         }
     }
-    WorkforceView { human_work: w.state.stats.human_work.unwrap_or(1.0), developers }
+    WorkforceView {
+        human_work: w.state.stats.human_work.unwrap_or(1.0),
+        developers,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -316,7 +372,11 @@ pub fn network_usage(w: &mut World, net: &NetworkInfo) -> NetworkUsage {
     if net.kind == LineType::ComputeLine {
         if let Some(t) = w.state.training.clone() {
             if w.compute_network_at(t.x, t.y).map(|n| n.index) == Some(net.index) {
-                training_demand = RESEARCH.iter().find(|r| r.id == t.research).unwrap().compute_demand;
+                training_demand = RESEARCH
+                    .iter()
+                    .find(|r| r.id == t.research)
+                    .unwrap()
+                    .compute_demand;
             }
         }
     }
@@ -339,14 +399,60 @@ pub fn network_usage(w: &mut World, net: &NetworkInfo) -> NetworkUsage {
 pub struct LineCapacity {
     pub capacity: f64,
     pub tier: &'static str,
+    pub name: &'static str,
     pub unit: Unit,
 }
 
 /// The capacity of one line cell's tier.
 pub fn line_capacity(line: &LineEntity) -> LineCapacity {
-    let tiers = if line.ty == LineType::PowerLine { POWER_LINE_TIERS } else { COMPUTE_LINE_TIERS };
-    let tier = &tiers[line.tier];
-    LineCapacity { capacity: tier.capacity, tier: tier.id, unit: line.ty.unit() }
+    let tier = &tiers_of(ConnectionType::of(line.ty.into()).unwrap())[line.tier];
+    LineCapacity {
+        capacity: tier.capacity,
+        tier: tier.id,
+        name: tier.name,
+        unit: line.ty.unit(),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct TierView {
+    pub tier: usize,
+    pub name: &'static str,
+    /// items/s for belts, MW or tok/s for lines
+    pub capacity: f64,
+    /// $ per cell (0 in a sandbox)
+    pub price: f64,
+    pub open: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ConnectionTiers {
+    /// the tier the build tool lays now (the fastest open)
+    pub lay: usize,
+    pub tiers: Vec<TierView>,
+}
+
+/// Every tier of belts or lines of `ty`, and the one the build tool lays now (the fastest open).
+pub fn connection_tiers(w: &World, ty: ConnectionType) -> ConnectionTiers {
+    let free = !charges(&w.state);
+    ConnectionTiers {
+        lay: best_tier(&w.state, ty),
+        tiers: tiers_of(ty)
+            .iter()
+            .enumerate()
+            .map(|(i, t)| TierView {
+                tier: i,
+                name: t.name,
+                capacity: t.capacity,
+                price: if free {
+                    0.0
+                } else {
+                    price_of(ty.entity_type(), i)
+                },
+                open: tier_open(&w.state, ty, i),
+            })
+            .collect(),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -369,7 +475,11 @@ pub fn describe_ports(w: &mut World, m: &MachineEntity) -> Vec<PortView> {
                     let inward = opposite(p.side);
                     match w.entity_at(p.ox, p.oy, Layer::Building) {
                         Some(Entity::Belt(b)) => {
-                            if p.kind == PortKind::In { b.dir == inward } else { b.dir != inward }
+                            if p.kind == PortKind::In {
+                                b.dir == inward
+                            } else {
+                                b.dir != inward
+                            }
                         }
                         _ => false,
                     }
@@ -422,14 +532,20 @@ pub struct BuildingTypeView {
 
 /// What a building type does, for a build menu or a placement preview: no instance needed.
 /// Agents use `model`'s blueprint from `src` (None: the plain spec sheet).
-pub fn describe_building_type(ty: EntityType, model: Option<&str>, src: BlueprintSource) -> BuildingTypeView {
+pub fn describe_building_type(
+    ty: EntityType,
+    model: Option<&str>,
+    src: BlueprintSource,
+    tier: usize,
+) -> BuildingTypeView {
     let model = model.unwrap_or(STARTING_MODELS[0]);
+    let tier_def = ConnectionType::of(ty).and_then(|c| tiers_of(c).get(tier));
     let summary = match ty {
         EntityType::Machine(m) => building(m).summary,
         other => connection(other).unwrap().summary,
     };
     let mut view = BuildingTypeView {
-        name: entity_name(ty),
+        name: tier_def.map_or(entity_name(ty), |t| t.name),
         summary,
         size: size_of(ty),
         takes: vec![],
@@ -441,28 +557,42 @@ pub fn describe_building_type(ty: EntityType, model: Option<&str>, src: Blueprin
         failure_rate: None,
         ports: IndexMap::new(),
         io: None,
-        price: price_of(ty),
+        price: price_of(ty, if tier_def.is_some() { tier } else { 0 }),
     };
     let mt = match ty {
-        EntityType::Belt => {
-            view.carries = Some(Carries { amount: BELT_TIERS[0].capacity, unit: Unit::ItemsS });
-            return view;
-        }
-        EntityType::Line(LineType::PowerLine) => {
-            view.carries = Some(Carries { amount: POWER_LINE_TIERS[0].capacity, unit: Unit::MW });
-            return view;
-        }
-        EntityType::Line(LineType::ComputeLine) => {
-            view.carries = Some(Carries { amount: COMPUTE_LINE_TIERS[0].capacity, unit: Unit::TokS });
-            return view;
-        }
         EntityType::Machine(mt) => mt,
+        other => {
+            let unit = match other {
+                EntityType::Belt => Unit::ItemsS,
+                EntityType::Line(l) => l.unit(),
+                EntityType::Machine(_) => unreachable!(),
+            };
+            view.carries = tier_def.map(|t| Carries {
+                amount: t.capacity,
+                unit,
+            });
+            return view;
+        }
     };
     // A stand-in instance, so the per-instance helpers give the type's numbers.
     let m = MachineEntity::stand_in(mt, is_agent(ty).then(|| model.to_string()));
     if let Some(rates) = machine_max_rates(&m, src) {
-        view.takes = rates.inp.iter().map(|(k, v)| KindRate { kind: k.clone(), per_minute: *v }).collect();
-        view.makes = rates.out.iter().map(|(k, v)| KindRate { kind: k.clone(), per_minute: *v }).collect();
+        view.takes = rates
+            .inp
+            .iter()
+            .map(|(k, v)| KindRate {
+                kind: k.clone(),
+                per_minute: *v,
+            })
+            .collect();
+        view.makes = rates
+            .out
+            .iter()
+            .map(|(k, v)| KindRate {
+                kind: k.clone(),
+                per_minute: *v,
+            })
+            .collect();
     }
     if needs_power(ty) {
         view.power = Some(power_demand(&m, src));
@@ -471,7 +601,10 @@ pub fn describe_building_type(ty: EntityType, model: Option<&str>, src: Blueprin
         view.compute = Some(compute_demand(&m, src));
     }
     let def = building(mt);
-    view.supplies = def.supplies.map(|s| SupplyView { amount: s.amount, unit: s.unit });
+    view.supplies = def.supplies.map(|s| SupplyView {
+        amount: s.amount,
+        unit: s.unit,
+    });
     if def.agent == Some(AgentRole::Coder) {
         view.failure_rate = Some(get_model(model).defect_rate);
     }
@@ -512,7 +645,13 @@ pub struct IoLine {
 
 impl IoLine {
     fn new(what: IoWhat, text: impl Into<String>) -> IoLine {
-        IoLine { what, kind: None, amount: None, port: None, text: text.into() }
+        IoLine {
+            what,
+            kind: None,
+            amount: None,
+            port: None,
+            text: text.into(),
+        }
     }
 }
 
@@ -579,16 +718,26 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     let port = |k: PortKind| format!(" ({})", port_words(k));
 
     if def.sink == Some(Sink::Destroy) {
-        let mut l = IoLine::new(IoWhat::Item, "Anything a belt brings, from any side (bugs need the Won't fix policy)");
+        let mut l = IoLine::new(
+            IoWhat::Item,
+            "Anything a belt brings, from any side (bugs need the Won't fix policy)",
+        );
         l.port = Some(PortKind::In);
         needs.push(l);
     } else {
         for slot in slots_of(m.ty) {
             let kind = slot.kind;
             let mut names = vec![item_words(kind).to_string()];
-            names.extend(slot.also_accepts.iter().map(|k| item_words(*k).to_lowercase()));
+            names.extend(
+                slot.also_accepts
+                    .iter()
+                    .map(|k| item_words(*k).to_lowercase()),
+            );
             let name = names.join(" or ");
-            let per_min = rates.as_ref().and_then(|r| r.inp.get(kind.key()).copied()).filter(|v| *v != 0.0);
+            let per_min = rates
+                .as_ref()
+                .and_then(|r| r.inp.get(kind.key()).copied())
+                .filter(|v| *v != 0.0);
             let spc = slot_per_cycle(m, slot);
             let detail = match per_min {
                 Some(p) => format!(": {}/min", rate(p)),
@@ -608,9 +757,16 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         let who = if crew.accepts.len() == 3 {
             "Developers (any level)".to_string()
         } else {
-            crew.accepts.iter().map(|k| item_words(k.item())).collect::<Vec<_>>().join(" or ")
+            crew.accepts
+                .iter()
+                .map(|k| item_words(k.item()))
+                .collect::<Vec<_>>()
+                .join(" or ")
         };
-        let per_min = rates.as_ref().and_then(|r| r.inp.get("crew").copied()).unwrap_or(0.0);
+        let per_min = rates
+            .as_ref()
+            .and_then(|r| r.inp.get("crew").copied())
+            .unwrap_or(0.0);
         needs.push(IoLine {
             what: IoWhat::Crew,
             kind: None,
@@ -646,11 +802,17 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         });
     }
     if def.labels_training.is_some() {
-        needs.push(IoLine::new(IoWhat::Training, "A training run in progress (Start training run…)"));
+        needs.push(IoLine::new(
+            IoWhat::Training,
+            "A training run in progress (Start training run…)",
+        ));
     }
 
     if let Some(output) = def.output {
-        let per_min = rates.as_ref().and_then(|r| r.out.get(output.key()).copied()).unwrap_or(0.0);
+        let per_min = rates
+            .as_ref()
+            .and_then(|r| r.out.get(output.key()).copied())
+            .unwrap_or(0.0);
         let reviews = def.ports.iter().any(|p| p.kind == PortKind::Reject);
         makes.push(IoLine {
             what: IoWhat::Item,
@@ -658,9 +820,19 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             amount: Some(per_min),
             port: Some(PortKind::Out),
             text: if reviews {
-                format!("Checked {}: up to {}/min{}", item_words(output).to_lowercase(), rate(per_min), port(PortKind::Out))
+                format!(
+                    "Checked {}: up to {}/min{}",
+                    item_words(output).to_lowercase(),
+                    rate(per_min),
+                    port(PortKind::Out)
+                )
             } else {
-                format!("{}: {}/min{}", item_words(output), rate(per_min), port(PortKind::Out))
+                format!(
+                    "{}: {}/min{}",
+                    item_words(output),
+                    rate(per_min),
+                    port(PortKind::Out)
+                )
             },
         });
         if reviews {
@@ -674,7 +846,10 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         }
     }
     if def.writes_code.is_some() {
-        let per_min = rates.as_ref().and_then(|r| r.out.get("bug").copied()).unwrap_or(0.0);
+        let per_min = rates
+            .as_ref()
+            .and_then(|r| r.out.get("bug").copied())
+            .unwrap_or(0.0);
         makes.push(IoLine {
             what: IoWhat::Item,
             kind: Some(ItemKind::Bug),
@@ -688,8 +863,11 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         });
     }
     if let Some(s) = def.supplies {
-        let (what, pk, word) =
-            if s.unit == Unit::MW { (IoWhat::Power, PortKind::Power, "Power") } else { (IoWhat::Compute, PortKind::Compute, "Compute") };
+        let (what, pk, word) = if s.unit == Unit::MW {
+            (IoWhat::Power, PortKind::Power, "Power")
+        } else {
+            (IoWhat::Compute, PortKind::Compute, "Compute")
+        };
         makes.push(IoLine {
             what,
             kind: None,
@@ -703,11 +881,18 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         let per = def.input.map(|i| i.per_cycle).unwrap_or(1.0);
         makes.push(IoLine::new(
             IoWhat::Training,
-            format!("Preference data: each {} code blocks cut {} s off the running training run", js_num(per), rate(s)),
+            format!(
+                "Preference data: each {} code blocks cut {} s off the running training run",
+                js_num(per),
+                rate(s)
+            ),
         ));
     }
     if def.sink == Some(Sink::Ship) {
-        makes.push(IoLine::new(IoWhat::Ship, "Shipped features: valuation, and cash for upgrades and the next pitch"));
+        makes.push(IoLine::new(
+            IoWhat::Ship,
+            "Shipped features: valuation, and cash for upgrades and the next pitch",
+        ));
     }
     if needs.is_empty() {
         needs.push(IoLine::new(IoWhat::Nothing, "Nothing"));
@@ -715,7 +900,11 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     if makes.is_empty() {
         makes.push(IoLine::new(
             IoWhat::Nothing,
-            if def.sink == Some(Sink::Destroy) { "Nothing: it destroys what it gets" } else { "Nothing" },
+            if def.sink == Some(Sink::Destroy) {
+                "Nothing: it destroys what it gets"
+            } else {
+                "Nothing"
+            },
         ));
     }
     BuildingIoView { needs, makes }
@@ -794,14 +983,23 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
         }
         return Some(MachineStatus {
             state: StatusState::Live(LiveState::Slow),
-            message: format!("Running at {}%: its network is short of {}.", js_num(js_round(speed * 100.0)), short.join(" and ")),
+            message: format!(
+                "Running at {}%: its network is short of {}.",
+                js_num(js_round(speed * 100.0)),
+                short.join(" and ")
+            ),
             seconds: 0.0,
             alert: false,
         });
     }
     Some(MachineStatus {
         state: StatusState::Live(LiveState::Working),
-        message: if building(ty).sink.is_some() { "Ready." } else { "Working." }.to_string(),
+        message: if building(ty).sink.is_some() {
+            "Ready."
+        } else {
+            "Working."
+        }
+        .to_string(),
         seconds: 0.0,
         alert: false,
     })
@@ -811,7 +1009,9 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
     let m = machine_of(w, id).unwrap().clone();
     let def = building(m.ty);
     match reason {
-        StallReason::Jammed => "Jammed: a defective block is stuck at its input. Use Clear jam.".into(),
+        StallReason::Jammed => {
+            "Jammed: a defective block is stuck at its input. Use Clear jam.".into()
+        }
         StallReason::NoStaff => {
             if m.approver {
                 "Waiting for a human approver: belt developers in with its input, or automate the approver away.".into()
@@ -820,7 +1020,12 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
                 let who = if crew.accepts.len() == 3 {
                     "developers".to_string()
                 } else {
-                    crew.accepts.iter().map(|k| k.key()).collect::<Vec<_>>().join(" or ") + "s"
+                    crew.accepts
+                        .iter()
+                        .map(|k| k.key())
+                        .collect::<Vec<_>>()
+                        .join(" or ")
+                        + "s"
                 };
                 format!("Nobody at work: belt {who} into its input port.")
             }
@@ -856,12 +1061,19 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
             let short: Vec<&str> = slots_of(m.ty)
                 .into_iter()
                 .filter(|slot| {
-                    let have = m.input.iter().filter(|i| i.kind == slot.kind || slot.also_accepts.contains(&i.kind)).count();
+                    let have = m
+                        .input
+                        .iter()
+                        .filter(|i| i.kind == slot.kind || slot.also_accepts.contains(&i.kind))
+                        .count();
                     (have as f64) < slot_per_cycle(&m, slot)
                 })
                 .map(|slot| kind_names(slot.kind))
                 .collect();
-            format!("Waiting for input: not enough {} arriving.", short.join(" and "))
+            format!(
+                "Waiting for input: not enough {} arriving.",
+                short.join(" and ")
+            )
         }
     }
 }
@@ -894,7 +1106,10 @@ pub struct FundingRoundView {
 /// Every funding round in order, from the starting garage to the rounds this build doesn't have yet.
 pub fn funding_rounds(w: &World) -> Vec<FundingRoundView> {
     let st = &w.state;
-    let current = MILESTONES.iter().find(|m| !st.milestone_reached(m.index)).map(|m| m.index);
+    let current = MILESTONES
+        .iter()
+        .find(|m| !st.milestone_reached(m.index))
+        .map(|m| m.index);
     let mut rounds = vec![FundingRoundView {
         round: STARTING_ROUND,
         status: RoundStatus::Closed,
@@ -935,7 +1150,12 @@ pub fn funding_rounds(w: &World) -> Vec<FundingRoundView> {
 
 /// The round the company is in: the last one closed, or the garage.
 pub fn current_round(w: &World) -> &'static str {
-    MILESTONES.iter().filter(|m| w.state.milestone_reached(m.index)).last().map(|m| m.round).unwrap_or(STARTING_ROUND)
+    MILESTONES
+        .iter()
+        .filter(|m| w.state.milestone_reached(m.index))
+        .last()
+        .map(|m| m.round)
+        .unwrap_or(STARTING_ROUND)
 }
 
 // ------------------------------------------------------------------ model designer
@@ -1004,7 +1224,10 @@ pub fn model_designer(w: &World, model: &str) -> ModelDesignerView {
     let applied = applied_blueprint(s, model);
     let draft = check_blueprint(&draft_pieces);
     let key = |ps: &[PlacedPiece]| {
-        let mut v: Vec<String> = ps.iter().map(|p| format!("{}@{},{}", p.piece.key(), p.x, p.y)).collect();
+        let mut v: Vec<String> = ps
+            .iter()
+            .map(|p| format!("{}@{},{}", p.piece.key(), p.x, p.y))
+            .collect();
         v.sort();
         v.join("|")
     };
@@ -1015,7 +1238,12 @@ pub fn model_designer(w: &World, model: &str) -> ModelDesignerView {
             role,
             name: building(role.machine()).name,
             now: agent_numbers(with_blueprint(spec.role(role), blueprint_effect(&applied))),
-            draft: draft.valid.then(|| agent_numbers(with_blueprint(spec.role(role), blueprint_effect(&draft_pieces)))),
+            draft: draft.valid.then(|| {
+                agent_numbers(with_blueprint(
+                    spec.role(role),
+                    blueprint_effect(&draft_pieces),
+                ))
+            }),
         })
         .collect();
     ModelDesignerView {
@@ -1023,7 +1251,13 @@ pub fn model_designer(w: &World, model: &str) -> ModelDesignerView {
         unlocked: model_designer_unlocked(&w.state),
         width: BLUEPRINT_WIDTH,
         height: BLUEPRINT_HEIGHT,
-        pieces: draft_pieces.iter().map(|p| NamedPiece { placed: *p, name: crate::config::piece(p.piece).name }).collect(),
+        pieces: draft_pieces
+            .iter()
+            .map(|p| NamedPiece {
+                placed: *p,
+                name: crate::config::piece(p.piece).name,
+            })
+            .collect(),
         changed: key(&draft_pieces) != key(&applied),
         draft,
         roles,
@@ -1086,10 +1320,19 @@ pub struct TipView {
 /// The tip to show now: the first machine flagged as stalled for a reason whose tip the player has
 /// not dismissed. One at a time, so tips never pile up.
 pub fn active_tip(w: &mut World) -> Option<TipView> {
-    let ids: Vec<u32> = w.state.entities.values().filter_map(|e| e.as_machine().map(|m| m.id)).collect();
+    let ids: Vec<u32> = w
+        .state
+        .entities
+        .values()
+        .filter_map(|e| e.as_machine().map(|m| m.id))
+        .collect();
     for id in ids {
-        let Some(status) = machine_status(w, id) else { continue };
-        let StatusState::Stall(reason) = status.state else { continue };
+        let Some(status) = machine_status(w, id) else {
+            continue;
+        };
+        let StatusState::Stall(reason) = status.state else {
+            continue;
+        };
         if !status.alert {
             continue;
         }
@@ -1102,8 +1345,18 @@ pub fn active_tip(w: &mut World) -> Option<TipView> {
             continue;
         }
         let m = w.state.machine(id).unwrap();
-        let text = if tip == "fake-green" { FAKE_GREEN_TIP } else { stall_tip(reason) };
-        return Some(TipView { tip, text, machine: id, x: m.x, y: m.y });
+        let text = if tip == "fake-green" {
+            FAKE_GREEN_TIP
+        } else {
+            stall_tip(reason)
+        };
+        return Some(TipView {
+            tip,
+            text,
+            machine: id,
+            x: m.x,
+            y: m.y,
+        });
     }
     None
 }
@@ -1133,7 +1386,11 @@ pub struct CompanyView {
 
 pub fn company_view(w: &World) -> CompanyView {
     let st = &w.state;
-    CompanyView { valuation: st.company.valuation, hype_multiple: hype_multiple(st), feature_value: feature_value(st) }
+    CompanyView {
+        valuation: st.company.valuation,
+        hype_multiple: hype_multiple(st),
+        feature_value: feature_value(st),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -1154,7 +1411,10 @@ pub fn cash_view(w: &World) -> Option<CashView> {
     Some(CashView {
         cash: st.company.cash,
         revenue_per_feature: feature_value(st) * CASH.revenue_share,
-        research: RESEARCH.iter().map(|r| (r.id, research_price(r.id))).collect(),
+        research: RESEARCH
+            .iter()
+            .map(|r| (r.id, research_price(r.id)))
+            .collect(),
     })
 }
 
@@ -1249,7 +1509,11 @@ pub fn research_view(w: &mut World) -> ResearchView {
         if index == 0 {
             STARTING_ROUND.to_string()
         } else {
-            MILESTONES.iter().find(|m| m.index == index).map(|m| m.round.to_string()).unwrap_or(format!("Round {index}"))
+            MILESTONES
+                .iter()
+                .find(|m| m.index == index)
+                .map(|m| m.round.to_string())
+                .unwrap_or(format!("Round {index}"))
         }
     };
     let upgrades = UPGRADES
@@ -1291,10 +1555,15 @@ pub fn research_view(w: &mut World) -> ResearchView {
             name: r.name,
             model: r.unlocks_model,
             progress: (t.progress / r.ticks).min(1.0),
-            seconds_left: (ratio > 0.0).then(|| (r.ticks - t.progress) / ratio / TICKS_PER_SECOND as f64),
+            seconds_left: (ratio > 0.0)
+                .then(|| (r.ticks - t.progress) / ratio / TICKS_PER_SECOND as f64),
         });
     }
     let cash_v = cash;
-    ResearchView { cash: cash_v, upgrades, pitch, training }
+    ResearchView {
+        cash: cash_v,
+        upgrades,
+        pitch,
+        training,
+    }
 }
-

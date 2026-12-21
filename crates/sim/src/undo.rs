@@ -76,20 +76,29 @@ impl UndoHistory {
                 return;
             }
         }
-        self.steps.push(Step { group: a.group, before: changed, spent });
+        self.steps.push(Step {
+            group: a.group,
+            before: changed,
+            spent,
+        });
         if self.steps.len() > UNDO_LIMIT {
             self.steps.remove(0);
         }
     }
 
     pub fn undo(&mut self, w: &mut World) {
-        let Some(step) = self.steps.pop() else { return w.emit(EventLevel::Info, "Nothing to undo.") };
+        let Some(step) = self.steps.pop() else {
+            return w.emit(EventLevel::Info, "Nothing to undo.");
+        };
         // Undoing a removal buys the building back at the refund it gave; never below zero.
         let cash = w.state.company.cash;
         if cash + step.spent < 0.0 {
             let cost = money(-step.spent);
             self.steps.push(step);
-            return w.warn(format!("Not enough cash to undo that: it costs {cost} and you have {}.", money(cash)));
+            return w.warn(format!(
+                "Not enough cash to undo that: it costs {cost} and you have {}.",
+                money(cash)
+            ));
         }
         w.state.company.cash += step.spent;
         for (id, old) in step.before {

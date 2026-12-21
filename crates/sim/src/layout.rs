@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use crate::config::line_tiers;
 use crate::entities::size_of;
 use crate::grid::{DX, DY};
-use crate::ports::{ports_of, Port};
+use crate::ports::{Port, ports_of};
 use crate::types::{Entity, GameState, Layer, LineType};
 
 #[derive(Clone, Debug, Default)]
@@ -123,11 +123,19 @@ fn build_networks(state: &GameState, layout: &mut Layout, kind: LineType) {
             continue;
         }
         let index = layout.networks[k].len();
-        let mut net = NetDef { lines: vec![], machines: vec![], capacity: f64::INFINITY };
+        let mut net = NetDef {
+            lines: vec![],
+            machines: vec![],
+            capacity: f64::INFINITY,
+        };
         let mut stack = vec![c];
         layout.net_of_cell[k][c] = index as i32;
         while let Some(cur) = stack.pop() {
-            let line = state.entities.get(&lines[cur]).and_then(Entity::as_line).expect("a line on a line layer");
+            let line = state
+                .entities
+                .get(&lines[cur])
+                .and_then(Entity::as_line)
+                .expect("a line on a line layer");
             net.lines.push(line.id);
             net.capacity = net.capacity.min(tiers[line.tier].capacity);
             let x = cur as i32 % width;

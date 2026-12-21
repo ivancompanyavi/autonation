@@ -230,7 +230,8 @@ impl Serialize for EntityType {
 impl<'de> Deserialize<'de> for EntityType {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let s = String::deserialize(d)?;
-        EntityType::from_key(&s).ok_or_else(|| serde::de::Error::custom(format!("unknown entity type {s}")))
+        EntityType::from_key(&s)
+            .ok_or_else(|| serde::de::Error::custom(format!("unknown entity type {s}")))
     }
 }
 
@@ -288,7 +289,15 @@ pub struct Item {
 
 impl Item {
     pub fn new(id: u32, kind: ItemKind) -> Item {
-        Item { id, kind, model: None, defective: false, fake_green: false, validated: false, refused: false }
+        Item {
+            id,
+            kind,
+            model: None,
+            defective: false,
+            fake_green: false,
+            validated: false,
+            refused: false,
+        }
     }
 }
 
@@ -439,7 +448,14 @@ pub struct MachineEntity {
 
 impl MachineEntity {
     /// A fresh machine as `place` builds it.
-    pub fn new(id: u32, ty: MachineType, x: i32, y: i32, dir: Dir, model: Option<ModelId>) -> MachineEntity {
+    pub fn new(
+        id: u32,
+        ty: MachineType,
+        x: i32,
+        y: i32,
+        dir: Dir,
+        model: Option<ModelId>,
+    ) -> MachineEntity {
         MachineEntity {
             id,
             ty,
@@ -611,6 +627,9 @@ pub enum ActionKind {
         dir: Option<Dir>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         model: Option<ModelId>,
+        /// belts and lines: the tier to lay (default 0)
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tier: Option<i64>,
     },
     Remove {
         x: i32,
@@ -618,19 +637,44 @@ pub enum ActionKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         layer: Option<RemoveLayer>,
     },
-    Rotate { x: i32, y: i32 },
-    SetModel { x: i32, y: i32, model: ModelId },
-    Upgrade { x: i32, y: i32 },
+    Rotate {
+        x: i32,
+        y: i32,
+    },
+    SetModel {
+        x: i32,
+        y: i32,
+        model: ModelId,
+    },
+    Upgrade {
+        x: i32,
+        y: i32,
+    },
     /// Climb one step of the human-to-AI ladder: the next step replaces this building in place.
-    Automate { x: i32, y: i32 },
+    Automate {
+        x: i32,
+        y: i32,
+    },
     /// Go back down one step of the ladder: a human takes the job again.
-    Rehire { x: i32, y: i32 },
-    StartTraining { research: String, x: i32, y: i32 },
+    Rehire {
+        x: i32,
+        y: i32,
+    },
+    StartTraining {
+        research: String,
+        x: i32,
+        y: i32,
+    },
     /// Buy an upgrade in the Research view.
-    Buy { upgrade: String },
+    Buy {
+        upgrade: String,
+    },
     /// Buy the next funding round's pitch: it closes the round.
     Pitch,
-    ClearJam { x: i32, y: i32 },
+    ClearJam {
+        x: i32,
+        y: i32,
+    },
     /// Move everything touching the rectangle (x0,y0)-(x1,y1), inclusive, by (dx, dy).
     Move {
         x0: i32,
@@ -645,15 +689,30 @@ pub enum ActionKind {
     },
     /// Revert the last undo step.
     Undo,
-    BlueprintPlace { model: ModelId, piece: PieceType, x: i32, y: i32 },
-    BlueprintRemove { model: ModelId, x: i32, y: i32 },
-    BlueprintApply { model: ModelId },
+    BlueprintPlace {
+        model: ModelId,
+        piece: PieceType,
+        x: i32,
+        y: i32,
+    },
+    BlueprintRemove {
+        model: ModelId,
+        x: i32,
+        y: i32,
+    },
+    BlueprintApply {
+        model: ModelId,
+    },
     /// Throw the draft away: it goes back to the applied blueprint.
-    BlueprintDiscard { model: ModelId },
+    BlueprintDiscard {
+        model: ModelId,
+    },
     /// End the tutorial now: every building unlocks.
     SkipTutorial,
     /// Hide a tip for good (a StallReason, or "fake-green").
-    DismissTip { tip: String },
+    DismissTip {
+        tip: String,
+    },
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -670,13 +729,30 @@ impl Action {
         Action { kind, group: None }
     }
     pub fn grouped(kind: ActionKind, group: f64) -> Action {
-        Action { kind, group: Some(group) }
+        Action {
+            kind,
+            group: Some(group),
+        }
     }
     pub fn place(ty: impl Into<EntityType>, x: i32, y: i32, dir: Dir) -> Action {
-        Action::new(ActionKind::Place { ty: ty.into(), x, y, dir: Some(dir), model: None })
+        Action::new(ActionKind::Place {
+            ty: ty.into(),
+            x,
+            y,
+            dir: Some(dir),
+            model: None,
+            tier: None,
+        })
     }
     pub fn place_model(ty: impl Into<EntityType>, x: i32, y: i32, dir: Dir, model: &str) -> Action {
-        Action::new(ActionKind::Place { ty: ty.into(), x, y, dir: Some(dir), model: Some(model.to_string()) })
+        Action::new(ActionKind::Place {
+            ty: ty.into(),
+            x,
+            y,
+            dir: Some(dir),
+            model: Some(model.to_string()),
+            tier: None,
+        })
     }
 }
 

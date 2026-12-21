@@ -5,12 +5,15 @@
 use std::fs;
 use std::path::Path;
 
+use autonation_sim::config::ConnectionType;
 use autonation_sim::inspect::*;
 use autonation_sim::rates::{max_rates, slowest_link};
-use autonation_sim::scenarios::{basic_line, big_factory, garage_line, series_a_line, BasicLineOptions, GarageLineOptions};
+use autonation_sim::scenarios::{
+    BasicLineOptions, GarageLineOptions, basic_line, big_factory, garage_line, series_a_line,
+};
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{Action, CreateOptions, Entity, LineType, Sim};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 
 fn start(s: &Value) -> Sim {
     let opts = &s["opts"];
@@ -20,14 +23,20 @@ fn start(s: &Value) -> Sim {
             coder_model: opts["coderModel"].as_str().map(str::to_string),
             reviewer: opts["reviewer"].as_bool(),
             reviewer_model: opts["reviewerModel"].as_str().map(str::to_string),
-            unlock: opts["unlock"].as_array().map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect()).unwrap_or_default(),
+            unlock: opts["unlock"]
+                .as_array()
+                .map(|a| a.iter().map(|v| v.as_str().unwrap().to_string()).collect())
+                .unwrap_or_default(),
         }),
         "garageLine" => garage_line(&GarageLineOptions {
             seed: opts["seed"].as_u64().map(|v| v as u32),
             bug_bash: opts["bugBash"].as_bool(),
         }),
         "seriesALine" => series_a_line(s["seed"].as_u64().unwrap_or(42) as u32),
-        "bigFactory" => big_factory(s["seed"].as_u64().unwrap() as u32, s["copies"].as_i64().unwrap() as i32),
+        "bigFactory" => big_factory(
+            s["seed"].as_u64().unwrap() as u32,
+            s["copies"].as_i64().unwrap() as i32,
+        ),
         "create" => Sim::create(
             s["seed"].as_u64().unwrap() as u32,
             CreateOptions {
@@ -41,8 +50,19 @@ fn start(s: &Value) -> Sim {
 
 fn views(sim: &mut Sim) -> Value {
     let w = sim.world();
-    let machines: Vec<_> = w.state.entities.values().filter_map(|e| e.as_machine().cloned()).collect();
-    let lines: Vec<_> = w.state.entities.values().filter_map(|e| e.as_line().cloned()).take(2).collect();
+    let machines: Vec<_> = w
+        .state
+        .entities
+        .values()
+        .filter_map(|e| e.as_machine().cloned())
+        .collect();
+    let lines: Vec<_> = w
+        .state
+        .entities
+        .values()
+        .filter_map(|e| e.as_line().cloned())
+        .take(2)
+        .collect();
     let machine_views: Vec<Value> = machines
         .iter()
         .map(|m| {
@@ -62,7 +82,11 @@ fn views(sim: &mut Sim) -> Value {
         .iter()
         .map(|&k| {
             let nets = w.networks(k).to_vec();
-            Value::Array(nets.iter().map(|n| json!({ "net": n, "usage": network_usage(w, n) })).collect())
+            Value::Array(
+                nets.iter()
+                    .map(|n| json!({ "net": n, "usage": network_usage(w, n) }))
+                    .collect(),
+            )
         })
         .collect();
     let blueprints = w.state.blueprints.clone();
@@ -82,7 +106,7 @@ fn views(sim: &mut Sim) -> Value {
         "research": research_view(w),
         "workforce": workforce(w),
         "slowest": slowest_link(w),
-        "buildingTypes": all_types().into_iter().map(|t| describe_building_type(t, Some("1.0"), Some(&blueprints))).collect::<Vec<_>>(),
+        "buildingTypes": all_types().into_iter().map(|t| describe_building_type(t, Some("1.0"), Some(&blueprints), 0)).collect::<Vec<_>>(),
     });
     let mut v = v;
     let o = v.as_object_mut().unwrap();
@@ -90,6 +114,23 @@ fn views(sim: &mut Sim) -> Value {
     o.insert("availableResearch".into(), json!(sim.available_research()));
     o.insert("buildable".into(), json!(sim.buildable_types()));
     o.insert("undoDepth".into(), json!(sim.undo_depth()));
+    let w = sim.world();
+    let conns = [
+        ConnectionType::Belt,
+        ConnectionType::PowerLine,
+        ConnectionType::ComputeLine,
+    ];
+    let tiers: Vec<_> = conns.iter().map(|c| connection_tiers(w, *c)).collect();
+    o.insert("tiers".into(), json!(tiers));
+    let tier_types: Vec<_> = conns
+        .iter()
+        .flat_map(|c| {
+            [1, 2, 5].map(|t| {
+                describe_building_type(c.entity_type(), Some("1.0"), Some(&w.state.blueprints), t)
+            })
+        })
+        .collect();
+    o.insert("tierTypes".into(), json!(tier_types));
     v
 }
 
@@ -135,14 +176,17 @@ fn diff(path: &str, want: &Value, got: &Value, out: &mut Vec<String>) {
 }
 
 fn check(name: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(format!("{name}.json"));
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden")
+        .join(format!("{name}.json"));
     let fixture: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
     let mut sim = start(&fixture["start"]);
     let mut snapshots = fixture["snapshots"].as_array().unwrap().iter();
     let mut events = vec![];
     for op in fixture["ops"].as_array().unwrap() {
         if let Some(a) = op.get("queue") {
-            let action: Action = serde_json::from_value(a.clone()).unwrap_or_else(|e| panic!("{name}: action {a}: {e}"));
+            let action: Action = serde_json::from_value(a.clone())
+                .unwrap_or_else(|e| panic!("{name}: action {a}: {e}"));
             sim.queue(action);
         } else if let Some(n) = op.get("run") {
             events.extend(sim.run(n.as_u64().unwrap() as u32));
@@ -152,10 +196,24 @@ fn check(name: &str) {
             let want = snapshots.next().unwrap();
             let tick = sim.state().tick;
             let mut problems = vec![];
-            diff("state", &want["state"], &serde_json::to_value(sim.state()).unwrap(), &mut problems);
-            diff("events", &want["events"], &serde_json::to_value(&events).unwrap(), &mut problems);
+            diff(
+                "state",
+                &want["state"],
+                &serde_json::to_value(sim.state()).unwrap(),
+                &mut problems,
+            );
+            diff(
+                "events",
+                &want["events"],
+                &serde_json::to_value(&events).unwrap(),
+                &mut problems,
+            );
             diff("views", &want["views"], &views(&mut sim), &mut problems);
-            assert!(problems.is_empty(), "{name} at tick {tick}:\n{}", problems.join("\n"));
+            assert!(
+                problems.is_empty(),
+                "{name} at tick {tick}:\n{}",
+                problems.join("\n")
+            );
             events.clear();
         }
     }
@@ -178,4 +236,6 @@ golden! {
     campaign => "campaign",
     progression => "progression",
     build => "build",
+    tiers => "tiers",
+    campaign_tiers => "campaign-tiers",
 }

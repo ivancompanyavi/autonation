@@ -6,9 +6,9 @@ use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{building, model_order, Narration, Unit, NARRATOR_VOICES};
+use crate::config::{NARRATOR_VOICES, Narration, Unit, building, model_order};
 use crate::entities::{needs_compute, needs_power};
-use crate::layout::{build_layout, Layout};
+use crate::layout::{Layout, build_layout};
 use crate::stages::networks::{stage_networks, training_network_index};
 use crate::types::{Entity, GameState, Item, ItemKind, Layer, LineType, MachineEntity};
 use crate::upgrades::upgrade_speed;
@@ -62,7 +62,12 @@ pub struct World {
 
 impl World {
     pub fn new(state: GameState) -> World {
-        World { state, cached: None, nets: [vec![], vec![]], events: vec![] }
+        World {
+            state,
+            cached: None,
+            nets: [vec![], vec![]],
+            events: vec![],
+        }
     }
 
     pub fn layout(&mut self) -> Rc<Layout> {
@@ -79,7 +84,12 @@ impl World {
     }
 
     pub fn emit(&mut self, level: EventLevel, text: impl Into<String>) {
-        self.events.push(SimEvent { tick: self.state.tick, level, text: text.into(), speaker: None });
+        self.events.push(SimEvent {
+            tick: self.state.tick,
+            level,
+            text: text.into(),
+            speaker: None,
+        });
     }
 
     pub fn warn(&mut self, text: impl Into<String>) {
@@ -131,7 +141,9 @@ impl World {
     }
 
     pub fn network_index_of(&mut self, machine_id: u32, kind: LineType) -> Option<usize> {
-        self.layout().net_of_machine[kind as usize].get(&machine_id).copied()
+        self.layout().net_of_machine[kind as usize]
+            .get(&machine_id)
+            .copied()
     }
 
     pub fn network_of(&mut self, machine_id: u32, kind: LineType) -> Option<NetworkInfo> {
@@ -152,7 +164,10 @@ impl World {
         let layout = self.layout();
         let idx = layout.net_of_cell[LineType::ComputeLine as usize][layout.cell(x, y)];
         if idx >= 0 {
-            return self.networks(LineType::ComputeLine).get(idx as usize).cloned();
+            return self
+                .networks(LineType::ComputeLine)
+                .get(idx as usize)
+                .cloned();
         }
         let id = self.id_at(x, y, Layer::Building)?;
         let m = self.state.machine(id)?;
@@ -171,7 +186,9 @@ impl World {
     /// Speed multiplier: the lowest supply ratio (0..1) among the networks the machine needs,
     /// times what bought upgrades add for its type.
     pub fn speed_of(&mut self, id: u32) -> f64 {
-        let Some(ty) = self.state.machine(id).map(|m| m.ty) else { return 1.0 };
+        let Some(ty) = self.state.machine(id).map(|m| m.ty) else {
+            return 1.0;
+        };
         let mut speed: f64 = 1.0;
         if needs_power(ty.into()) {
             speed = speed.min(self.ratio_of(id, LineType::PowerLine).unwrap_or(0.0));
@@ -190,7 +207,10 @@ impl World {
         let mut models = self.state.unlocked_models.clone();
         // Stable sort, newest first, as the TypeScript sim did.
         models.sort_by_key(|m| std::cmp::Reverse(model_order(m)));
-        models.into_iter().next().unwrap_or_else(|| "1.0".to_string())
+        models
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "1.0".to_string())
     }
 
     /// Count an item into or out of a machine, for throughput rates.
@@ -205,7 +225,11 @@ impl World {
 
     /// Work on one machine with the rest of the world at hand. The machine is out of the entity map
     /// while `f` runs, so `f` must not look it up by id or change the layout.
-    pub fn with_machine<R>(&mut self, id: u32, f: impl FnOnce(&mut World, &mut MachineEntity) -> R) -> Option<R> {
+    pub fn with_machine<R>(
+        &mut self,
+        id: u32,
+        f: impl FnOnce(&mut World, &mut MachineEntity) -> R,
+    ) -> Option<R> {
         let mut e = self.state.entities.remove(&id)?;
         let r = match &mut e {
             Entity::Machine(m) => Some(f(self, m)),
@@ -216,7 +240,12 @@ impl World {
     }
 
     pub fn new_item(&mut self, kind: ItemKind) -> Item {
-        *self.state.stats.produced.entry(kind.key().to_string()).or_insert(0) += 1;
+        *self
+            .state
+            .stats
+            .produced
+            .entry(kind.key().to_string())
+            .or_insert(0) += 1;
         let id = self.state.next_id;
         self.state.next_id += 1;
         Item::new(id, kind)

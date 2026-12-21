@@ -3,7 +3,10 @@
 //! of the tick already did, so it runs last in stage 5 and changes nothing the machines read.
 
 use crate::cash::charges;
-use crate::config::{milestone, remark_voice, Narration, RemarkTrigger, CASH, HISTORY, REMARKS, TICKS_PER_SECOND, VALUATION};
+use crate::config::{
+    CASH, HISTORY, Narration, REMARKS, RemarkTrigger, TICKS_PER_SECOND, VALUATION, milestone,
+    remark_voice,
+};
 use crate::entities::is_agent;
 use crate::tutorial::narrate_once;
 use crate::types::{Benchmark, CompanyState, GameState, History, LineType, RoundStart};
@@ -29,7 +32,12 @@ pub fn new_company(state: &GameState) -> CompanyState {
         rounds_seen: state.milestones_reached.len(),
         models_seen: state.unlocked_models.len(),
         energy: 0.0,
-        history: History { start: state.tick, every: HISTORY.sample_ticks, shipped: vec![], valuation: vec![] },
+        history: History {
+            start: state.tick,
+            every: HISTORY.sample_ticks,
+            shipped: vec![],
+            valuation: vec![],
+        },
         round_start: round_start(state, 0.0),
         benchmarks: vec![],
     }
@@ -84,7 +92,9 @@ pub fn update_company(w: &mut World) {
         if paying {
             st.company.cash += st.company.valuation * CASH.raise_share;
         }
-        let round = milestone(index).map(|m| m.round.to_string()).unwrap_or_else(|| format!("Round {index}"));
+        let round = milestone(index)
+            .map(|m| m.round.to_string())
+            .unwrap_or_else(|| format!("Round {index}"));
         record_benchmark(st, round);
     }
 
@@ -102,9 +112,21 @@ fn record_benchmark(st: &mut GameState, round: String) {
     c.benchmarks.push(Benchmark {
         round,
         seconds,
-        features_per_minute: if seconds > 0.0 { (shipped * 60.0) / seconds } else { 0.0 },
-        energy_per_feature: if shipped > 0.0 { (now.energy - from.energy) / shipped } else { 0.0 },
-        defect_rate: if code > 0.0 { (now.defective as f64 - from.defective as f64) / code } else { 0.0 },
+        features_per_minute: if seconds > 0.0 {
+            (shipped * 60.0) / seconds
+        } else {
+            0.0
+        },
+        energy_per_feature: if shipped > 0.0 {
+            (now.energy - from.energy) / shipped
+        } else {
+            0.0
+        },
+        defect_rate: if code > 0.0 {
+            (now.defective as f64 - from.defective as f64) / code
+        } else {
+            0.0
+        },
     });
     c.round_start = now;
 }
@@ -139,7 +161,11 @@ fn measure(w: &mut World, t: &RemarkTrigger) -> f64 {
         RemarkTrigger::Trashed { .. } => st.stats.trashed as f64,
         RemarkTrigger::Agents { .. } => {
             let layout = w.layout();
-            layout.machines.iter().filter(|id| is_agent(w.state.machine(**id).unwrap().ty.into())).count() as f64
+            layout
+                .machines
+                .iter()
+                .filter(|id| is_agent(w.state.machine(**id).unwrap().ty.into()))
+                .count() as f64
         }
     }
 }
@@ -156,7 +182,15 @@ fn check_remarks(w: &mut World) {
             continue;
         }
         if measure(w, &r.trigger) >= r.trigger.at_least() {
-            narrate_once(w, &key, |w| w.narrate(Narration { voice, text: r.text }, EventLevel::Info));
+            narrate_once(w, &key, |w| {
+                w.narrate(
+                    Narration {
+                        voice,
+                        text: r.text,
+                    },
+                    EventLevel::Info,
+                )
+            });
         }
     }
 }

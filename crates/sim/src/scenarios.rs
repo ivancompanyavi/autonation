@@ -32,14 +32,24 @@ fn line(ty: LineType, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<Action> {
     let mut out = vec![];
     for y in y0.min(y1)..=y0.max(y1) {
         for x in x0.min(x1)..=x0.max(x1) {
-            out.push(Action::new(ActionKind::Place { ty: ty.into(), x, y, dir: None, model: None }));
+            out.push(Action::new(ActionKind::Place {
+                ty: ty.into(),
+                x,
+                y,
+                dir: None,
+                model: None,
+                tier: None,
+            }));
         }
     }
     out
 }
 
 fn belts(cells: &[(i32, i32, Dir)]) -> Vec<Action> {
-    cells.iter().map(|&(x, y, dir)| Action::place(EntityType::Belt, x, y, dir)).collect()
+    cells
+        .iter()
+        .map(|&(x, y, dir)| Action::place(EntityType::Belt, x, y, dir))
+        .collect()
 }
 
 #[derive(Clone, Debug, Default)]
@@ -106,10 +116,20 @@ pub fn basic_line_actions(opts: &BasicLineOptions) -> Vec<Action> {
     a.push(place(M::Server, l.server, E));
     a.extend(line(LineType::ComputeLine, 13, 8, 17, 8));
     a.extend(belts(&[(12, 9, E), (13, 9, E)]));
-    a.push(place_model(M::Coder, l.coder, E, opts.coder_model.as_deref().unwrap_or("1.0")));
+    a.push(place_model(
+        M::Coder,
+        l.coder,
+        E,
+        opts.coder_model.as_deref().unwrap_or("1.0"),
+    ));
     a.extend(belts(&[(15, 9, E)]));
     if opts.reviewer.unwrap_or(true) {
-        a.push(place_model(M::Reviewer, l.reviewer, E, opts.reviewer_model.as_deref().unwrap_or("1.0")));
+        a.push(place_model(
+            M::Reviewer,
+            l.reviewer,
+            E,
+            opts.reviewer_model.as_deref().unwrap_or("1.0"),
+        ));
         // Rejects leave by the reviewer's reject port (south when facing east).
         a.extend(belts(&[(16, 10, S), (16, 11, S)]));
         a.push(place(M::Trash, l.trash, S));
@@ -172,11 +192,27 @@ pub fn garage_line_actions(opts: &GarageLineOptions) -> Vec<Action> {
     let g = &GARAGE_LINE;
     let mut a = vec![place(M::University, g.university, E)];
     // Juniors: the university's lower port feeds the office along row 4.
-    a.extend(belts(&[(2, 4, E), (3, 4, E), (4, 4, E), (5, 4, E), (6, 4, E), (7, 4, E)]));
+    a.extend(belts(&[
+        (2, 4, E),
+        (3, 4, E),
+        (4, 4, E),
+        (5, 4, E),
+        (6, 4, E),
+        (7, 4, E),
+    ]));
     a.push(place(M::Office, g.office, E));
     // User stories come into the office's south port.
     a.push(place(M::ProductOwner, g.product_owner, E));
-    a.extend(belts(&[(2, 6, E), (3, 6, E), (4, 6, E), (5, 6, E), (6, 6, E), (7, 6, E), (8, 6, N), (8, 5, N)]));
+    a.extend(belts(&[
+        (2, 6, E),
+        (3, 6, E),
+        (4, 6, E),
+        (5, 6, E),
+        (6, 6, E),
+        (7, 6, E),
+        (8, 6, N),
+        (8, 5, N),
+    ]));
     // Code: east into the assembler, then Ship it.
     a.extend(belts(&[(9, 4, E), (10, 4, E)]));
     a.push(place(M::Assembler, g.assembler, E));
@@ -258,11 +294,28 @@ pub fn series_a_line_actions() -> Vec<Action> {
     a.push(place(M::CopilotDesk, l.copilot_desk, E));
     // User stories round into its south port.
     a.push(place(M::ProductOwner, l.product_owner, E));
-    a.extend(belts(&[(2, 8, E), (3, 8, E), (4, 8, E), (5, 8, E), (6, 8, N), (6, 7, N)]));
+    a.extend(belts(&[
+        (2, 8, E),
+        (3, 8, E),
+        (4, 8, E),
+        (5, 8, E),
+        (6, 8, N),
+        (6, 7, N),
+    ]));
     // Bugs into the bug bash's lower input; juniors from the university's upper port into its upper one.
     a.push(place(M::BugBash, l.bug_bash, E));
     a.extend(belts(&[(6, 5, N), (6, 4, N), (6, 3, E), (7, 3, E)]));
-    a.extend(belts(&[(2, 5, N), (2, 4, N), (2, 3, N), (2, 2, E), (3, 2, E), (4, 2, E), (5, 2, E), (6, 2, E), (7, 2, E)]));
+    a.extend(belts(&[
+        (2, 5, N),
+        (2, 4, N),
+        (2, 3, N),
+        (2, 2, E),
+        (3, 2, E),
+        (4, 2, E),
+        (5, 2, E),
+        (6, 2, E),
+        (7, 2, E),
+    ]));
     // Intermediates and coffee into the hackathon.
     a.extend(belts(&[(10, 2, E), (11, 2, E)]));
     a.push(place(M::CoffeeMachine, l.coffee_machine, E));
@@ -271,7 +324,16 @@ pub fn series_a_line_actions() -> Vec<Action> {
     // Seniors down into the senior reviewer's crew port (north).
     a.extend(belts(&[(14, 3, S), (14, 4, S), (14, 5, E), (15, 5, S)]));
     // Code east into the senior reviewer; rejects south to a trash; reviewed code to the assembler and Ship it.
-    a.extend(belts(&[(7, 6, E), (8, 6, E), (9, 6, E), (10, 6, E), (11, 6, E), (12, 6, E), (13, 6, E), (14, 6, E)]));
+    a.extend(belts(&[
+        (7, 6, E),
+        (8, 6, E),
+        (9, 6, E),
+        (10, 6, E),
+        (11, 6, E),
+        (12, 6, E),
+        (13, 6, E),
+        (14, 6, E),
+    ]));
     a.push(place(M::SeniorDesk, l.senior_desk, E));
     a.extend(belts(&[(15, 7, S), (15, 8, S)]));
     a.push(place(M::Trash, l.trash, S));

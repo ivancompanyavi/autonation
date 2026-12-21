@@ -2,7 +2,10 @@
 //! which closes the round. Model training is a separate track (`start_training`).
 
 use crate::cash::{money, pay};
-use crate::config::{milestone, upgrade_def, MilestoneDef, UpgradeDef, UpgradeEffect, BUGS, MILESTONES, UPGRADES};
+use crate::config::{
+    BUGS, ConnectionType, MILESTONES, MilestoneDef, UPGRADES, UpgradeDef, UpgradeEffect, milestone,
+    tiers_of, upgrade_def,
+};
 use crate::types::{GameState, MachineType};
 use crate::world::{EventLevel, World};
 
@@ -23,13 +26,60 @@ fn owned(state: &GameState) -> impl Iterator<Item = &'static UpgradeDef> + '_ {
 pub fn upgrade_speed(state: &GameState, ty: MachineType) -> f64 {
     let mut factor = 1.0;
     for u in owned(state) {
-        if let UpgradeEffect::Speed { building, factor: f } = u.effect {
+        if let UpgradeEffect::Speed {
+            building,
+            factor: f,
+        } = u.effect
+        {
             if building == ty {
                 factor *= f;
             }
         }
     }
     factor
+}
+
+/// How much more bought upgrades make every generator or server of `ty` supply (1 = no boost).
+pub fn upgrade_supply(state: &GameState, ty: MachineType) -> f64 {
+    let mut factor = 1.0;
+    for u in owned(state) {
+        if let UpgradeEffect::Supply {
+            building,
+            factor: f,
+        } = u.effect
+        {
+            if building == ty {
+                factor *= f;
+            }
+        }
+    }
+    factor
+}
+
+/// Whether belts or lines of `tier` can be laid: tier 0 always; a higher tier once an upgrade that
+/// opens it (or a higher one) is bought. A sandbox has every tier, like every other unlock.
+pub fn tier_open(state: &GameState, ty: ConnectionType, tier: usize) -> bool {
+    if tier == 0 {
+        return true;
+    }
+    if tier >= tiers_of(ty).len() {
+        return false;
+    }
+    if !state.campaign {
+        return true;
+    }
+    owned(state).any(
+        |u| matches!(u.effect, UpgradeEffect::Tier { line, tier: t } if line == ty && t >= tier),
+    )
+}
+
+/// The fastest open tier of belts or lines: what the build tool lays and the Upgrade tool raises to.
+pub fn best_tier(state: &GameState, ty: ConnectionType) -> usize {
+    let mut t = 0;
+    while tier_open(state, ty, t + 1) {
+        t += 1;
+    }
+    t
 }
 
 /// Bugs an office stores before it stops.
@@ -53,41 +103,64 @@ pub fn trash_takes_bugs(state: &GameState) -> bool {
 
 /// Whether `u` can be bought now: its round is open and it is not owned yet.
 pub fn upgrade_available(state: &GameState, u: &UpgradeDef) -> bool {
-    (u.requires_milestone == 0 || state.milestone_reached(u.requires_milestone)) && !owns_upgrade(state, u.id)
+    (u.requires_milestone == 0 || state.milestone_reached(u.requires_milestone))
+        && !owns_upgrade(state, u.id)
 }
 
 pub fn buy_upgrade(w: &mut World, id: &str) {
-    let Some(u) = upgrade_def(id) else { return w.warn(format!("Unknown upgrade {id}.")) };
+    let Some(u) = upgrade_def(id) else {
+        return w.warn(format!("Unknown upgrade {id}."));
+    };
     if owns_upgrade(&w.state, id) {
         return w.warn(format!("{} is already bought.", u.name));
     }
     if !upgrade_available(&w.state, u) {
-        return w.warn(format!("{} opens with the {} round.", u.name, round_name(u.requires_milestone)));
+        return w.warn(format!(
+            "{} opens with the {} round.",
+            u.name,
+            round_name(u.requires_milestone)
+        ));
     }
     if !pay(w, u.price, u.name) {
         return;
     }
     w.state.upgrades.push(id.to_string());
     w.invalidate();
-    let price = if w.state.campaign { format!(" for {}", money(u.price)) } else { String::new() };
-    w.emit(EventLevel::Success, format!("{} bought{price}: {}", u.name, u.summary));
+    let price = if w.state.campaign {
+        format!(" for {}", money(u.price))
+    } else {
+        String::new()
+    };
+    w.emit(
+        EventLevel::Success,
+        format!("{} bought{price}: {}", u.name, u.summary),
+    );
 }
 
 /// The next funding round's pitch, or None once every round is closed.
 pub fn next_pitch(state: &GameState) -> Option<&'static MilestoneDef> {
-    MILESTONES.iter().find(|m| !state.milestone_reached(m.index))
+    MILESTONES
+        .iter()
+        .find(|m| !state.milestone_reached(m.index))
 }
 
 /// Whether the pitch's model requirement is met.
 pub fn pitch_model_ready(state: &GameState, m: &MilestoneDef) -> bool {
-    m.requires_model.is_none_or(|model| state.model_unlocked(model))
+    m.requires_model
+        .is_none_or(|model| state.model_unlocked(model))
 }
 
 /// Buy the next round's pitch: it closes the round and unlocks what the round lists.
 pub fn buy_pitch(w: &mut World) {
-    let Some(m) = next_pitch(&w.state) else { return w.warn("Every funding round is closed.") };
+    let Some(m) = next_pitch(&w.state) else {
+        return w.warn("Every funding round is closed.");
+    };
     if !pitch_model_ready(&w.state, m) {
-        return w.warn(format!("{}: train model {} first.", m.name, m.requires_model.unwrap_or("")));
+        return w.warn(format!(
+            "{}: train model {} first.",
+            m.name,
+            m.requires_model.unwrap_or("")
+        ));
     }
     if !pay(w, m.price, m.name) {
         return;
@@ -102,13 +175,22 @@ pub fn close_round(w: &mut World, m: &MilestoneDef) {
     }
     w.state.milestones_reached.push(m.index);
     w.invalidate();
-    let unlocks = if m.unlocks.is_empty() { String::new() } else { format!(" Unlocked: {}.", m.unlocks.join(", ")) };
-    w.emit(EventLevel::Success, format!("{} round closed: {}.{unlocks}", m.round, m.name));
+    let unlocks = if m.unlocks.is_empty() {
+        String::new()
+    } else {
+        format!(" Unlocked: {}.", m.unlocks.join(", "))
+    };
+    w.emit(
+        EventLevel::Success,
+        format!("{} round closed: {}.{unlocks}", m.round, m.name),
+    );
     if let Some(n) = m.narration {
         w.narrate(n, EventLevel::Info);
     }
 }
 
 fn round_name(index: u32) -> String {
-    milestone(index).map(|m| m.round.to_string()).unwrap_or_else(|| format!("milestone {index}"))
+    milestone(index)
+        .map(|m| m.round.to_string())
+        .unwrap_or_else(|| format!("milestone {index}"))
 }

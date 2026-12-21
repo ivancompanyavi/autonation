@@ -2,9 +2,9 @@
 
 use std::collections::HashSet;
 
-use crate::config::{building, PortKind, Sink, BELT_TIERS, FAKE_GREEN_NARRATION};
+use crate::config::{BELT_TIERS, FAKE_GREEN_NARRATION, PortKind, Sink, building};
 use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes};
-use crate::grid::{opposite, DX, DY};
+use crate::grid::{DX, DY, opposite};
 use crate::humans::{accept_crew, crew_takes};
 use crate::layout::Layout;
 use crate::tutorial::narrate_once;
@@ -21,7 +21,7 @@ pub fn stage_belts(w: &mut World, layout: &Layout) {
     }
     for &id in &layout.belts {
         let b = w.state.belt_mut(id).unwrap();
-        let tpc = BELT_TIERS[b.tier].ticks_per_cell;
+        let tpc = BELT_TIERS[b.tier].ticks_per_cell.unwrap();
         if b.item.is_some() && b.progress < tpc {
             b.progress += 1;
         }
@@ -37,7 +37,7 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
         return;
     }
     let b = w.state.belt(id).unwrap();
-    if b.item.is_none() || b.progress < BELT_TIERS[b.tier].ticks_per_cell {
+    if b.item.is_none() || b.progress < BELT_TIERS[b.tier].ticks_per_cell.unwrap() {
         return;
     }
     let (bx, by, bdir) = (b.x, b.y, b.dir);
@@ -70,10 +70,9 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
         }
         Some(Entity::Machine(_)) => {
             // Only a belt on the outside cell of an input port, pointing into it, delivers.
-            let delivers = layout
-                .ports(tid)
-                .iter()
-                .any(|p| p.kind == PortKind::In && p.ox == bx && p.oy == by && bdir == opposite(p.side));
+            let delivers = layout.ports(tid).iter().any(|p| {
+                p.kind == PortKind::In && p.ox == bx && p.oy == by && bdir == opposite(p.side)
+            });
             if !delivers {
                 return;
             }
@@ -129,7 +128,9 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
                 "Assembler jammed on a defective code block. Clear the jam."
             });
             if item.fake_green {
-                narrate_once(w, "fake-green", |w| w.narrate(FAKE_GREEN_NARRATION, EventLevel::Info));
+                narrate_once(w, "fake-green", |w| {
+                    w.narrate(FAKE_GREEN_NARRATION, EventLevel::Info)
+                });
             }
         }
         return false;
@@ -154,8 +155,13 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
 
 /// Campaign games, from the milestone in `requires_review_from` on: code blocks must be validated first.
 fn needs_review(w: &World, m: &MachineEntity, item: &Item) -> bool {
-    let Some(from) = building(m.ty).requires_review_from else { return false };
-    w.state.campaign && item.kind == ItemKind::Code && !item.validated && w.state.milestone_reached(from)
+    let Some(from) = building(m.ty).requires_review_from else {
+        return false;
+    };
+    w.state.campaign
+        && item.kind == ItemKind::Code
+        && !item.validated
+        && w.state.milestone_reached(from)
 }
 
 pub fn ship(w: &mut World) {

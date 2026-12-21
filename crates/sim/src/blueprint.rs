@@ -9,8 +9,8 @@
 use serde::Serialize;
 
 use crate::config::{
-    piece, AgentStats, PieceType, PlacedPiece, BLUEPRINT_HEIGHT, BLUEPRINT_TUNING as T, BLUEPRINT_WIDTH, DEFAULT_BLUEPRINT,
-    MILESTONES, PIECES,
+    AgentStats, BLUEPRINT_HEIGHT, BLUEPRINT_TUNING as T, BLUEPRINT_WIDTH, DEFAULT_BLUEPRINT,
+    MILESTONES, PIECES, PieceType, PlacedPiece, piece,
 };
 use crate::grid::js_round;
 use crate::types::{BlueprintSource, GameState, ModelBlueprint};
@@ -40,7 +40,11 @@ pub struct BlueprintEffect {
     pub power: f64,
 }
 
-const NEUTRAL: BlueprintEffect = BlueprintEffect { cycle: 1.0, compute: 1.0, power: 0.0 };
+const NEUTRAL: BlueprintEffect = BlueprintEffect {
+    cycle: 1.0,
+    compute: 1.0,
+    power: 0.0,
+};
 
 pub fn in_blueprint(x: i32, y: i32) -> bool {
     x >= 0 && y >= 0 && x < BLUEPRINT_WIDTH && y < BLUEPRINT_HEIGHT
@@ -52,7 +56,9 @@ fn touching(a: &PlacedPiece, b: &PlacedPiece) -> bool {
 
 /// For each piece (not cable), by index into `pieces`, the cable links it sits beside.
 fn cable_links(pieces: &[PlacedPiece]) -> Vec<(usize, Vec<usize>)> {
-    let cables: Vec<usize> = (0..pieces.len()).filter(|&i| pieces[i].piece == PieceType::Cable).collect();
+    let cables: Vec<usize> = (0..pieces.len())
+        .filter(|&i| pieces[i].piece == PieceType::Cable)
+        .collect();
     let mut link: Vec<Option<usize>> = vec![None; pieces.len()];
     let mut next = 0;
     for &c in &cables {
@@ -99,7 +105,13 @@ pub fn check_blueprint(pieces: &[PlacedPiece]) -> BlueprintCheck {
     // `parts` are indices into `links` (non-cable pieces, in placement order).
     let parts: Vec<usize> = (0..links.len()).collect();
     let kind = |p: usize| pieces[links[p].0].piece;
-    let of = |t: PieceType| parts.iter().copied().filter(|&p| kind(p) == t).collect::<Vec<_>>();
+    let of = |t: PieceType| {
+        parts
+            .iter()
+            .copied()
+            .filter(|&p| kind(p) == t)
+            .collect::<Vec<_>>()
+    };
     for (t, def) in PIECES {
         if def.required && of(*t).is_empty() {
             errors.push(format!("Needs a {}.", def.name.to_lowercase()));
@@ -123,7 +135,11 @@ pub fn check_blueprint(pieces: &[PlacedPiece]) -> BlueprintCheck {
     }
     let cabled = |a: PieceType, b: PieceType| {
         parts.iter().any(|&p| {
-            kind(p) == a && group[p] && parts.iter().any(|&q| kind(q) == b && group[q] && linked(p, q))
+            kind(p) == a
+                && group[p]
+                && parts
+                    .iter()
+                    .any(|&q| kind(q) == b && group[q] && linked(p, q))
         })
     };
 
@@ -132,7 +148,8 @@ pub fn check_blueprint(pieces: &[PlacedPiece]) -> BlueprintCheck {
             errors.push("Cable the tokenizer to a prefill.".into());
         }
         if !cabled(PieceType::Decode, PieceType::Prefill) {
-            errors.push("Cable the decode loop to a prefill that is cabled to the tokenizer.".into());
+            errors
+                .push("Cable the decode loop to a prefill that is cabled to the tokenizer.".into());
         }
         if !cabled(PieceType::Sampler, PieceType::Decode) {
             errors.push("Cable the sampler to the decode loop.".into());
@@ -141,20 +158,33 @@ pub fn check_blueprint(pieces: &[PlacedPiece]) -> BlueprintCheck {
 
     for &p in &parts {
         if !group[p] && kind(p) != PieceType::Tokenizer {
-            notes.push(format!("{} isn't cabled to the rest, so it does nothing.", piece(kind(p)).name));
+            notes.push(format!(
+                "{} isn't cabled to the rest, so it does nothing.",
+                piece(kind(p)).name
+            ));
         }
     }
-    let touch_unlinked = parts
-        .iter()
-        .any(|&p| parts.iter().any(|&q| touching(&pieces[links[p].0], &pieces[links[q].0]) && !linked(p, q)));
+    let touch_unlinked = parts.iter().any(|&p| {
+        parts
+            .iter()
+            .any(|&q| touching(&pieces[links[p].0], &pieces[links[q].0]) && !linked(p, q))
+    });
     if touch_unlinked {
-        notes.push("Pieces that only touch each other are not connected: run a cable beside both.".into());
+        notes.push(
+            "Pieces that only touch each other are not connected: run a cable beside both.".into(),
+        );
     }
     let kv_cache = cabled(PieceType::KvCache, PieceType::Decode);
     let draft_model = cabled(PieceType::DraftModel, PieceType::Decode);
-    for (t, on) in [(PieceType::KvCache, kv_cache), (PieceType::DraftModel, draft_model)] {
+    for (t, on) in [
+        (PieceType::KvCache, kv_cache),
+        (PieceType::DraftModel, draft_model),
+    ] {
         if !on && of(t).iter().any(|&p| group[p]) {
-            notes.push(format!("{} must be cabled to the decode loop to help.", piece(t).name));
+            notes.push(format!(
+                "{} must be cabled to the decode loop to help.",
+                piece(t).name
+            ));
         }
     }
     let prefill_lanes = of(PieceType::Prefill).iter().filter(|&&p| group[p]).count();
@@ -164,7 +194,14 @@ pub fn check_blueprint(pieces: &[PlacedPiece]) -> BlueprintCheck {
             unique.push(n);
         }
     }
-    BlueprintCheck { valid: errors.is_empty(), errors, notes: unique, prefill_lanes, kv_cache, draft_model }
+    BlueprintCheck {
+        valid: errors.is_empty(),
+        errors,
+        notes: unique,
+        prefill_lanes,
+        kv_cache,
+        draft_model,
+    }
 }
 
 /// What a working layout does to an agent's numbers.
@@ -174,17 +211,29 @@ pub fn blueprint_effect(pieces: &[PlacedPiece]) -> BlueprintEffect {
         return NEUTRAL;
     }
     let lanes = c.prefill_lanes.max(1) as f64;
-    let decode = (if c.kv_cache { T.kv_cache_decode } else { 1.0 }) * (if c.draft_model { T.draft_model_decode } else { 1.0 });
+    let decode = (if c.kv_cache { T.kv_cache_decode } else { 1.0 })
+        * (if c.draft_model {
+            T.draft_model_decode
+        } else {
+            1.0
+        });
     BlueprintEffect {
         cycle: T.prefill_share / lanes + T.decode_share * decode,
-        compute: (1.0 + T.extra_prefill_compute * (lanes - 1.0)) * (if c.draft_model { 1.0 + T.draft_model_compute } else { 1.0 }),
+        compute: (1.0 + T.extra_prefill_compute * (lanes - 1.0))
+            * (if c.draft_model {
+                1.0 + T.draft_model_compute
+            } else {
+                1.0
+            }),
         power: if c.kv_cache { T.kv_cache_power } else { 0.0 },
     }
 }
 
 /// The blueprint agents of `model` run: the applied one, or the default.
 pub fn applied_blueprint(src: BlueprintSource, model: &str) -> Vec<PlacedPiece> {
-    src.and_then(|b| b.get(model)).map(|bp| bp.applied.clone()).unwrap_or_else(|| DEFAULT_BLUEPRINT.to_vec())
+    src.and_then(|b| b.get(model))
+        .map(|bp| bp.applied.clone())
+        .unwrap_or_else(|| DEFAULT_BLUEPRINT.to_vec())
 }
 
 /// The draft the player is editing for `model`.
@@ -205,7 +254,9 @@ pub fn with_blueprint(stats: AgentStats, effect: BlueprintEffect) -> AgentStats 
 }
 
 pub fn model_designer_unlocked(state: &GameState) -> bool {
-    MILESTONES.iter().any(|m| m.unlocks_model_designer && state.milestone_reached(m.index))
+    MILESTONES
+        .iter()
+        .any(|m| m.unlocks_model_designer && state.milestone_reached(m.index))
 }
 
 /// The editable record for `model`, created on first edit from what agents run now.
@@ -213,7 +264,10 @@ pub fn editable_blueprint<'a>(state: &'a mut GameState, model: &str) -> &'a mut 
     let bp = state
         .blueprints
         .entry(model.to_string())
-        .or_insert_with(|| ModelBlueprint { applied: DEFAULT_BLUEPRINT.to_vec(), draft: None });
+        .or_insert_with(|| ModelBlueprint {
+            applied: DEFAULT_BLUEPRINT.to_vec(),
+            draft: None,
+        });
     if bp.draft.is_none() {
         bp.draft = Some(bp.applied.clone());
     }

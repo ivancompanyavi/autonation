@@ -15,6 +15,7 @@ import {
   basicLine,
   benchmarks,
   bigFactory,
+  connectionTiers,
   cashView,
   companyView,
   currentRound,
@@ -98,7 +99,9 @@ function views(sim: Sim) {
     availableResearch: sim.availableResearch(),
     buildable: sim.buildableTypes(),
     undoDepth: sim.undoDepth(),
+    tiers: (['belt', 'powerLine', 'computeLine'] as const).map((t) => connectionTiers(sim, t)),
     buildingTypes: ALL_TYPES.map((t) => describeBuildingType(t, '1.0', sim.state)),
+    tierTypes: (['belt', 'powerLine', 'computeLine'] as const).flatMap((t) => [1, 2, 5].map((tier) => describeBuildingType(t, '1.0', sim.state, tier))),
   };
 }
 
@@ -231,6 +234,39 @@ test('golden fixtures', () => {
     q({ kind: 'undo' }),
     q({ kind: 'undo' }),
     run(500),
+    snap,
+  ]);
+  // Belt and line tiers: laying faster tiers, the Upgrade tool, supply boosts, campaign gates.
+  record('tiers', { kind: 'basicLine', opts: { seed: 8 } }, [
+    run(300),
+    q({ kind: 'upgrade', x: 17, y: 9 }),
+    q({ kind: 'upgrade', x: 18, y: 9 }),
+    q({ kind: 'upgrade', x: 10, y: 8 }),
+    q({ kind: 'upgrade', x: 15, y: 8 }),
+    q({ kind: 'upgrade', x: 15, y: 8 }),
+    q({ kind: 'upgrade', x: 40, y: 40 }),
+    q({ kind: 'place', type: 'belt', x: 30, y: 30, dir: 1, tier: 2 }),
+    q({ kind: 'place', type: 'belt', x: 31, y: 30, dir: 1, tier: 3 }),
+    q({ kind: 'place', type: 'powerLine', x: 30, y: 31, tier: 1 }),
+    q({ kind: 'place', type: 'computeLine', x: 30, y: 31, tier: 2 }),
+    q({ kind: 'upgrade', x: 30, y: 31 }),
+    q({ kind: 'pitch' }),
+    q({ kind: 'pitch' }),
+    q({ kind: 'buy', upgrade: 'overclocked-servers' }),
+    q({ kind: 'buy', upgrade: 'turbo-generators' }),
+    q({ kind: 'buy', upgrade: 'data-pipeline' }),
+    q({ kind: 'move', x0: 14, y0: 9, x1: 17, y1: 12, dx: 0, dy: 3 }),
+    run(800),
+    snap,
+    run(800),
+    snap,
+  ]);
+  record('campaign-tiers', { kind: 'create', seed: 4, campaign: true }, [
+    q({ kind: 'place', type: 'belt', x: 3, y: 3, dir: 1, tier: 1 }),
+    q({ kind: 'place', type: 'belt', x: 3, y: 4, dir: 1 }),
+    q({ kind: 'upgrade', x: 3, y: 4 }),
+    q({ kind: 'buy', upgrade: 'fast-belts' }),
+    { apply: true },
     snap,
   ]);
   void SERIES_A_LINE;

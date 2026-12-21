@@ -2,7 +2,7 @@
 //! are items, made by universities and used up by offices. Human jobs (senior reviewer, labelling
 //! desk, approver) take developers as a crew. Each job is a ladder a building climbs in place.
 
-use crate::config::{building, DeveloperKind, LadderStep, HUMANS, HUMAN_NAMES, LADDERS};
+use crate::config::{DeveloperKind, HUMAN_NAMES, HUMANS, LADDERS, LadderStep, building};
 use crate::entities::crew_of_m;
 use crate::types::{GameState, Item, MachineEntity, MachineType};
 use crate::world::World;
@@ -33,11 +33,19 @@ pub fn accept_crew(m: &mut MachineEntity, item: Item) -> bool {
 /// Before a cycle: a crewed building whose developer is used up takes the next one. Returns
 /// whether someone is at work (always true for buildings with no crew).
 pub fn staff_cycle(m: &mut MachineEntity) -> bool {
-    let Some(crew) = crew_of_m(m) else { return true };
+    let Some(crew) = crew_of_m(m) else {
+        return true;
+    };
     if m.shift.unwrap_or(0) > 0 {
         return true;
     }
-    let next = m.crew.as_mut().and_then(|c| if c.is_empty() { None } else { Some(c.remove(0)) });
+    let next = m.crew.as_mut().and_then(|c| {
+        if c.is_empty() {
+            None
+        } else {
+            Some(c.remove(0))
+        }
+    });
     if next.is_none() {
         return false;
     }
@@ -54,7 +62,9 @@ pub fn end_shift(m: &mut MachineEntity) {
 
 /// Whether a crewed building has nobody at work and nobody waiting.
 pub fn unstaffed(m: &MachineEntity) -> bool {
-    crew_of_m(m).is_some() && m.shift.unwrap_or(0) == 0 && m.crew.as_ref().is_none_or(|c| c.is_empty())
+    crew_of_m(m).is_some()
+        && m.shift.unwrap_or(0) == 0
+        && m.crew.as_ref().is_none_or(|c| c.is_empty())
 }
 
 /// Chance that a human approver catches a defect the agent made or missed: the faster the agent, the less they look.
@@ -70,7 +80,12 @@ pub fn record_work(state: &mut GameState, human_share: f64) {
 
 /// How much of a block made by `m` counts as human work.
 pub fn human_share_of(m: &MachineEntity) -> f64 {
-    building(m.ty).human_share.unwrap_or(0.0) + if m.approver { HUMANS.approver_share } else { 0.0 }
+    building(m.ty).human_share.unwrap_or(0.0)
+        + if m.approver {
+            HUMANS.approver_share
+        } else {
+            0.0
+        }
 }
 
 // ------------------------------------------------------------------ the ladder
@@ -84,7 +99,10 @@ pub struct LadderPosition {
 /// Where a machine stands on a job ladder, if it is on one.
 pub fn ladder_position(ty: MachineType, approver: bool) -> Option<LadderPosition> {
     for ladder in LADDERS {
-        if let Some(index) = ladder.iter().position(|s| s.ty == ty && s.approver == approver) {
+        if let Some(index) = ladder
+            .iter()
+            .position(|s| s.ty == ty && s.approver == approver)
+        {
             return Some(LadderPosition { ladder, index });
         }
     }
@@ -94,7 +112,10 @@ pub fn ladder_position(ty: MachineType, approver: bool) -> Option<LadderPosition
 /// Turn machine `id` into a ladder step in place: same id, place and person; new job.
 pub fn become_step(w: &mut World, id: u32, step: &LadderStep) {
     let newest = w.newest_model();
-    let m = w.state.machine_mut(id).expect("a machine climbs the ladder");
+    let m = w
+        .state
+        .machine_mut(id)
+        .expect("a machine climbs the ladder");
     m.ty = step.ty;
     m.approver = step.approver;
     let agent = building(step.ty).agent.is_some();

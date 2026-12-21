@@ -1,9 +1,10 @@
 //! Stage 2: each power and compute network's supply, demand and ratio for this tick.
 
-use crate::config::{building, research, Unit};
+use crate::config::{Unit, building, research};
 use crate::entities::{compute_demand, power_demand};
 use crate::layout::{Layout, NetDef};
-use crate::types::{src, Entity, LineType};
+use crate::types::{Entity, LineType, src};
+use crate::upgrades::upgrade_supply;
 use crate::world::{NetworkInfo, World};
 
 use super::generation::is_burner;
@@ -19,26 +20,38 @@ pub fn stage_networks(w: &mut World, layout: &Layout) {
             for id in &n.machines {
                 let m = state.machine(*id).expect("network machines exist");
                 if is_burner(m.ty) && m.burn > 0.0 {
-                    supply += building(m.ty).supplies.unwrap().amount;
+                    supply += building(m.ty).supplies.unwrap().amount * upgrade_supply(state, m.ty);
                 }
                 demand += power_demand(m, src(state));
             }
             net_info(LineType::PowerLine, index, n, supply, demand)
         })
         .collect();
-    let training_net = if state.training.is_some() { training_network_index(w, layout) } else { -1 };
+    let training_net = if state.training.is_some() {
+        training_network_index(w, layout)
+    } else {
+        -1
+    };
     let state = &w.state;
     let training_demand = state
         .training
         .as_ref()
-        .map(|t| research(&t.research).expect("training a known research").compute_demand)
+        .map(|t| {
+            research(&t.research)
+                .expect("training a known research")
+                .compute_demand
+        })
         .unwrap_or(0.0);
     let compute: Vec<NetworkInfo> = layout.networks[LineType::ComputeLine as usize]
         .iter()
         .enumerate()
         .map(|(index, n)| {
             let mut supply = 0.0;
-            let mut demand = if index as i32 == training_net { training_demand } else { 0.0 };
+            let mut demand = if index as i32 == training_net {
+                training_demand
+            } else {
+                0.0
+            };
             for id in &n.machines {
                 let m = state.machine(*id).expect("network machines exist");
                 if let Some(s) = building(m.ty).supplies.filter(|s| s.unit == Unit::TokS) {
@@ -47,7 +60,7 @@ pub fn stage_networks(w: &mut World, layout: &Layout) {
                         .get(&m.id)
                         .map(|&i| power[i].ratio)
                         .unwrap_or(0.0);
-                    supply += s.amount * p_ratio;
+                    supply += s.amount * upgrade_supply(state, m.ty) * p_ratio;
                 }
                 demand += compute_demand(m, src(state));
             }
@@ -59,12 +72,26 @@ pub fn stage_networks(w: &mut World, layout: &Layout) {
 
 fn net_info(kind: LineType, index: usize, n: &NetDef, supply: f64, demand: f64) -> NetworkInfo {
     let usable = supply.min(n.capacity);
-    let ratio = if demand <= 0.0 { 1.0 } else { (usable / demand).min(1.0) };
-    NetworkInfo { kind, index, supply, demand, capacity: n.capacity, ratio, machines: n.machines.clone() }
+    let ratio = if demand <= 0.0 {
+        1.0
+    } else {
+        (usable / demand).min(1.0)
+    };
+    NetworkInfo {
+        kind,
+        index,
+        supply,
+        demand,
+        capacity: n.capacity,
+        ratio,
+        machines: n.machines.clone(),
+    }
 }
 
 pub fn training_network_index(w: &World, layout: &Layout) -> i32 {
-    let Some(t) = w.state.training.as_ref() else { return -1 };
+    let Some(t) = w.state.training.as_ref() else {
+        return -1;
+    };
     if !w.in_bounds(t.x, t.y) {
         return -1;
     }
@@ -75,8 +102,14 @@ pub fn training_network_index(w: &World, layout: &Layout) -> i32 {
     }
     let id = layout.building[c];
     if let Some(Entity::Machine(m)) = w.state.entities.get(&id) {
-        if building(m.ty).supplies.is_some_and(|s| s.unit == Unit::TokS) {
-            return layout.net_of_machine[LineType::ComputeLine as usize].get(&m.id).map(|&i| i as i32).unwrap_or(-1);
+        if building(m.ty)
+            .supplies
+            .is_some_and(|s| s.unit == Unit::TokS)
+        {
+            return layout.net_of_machine[LineType::ComputeLine as usize]
+                .get(&m.id)
+                .map(|&i| i as i32)
+                .unwrap_or(-1);
         }
     }
     -1

@@ -1,12 +1,14 @@
 //! Stage 4: agents, data mines and assemblers run their cycles and push items out of their ports.
 
-use crate::config::{building, developer, get_model, PortKind, DeveloperKind};
-use crate::entities::{cycle_ticks, has_inputs, is_extractor, slot_per_cycle, slot_takes, slots_of};
+use crate::config::{DeveloperKind, PortKind, building, developer, get_model};
+use crate::entities::{
+    cycle_ticks, has_inputs, is_extractor, slot_per_cycle, slot_takes, slots_of,
+};
 use crate::grid::opposite;
 use crate::humans::{approver_catch_chance, end_shift, human_share_of, record_work, staff_cycle};
 use crate::layout::Layout;
 use crate::rng::next_random;
-use crate::types::{src, Entity, Item, ItemKind, MachineEntity, MachineType};
+use crate::types::{Entity, Item, ItemKind, MachineEntity, MachineType, src};
 use crate::upgrades::bug_storage;
 use crate::world::{FlowDir, World};
 
@@ -19,7 +21,10 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
             let block = code_block(w, m.model.as_deref().expect("coders run a model"));
             record_work(&mut w.state, human_share_of(m));
             // A human approver sends a defective block back, if they look closely enough: the cycle is wasted.
-            if block.defective && m.approver && next_random(&mut w.state) < approver_catch_chance(cycle_ticks(m, src(&w.state))) {
+            if block.defective
+                && m.approver
+                && next_random(&mut w.state) < approver_catch_chance(cycle_ticks(m, src(&w.state)))
+            {
                 w.state.stats.rejected += 1;
                 return vec![];
             }
@@ -33,7 +38,10 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
             if reviewer_rejects(m.model.as_deref().unwrap(), &block) || approver_catches {
                 return reject(w, m, block);
             }
-            vec![Item { validated: true, ..block }]
+            vec![Item {
+                validated: true,
+                ..block
+            }]
         }
         // Preference data: each pair a human ranks pushes the training run forward.
         MachineType::LabelDesk => {
@@ -51,7 +59,10 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
             if block.defective {
                 return reject(w, m, block);
             }
-            vec![Item { validated: true, ..block }]
+            vec![Item {
+                validated: true,
+                ..block
+            }]
         }
         _ => vec![w.new_item(building(m.ty).output.expect("producers have an output"))],
     }
@@ -66,9 +77,16 @@ fn reject(w: &mut World, m: &mut MachineEntity, block: Item) -> Vec<Item> {
 /// An office spends one developer and one user story: the developer writes code blocks by their
 /// level, and each block may also make a bug, which leaves by the bug port.
 fn write_code(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
-    let dev = consumed.iter().find_map(|i| DeveloperKind::of(i.kind)).unwrap_or(DeveloperKind::Junior);
+    let dev = consumed
+        .iter()
+        .find_map(|i| DeveloperKind::of(i.kind))
+        .unwrap_or(DeveloperKind::Junior);
     let level = developer(dev);
-    let n = level.blocks * building(m.ty).writes_code.map(|c| c.blocks_factor).unwrap_or(1.0);
+    let n = level.blocks
+        * building(m.ty)
+            .writes_code
+            .map(|c| c.blocks_factor)
+            .unwrap_or(1.0);
     let mut blocks = vec![];
     let mut i = 0.0;
     while i < n {
@@ -201,7 +219,14 @@ fn take_inputs(m: &mut MachineEntity) -> Vec<Item> {
 }
 
 /// Move finished items onto empty belts at ports of `kind`, round-robin, never onto a belt pointing back in.
-pub fn push_out(w: &mut World, m: &mut MachineEntity, items: &mut Vec<Item>, kind: PortKind, layout: &Layout, key: Option<&str>) {
+pub fn push_out(
+    w: &mut World,
+    m: &mut MachineEntity,
+    items: &mut Vec<Item>,
+    kind: PortKind,
+    layout: &Layout,
+    key: Option<&str>,
+) {
     if items.is_empty() {
         return;
     }
@@ -230,7 +255,9 @@ pub fn push_out(w: &mut World, m: &mut MachineEntity, items: &mut Vec<Item>, kin
             continue;
         }
         let item = items.remove(0);
-        let flow_key = key.map(str::to_string).unwrap_or_else(|| item.kind.key().to_string());
+        let flow_key = key
+            .map(str::to_string)
+            .unwrap_or_else(|| item.kind.key().to_string());
         b.item = Some(item);
         b.progress = 0;
         World::count(m, FlowDir::Out, &flow_key, 1);

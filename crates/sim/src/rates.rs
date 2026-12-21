@@ -6,8 +6,12 @@ use std::collections::{HashMap, VecDeque};
 use indexmap::IndexMap;
 use serde::Serialize;
 
-use crate::config::{building, developer, BELT_TIERS, BUILDINGS, TICKS_PER_MINUTE, TICKS_PER_SECOND};
-use crate::entities::{crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of};
+use crate::config::{
+    BELT_TIERS, BUILDINGS, TICKS_PER_MINUTE, TICKS_PER_SECOND, building, developer,
+};
+use crate::entities::{
+    crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of,
+};
 use crate::types::{BlueprintSource, Entity, GameState, LineType, MachineEntity, MachineType};
 use crate::world::World;
 
@@ -39,9 +43,17 @@ struct Snapshot {
 
 fn counts_of(e: &Entity) -> Option<Counts> {
     match e {
-        Entity::Belt(b) => Some((IndexMap::new(), IndexMap::from([("item".to_string(), b.passed.unwrap_or(0))]))),
+        Entity::Belt(b) => Some((
+            IndexMap::new(),
+            IndexMap::from([("item".to_string(), b.passed.unwrap_or(0))]),
+        )),
         Entity::Line(_) => None,
-        Entity::Machine(m) => Some(m.flow.as_ref().map(|f| (f.inp.clone(), f.out.clone())).unwrap_or_default()),
+        Entity::Machine(m) => Some(
+            m.flow
+                .as_ref()
+                .map(|f| (f.inp.clone(), f.out.clone()))
+                .unwrap_or_default(),
+        ),
     }
 }
 
@@ -61,7 +73,11 @@ impl Default for FlowRates {
 
 impl FlowRates {
     pub fn new(window_ticks: u64, sample_every: u64) -> FlowRates {
-        FlowRates { window_ticks, sample_every, snaps: VecDeque::new() }
+        FlowRates {
+            window_ticks,
+            sample_every,
+            snaps: VecDeque::new(),
+        }
     }
 
     /// Forget every snapshot (e.g. when a different game is loaded).
@@ -82,7 +98,11 @@ impl FlowRates {
         if self.snaps.back().is_some_and(|s| s.tick == tick) {
             return;
         }
-        let counts = state.entities.values().filter_map(|e| counts_of(e).map(|c| (e.id(), c))).collect();
+        let counts = state
+            .entities
+            .values()
+            .filter_map(|e| counts_of(e).map(|c| (e.id(), c)))
+            .collect();
         self.snaps.push_back(Snapshot { tick, counts });
         while self.snaps.len() > 1 && tick - self.snaps[0].tick > self.window_ticks {
             self.snaps.pop_front();
@@ -111,7 +131,11 @@ impl FlowRates {
             }
             out
         };
-        Some(Rates { inp: per_min(&now.0, &then.0), out: per_min(&now.1, &then.1), seconds: dt / TICKS_PER_SECOND as f64 })
+        Some(Rates {
+            inp: per_min(&now.0, &then.0),
+            out: per_min(&now.1, &then.1),
+            seconds: dt / TICKS_PER_SECOND as f64,
+        })
     }
 }
 
@@ -124,7 +148,10 @@ pub fn max_rates(e: &Entity, src: BlueprintSource) -> Option<MaxRates> {
     match e {
         Entity::Belt(b) => Some(MaxRates {
             inp: PerMinute::new(),
-            out: PerMinute::from([("item".to_string(), per(BELT_TIERS[b.tier].ticks_per_cell as f64, 1.0))]),
+            out: PerMinute::from([(
+                "item".to_string(),
+                per(BELT_TIERS[b.tier].ticks_per_cell.unwrap() as f64, 1.0),
+            )]),
         }),
         Entity::Line(_) => None,
         Entity::Machine(m) => machine_max_rates(m, src),
@@ -139,7 +166,10 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
     let def = building(m.ty);
     let mut takes = PerMinute::new();
     for slot in slots_of(m.ty) {
-        takes.insert(slot.kind.key().to_string(), per(cycle, slot_per_cycle(m, slot)));
+        takes.insert(
+            slot.kind.key().to_string(),
+            per(cycle, slot_per_cycle(m, slot)),
+        );
     }
     // A human job uses up one developer every `cycles` cycles.
     if let Some(crew) = crew_of_m(m) {
@@ -155,7 +185,10 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
     } else if let Some(out) = def.output {
         makes.insert(out.key().to_string(), per(cycle, 1.0));
     }
-    Some(MaxRates { inp: takes, out: makes })
+    Some(MaxRates {
+        inp: takes,
+        out: makes,
+    })
 }
 
 // ------------------------------------------------------------------ slowest link
@@ -197,7 +230,9 @@ fn units_per_feature(machines: &[&MachineEntity], src: BlueprintSource) -> Index
         changed = false;
         for (i, def) in BUILDINGS.iter().enumerate() {
             let ty = MachineType::ALL[i];
-            let Some(output) = def.output.map(|o| o.key()) else { continue };
+            let Some(output) = def.output.map(|o| o.key()) else {
+                continue;
+            };
             if !units.contains_key(output) {
                 continue;
             }
@@ -233,15 +268,23 @@ fn units_per_feature(machines: &[&MachineEntity], src: BlueprintSource) -> Index
 /// The production chain from raw data to Ship it, one entry per machine type, and the one that caps
 /// how many features per minute the line can ship.
 pub fn slowest_link(w: &mut World) -> SlowestLink {
-    let ids: Vec<u32> = w.state.entities.values().filter_map(|e| e.as_machine().map(|m| m.id)).collect();
+    let ids: Vec<u32> = w
+        .state
+        .entities
+        .values()
+        .filter_map(|e| e.as_machine().map(|m| m.id))
+        .collect();
     let units = {
-        let machines: Vec<&MachineEntity> = ids.iter().map(|id| w.state.machine(*id).unwrap()).collect();
+        let machines: Vec<&MachineEntity> =
+            ids.iter().map(|id| w.state.machine(*id).unwrap()).collect();
         units_per_feature(&machines, Some(&w.state.blueprints))
     };
     let mut by_type: IndexMap<MachineType, LinkView> = IndexMap::new();
     for id in ids {
         let m = w.state.machine(id).unwrap();
-        let Some(r) = machine_max_rates(m, Some(&w.state.blueprints)) else { continue };
+        let Some(r) = machine_max_rates(m, Some(&w.state.blueprints)) else {
+            continue;
+        };
         let ty = m.ty;
         let def = building(ty);
         // A machine's place in the chain is what it makes, or for a checker like the reviewer, what it takes.
@@ -250,9 +293,17 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
             (_, Some(i)) if units.contains_key(i.kind.key()) => i.kind.key(),
             _ => continue,
         };
-        let per_min = if def.output.map(|o| o.key()) == Some(kind) { r.out.get(kind) } else { r.inp.get(kind) };
+        let per_min = if def.output.map(|o| o.key()) == Some(kind) {
+            r.out.get(kind)
+        } else {
+            r.inp.get(kind)
+        };
         let per_min = per_min.copied().unwrap_or(0.0);
-        let speed = if w.state.machine(id).is_some() { w.speed_of(id) } else { 1.0 };
+        let speed = if w.state.machine(id).is_some() {
+            w.speed_of(id)
+        } else {
+            1.0
+        };
         let mut link = by_type.get(&ty).cloned().unwrap_or(LinkView {
             ty,
             name: def.name,
@@ -263,15 +314,31 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
         link.count += 1;
         link.features_per_minute += (per_min * speed) / units[kind];
         if speed < 1.0 && link.limited_by.is_none() {
-            let power = if needs_power(ty.into()) { w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0) } else { 1.0 };
-            let compute = if needs_compute(ty.into()) { w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0) } else { 1.0 };
-            link.limited_by = Some(if power <= compute { Limit::Power } else { Limit::Compute });
+            let power = if needs_power(ty.into()) {
+                w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0)
+            } else {
+                1.0
+            };
+            let compute = if needs_compute(ty.into()) {
+                w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0)
+            } else {
+                1.0
+            };
+            link.limited_by = Some(if power <= compute {
+                Limit::Power
+            } else {
+                Limit::Compute
+            });
         }
         by_type.insert(ty, link);
     }
     let mut links: Vec<LinkView> = by_type.into_values().collect();
     // Stable sort, highest first, like Array.prototype.sort.
-    links.sort_by(|a, b| b.features_per_minute.partial_cmp(&a.features_per_minute).unwrap_or(std::cmp::Ordering::Equal));
+    links.sort_by(|a, b| {
+        b.features_per_minute
+            .partial_cmp(&a.features_per_minute)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let slowest = links.last().cloned();
     SlowestLink { links, slowest }
 }

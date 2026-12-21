@@ -1,8 +1,12 @@
 //! Player actions other than move and undo: build, remove, rotate, models, training, clearing jams.
 
-use crate::blueprint::{check_blueprint, editable_blueprint, in_blueprint, model_designer_unlocked};
-use crate::cash::{pay, pay_to_build, refund};
-use crate::config::{milestone, model_order, piece, research, PieceType, PortKind, MODELS};
+use crate::blueprint::{
+    check_blueprint, editable_blueprint, in_blueprint, model_designer_unlocked,
+};
+use crate::cash::{pay, pay_to_build, price_of, refund};
+use crate::config::{
+    ConnectionType, MODELS, PieceType, PortKind, milestone, model_order, piece, research, tiers_of,
+};
 use crate::entities::{is_agent, size_of};
 use crate::grid::{opposite, rotate_cw};
 use crate::humans::{become_step, human_name, ladder_position};
@@ -10,18 +14,35 @@ use crate::moves::do_move;
 use crate::ports::ports_of;
 use crate::tutorial::{is_unlocked, skip_tutorial};
 use crate::types::{
-    Action, ActionKind, BeltEntity, BeltTag, Dir, Entity, EntityType, Layer, LineEntity, MachineEntity, RemoveLayer,
-    TrainingRun,
+    Action, ActionKind, BeltEntity, BeltTag, Dir, Entity, EntityType, Layer, LineEntity,
+    MachineEntity, RemoveLayer, TrainingRun,
 };
-use crate::upgrades::{buy_pitch, buy_upgrade};
+use crate::upgrades::{best_tier, buy_pitch, buy_upgrade, tier_open};
 use crate::world::{EventLevel, World};
 
 pub fn apply_action(w: &mut World, a: &Action) {
     match &a.kind {
-        ActionKind::Place { ty, x, y, dir, model } => place(w, *ty, *x, *y, dir.unwrap_or(1), model.as_deref()),
+        ActionKind::Place {
+            ty,
+            x,
+            y,
+            dir,
+            model,
+            tier,
+        } => place(
+            w,
+            *ty,
+            *x,
+            *y,
+            dir.unwrap_or(1),
+            model.as_deref(),
+            tier.unwrap_or(0),
+        ),
         ActionKind::Remove { x, y, layer } => remove(w, *x, *y, *layer),
         ActionKind::Rotate { x, y } => {
-            let Some(id) = w.id_at(*x, *y, Layer::Building) else { return w.warn("Nothing to rotate there.") };
+            let Some(id) = w.id_at(*x, *y, Layer::Building) else {
+                return w.warn("Nothing to rotate there.");
+            };
             let e = w.state.entities.get_mut(&id).unwrap();
             e.set_dir(rotate_cw(e.dir()));
             w.invalidate();
@@ -38,17 +59,47 @@ pub fn apply_action(w: &mut World, a: &Action) {
         }
         ActionKind::Upgrade { x, y } => {
             let id = w.id_at(*x, *y, Layer::Building);
+            if let Some(bid) = id.filter(|id| w.state.entities[id].ty() == EntityType::Belt) {
+                return raise_tier(w, bid);
+            }
             let Some(id) = id.filter(|id| is_agent(w.state.entities[id].ty())) else {
-                return w.warn("Only agents can be upgraded.");
+                // Every line on the cell (power and compute can share one) rises; warn only if none can.
+                let lines: Vec<u32> = [Layer::ComputeLine, Layer::PowerLine]
+                    .into_iter()
+                    .filter_map(|l| w.id_at(*x, *y, l))
+                    .collect();
+                if lines.is_empty() {
+                    return w.warn("Only agents, belts and lines can be upgraded.");
+                }
+                let raisable: Vec<u32> = lines
+                    .iter()
+                    .copied()
+                    .filter(|l| {
+                        let line = w.state.entities[l].as_line().unwrap();
+                        line.tier < best_tier(&w.state, ConnectionType::of(line.ty.into()).unwrap())
+                    })
+                    .collect();
+                if raisable.is_empty() {
+                    return raise_tier(w, lines[0]);
+                }
+                for l in raisable {
+                    raise_tier(w, l);
+                }
+                return;
             };
             let m = w.state.machine(id).unwrap();
             let current = m.model.clone().unwrap_or_default();
             let ty = m.ty;
             let Some(next) = next_model(w, &current) else {
-                return w.warn(format!("Model {current} is already the smartest model ever created."));
+                return w.warn(format!(
+                    "Model {current} is already the smartest model ever created."
+                ));
             };
             w.state.machine_mut(id).unwrap().model = Some(next.to_string());
-            w.emit(EventLevel::Info, format!("Upgraded {} to model {next}.", ty.key()));
+            w.emit(
+                EventLevel::Info,
+                format!("Upgraded {} to model {next}.", ty.key()),
+            );
         }
         ActionKind::Automate { x, y } => climb(w, *x, *y, 1),
         ActionKind::Rehire { x, y } => climb(w, *x, *y, -1),
@@ -57,13 +108,18 @@ pub fn apply_action(w: &mut World, a: &Action) {
         ActionKind::Pitch => buy_pitch(w),
         ActionKind::ClearJam { x, y } => clear_jam(w, *x, *y),
         ActionKind::Move { .. } => do_move(w, &a.kind),
-        ActionKind::BlueprintPlace { model, piece, x, y } => blueprint_place(w, model, *piece, *x, *y),
+        ActionKind::BlueprintPlace { model, piece, x, y } => {
+            blueprint_place(w, model, *piece, *x, *y)
+        }
         ActionKind::BlueprintRemove { model, x, y } => {
             if !designer_ready(w, model) {
                 return;
             }
             let bp = editable_blueprint(&mut w.state, model);
-            bp.draft.as_mut().unwrap().retain(|p| p.x != *x || p.y != *y);
+            bp.draft
+                .as_mut()
+                .unwrap()
+                .retain(|p| p.x != *x || p.y != *y);
         }
         ActionKind::BlueprintApply { model } => blueprint_apply(w, model),
         ActionKind::SkipTutorial => skip_tutorial(w),
@@ -105,7 +161,13 @@ fn blueprint_place(w: &mut World, model: &str, p: PieceType, x: i32, y: i32) {
         return w.warn("Outside the blueprint.");
     }
     let bp = editable_blueprint(&mut w.state, model);
-    let mut draft: Vec<_> = bp.draft.clone().unwrap().into_iter().filter(|q| q.x != x || q.y != y).collect();
+    let mut draft: Vec<_> = bp
+        .draft
+        .clone()
+        .unwrap()
+        .into_iter()
+        .filter(|q| q.x != x || q.y != y)
+        .collect();
     let same = draft.iter().filter(|q| q.piece == p).count();
     if same >= def.max {
         return w.warn(if p == PieceType::Decode {
@@ -132,7 +194,10 @@ fn blueprint_apply(w: &mut World, model: &str) {
     let draft = bp.draft.clone().unwrap();
     let check = check_blueprint(&draft);
     if !check.valid {
-        return w.warn(format!("Model {model} can't run this blueprint: {}", check.errors[0]));
+        return w.warn(format!(
+            "Model {model} can't run this blueprint: {}",
+            check.errors[0]
+        ));
     }
     bp.applied = draft;
     bp.draft = None;
@@ -146,7 +211,9 @@ fn blueprint_apply(w: &mut World, model: &str) {
 /// down = rehire. Steps unlock with the building they turn into.
 fn climb(w: &mut World, x: i32, y: i32, by: i32) {
     let id = w.id_at(x, y, Layer::Building);
-    let pos = id.and_then(|id| w.state.machine(id)).and_then(|m| ladder_position(m.ty, m.approver));
+    let pos = id
+        .and_then(|id| w.state.machine(id))
+        .and_then(|m| ladder_position(m.ty, m.approver));
     let (Some(id), Some(pos)) = (id, pos) else {
         return w.warn(if by > 0 {
             "Only offices, human jobs and agents can be automated."
@@ -155,7 +222,10 @@ fn climb(w: &mut World, x: i32, y: i32, by: i32) {
         });
     };
     let target = pos.index as i32 + by;
-    let Some(step) = (target >= 0).then(|| pos.ladder.get(target as usize)).flatten() else {
+    let Some(step) = (target >= 0)
+        .then(|| pos.ladder.get(target as usize))
+        .flatten()
+    else {
         return w.warn(if by > 0 {
             "Fully automated already. Nobody left to replace."
         } else {
@@ -180,13 +250,19 @@ fn climb(w: &mut World, x: i32, y: i32, by: i32) {
         }
     }
     become_step(w, id, step);
-    w.emit(EventLevel::Info, step.arrive.replace("{name}", human_name(id)));
+    w.emit(
+        EventLevel::Info,
+        step.arrive.replace("{name}", human_name(id)),
+    );
 }
 
 pub fn next_model(w: &World, current: &str) -> Option<&'static str> {
     let order = model_order(current);
-    let mut ids: Vec<&'static str> =
-        MODELS.iter().map(|m| m.id).filter(|id| w.state.model_unlocked(id) && model_order(id) > order).collect();
+    let mut ids: Vec<&'static str> = MODELS
+        .iter()
+        .map(|m| m.id)
+        .filter(|id| w.state.model_unlocked(id) && model_order(id) > order)
+        .collect();
     ids.sort_by_key(|id| model_order(id));
     ids.first().copied()
 }
@@ -212,10 +288,35 @@ pub fn can_place(w: &mut World, ty: EntityType, x: i32, y: i32) -> Result<(), &'
     Ok(())
 }
 
-pub fn place(w: &mut World, ty: EntityType, x: i32, y: i32, dir: Dir, model: Option<&str>) {
+pub fn place(
+    w: &mut World,
+    ty: EntityType,
+    x: i32,
+    y: i32,
+    dir: Dir,
+    model: Option<&str>,
+    tier: i64,
+) {
     if let Err(reason) = can_place(w, ty, x, y) {
         return w.warn(reason);
     }
+    let tier = match ConnectionType::of(ty) {
+        None => 0,
+        Some(c) => {
+            if tier < 0 || !tier_open(&w.state, c, tier as usize) {
+                let name = if tier < 0 {
+                    None
+                } else {
+                    tiers_of(c).get(tier as usize).map(|t| t.name)
+                };
+                return w.warn(format!(
+                    "{} is not open yet: buy it in Research.",
+                    name.unwrap_or("That tier")
+                ));
+            }
+            tier as usize
+        }
+    };
     let id = w.state.next_id;
     w.state.next_id += 1;
     let mut entity = match ty {
@@ -226,16 +327,26 @@ pub fn place(w: &mut World, ty: EntityType, x: i32, y: i32, dir: Dir, model: Opt
             y,
             dir,
             paid: None,
-            tier: 0,
+            tier,
             item: None,
             progress: 0,
             passed: None,
         }),
-        EntityType::Line(kind) => Entity::Line(LineEntity { id, ty: kind, x, y, dir, paid: None, tier: 0 }),
+        EntityType::Line(kind) => Entity::Line(LineEntity {
+            id,
+            ty: kind,
+            x,
+            y,
+            dir,
+            paid: None,
+            tier,
+        }),
         EntityType::Machine(mt) => {
             let mut agent_model = None;
             if is_agent(ty) {
-                let chosen = model.map(str::to_string).unwrap_or_else(|| w.newest_model());
+                let chosen = model
+                    .map(str::to_string)
+                    .unwrap_or_else(|| w.newest_model());
                 if !w.state.model_unlocked(&chosen) {
                     return w.warn(format!("Model {chosen} is not available yet."));
                 }
@@ -244,11 +355,51 @@ pub fn place(w: &mut World, ty: EntityType, x: i32, y: i32, dir: Dir, model: Opt
             Entity::Machine(MachineEntity::new(id, mt, x, y, dir, agent_model))
         }
     };
-    let Some(paid) = pay_to_build(w, ty) else { return };
+    let Some(paid) = pay_to_build(w, ty, tier) else {
+        return;
+    };
     if paid > 0.0 {
         entity.set_paid(Some(paid));
     }
     w.state.entities.insert(id, entity);
+    w.invalidate();
+}
+
+/// The Upgrade tool on a belt or line: raise it to the fastest open tier, paying the difference in
+/// price (refunds on removal then give back the whole amount paid).
+fn raise_tier(w: &mut World, id: u32) {
+    let e = &w.state.entities[&id];
+    let c = ConnectionType::of(e.ty()).expect("only belts and lines have tiers");
+    let now = match e {
+        Entity::Belt(b) => b.tier,
+        Entity::Line(l) => l.tier,
+        Entity::Machine(_) => unreachable!(),
+    };
+    let tiers = tiers_of(c);
+    let target = best_tier(&w.state, c);
+    if now >= target {
+        return w.warn(match tiers.get(now + 1) {
+            Some(next) => format!(
+                "{}: already the fastest open tier. {}s open in Research.",
+                tiers[now].name, next.name
+            ),
+            None => format!("{}: already the fastest there is.", tiers[now].name),
+        });
+    }
+    let cost = price_of(c.entity_type(), target) - price_of(c.entity_type(), now);
+    if !pay(w, cost, &format!("a {}", tiers[target].name.to_lowercase())) {
+        return;
+    }
+    let campaign = w.state.campaign;
+    let e = w.state.entities.get_mut(&id).unwrap();
+    if campaign {
+        e.set_paid(Some(e.paid().unwrap_or(0.0) + cost));
+    }
+    match e {
+        Entity::Belt(b) => b.tier = target,
+        Entity::Line(l) => l.tier = target,
+        Entity::Machine(_) => {}
+    }
     w.invalidate();
 }
 
@@ -269,7 +420,9 @@ pub fn remove(w: &mut World, x: i32, y: i32, layer: Option<RemoveLayer>) {
 }
 
 pub fn start_training(w: &mut World, research_id: &str, x: i32, y: i32) {
-    let Some(r) = research(research_id) else { return w.warn(format!("Unknown research {research_id}.")) };
+    let Some(r) = research(research_id) else {
+        return w.warn(format!("Unknown research {research_id}."));
+    };
     if w.state.training.is_some() {
         return w.warn("A training run is already in progress.");
     }
@@ -277,7 +430,11 @@ pub fn start_training(w: &mut World, research_id: &str, x: i32, y: i32) {
         return w.warn(format!("{} is already done.", r.name));
     }
     if !w.state.milestone_reached(r.requires_milestone) {
-        return w.warn(format!("{} needs the {} round closed first.", r.name, round_of(r.requires_milestone)));
+        return w.warn(format!(
+            "{} needs the {} round closed first.",
+            r.name,
+            round_of(r.requires_milestone)
+        ));
     }
     if w.compute_network_at(x, y).is_none() {
         return w.warn("Pick a compute line or server to train on.");
@@ -285,16 +442,31 @@ pub fn start_training(w: &mut World, research_id: &str, x: i32, y: i32) {
     if !pay(w, r.price, r.name) {
         return;
     }
-    w.state.training = Some(TrainingRun { research: r.id.to_string(), x, y, progress: 0.0 });
-    w.emit(EventLevel::Info, format!("{} started. Production will slow while the GPUs dream.", r.name));
+    w.state.training = Some(TrainingRun {
+        research: r.id.to_string(),
+        x,
+        y,
+        progress: 0.0,
+    });
+    w.emit(
+        EventLevel::Info,
+        format!(
+            "{} started. Production will slow while the GPUs dream.",
+            r.name
+        ),
+    );
 }
 
 fn round_of(index: u32) -> String {
-    milestone(index).map(|m| m.round.to_string()).unwrap_or_else(|| format!("milestone {index}"))
+    milestone(index)
+        .map(|m| m.round.to_string())
+        .unwrap_or_else(|| format!("milestone {index}"))
 }
 
 pub fn clear_jam(w: &mut World, x: i32, y: i32) {
-    let Some(id) = w.id_at(x, y, Layer::Building) else { return };
+    let Some(id) = w.id_at(x, y, Layer::Building) else {
+        return;
+    };
     let mut belts = vec![];
     match &w.state.entities[&id] {
         Entity::Belt(_) => belts.push(id),

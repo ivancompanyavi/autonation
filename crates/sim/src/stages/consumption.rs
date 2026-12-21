@@ -22,7 +22,11 @@ pub fn stage_consumption(w: &mut World) {
     if let Some(t) = w.state.training.as_ref() {
         let r = research(&t.research).expect("training a known research");
         let idx = w.training_network();
-        let ratio = if idx >= 0 { w.nets[LineType::ComputeLine as usize][idx as usize].ratio } else { 0.0 };
+        let ratio = if idx >= 0 {
+            w.nets[LineType::ComputeLine as usize][idx as usize].ratio
+        } else {
+            0.0
+        };
         let t = w.state.training.as_mut().unwrap();
         t.progress += ratio;
         if t.progress >= r.ticks {
@@ -30,9 +34,18 @@ pub fn stage_consumption(w: &mut World) {
             w.state.completed_research.push(r.id.to_string());
             if !w.state.model_unlocked(r.unlocks_model) {
                 w.state.unlocked_models.push(r.unlocks_model.to_string());
-                w.state.stats.shipped_since.insert(r.unlocks_model.to_string(), 0);
+                w.state
+                    .stats
+                    .shipped_since
+                    .insert(r.unlocks_model.to_string(), 0);
             }
-            w.emit(EventLevel::Success, format!("Model {} is ready: the smartest model ever created.", r.unlocks_model));
+            w.emit(
+                EventLevel::Success,
+                format!(
+                    "Model {} is ready: the smartest model ever created.",
+                    r.unlocks_model
+                ),
+            );
             if let Some(n) = r.narration {
                 w.narrate(n, EventLevel::Info);
             }

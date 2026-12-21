@@ -3,11 +3,13 @@
 
 use crate::blueprint::{applied_blueprint, blueprint_effect, with_blueprint};
 use crate::config::{
-    building, connection, developer, get_model, AgentRole, AgentStats, BuildingDef, CrewDef, DeveloperKind, InputSlot,
-    DEVELOPER_KINDS, HUMANS, INPUT_BUFFER_CYCLES,
+    AgentRole, AgentStats, BuildingDef, CrewDef, DEVELOPER_KINDS, DeveloperKind, HUMANS,
+    INPUT_BUFFER_CYCLES, InputSlot, building, connection, developer, get_model,
 };
 use crate::grid::js_round;
-use crate::types::{BlueprintSource, EntityType, Item, ItemKind, LineType, MachineEntity, MachineType};
+use crate::types::{
+    BlueprintSource, EntityType, Item, ItemKind, LineType, MachineEntity, MachineType,
+};
 
 pub const LINE_TYPES: [LineType; 2] = [LineType::PowerLine, LineType::ComputeLine];
 
@@ -23,7 +25,11 @@ pub fn is_agent(t: EntityType) -> bool {
 pub fn entity_name(t: EntityType) -> &'static str {
     match t {
         EntityType::Machine(m) => building(m).name,
-        other => connection(other).expect("belts and lines have a connection def").name,
+        other => {
+            connection(other)
+                .expect("belts and lines have a connection def")
+                .name
+        }
     }
 }
 
@@ -35,11 +41,13 @@ pub fn size_of(t: EntityType) -> i32 {
 }
 
 pub fn needs_power(t: EntityType) -> bool {
-    t.machine().is_some_and(|m| building(m).power > 0.0 || building(m).agent.is_some())
+    t.machine()
+        .is_some_and(|m| building(m).power > 0.0 || building(m).agent.is_some())
 }
 
 pub fn needs_compute(t: EntityType) -> bool {
-    t.machine().is_some_and(|m| building(m).agent.is_some() || building(m).compute.unwrap_or(0.0) > 0.0)
+    t.machine()
+        .is_some_and(|m| building(m).agent.is_some() || building(m).compute.unwrap_or(0.0) > 0.0)
 }
 
 pub fn is_developer(kind: ItemKind) -> bool {
@@ -52,7 +60,10 @@ pub fn crew_of(ty: MachineType, approver: bool) -> Option<CrewDef> {
     if let Some(crew) = building(ty).crew {
         return Some(crew);
     }
-    approver.then_some(CrewDef { accepts: DEVELOPER_KINDS, cycles: HUMANS.approver_cycles })
+    approver.then_some(CrewDef {
+        accepts: DEVELOPER_KINDS,
+        cycles: HUMANS.approver_cycles,
+    })
 }
 
 pub fn crew_of_m(m: &MachineEntity) -> Option<CrewDef> {
@@ -74,15 +85,22 @@ pub fn is_extractor(t: MachineType) -> bool {
 fn agent_stats(m: &MachineEntity, src: BlueprintSource) -> Option<AgentStats> {
     let role: AgentRole = building(m.ty).agent?;
     let model = m.model.as_deref().expect("agents run a model");
-    Some(with_blueprint(get_model(model).role(role), blueprint_effect(&applied_blueprint(src, model))))
+    Some(with_blueprint(
+        get_model(model).role(role),
+        blueprint_effect(&applied_blueprint(src, model)),
+    ))
 }
 
 pub fn power_demand(m: &MachineEntity, src: BlueprintSource) -> f64 {
-    agent_stats(m, src).map(|s| s.power).unwrap_or(building(m.ty).power)
+    agent_stats(m, src)
+        .map(|s| s.power)
+        .unwrap_or(building(m.ty).power)
 }
 
 pub fn compute_demand(m: &MachineEntity, src: BlueprintSource) -> f64 {
-    agent_stats(m, src).map(|s| s.compute).unwrap_or(building(m.ty).compute.unwrap_or(0.0))
+    agent_stats(m, src)
+        .map(|s| s.compute)
+        .unwrap_or(building(m.ty).compute.unwrap_or(0.0))
 }
 
 /// The developer an office works with: the one in its current cycle, else the next one waiting,
@@ -102,14 +120,18 @@ pub fn cycle_ticks(m: &MachineEntity, src: BlueprintSource) -> f64 {
     if let Some(writes) = def.writes_code {
         return js_round(developer(office_developer(m)).cycle_ticks / writes.speed_factor);
     }
-    agent_stats(m, src).map(|s| s.cycle_ticks).unwrap_or(def.cycle_ticks)
+    agent_stats(m, src)
+        .map(|s| s.cycle_ticks)
+        .unwrap_or(def.cycle_ticks)
 }
 
 /// Every kind of input a building takes, one slot per kind (most buildings have one).
 pub fn slots_of(t: MachineType) -> Vec<&'static InputSlot> {
     let def = building(t);
     match &def.input {
-        Some(first) => std::iter::once(first).chain(def.more_inputs.iter()).collect(),
+        Some(first) => std::iter::once(first)
+            .chain(def.more_inputs.iter())
+            .collect(),
         None => vec![],
     }
 }
@@ -120,20 +142,26 @@ pub fn slot_takes(slot: &InputSlot, kind: ItemKind) -> bool {
 }
 
 fn is_first_slot(t: MachineType, slot: &InputSlot) -> bool {
-    building(t).input.as_ref().is_some_and(|first| std::ptr::eq(first, slot))
+    building(t)
+        .input
+        .as_ref()
+        .is_some_and(|first| std::ptr::eq(first, slot))
 }
 
 /// How many items of `slot` one cycle consumes.
 pub fn slot_per_cycle(m: &MachineEntity, slot: &InputSlot) -> f64 {
     if building(m.ty).agent == Some(AgentRole::Coder) && is_first_slot(m.ty, slot) {
-        return get_model(m.model.as_deref().expect("agents run a model")).coder.data_per_block;
+        return get_model(m.model.as_deref().expect("agents run a model"))
+            .coder
+            .data_per_block;
     }
     slot.per_cycle
 }
 
 /// How many items of `slot` the input buffer holds.
 pub fn slot_capacity(m: &MachineEntity, slot: &InputSlot) -> f64 {
-    slot.buffer.unwrap_or_else(|| slot_per_cycle(m, slot) * INPUT_BUFFER_CYCLES)
+    slot.buffer
+        .unwrap_or_else(|| slot_per_cycle(m, slot) * INPUT_BUFFER_CYCLES)
 }
 
 /// How many input items one cycle consumes, all slots together.
@@ -158,9 +186,10 @@ pub fn accepts_kind(t: MachineType, kind: ItemKind) -> bool {
 
 /// Whether every input slot has what one cycle needs.
 pub fn has_inputs(m: &MachineEntity) -> bool {
-    slots_of(m.ty)
-        .iter()
-        .all(|slot| m.input.iter().filter(|i| slot_takes(slot, i.kind)).count() as f64 >= slot_per_cycle(m, slot))
+    slots_of(m.ty).iter().all(|slot| {
+        m.input.iter().filter(|i| slot_takes(slot, i.kind)).count() as f64
+            >= slot_per_cycle(m, slot)
+    })
 }
 
 /// The slot an item belongs in, if any.

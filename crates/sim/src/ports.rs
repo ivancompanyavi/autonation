@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 
-use crate::config::{building, PortKind};
+use crate::config::{PortKind, building};
 use crate::grid::{DX, DY};
 use crate::types::{Dir, MachineType};
 
@@ -33,7 +33,14 @@ pub fn ports_of(ty: MachineType, mx: i32, my: i32, dir: Dir) -> Vec<Port> {
                 side = (side + 1) % 4;
             }
             let (wx, wy) = (mx + x, my + y);
-            Port { kind: p.kind, x: wx, y: wy, side: side as Dir, ox: wx + DX[side as usize], oy: wy + DY[side as usize] }
+            Port {
+                kind: p.kind,
+                x: wx,
+                y: wy,
+                side: side as Dir,
+                ox: wx + DX[side as usize],
+                oy: wy + DY[side as usize],
+            }
         })
         .collect()
 }
