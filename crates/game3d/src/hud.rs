@@ -8,6 +8,7 @@ use bevy::ui_widgets::{Activate, Button, observe};
 use bevy::window::{CursorGrabMode, CursorOptions};
 
 use crate::input::UiCommands;
+use crate::touch::Pad;
 use crate::look::INK;
 use crate::{GameRes, ParamsRes};
 
@@ -221,6 +222,7 @@ fn update_hud(
     mut cross: Query<&mut Visibility, (With<Crosshair>, Without<ClickToPlay>, Without<ResearchWindow>)>,
     mut play: Query<&mut Visibility, (With<ClickToPlay>, Without<Crosshair>, Without<ResearchWindow>)>,
     mut window: Query<&mut Visibility, (With<ResearchWindow>, Without<Crosshair>, Without<ClickToPlay>)>,
+    mut nodes: Query<(&CardOf, &mut Node)>,
     hotbar: Query<Entity, With<Hotbar>>,
     body: Query<Entity, With<ResearchBody>>,
 ) {
@@ -235,13 +237,24 @@ fn update_hud(
         let warn = *f == Field::Log && h.log.last().is_some_and(|l| l.0);
         c.0 = if warn { WARN } else { INK };
     }
+    // On a touch screen the tutorial moves to the bottom left, out of the buttons' way.
+    for (card, mut node) in &mut nodes {
+        if card.0 == Field::TutorialTitle && g.touch && node.top != Val::Auto {
+            node.top = Val::Auto;
+            node.right = Val::Auto;
+            node.left = px(8);
+            node.bottom = px(86);
+        }
+    }
     for (card, mut v) in &mut cards {
-        let want = if field_text(&h, card.0).is_empty() { Visibility::Hidden } else { Visibility::Inherited };
+        // on a touch screen the buttons stand where the log and the key help would be
+        let crowded = g.touch && matches!(card.0, Field::Log | Field::Help);
+        let want = if crowded || field_text(&h, card.0).is_empty() { Visibility::Hidden } else { Visibility::Inherited };
         if *v != want {
             *v = want;
         }
     }
-    let locked = cursor.grab_mode != CursorGrabMode::None;
+    let locked = cursor.grab_mode != CursorGrabMode::None || g.touch;
     for mut v in &mut cross {
         *v = if h.crosshair { Visibility::Inherited } else { Visibility::Hidden };
     }
@@ -320,14 +333,20 @@ fn update_hud(
     }
 }
 
-/// The wheel scrolls the Research window.
-fn scroll_window(scroll: Res<bevy::input::mouse::AccumulatedMouseScroll>, game: Res<GameRes>, mut body: Query<&mut ScrollPosition, With<ResearchBody>>) {
-    if game.0.panel.is_none() || scroll.delta.y == 0.0 {
+/// The wheel, or a finger dragged on a touch screen, scrolls the Research window.
+fn scroll_window(
+    scroll: Res<bevy::input::mouse::AccumulatedMouseScroll>,
+    pad: Res<Pad>,
+    game: Res<GameRes>,
+    mut body: Query<&mut ScrollPosition, With<ResearchBody>>,
+) {
+    let step = if scroll.unit == bevy::input::mouse::MouseScrollUnit::Line { 40.0 } else { 1.0 };
+    let by = pad.scroll - scroll.delta.y * step;
+    if game.0.panel.is_none() || by == 0.0 {
         return;
     }
-    let step = if scroll.unit == bevy::input::mouse::MouseScrollUnit::Line { 40.0 } else { 1.0 };
     for mut p in &mut body {
-        p.0.y = (p.0.y - scroll.delta.y * step).max(0.0);
+        p.0.y = (p.0.y + by).max(0.0);
     }
 }
 

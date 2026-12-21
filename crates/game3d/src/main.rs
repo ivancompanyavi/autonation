@@ -5,6 +5,7 @@
 mod hud;
 mod input;
 mod look;
+mod touch;
 mod world;
 
 use autonation_client::capture::{self, Params};
@@ -36,7 +37,7 @@ fn main() {
         }))
         .insert_resource(GameRes(game))
         .insert_resource(ParamsRes(params))
-        .add_plugins((look::LookPlugin, input::InputPlugin, world::WorldPlugin, hud::HudPlugin))
+        .add_plugins((look::LookPlugin, input::InputPlugin, world::WorldPlugin, hud::HudPlugin, touch::TouchPlugin))
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))
         .configure_sets(Update, world::DrawSet.after(input::FrameSet))
