@@ -113,7 +113,10 @@ fn a_tap_builds_at_the_crosshair_and_the_buttons_remove_and_undo() {
     stand(&mut g, a.0 as f32 + 0.5, a.1 as f32 + 1.5);
     frame(&mut g, &mut pad, &[]);
     assert!(g.target.entity.is_some(), "aims at the trash");
-    press(&mut g, &mut pad, "Remove");
+    press(&mut g, &mut pad, "Dismantle");
+    assert!(g.dismantling);
+    frame(&mut g, &mut pad, &[t(3, Phase::Start, 520.0, 120.0)]);
+    frame(&mut g, &mut pad, &[t(3, Phase::End, 520.0, 120.0)]);
     frame(&mut g, &mut pad, &[]);
     assert!(g.sim.entity_at(a.0, a.1, Layer::Building).is_none(), "removed");
     press(&mut g, &mut pad, "Undo");
@@ -211,4 +214,27 @@ fn a_tap_on_a_slow_phone_is_still_a_tap_but_a_long_press_is_not() {
         f(&mut pad, 0.02, &[]);
     }
     assert!(!f(&mut pad, 0.02, &[t(2, Phase::End, 500.0, 150.0)]).tap, "held for 0.6 s");
+}
+
+#[test]
+fn the_menu_button_opens_the_build_menu_and_a_tap_opens_a_machine() {
+    let mut g = Game::new(Start::Sandbox(3));
+    let mut pad = TouchPad::default();
+    stand(&mut g, 30.5, 30.5);
+    press(&mut g, &mut pad, "Menu");
+    assert_eq!(g.panel, Some(Panel::Build));
+    press(&mut g, &mut pad, "Close");
+    assert_eq!(g.panel, None);
+
+    let slot = g.hotbar().iter().position(|s| *s == Some(EntityType::Machine(MachineType::Trash))).unwrap();
+    while g.slot() != slot {
+        press(&mut g, &mut pad, "Next");
+    }
+    press(&mut g, &mut pad, "Build");
+    press(&mut g, &mut pad, "Hand");
+    frame(&mut g, &mut pad, &[]);
+    assert!(g.target.entity.is_some(), "aims at the trash");
+    frame(&mut g, &mut pad, &[t(3, Phase::Start, 520.0, 120.0)]);
+    frame(&mut g, &mut pad, &[t(3, Phase::End, 520.0, 120.0)]);
+    assert_eq!(g.panel, Some(Panel::Machine(g.target.entity.unwrap())));
 }

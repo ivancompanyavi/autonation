@@ -6,12 +6,14 @@ use autonation_sim::cash::money;
 use autonation_sim::config::BELT_TIERS;
 use autonation_sim::entities::entity_name;
 use autonation_sim::inspect::{
-    StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round, describe_machine, js_num, line_capacity,
+    StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round, describe_machine, dismantle_view, js_num, line_capacity,
     machine_status, rate, research_view, tutorial_view, workforce,
 };
 use autonation_sim::{Entity, EventLevel};
 
+use crate::build_menu::{BuildMenu, build_menu};
 use crate::game::{Command, Game, Panel, Start, View};
+use crate::machine_panel::{MachinePanel, machine_panel};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
@@ -53,6 +55,10 @@ pub struct Hud {
     pub notice: Option<String>,
     /// the Research window, when open
     pub research: Option<Vec<Section>>,
+    /// the build menu, when open
+    pub build_menu: Option<BuildMenu>,
+    /// the panel of one machine, when open
+    pub machine: Option<MachinePanel>,
     pub crosshair: bool,
 }
 
@@ -61,7 +67,7 @@ fn secs(ticks: u64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn pct(x: f64) -> String {
+pub(crate) fn pct(x: f64) -> String {
     format!("{}%", (x * 100.0).round())
 }
 
@@ -83,8 +89,11 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
         .map(|e| (e.level == EventLevel::Warn, format!("[{}] {}", secs(e.tick), e.text)))
         .collect();
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
-    if g.panel == Some(Panel::Research) {
-        h.research = Some(research(g));
+    match g.panel {
+        Some(Panel::Research) => h.research = Some(research(g)),
+        Some(Panel::Build) => h.build_menu = Some(build_menu(g)),
+        Some(Panel::Machine(id)) => h.machine = machine_panel(g, id),
+        None => {}
     }
     h.help = if g.touch { touch_help(g) } else { key_help(g) };
     h
@@ -93,15 +102,18 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
 fn touch_help(g: &Game) -> String {
     match (g.view, g.panel) {
         (_, Some(_)) => "Tap a button  |  drag to scroll  |  Close".into(),
-        (View::Walk, None) => "Left thumb: move  |  right: drag to look, tap to use\nBuild: tap, or hold and look to lay belts and lines\nNext / Prev: hotbar  Hand: empty hand  Map: from above".into(),
+        (View::Walk, None) => "Left thumb: move  |  right: drag to look, tap to use\nBuild: tap, or hold and look to lay belts and lines\nMenu: everything you can build  Next / Prev: hotbar  Hand: empty hand  Map: from above".into(),
         (View::Overhead, None) => "Map: left thumb pans, drag up or down to zoom  |  Walk: back on foot".into(),
     }
 }
 
 fn key_help(g: &Game) -> String {
     match (g.view, g.panel) {
-        (_, Some(_)) => "Click a button  |  Tab or Esc closes".into(),
-        (View::Walk, None) => "WASD walk  Shift run  Space jump  |  1-9, 0 or wheel: hotbar  Q: empty hand  R rotate\nleft click build (hold to lay belts and lines)  right click remove  Z undo\nU upgrade  T automate  Y rehire  J clear jam  |  Tab research  P pause  - + speed  M map  K save  L load".into(),
+        // the menu says how to use it itself
+        (_, Some(Panel::Build)) => String::new(),
+        (_, Some(Panel::Machine(_))) => "Click a button  |  E or Esc closes".into(),
+        (_, Some(Panel::Research)) => "Click a button  |  Tab or Esc closes".into(),
+        (View::Walk, None) => "WASD walk  Shift run  Space jump  |  Q build menu  1-0 or wheel: hotbar  F dismantle  E open a machine\nleft click build (hold to lay belts and lines)  right click puts the tool away  R rotate  Z undo\nU upgrade  T automate  Y rehire  J clear jam  |  Tab research  P pause  - + speed  M map  K save  L load".into(),
         (View::Overhead, None) => "Map view: WASD pan  Q/E rotate  wheel zoom  |  M back on foot  Tab research".into(),
     }
 }
@@ -151,14 +163,14 @@ fn hotbar(g: &mut Game, h: &mut Hud) {
             };
             Slot {
                 key: match i {
-                    0 => "Q".into(),
                     1..=9 => i.to_string(),
                     10 => "0".into(),
                     _ => String::new(),
                 },
-                name: s.map(entity_name).unwrap_or("Hand").to_string(),
+                name: s.map(entity_name).unwrap_or(if i == 0 { "Hand" } else { "" }).to_string(),
                 price,
-                selected: i == slot,
+                // something in hand that is on no slot leaves the whole bar unselected
+                selected: i == slot && *s == g.hand && !g.dismantling,
             }
         })
         .collect();
@@ -171,9 +183,17 @@ fn target(g: &mut Game, h: &mut Hud) {
     if let (Some(ty), Some(_)) = (g.hand, g.target.anchor) {
         let price = g.hand_price().map(|p| format!(" for {}", money(p))).unwrap_or_default();
         h.target = match &g.target.blocked {
-            Some(why) => format!("Can't build a {} here: {why}", entity_name(ty)),
+            Some(why) => format!("Can't build a {} here. {why}", entity_name(ty)),
             None => format!("Click to build a {}{price}  (R rotates)", entity_name(ty)),
         };
+    }
+    if g.dismantling {
+        h.target = dismantle_text(g);
+    }
+    // an open window says it all
+    if g.panel.is_some() {
+        h.target.clear();
+        return;
     }
     let Some(id) = g.target.entity else { return };
     let Some(e) = g.sim.state().entities.get(&id).cloned() else { return };
@@ -233,13 +253,30 @@ fn target(g: &mut Game, h: &mut Hud) {
                     lines.push("Jammed: J clears it".into());
                 }
             }
-            lines.push("U upgrade  T automate  Y rehire  R rotate (empty hand)".into());
+            lines.push(if g.touch { "Tap with an empty hand to open it" } else { "E opens it" }.into());
         }
     }
     if h.target.is_empty() {
         h.target = name.clone();
     }
     h.inspector = Some((name, lines));
+}
+
+fn dismantle_text(g: &mut Game) -> String {
+    let Some(v) = g.target.entity.and_then(|id| dismantle_view(g.sim.world(), id)) else {
+        return "Dismantle: point at what to remove".into();
+    };
+    let mut s = format!("Dismantle {}", v.name);
+    if let Some(r) = v.refund {
+        s += &format!(": {} back", money(r));
+    }
+    if v.items_lost > 0 {
+        s += &format!(" ({} inside {} lost)", v.items_lost, if v.items_lost == 1 { "is" } else { "are" });
+    }
+    if g.stacked() > 1 {
+        s += if g.touch { "  |  Rotate: the other thing on this cell" } else { "  |  R: the other thing on this cell" };
+    }
+    s
 }
 
 fn tutorial(g: &mut Game, h: &mut Hud) {

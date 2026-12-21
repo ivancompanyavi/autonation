@@ -19,8 +19,8 @@ const col = (i) => W - 12 - r - i * (s + gap);
 const row = (i) => H - 70 - 12 - r - i * (s + gap);
 const small = s * 0.8;
 const topAt = (i) => [W - 12 - small / 2 - i * (small + gap), 70 + small / 2];
-const THUMB = { Build: [0, 0], Remove: [1, 0], Jump: [0, 1], Rotate: [1, 1], Next: [0, 2], Prev: [1, 2] };
-const TOP = { Research: 0, Close: 0, Map: 1, Walk: 1, Hand: 2, Undo: 3, Upgrade: 4, Automate: 5, Rehire: 6, 'Clear jam': 7 };
+const THUMB = { Build: [0, 0], Dismantle: [1, 0], Jump: [0, 1], Rotate: [1, 1], Next: [0, 2], Prev: [1, 2] };
+const TOP = { Research: 0, Close: 0, Map: 1, Walk: 1, Menu: 2, Hand: 3, Undo: 4, Upgrade: 5, Automate: 6, Rehire: 7, 'Clear jam': 8 };
 const where = (name) => (name in THUMB ? [col(THUMB[name][0]), row(THUMB[name][1])] : topAt(TOP[name]));
 
 (async () => {
@@ -36,7 +36,7 @@ const where = (name) => (name in THUMB ? [col(THUMB[name][0]), row(THUMB[name][1
   await page.waitForFunction(() => document.querySelector('#bevy').width > 300, null, { timeout: 120000 });
   await page.waitForTimeout(8000);
   let n = 0;
-  const shot = async (name) => { await page.screenshot({ path: path.join(out, `${String(n++).padStart(2, '0')}-${name}.png`) }); };
+  const shot = async (name) => { await page.screenshot({ timeout: 120000, path: path.join(out, `${String(n++).padStart(2, '0')}-${name}.png`) }); };
   const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
   const wait = (ms) => page.waitForTimeout(ms);
   const tap = async (x, y) => { await touch('touchStart', [[x, y]]); await wait(120); await touch('touchEnd', [[x, y]]); await wait(400); };
@@ -79,6 +79,12 @@ const where = (name) => (name in THUMB ? [col(THUMB[name][0]), row(THUMB[name][1
   await drag([420, 300], [420, 120], 6);
   await wait(800);
   await shot('research-scrolled');
+  await press('Close');
+  await wait(1200);
+  // The build menu, by touch.
+  await press('Menu');
+  await wait(2000);
+  await shot('build-menu');
   await press('Close');
   await wait(1200);
   // Map view and back.

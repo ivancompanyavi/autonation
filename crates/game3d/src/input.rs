@@ -1,7 +1,7 @@
 //! Turns keys, the mouse and HUD clicks into one `Input` per frame and runs the game's frame.
 //! Which key does what lives here; what it does lives in `autonation_client`.
 
-use autonation_client::{Command, Game, Input, Panel, Storage, View};
+use autonation_client::{Command, Game, Input, Storage, View};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions};
@@ -44,7 +44,8 @@ const KEYS: [(KeyCode, Command); 17] = [
     (KeyCode::KeyP, Command::Pause),
 ];
 
-const MORE_KEYS: [(KeyCode, Command); 7] = [
+const MORE_KEYS: [(KeyCode, Command); 8] = [
+    (KeyCode::KeyF, Command::ToggleDismantle),
     (KeyCode::Tab, Command::ToggleResearch),
     (KeyCode::Minus, Command::Slower),
     (KeyCode::Equal, Command::Faster),
@@ -106,8 +107,13 @@ fn run_frame(
                 commands.push(c.clone());
             }
         }
-        if keys.just_pressed(KeyCode::KeyQ) && g.view == View::Walk {
-            commands.push(Command::Slot(0));
+        // Q and E turn the map view, so they do this only on foot.
+        if g.view == View::Walk {
+            for (k, c) in [(KeyCode::KeyQ, Command::ToggleBuildMenu), (KeyCode::KeyE, Command::Interact)] {
+                if keys.just_pressed(k) {
+                    commands.push(c);
+                }
+            }
         }
     }
 
@@ -166,8 +172,14 @@ fn run_frame(
     };
     pad.pad.apply(&tf, g.view, open, &mut input);
     g.frame(&input, &mut *store);
-    if g.panel == Some(Panel::Research) && cursor.grab_mode != CursorGrabMode::None {
+    if g.panel.is_some() && cursor.grab_mode != CursorGrabMode::None {
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;
+    }
+    // Closing a window hands the mouse back to the game, so the next click builds. Not after Esc:
+    // that key means "let go of the mouse" in a browser.
+    if open && g.panel.is_none() && g.view == View::Walk && !touch && !keys.just_pressed(KeyCode::Escape) {
+        cursor.grab_mode = CursorGrabMode::Locked;
+        cursor.visible = false;
     }
 }
