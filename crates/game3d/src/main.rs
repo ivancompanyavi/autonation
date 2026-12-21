@@ -56,13 +56,39 @@ fn main() {
     app.run();
 }
 
-/// `size=1920x1080`, or a window that fits most screens.
+/// `size=1920x1080`, or a window that fits most screens. On the web it starts at the size of the page:
+/// anything bigger first draws a few frames at that size, which on a phone takes most of its memory.
 fn window_size() -> WindowResolution {
     let asked = lookup("size").and_then(|s| {
         let (w, h) = s.split_once('x')?;
         Some(WindowResolution::new(w.parse().ok()?, h.parse().ok()?))
     });
-    asked.unwrap_or(WindowResolution::new(1280, 720))
+    asked.or_else(page_size).unwrap_or(WindowResolution::new(1280, 720))
+}
+
+/// The page's size in its own pixels: Bevy multiplies the starting size by the pixel ratio itself.
+#[cfg(target_arch = "wasm32")]
+fn page_size() -> Option<WindowResolution> {
+    let page = web_sys::window()?;
+    let (w, h) = (page.inner_width().ok()?.as_f64()?, page.inner_height().ok()?.as_f64()?);
+    Some(WindowResolution::new(w.max(1.0) as u32, h.max(1.0) as u32))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn page_size() -> Option<WindowResolution> {
+    None
+}
+
+/// A phone: its browser reloads the page, over and over, when the game takes too much memory. Phones
+/// pack three real pixels into each page pixel; computers and most tablets have two at most.
+#[cfg(target_arch = "wasm32")]
+pub fn on_a_phone() -> bool {
+    web_sys::window().is_some_and(|w| w.device_pixel_ratio() > 2.0)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn on_a_phone() -> bool {
+    false
 }
 
 #[derive(Component)]
