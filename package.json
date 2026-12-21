@@ -2,8 +2,12 @@
   "name": "autonation",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/sim", "packages/game"],
+  "workspaces": [
+    "packages/sim",
+    "packages/game"
+  ],
   "scripts": {
+    "build:wasm": "bash tools/build-sim-wasm.sh",
     "dev": "npm run dev -w @autonation/game",
     "build": "npm run build -w @autonation/game",
     "test": "npm test -w @autonation/sim",

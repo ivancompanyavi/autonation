@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { initSim } from '@autonation/sim';
 import '@fontsource/caveat/400.css';
 import '@fontsource/caveat/700.css';
 import '@fontsource/patrick-hand/400.css';
@@ -6,6 +7,9 @@ import { Controller } from './controller';
 import { watchLayout } from './layout';
 import { GameScene } from './scene';
 import { mountUI } from './ui';
+
+// Every game rule runs in the Rust sim, compiled to WebAssembly: load it first.
+await initSim();
 
 // Set the layout first, so the panels mount into the right one.
 watchLayout();

@@ -1,6 +1,8 @@
-//! Golden trace: the TypeScript sim's states, events and views at checkpoints of scripted games
-//! (tests/golden/*.json, written before the TypeScript sim was retired). The Rust sim must
-//! reproduce every one of them, number for number.
+//! Golden trace: states, events and views at checkpoints of scripted games (tests/golden/*.json).
+//! They were first written by the TypeScript sim before it was retired, so the port reproduced it
+//! number for number. Now they guard against unintended changes: after a deliberate rule or
+//! balance change, rewrite them with `UPDATE_GOLDEN=1 cargo test -p autonation-sim --test golden`
+//! and review the diff.
 
 use std::fs;
 use std::path::Path;
@@ -179,7 +181,9 @@ fn check(name: &str) {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden")
         .join(format!("{name}.json"));
-    let fixture: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    let mut fixture: Value = serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let update = std::env::var_os("UPDATE_GOLDEN").is_some();
+    let mut written = vec![];
     let mut sim = start(&fixture["start"]);
     let mut snapshots = fixture["snapshots"].as_array().unwrap().iter();
     let mut events = vec![];
@@ -195,6 +199,16 @@ fn check(name: &str) {
         } else {
             let want = snapshots.next().unwrap();
             let tick = sim.state().tick;
+            if update {
+                written.push(json!({
+                    "tick": tick,
+                    "state": serde_json::to_value(sim.state()).unwrap(),
+                    "events": serde_json::to_value(&events).unwrap(),
+                    "views": views(&mut sim),
+                }));
+                events.clear();
+                continue;
+            }
             let mut problems = vec![];
             diff(
                 "state",
@@ -216,6 +230,10 @@ fn check(name: &str) {
             );
             events.clear();
         }
+    }
+    if update {
+        fixture["snapshots"] = Value::Array(written);
+        fs::write(&path, serde_json::to_string(&fixture).unwrap()).unwrap();
     }
 }
 

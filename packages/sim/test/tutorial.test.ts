@@ -15,7 +15,7 @@ import {
   type MachineEntity,
   type SimEvent,
 } from '../src/index';
-import { newTutorial } from '../src/tutorial';
+import { newTutorial } from '../src/index';
 
 const run = (sim: Sim, ticks: number): SimEvent[] => sim.run(ticks);
 const narrations = (events: SimEvent[]) => events.filter((e) => e.speaker);

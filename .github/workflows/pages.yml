@@ -19,19 +19,25 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      # The 3D spike, served at /3d/. No screenshots here: deploys stay fast (Ivan, 2026-12-19).
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: spike-3d
+          workspaces: |
+            .
+            spike-3d
           key: web
       - name: Install wasm-bindgen (must match Cargo.lock)
-        run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - run: npm ci
+      # The 2D game runs on the Rust sim, built to WebAssembly.
+      - run: npm run build:wasm
+      - run: npm test
+      - run: npm run build
+      # The 3D spike, served at /3d/. No screenshots here: deploys stay fast (Ivan, 2026-12-19).
       - name: Build the 3D spike
         run: |
           spike-3d/tools/build-web.sh

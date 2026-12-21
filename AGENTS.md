@@ -13,21 +13,23 @@ Rules for anyone (human or agent) changing this repository.
 
 The graphics will be replaced over time, so no behaviour may live in them.
 
-- `packages/sim` owns every game rule and every number the player sees. It is pure TypeScript and runs in Node.
-- `packages/game` only draws what the sim reports and turns input into actions. It must not:
-  - edit game state directly: change the world only with `sim.queue(action)`;
-  - re-derive rules or hardcode game numbers (capacities, rates, buffer sizes, costs). If the UI needs a number, add or extend a read-only view in `packages/sim/src/inspect.ts` (or `rates.ts`) and use it.
-- `packages/sim` must not import from `packages/game`, Phaser, or browser APIs (`window`, `document`, `localStorage`). `test/architecture.test.ts` enforces this.
-- A new mechanic is done when it works and is tested in `packages/sim` without a renderer. Wire the UI after that.
+- The Rust crate `crates/sim` owns every game rule and every number the player sees. It is pure Rust with no engine dependency, and runs headless.
+- `packages/sim` (`@autonation/sim`) is a thin typed TypeScript facade over that crate, compiled to WebAssembly by `crates/sim-wasm` (JSON in and out). It holds no rules: only types, config lookups (`config.ts` reads `src/generated/config.json`, exported from Rust) and calls into the sim. `test/architecture.test.ts` keeps it that way.
+- `packages/game` (the 2D Phaser game) only draws what the sim reports and turns input into actions. It must not:
+  - edit game state directly: change the world only with `sim.queue(action)` (`sim.state` is a read-only copy of the Rust state; edits to it are lost outside tests);
+  - re-derive rules or hardcode game numbers (capacities, rates, buffer sizes, costs). If the UI needs a number, add or extend a read-only view in `crates/sim/src/inspect.rs` (or `rates.rs`), expose it in `crates/sim-wasm/src/dispatch.rs` and wrap it in `packages/sim/src/views.ts`.
+- `crates/sim` must not depend on Bevy, wasm-bindgen or any renderer.
+- A new mechanic is done when it works and is tested in `crates/sim` without a renderer. Wire the UI after that.
 
 ## Simulation conventions
 
-- All tunable numbers live in `packages/sim/src/config.ts`. No magic constants elsewhere.
-- Models, buildings, quirks, research, funding rounds and blueprint pieces are data tables (`MODELS`, `BUILDINGS`, `RESEARCH`, `MILESTONES`, `PIECES`): adding model 3.0 or a new building means adding an entry, not new `if (type === ...)` branches. A building that does something new gets a producer in `stages/machines.ts`, keyed by type.
-- Where things live in `packages/sim/src`: `sim.ts` is the public facade only; `world.ts` is the shared context (state, layout cache, networks, events); `layout.ts` indexes the grid and finds networks; `actions.ts`, `move.ts` and `undo.ts` handle player actions; `stages/` holds one file per tick stage; `blueprint.ts` holds the model blueprint rules (inside the agent); `company.ts` holds the company around the factory (valuation, growth history, round benchmarks, narrator remarks), run at the end of stage 5; `inspect.ts` and `rates.ts` are the read-only views for UIs. Put new code in the module it belongs to, not in `sim.ts`.
-- Deterministic: fixed 20 ticks/s, no `Math.random()` (use the seeded RNG in state), no clock. Same seed + same actions = same result.
-- `GameState` stays plain JSON (save = `JSON.stringify`). Derived data (layouts, networks, rates) is rebuilt, never saved.
-- The per-tick stage order in `Sim.step()` is part of the contract; don't reorder it.
+- All tunable numbers live in `crates/sim/src/config.rs`. No magic constants elsewhere. After changing it, run `cargo run -q -p autonation-sim --bin export-config > packages/sim/src/generated/config.json` (a test fails if they differ).
+- Models, buildings, quirks, research, funding rounds and blueprint pieces are data tables (`MODELS`, `BUILDINGS`, `RESEARCH`, `MILESTONES`, `PIECES`): adding model 3.0 or a new building means adding an entry, not new `if type == ...` branches. A building that does something new gets a producer in `stages/machines.rs`, keyed by type.
+- Where things live in `crates/sim/src`: `sim.rs` is the public facade only; `world.rs` is the shared context (state, layout cache, networks, events); `layout.rs` indexes the grid and finds networks; `actions.rs`, `moves.rs` and `undo.rs` handle player actions; `stages/` holds one file per tick stage; `blueprint.rs` holds the model blueprint rules (inside the agent); `company.rs` holds the company around the factory (valuation, growth history, round benchmarks, narrator remarks), run at the end of stage 5; `inspect.rs` and `rates.rs` are the read-only views for UIs; `scenarios.rs` builds the sample lines. Put new code in the module it belongs to, not in `sim.rs`.
+- Deterministic: fixed 20 ticks/s, no system randomness (use the seeded RNG in state), no clock. Same seed + same actions = same result.
+- `GameState` stays plain JSON (save = serialize; the field names and shapes are the save format the 2D game already uses). Derived data (layouts, networks, rates) is rebuilt, never saved.
+- The per-tick stage order in `Sim::step()` is part of the contract; don't reorder it.
+- `crates/sim/tests/golden/*.json` replay scripted games and compare every state, event and view. They were written by the retired TypeScript sim. After a deliberate rule or balance change, rewrite them with `UPDATE_GOLDEN=1 cargo test -p autonation-sim --test golden` and review the diff.
 - Out of MVP scope unless the design doc says otherwise: solar, wind, nuclear, batteries, water, higher tiers, startups, lawsuits, extra quirks. (Humans are in: the game starts all-human and hands jobs to AI round by round.)
 
 ## 3D spike
@@ -37,7 +39,10 @@ The graphics will be replaced over time, so no behaviour may live in them.
 
 ## Working
 
-- `npm test` (sim tests, including the spec's acceptance criteria), `npm run typecheck`, `npm run build`, `npm run dev`.
-- `npm run bench` measures sim speed against the spec's target (10,000 ticks, 200+ entities, < 2 s). It reports in CI but never blocks it; timing is kept out of `npm test` because wall-clock limits flake on shared machines.
-- Every change to `packages/sim` comes with tests. Keep all tests green; never skip or weaken one to get green.
+- Setup: Rust (stable) with `rustup target add wasm32-unknown-unknown`, and `cargo install wasm-bindgen-cli --version 0.2.130` (must match `wasm-bindgen` in Cargo.lock).
+- `cargo test -p autonation-sim -p autonation-sim-wasm` (Rust sim tests and golden trace).
+- `npm run build:wasm` builds the Rust sim to WebAssembly into `packages/sim/src/wasm/` (generated, not committed). Run it before the npm commands below, and again after changing Rust code.
+- `npm test` (the TypeScript tests, including the spec's acceptance criteria, run against the Rust sim), `npm run typecheck`, `npm run build`, `npm run dev`.
+- `npm run bench` and `cargo run --release -p autonation-sim --bin bench` measure sim speed against the spec's target (10,000 ticks, 200+ entities, < 2 s). They report in CI but never block it; timing is kept out of the tests because wall-clock limits flake on shared machines.
+- Every change to the sim comes with tests (Rust tests in `crates/sim`, or TypeScript tests in `packages/sim/test` through the facade). Keep all tests green; never skip or weaken one to get green.
 - Don't push to GitHub unless the project owner asks.

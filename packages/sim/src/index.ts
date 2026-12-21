@@ -2,79 +2,73 @@ export * from './config';
 export * from './types';
 export * from './entities';
 export * from './grid';
-export { nextRandom } from './rng';
-export { Sim, createState, type SimEvent, type NetworkInfo } from './sim';
+export * from './view-types';
+export { initSim, initSimSync, simReady } from './engine';
+export { Sim, createState, syncStateWrites } from './sim';
 export {
-  basicLine,
-  basicLineActions,
-  bigFactory,
-  BASIC_LINE,
-  type BasicLineOptions,
-  garageLine,
-  garageLineActions,
-  GARAGE_LINE,
-  seriesALine,
-  seriesALineActions,
-  SERIES_A_LINE,
-  type GarageLineOptions,
-} from './scenarios';
-export { FlowRates, maxRates, slowestLink, TICKS_PER_MINUTE, type LinkView, type Rates } from './rates';
-export { featureValue, hypeMultiple } from './company';
-export { money, priceOf } from './cash';
-export { ownsUpgrade, upgradeSpeed, upgradeSupply, bugStorage, trashTakesBugs, bestTier, tierOpen, type ConnectionType } from './upgrades';
-export {
+  // views of one game
   describeMachine,
   machineStatus,
-  type MachineStatus,
   describePorts,
-  describeBuildingType,
-  type BuildingTypeView,
-  buildingIo,
+  ladderView,
   machineIo,
-  type BuildingIoView,
-  type IoLine,
   networkUsage,
-  lineCapacity,
   connectionTiers,
-  type TierView,
-  type MachineView,
-  type NetworkUsage,
-  type PortView,
   fundingRounds,
   currentRound,
-  type FundingRoundView,
   modelDesigner,
-  type ModelDesignerView,
-  type AgentNumbers,
   tutorialView,
-  type TutorialView,
   activeTip,
-  type TipView,
   companyView,
-  type CompanyView,
   cashView,
-  type CashView,
   growthView,
-  type GrowthPoint,
   benchmarks,
-  ladderView,
-  type LadderView,
-  workforce,
-  type WorkforceView,
-  type HumanView,
   researchView,
-  type ResearchView,
-  type UpgradeView,
-  type PitchView,
-  type TrainingView,
-} from './inspect';
-export { humanName, ladderPosition } from './humans';
-export { isUnlocked, unlockedTypes } from './tutorial';
-export {
+  workforce,
+  slowestLink,
+  // views that need no game
+  lineCapacity,
+  describeBuildingType,
+  buildingIo,
+  maxRates,
   checkBlueprint,
   blueprintEffect,
   modelDesignerUnlocked,
-  type BlueprintCheck,
-  type BlueprintEffect,
-} from './blueprint';
-export { portsOf, type Port } from './ports';
+  portsOf,
+  humanName,
+  ladderPosition,
+  featureValue,
+  hypeMultiple,
+  money,
+  priceOf,
+  ownsUpgrade,
+  upgradeSpeed,
+  upgradeSupply,
+  bugStorage,
+  trashTakesBugs,
+  bestTier,
+  tierOpen,
+  isUnlocked,
+  unlockedTypes,
+  newTutorial,
+  finishedTutorial,
+  nextRandom,
+  // sample games
+  basicLine,
+  basicLineActions,
+  garageLine,
+  garageLineActions,
+  seriesALine,
+  seriesALineActions,
+  bigFactory,
+  // throughput
+  FlowRates,
+  TICKS_PER_MINUTE,
+} from './views';
+
+import CONFIG from './generated/config.json';
+
+/** Grid positions of the sample lines' key machines, for tests and the UI. */
+export const BASIC_LINE = CONFIG.BASIC_LINE;
+export const GARAGE_LINE = CONFIG.GARAGE_LINE;
+export const SERIES_A_LINE = CONFIG.SERIES_A_LINE;

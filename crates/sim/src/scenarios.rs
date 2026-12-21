@@ -1,6 +1,8 @@
 //! Ready-made layouts for tests, the benchmark and the UIs: the design doc's "first hour" line, the
 //! people-only Garage, a Series A line, and a big factory for scale.
 
+use serde::Serialize;
+
 use crate::sim::{CreateOptions, Sim};
 use crate::types::{Action, ActionKind, Dir, EntityType, LineType, MachineType};
 
@@ -10,7 +12,7 @@ pub const S: Dir = 2;
 pub const W: Dir = 3;
 
 /// A grid position.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct At {
     pub x: i32,
     pub y: i32,
@@ -64,6 +66,8 @@ pub struct BasicLineOptions {
 }
 
 /// Grid positions of the basic line's key machines, for tests and the UI.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct BasicLine {
     pub coal_mine: At,
     pub generator_a: At,
@@ -161,6 +165,8 @@ pub fn basic_line(opts: &BasicLineOptions) -> Sim {
 
 // ------------------------------------------------------------------ the Garage: people only
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct GarageLine {
     pub university: At,
     pub product_owner: At,
@@ -251,6 +257,8 @@ pub fn garage_line(opts: &GarageLineOptions) -> Sim {
 
 // ------------------------------------------------------------------ Series A: people and AI together
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SeriesALine {
     pub university: At,
     pub product_owner: At,

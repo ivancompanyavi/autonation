@@ -8,6 +8,7 @@ pub mod cash;
 pub mod company;
 pub mod config;
 pub mod entities;
+pub mod export;
 pub mod grid;
 pub mod humans;
 pub mod inspect;
