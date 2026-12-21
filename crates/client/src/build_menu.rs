@@ -8,6 +8,8 @@ use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, MachineType, src};
 
 use crate::game::{Command, Game, HOTBAR_SLOTS};
+use crate::hud::{Row, row};
+use crate::icons::Icon;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
@@ -75,13 +77,25 @@ pub struct BuildColumn {
     pub entries: Vec<BuildEntry>,
 }
 
+/// What a type does, needs, makes and costs.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct BuildCard {
+    pub icon: Option<Icon>,
+    pub title: String,
+    pub summary: String,
+    pub needs: Vec<Row>,
+    pub makes: Vec<Row>,
+    /// (what, how much)
+    pub facts: Vec<(String, String)>,
+    /// how it opens, while locked
+    pub locked: String,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct BuildMenu {
     pub columns: Vec<BuildColumn>,
-    /// the card of the type under the pointer: name and lines
-    pub card: (String, Vec<String>),
-    /// how to use the menu
-    pub hint: String,
+    /// the card of the type under the pointer
+    pub card: BuildCard,
 }
 
 pub fn build_menu(g: &mut Game) -> BuildMenu {
@@ -110,35 +124,35 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
             entries: entries.iter().filter(|e| Category::of(e.ty) == c).cloned().collect(),
         })
         .collect();
+    let empty = |title: &str| BuildCard { title: title.into(), ..BuildCard::default() };
     let card = match g.hovered.or(g.hand) {
         Some(ty) => card(g, ty),
-        None if g.touch => ("Tap what you want to build".into(), Vec::new()),
-        None => ("Point at a building to see what it does".into(), Vec::new()),
+        None if g.touch => empty("Tap what you want to build"),
+        None => empty("Point at a building to see what it does"),
     };
-    let hint = if g.touch { "Tap one to build it  |  Close" } else { "Click one to build it  |  point at one and press 1-0 to put it on the hotbar  |  Q or Esc closes" };
-    BuildMenu { columns, card, hint: hint.into() }
+    BuildMenu { columns, card }
 }
 
-/// What a type does, needs, makes and costs.
-fn card(g: &mut Game, ty: EntityType) -> (String, Vec<String>) {
+fn card(g: &mut Game, ty: EntityType) -> BuildCard {
     let tier = g.lay_tier(ty).unwrap_or(0);
     let model = g.sim.newest_model();
     let v = describe_building_type(ty, Some(&model), src(g.sim.state()), tier);
-    let mut lines = vec![v.summary.to_string()];
-    if let Some(io) = &v.io {
-        lines.extend(io.needs.iter().map(|l| format!("Needs  {}", l.text)));
-        lines.extend(io.makes.iter().map(|l| format!("Makes  {}", l.text)));
+    let mut facts = Vec::new();
+    if charges(g.sim.state()) {
+        facts.push(("Cost".into(), format!("{}{}", money(v.price), if ty.machine().is_some() { "" } else { " a cell" })));
     }
     if let Some(c) = v.carries {
-        lines.push(format!("Carries {} {}", js_num(c.amount), c.unit.key()));
+        facts.push(("Carries".into(), format!("{} {}", js_num(c.amount), c.unit.key())));
     }
-    let mut last = format!("Size {0} x {0}", v.size);
-    if charges(g.sim.state()) {
-        last += &format!("   Cost {}{}", money(v.price), if ty.machine().is_some() { "" } else { " a cell" });
+    facts.push(("Size".into(), format!("{0} x {0}", v.size)));
+    let (needs, makes) = v.io.as_ref().map(|io| (io.needs.iter().map(row).collect(), io.makes.iter().map(row).collect())).unwrap_or_default();
+    BuildCard {
+        icon: Some(Icon::Type(ty)),
+        title: v.name.to_string(),
+        summary: v.summary.to_string(),
+        needs,
+        makes,
+        facts,
+        locked: unlock_hint(g.sim.world(), ty).unwrap_or_default(),
     }
-    lines.push(last);
-    if let Some(why) = unlock_hint(g.sim.world(), ty) {
-        lines.push(why);
-    }
-    (v.name.to_string(), lines)
 }

@@ -1,296 +1,513 @@
-//! Draws the build menu and the machine panel that `autonation_client` describes. Their lists are
-//! rebuilt when they change; what moves all the time (progress, stock) only updates its text.
+//! Draws the windows that `autonation_client` describes: the build menu, the machine panel and the
+//! Research window. Their lists are rebuilt when they change; what moves all the time (a machine's
+//! progress) only changes in place, so a click is never lost to a rebuild.
 
 use autonation_client::Command;
-use autonation_client::build_menu::{BuildColumn, BuildEntry};
-use autonation_client::hud::{self as client_hud, Hud};
-use autonation_client::machine_panel::{MachinePanel, Tone};
+use autonation_client::build_menu::{BuildCard, BuildColumn, BuildEntry};
+use autonation_client::hud::{self as client_hud, Hud, KeyGroup, Row, Section, Tone, Weight};
+use autonation_client::icons::{Icon, Sign};
+use autonation_client::machine_panel::{Hold, MachinePanel};
 use autonation_sim::EntityType;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button, observe};
 
-use crate::hud::{CARD, PICKED, Scrolls, WARN, text};
+use crate::hud::Scrolls;
 use crate::input::UiCommands;
-use crate::look::INK;
+use crate::theme::{self, DIM, EDGE, FAINT, FLAT, Face, LIGHT, Lights, ON_YELLOW, RAISED, RAISED_OVER, RED, Skin, TEAL, WELL, WINDOW, YELLOW, bar, column, row};
 
-const GOOD: Color = Color::srgb(0.16, 0.5, 0.25);
-const SHORT: Color = Color::srgb(0.7, 0.45, 0.05);
-const OFF: Color = Color::srgba(0.85, 0.83, 0.78, 0.9);
-const OFF_EDGE: Color = Color::srgb(0.6, 0.6, 0.6);
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum Window {
+    Build,
+    Machine,
+    Research,
+}
+
+/// The parts of the windows that are refilled.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    /// the right end of a window's title strip: how to use it
+    Keys(Window),
+    Columns,
+    Card,
+    MachineHead,
+    MachineBody,
+    MachineButtons,
+    Research,
+}
 
 #[derive(Component)]
-pub struct BuildWindow;
-#[derive(Component)]
-pub struct BuildColumns;
-#[derive(Component)]
-pub struct MachineWindow;
-#[derive(Component)]
-pub struct MachineButtons;
-#[derive(Component)]
-pub struct ProgressTrack;
+pub struct ProgressRow;
 #[derive(Component)]
 pub struct ProgressFill;
+#[derive(Component)]
+pub struct ProgressText;
 
 /// An entry of the build menu; pointing at it shows its card.
 #[derive(Component)]
 pub struct EntryOf(EntityType);
 
-/// The texts that change in place.
-#[derive(Component, Clone, Copy, PartialEq, Eq)]
-pub enum PanelText {
-    CardTitle,
-    CardBody,
-    MenuHint,
-    MachineTitle,
-    MachineSummary,
-    Status,
-    Progress,
-    Needs,
-    Makes,
-    Holds,
-    Facts,
-}
-
-/// The lists as last drawn.
+/// The windows as last drawn.
 #[derive(Default)]
-pub struct ShownPanels {
+pub struct Shown {
+    keys: Vec<KeyGroup>,
     columns: Vec<BuildColumn>,
-    buttons: Vec<client_hud::Button>,
+    card: Option<BuildCard>,
+    /// without its progress, which changes in place
+    machine: Option<MachinePanel>,
+    research: Vec<Section>,
 }
 
-fn window() -> Node {
-    Node {
-        position_type: PositionType::Absolute,
-        width: percent(100),
-        height: percent(100),
-        justify_content: JustifyContent::Center,
-        align_items: AlignItems::Center,
-        ..default()
-    }
-}
+/// The HUD as last drawn, for the windows here (`update_hud` writes it).
+#[derive(Resource, Default)]
+pub struct Latest(pub Hud);
 
-/// The HUD's paper, with nothing showing through.
-fn solid_card() -> (BackgroundColor, BorderColor) {
-    (BackgroundColor(CARD.with_alpha(1.0)), BorderColor::all(INK))
-}
+// ---------------------------------------------------------------- frames
 
-fn body(width: f32) -> Node {
-    Node {
-        width: px(width),
-        max_height: percent(80),
-        padding: UiRect::all(px(14)),
-        border: UiRect::all(px(2)),
-        flex_direction: FlexDirection::Column,
-        row_gap: px(8),
-        overflow: Overflow::scroll_y(),
-        ..default()
-    }
-}
-
-pub fn spawn_panels(mut commands: Commands) {
-    commands.spawn((window(), Visibility::Hidden, BuildWindow)).with_children(|w| {
-        w.spawn((body(1120.0), solid_card(), Scrolls)).with_children(|b| {
-            b.spawn((Node { column_gap: px(10), align_items: AlignItems::FlexStart, flex_shrink: 0.0, ..default() }, BuildColumns));
-            // a fixed height, so the list above never moves under the pointer
-            b.spawn(Node { flex_direction: FlexDirection::Column, row_gap: px(4), height: px(170), flex_shrink: 0.0, ..default() }).with_children(|c| {
-                c.spawn((text("", 19.0), PanelText::CardTitle));
-                c.spawn((text("", 14.0), PanelText::CardBody));
-            });
-            b.spawn((text("", 12.0), PanelText::MenuHint));
-        });
-    });
-    commands.spawn((window(), Visibility::Hidden, MachineWindow)).with_children(|w| {
-        w.spawn((body(640.0), solid_card(), Scrolls)).with_children(|b| {
-            b.spawn((text("", 23.0), PanelText::MachineTitle));
-            b.spawn((text("", 13.0), PanelText::MachineSummary));
-            b.spawn((text("", 17.0), PanelText::Status));
-            b.spawn((
-                Node { height: px(16), flex_shrink: 0.0, border: UiRect::all(px(2)), ..default() },
-                BackgroundColor(Color::WHITE),
-                BorderColor::all(INK),
-                ProgressTrack,
+/// A window in the middle of the screen: a title strip with its keys, then its body.
+fn window(commands: &mut Commands, skin: &Skin, which: Window, title: Option<&str>, width: f32, body: impl FnOnce(&mut ChildSpawnerCommands)) {
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                width: percent(100),
+                height: percent(100),
+                // clear of the top bar and the hotbar
+                padding: UiRect { top: px(66), bottom: px(108), ..default() },
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(Color::srgba(0.02, 0.025, 0.03, 0.45)),
+            Visibility::Hidden,
+            which,
+        ))
+        .with_children(|w| {
+            w.spawn((
+                Node {
+                    width: px(width),
+                    max_width: percent(96),
+                    max_height: percent(100),
+                    border: UiRect { top: px(3), ..UiRect::all(px(1)) },
+                    border_radius: BorderRadius::all(px(6)),
+                    overflow: Overflow::clip(),
+                    ..column(0.0)
+                },
+                BackgroundColor(WINDOW),
+                BorderColor { top: YELLOW, ..BorderColor::all(EDGE) },
             ))
-            .with_child((Node { width: percent(0), height: percent(100), ..default() }, BackgroundColor(PICKED), ProgressFill));
-            b.spawn((text("", 13.0), PanelText::Progress));
-            for t in [PanelText::Needs, PanelText::Makes, PanelText::Holds, PanelText::Facts] {
-                b.spawn((text("", 15.0), t));
-            }
-            b.spawn((Node { flex_wrap: FlexWrap::Wrap, column_gap: px(8), row_gap: px(8), flex_shrink: 0.0, ..default() }, MachineButtons));
+            .with_children(|f| {
+                f.spawn((
+                    Node {
+                        padding: UiRect::axes(px(20), px(9)),
+                        justify_content: JustifyContent::SpaceBetween,
+                        flex_shrink: 0.0,
+                        min_height: px(44),
+                        ..row(20.0)
+                    },
+                    BackgroundColor(WELL),
+                ))
+                .with_children(|t| {
+                    match title {
+                        Some(s) => t.spawn(skin.text(s.to_uppercase(), 24.0, Face::Sign, LIGHT)),
+                        None => t.spawn((row(0.0), Part::MachineHead)),
+                    };
+                    t.spawn((Node { flex_shrink: 0.0, ..row(16.0) }, Part::Keys(which)));
+                });
+                f.spawn((
+                    Node { padding: UiRect::axes(px(20), px(16)), overflow: Overflow::scroll_y(), min_height: px(0), ..column(16.0) },
+                    Scrolls,
+                ))
+                .with_children(body);
+            });
         });
+}
+
+pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
+    let still = |node: Node| Node { flex_shrink: 0.0, ..node };
+    window(&mut commands, &skin, Window::Build, Some(client_hud::BUILD_TITLE), 1180.0, |b| {
+        b.spawn((still(Node { column_gap: px(12), align_items: AlignItems::Start, ..default() }), Part::Columns));
+        // a fixed height, so the list above never moves under the pointer
+        b.spawn((
+            still(Node {
+                height: px(174),
+                padding: UiRect::axes(px(16), px(14)),
+                border_radius: BorderRadius::all(px(5)),
+                column_gap: px(20),
+                overflow: Overflow::clip(),
+                ..default()
+            }),
+            BackgroundColor(WELL),
+            Part::Card,
+        ));
+    });
+    window(&mut commands, &skin, Window::Machine, None, 780.0, |b| {
+        b.spawn((still(column(16.0)), Part::MachineBody));
+        b.spawn((still(column(5.0)), ProgressRow)).with_children(|p| {
+            p.spawn((
+                Node { height: px(12), border_radius: BorderRadius::all(px(3)), overflow: Overflow::clip(), ..default() },
+                BackgroundColor(RAISED_OVER),
+            ))
+            .with_child((Node { width: percent(0), height: percent(100), ..default() }, BackgroundColor(YELLOW), ProgressFill));
+            p.spawn((skin.text("", 14.0, Face::Body, DIM), ProgressText));
+        });
+        b.spawn((still(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(8), row_gap: px(8), ..default() }), Part::MachineButtons));
+    });
+    window(&mut commands, &skin, Window::Research, Some(client_hud::RESEARCH_TITLE), 1120.0, |b| {
+        b.spawn((still(column(20.0)), Part::Research));
     });
 }
 
-/// One button of a window, sending its command when clicked.
-pub fn spawn_button(w: &mut ChildSpawnerCommands, btn: &client_hud::Button) {
-    let mut e = w.spawn((
-        Button,
-        Node { padding: UiRect::axes(px(10), px(5)), border: UiRect::all(px(2)), flex_direction: FlexDirection::Column, ..default() },
-        BackgroundColor(if btn.enabled { Color::WHITE } else { OFF }),
-        BorderColor::all(if btn.enabled { INK } else { OFF_EDGE }),
-    ));
-    if btn.enabled {
-        e.insert(send(btn.command.clone()));
-    }
-    e.with_children(|c| {
-        c.spawn(text(btn.label.clone(), 15.0));
-        if !btn.detail.is_empty() {
-            c.spawn(text(btn.detail.clone(), 12.0));
-        }
-    });
-}
+// ---------------------------------------------------------------- what is in them
 
 fn send(cmd: Command) -> impl Bundle {
     observe(move |_: On<Activate>, mut ui: ResMut<UiCommands>| ui.0.push(cmd.clone()))
 }
 
-fn spawn_entry(w: &mut ChildSpawnerCommands, e: &BuildEntry) {
+fn badge(w: &mut ChildSpawnerCommands, skin: &Skin, text: &str, t: Tone) {
+    let color = if t == Tone::Plain { DIM } else { theme::tone(t) };
     w.spawn((
+        Node { padding: UiRect::axes(px(7), px(1)), border_radius: BorderRadius::all(px(3)), flex_shrink: 0.0, ..default() },
+        BackgroundColor(WELL),
+    ))
+    .with_child(skin.text(text, 14.0, Face::Sign, color));
+}
+
+/// One button, sending its command when clicked. `width` is its share of the row, or its own width.
+fn spawn_button(w: &mut ChildSpawnerCommands, skin: &Skin, btn: &client_hud::Button, width: Val) {
+    let primary = btn.enabled && btn.weight == Weight::Primary;
+    let (rest, over, edge) = match (btn.enabled, btn.weight) {
+        (false, _) => (FLAT, FLAT, EDGE.with_alpha(0.6)),
+        (true, Weight::Primary) => (YELLOW, Color::srgb(1.0, 0.83, 0.38), YELLOW),
+        (true, Weight::Danger) => (RAISED, Color::srgb(0.34, 0.14, 0.12), RED.with_alpha(0.55)),
+        (true, Weight::Normal) => (RAISED, RAISED_OVER, EDGE),
+    };
+    let ink = match (btn.enabled, primary) {
+        (_, true) => ON_YELLOW,
+        (true, _) => LIGHT,
+        (false, _) => DIM,
+    };
+    let mut e = w.spawn((
         Button,
         Hovered::default(),
-        EntryOf(e.ty),
+        Lights { rest, over },
         Node {
-            padding: UiRect::axes(px(8), px(5)),
-            border: UiRect::all(px(2)),
-            flex_direction: FlexDirection::Column,
-            ..default()
+            width,
+            padding: UiRect::axes(px(12), px(8)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(4)),
+            ..column(3.0)
         },
-        BackgroundColor(if e.unlocked { Color::WHITE } else { OFF }),
-        BorderColor::all(if e.unlocked { INK } else { OFF_EDGE }),
-        send(e.command.clone()),
-    ))
-    .with_children(|c| {
-        c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..default() }).with_children(|r| {
-            r.spawn(text(e.name.clone(), 15.0));
-            if !e.key.is_empty() {
-                r.spawn((
-                    Node { padding: UiRect::axes(px(5), px(0)), ..default() },
-                    BackgroundColor(PICKED),
-                    children![text(e.key.clone(), 12.0)],
-                ));
+        BackgroundColor(rest),
+        BorderColor::all(edge),
+    ));
+    if btn.enabled {
+        e.insert(send(btn.command.clone()));
+    }
+    e.with_children(|c| {
+        c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|r| {
+            r.spawn(row(8.0)).with_children(|l| {
+                if let Some(icon) = btn.icon {
+                    l.spawn(skin.icon(icon, 17.0, ink));
+                }
+                l.spawn(skin.text(btn.label.clone(), 16.0, Face::Strong, ink));
+            });
+            if !btn.badge.is_empty() {
+                badge(r, skin, &btn.badge, btn.badge_tone);
+            }
+            if !btn.key.is_empty() {
+                skin.key(r, &btn.key);
             }
         });
-        if !e.note.is_empty() {
-            let mut note = c.spawn(text(e.note.clone(), 12.0));
-            if e.unlocked && !e.affordable {
-                note.insert(TextColor(WARN));
-            }
+        if !btn.detail.is_empty() {
+            let color = match (primary, btn.enabled) {
+                (true, _) => ON_YELLOW.with_alpha(0.85),
+                (_, true) => DIM,
+                _ => FAINT.mix(&DIM, 0.5),
+            };
+            c.spawn(skin.text(btn.detail.clone(), 14.0, Face::Body, color));
+        }
+        if let Some(p) = btn.progress {
+            bar(c, p, 6.0, YELLOW);
         }
     });
 }
 
-/// "Title" and its lines, or nothing if there are none.
-fn block(title: &str, lines: &[String]) -> String {
-    if lines.is_empty() { String::new() } else { format!("{title}\n{}", lines.iter().map(|l| format!("   {l}")).collect::<Vec<_>>().join("\n")) }
-}
-
-fn machine_text(p: &MachinePanel, t: PanelText) -> String {
-    match t {
-        PanelText::MachineTitle => p.title.clone(),
-        PanelText::MachineSummary => p.summary.clone(),
-        PanelText::Status => p.status.clone(),
-        PanelText::Progress => p.progress.as_ref().map(|x| x.1.clone()).unwrap_or_default(),
-        PanelText::Needs => block("Needs", &p.needs),
-        PanelText::Makes => block("Makes", &p.makes),
-        PanelText::Holds => block("Inside", &p.holds),
-        PanelText::Facts => p.facts.join("   |   "),
-        PanelText::CardTitle | PanelText::CardBody | PanelText::MenuHint => String::new(),
-    }
-}
-
-fn show(v: &mut Visibility, on: bool) {
-    let want = if on { Visibility::Inherited } else { Visibility::Hidden };
-    if *v != want {
-        *v = want;
-    }
-}
-
-/// The HUD as of this frame, for the windows here (`update_hud` writes it).
-#[derive(Resource, Default)]
-pub struct Latest(pub Hud);
-
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-pub fn update_panels(
-    mut commands: Commands,
-    latest: Res<Latest>,
-    mut shown: Local<ShownPanels>,
-    mut build: Single<&mut Visibility, (With<BuildWindow>, Without<MachineWindow>)>,
-    mut machine: Single<&mut Visibility, (With<MachineWindow>, Without<BuildWindow>)>,
-    columns: Single<Entity, With<BuildColumns>>,
-    buttons: Single<Entity, With<MachineButtons>>,
-    mut texts: Query<(&PanelText, &mut Text, &mut TextColor, &mut Node), (Without<ProgressTrack>, Without<ProgressFill>)>,
-    mut track: Single<&mut Node, (With<ProgressTrack>, Without<ProgressFill>)>,
-    mut fill: Single<&mut Node, (With<ProgressFill>, Without<ProgressTrack>)>,
-) {
-    let h = &latest.0;
-    show(&mut build, h.build_menu.is_some());
-    show(&mut machine, h.machine.is_some());
-    for (t, mut out, mut color, mut node) in &mut texts {
-        let s = match (t, &h.build_menu, &h.machine) {
-            (PanelText::CardTitle, Some(m), _) => m.card.0.clone(),
-            (PanelText::CardBody, Some(m), _) => m.card.1.join("\n"),
-            (PanelText::MenuHint, Some(m), _) => m.hint.clone(),
-            (_, _, Some(p)) => machine_text(p, *t),
-            _ => continue,
-        };
-        // an empty line takes no room
-        let display = if s.is_empty() { Display::None } else { Display::Flex };
-        if node.display != display {
-            node.display = display;
-        }
-        if out.0 != s {
-            out.0 = s;
-        }
-        if let (PanelText::Status, Some(p)) = (t, &h.machine) {
-            let want = match p.tone {
-                Tone::Good => GOOD,
-                Tone::Warn => SHORT,
-                Tone::Bad => WARN,
-            };
-            if color.0 != want {
-                color.0 = want;
+fn spawn_entry(w: &mut ChildSpawnerCommands, skin: &Skin, e: &BuildEntry) {
+    let (rest, over) = if e.unlocked { (RAISED, RAISED_OVER) } else { (FLAT, FLAT) };
+    w.spawn((
+        Button,
+        Hovered::default(),
+        EntryOf(e.ty),
+        Lights { rest, over },
+        Node {
+            padding: UiRect::axes(px(8), px(4)),
+            border: UiRect::all(px(1)),
+            border_radius: BorderRadius::all(px(4)),
+            min_height: px(58),
+            ..row(9.0)
+        },
+        BackgroundColor(rest),
+        BorderColor::all(if e.unlocked { EDGE } else { EDGE.with_alpha(0.5) }),
+        send(e.command.clone()),
+    ))
+    .with_children(|c| {
+        c.spawn(Node { justify_content: JustifyContent::Center, flex_shrink: 0.0, ..row(0.0) }).with_children(|i| {
+            i.spawn(skin.icon(Icon::Type(e.ty), 46.0, if e.unlocked { LIGHT } else { LIGHT.with_alpha(0.3) }));
+            if !e.unlocked {
+                let (sign, node) = skin.icon(Icon::Sign(Sign::Locked), 18.0, LIGHT);
+                i.spawn((sign, Node { position_type: PositionType::Absolute, ..node }));
             }
+        });
+        c.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, flex_basis: px(0), ..column(1.0) }).with_children(|t| {
+            t.spawn(skin.text(e.name.clone(), 16.0, Face::Strong, if e.unlocked { LIGHT } else { DIM }));
+            if !e.note.is_empty() {
+                let color = match (e.unlocked, e.affordable) {
+                    (true, false) => RED,
+                    (true, true) => DIM,
+                    (false, _) => FAINT.mix(&DIM, 0.5),
+                };
+                t.spawn(skin.text(e.note.clone(), 13.0, Face::Body, color));
+            }
+        });
+        if e.unlocked && !e.key.is_empty() {
+            skin.key(c, &e.key);
         }
+    });
+}
+
+/// A titled list of what a building needs or makes.
+fn spawn_rows(w: &mut ChildSpawnerCommands, skin: &Skin, title: &str, rows: &[Row]) {
+    w.spawn(Node { flex_grow: 1.0, flex_basis: px(0), ..column(7.0) }).with_children(|c| {
+        c.spawn(skin.label(title, YELLOW));
+        for r in rows {
+            c.spawn(Node { align_items: AlignItems::Start, ..row(9.0) }).with_children(|l| {
+                // signs are smaller than pictures: the same room for both, so the names line up
+                if let Some(icon) = r.icon {
+                    let sign = matches!(icon, Icon::Sign(_));
+                    l.spawn(Node { width: px(26), height: px(26), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..row(0.0) })
+                        .with_child(skin.icon(icon, if sign { 19.0 } else { 26.0 }, TEAL));
+                }
+                l.spawn(Node { flex_shrink: 1.0, ..column(0.0) }).with_children(|t| {
+                    t.spawn(skin.text(r.name.clone(), 15.0, Face::Strong, LIGHT));
+                    if !r.detail.is_empty() {
+                        let color = if matches!(r.tone, Tone::Warn | Tone::Bad) { theme::tone(r.tone) } else { DIM };
+                        t.spawn(skin.text(r.detail.clone(), 13.0, Face::Body, color));
+                    }
+                });
+            });
+        }
+    });
+}
+
+fn draw_card(w: &mut ChildSpawnerCommands, skin: &Skin, card: &BuildCard) {
+    let Some(icon) = card.icon else {
+        w.spawn(Node { width: percent(100), justify_content: JustifyContent::Center, ..row(0.0) })
+            .with_child(skin.text(card.title.clone(), 17.0, Face::Body, DIM));
+        return;
+    };
+    w.spawn(skin.icon(icon, 152.0, LIGHT));
+    w.spawn(Node { width: px(330), flex_shrink: 0.0, ..column(6.0) }).with_children(|c| {
+        c.spawn(skin.text(card.title.clone(), 25.0, Face::Sign, LIGHT));
+        c.spawn(skin.text(card.summary.clone(), 14.0, Face::Body, DIM));
+        if !card.locked.is_empty() {
+            c.spawn(row(7.0)).with_children(|l| {
+                l.spawn(skin.icon(Icon::Sign(Sign::Locked), 15.0, YELLOW));
+                l.spawn(skin.text(card.locked.clone(), 14.0, Face::Strong, YELLOW));
+            });
+        }
+        c.spawn(row(20.0)).with_children(|f| {
+            for (what, much) in &card.facts {
+                f.spawn(column(0.0)).with_children(|one| {
+                    one.spawn(skin.label(what, FAINT));
+                    one.spawn(skin.text(much.clone(), 15.0, Face::Strong, LIGHT));
+                });
+            }
+        });
+    });
+    if !card.needs.is_empty() {
+        spawn_rows(w, skin, client_hud::NEEDS, &card.needs);
     }
-    if let Some(m) = &h.build_menu
-        && shown.columns != m.columns
-    {
-        commands.entity(*columns).despawn_related::<Children>();
-        commands.entity(*columns).with_children(|c| {
-            for col in &m.columns {
-                c.spawn(Node { width: percent(20), flex_direction: FlexDirection::Column, row_gap: px(6), ..default() }).with_children(|list| {
-                    list.spawn(text(col.title.clone(), 17.0));
-                    for e in &col.entries {
-                        spawn_entry(list, e);
+    if !card.makes.is_empty() {
+        spawn_rows(w, skin, client_hud::MAKES, &card.makes);
+    }
+}
+
+fn spawn_hold(w: &mut ChildSpawnerCommands, skin: &Skin, h: &Hold) {
+    w.spawn((
+        Node { width: px(174), padding: UiRect::all(px(9)), border_radius: BorderRadius::all(px(4)), ..row(9.0) },
+        BackgroundColor(WELL),
+    ))
+    .with_children(|c| {
+        c.spawn(skin.icon(h.icon, 36.0, LIGHT));
+        c.spawn(Node { flex_grow: 1.0, ..column(3.0) }).with_children(|t| {
+            t.spawn(skin.text(h.name.clone(), 13.0, Face::Body, DIM));
+            t.spawn(skin.text(h.count.clone(), 15.0, Face::Strong, LIGHT));
+            bar(t, h.fill, 4.0, if h.ready { theme::GREEN } else { YELLOW });
+        });
+    });
+}
+
+fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
+    w.spawn(Node { align_items: AlignItems::Start, ..row(18.0) }).with_children(|r| {
+        r.spawn(skin.icon(p.icon, 104.0, LIGHT));
+        r.spawn(Node { flex_shrink: 1.0, flex_grow: 1.0, ..column(8.0) }).with_children(|c| {
+            c.spawn(skin.text(p.summary.clone(), 15.0, Face::Body, DIM));
+            // how it is doing, in its colour
+            c.spawn((
+                Node {
+                    padding: UiRect::axes(px(12), px(7)),
+                    border: UiRect::left(px(4)),
+                    border_radius: BorderRadius::all(px(3)),
+                    ..default()
+                },
+                BackgroundColor(WELL),
+                BorderColor { left: theme::tone(p.tone), ..BorderColor::all(Color::NONE) },
+            ))
+            .with_child(skin.text(p.status.clone(), 17.0, Face::Strong, theme::tone(p.tone)));
+        });
+    });
+    w.spawn(Node { column_gap: px(24), align_items: AlignItems::Start, ..default() }).with_children(|r| {
+        spawn_rows(r, skin, client_hud::NEEDS, &p.needs);
+        spawn_rows(r, skin, client_hud::MAKES, &p.makes);
+    });
+    if !p.holds.is_empty() {
+        w.spawn(column(7.0)).with_children(|c| {
+            c.spawn(skin.label(client_hud::INSIDE, YELLOW));
+            c.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(8), row_gap: px(8), ..default() }).with_children(|r| {
+                for h in &p.holds {
+                    spawn_hold(r, skin, h);
+                }
+            });
+        });
+    }
+    if !p.facts.is_empty() {
+        w.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(28), row_gap: px(6), ..default() }).with_children(|r| {
+            for (what, much) in &p.facts {
+                r.spawn(column(0.0)).with_children(|one| {
+                    one.spawn(skin.label(what, FAINT));
+                    one.spawn(skin.text(much.clone(), 15.0, Face::Strong, LIGHT));
+                });
+            }
+        });
+    }
+}
+
+fn draw_research(w: &mut ChildSpawnerCommands, skin: &Skin, sections: &[Section]) {
+    for s in sections {
+        w.spawn(column(9.0)).with_children(|c| {
+            c.spawn(skin.label(&s.title, YELLOW));
+            // rows of cards of one height
+            for cards in s.buttons.chunks(s.columns) {
+                c.spawn(Node { column_gap: px(9), align_items: AlignItems::Stretch, ..default() }).with_children(|r| {
+                    // the gaps come out of the cards' share
+                    let share = percent(100.0 / s.columns as f32 - 0.6);
+                    for b in cards {
+                        spawn_button(r, skin, b, share);
                     }
                 });
             }
         });
-        shown.columns = m.columns.clone();
     }
-    if let Some(p) = &h.machine {
-        track.display = if p.progress.is_some() { Display::Flex } else { Display::None };
-        fill.width = percent(p.progress.as_ref().map_or(0.0, |x| x.0) * 100.0);
-        if shown.buttons != p.buttons {
-            commands.entity(*buttons).despawn_related::<Children>();
-            commands.entity(*buttons).with_children(|c| {
-                for b in &p.buttons {
-                    spawn_button(c, b);
+}
+
+// ---------------------------------------------------------------- keeping them up to date
+
+#[allow(clippy::type_complexity)]
+pub fn update_panels(
+    mut commands: Commands,
+    latest: Res<Latest>,
+    skin: Res<Skin>,
+    mut shown: Local<Shown>,
+    mut windows: Query<(&Window, &mut Visibility)>,
+    parts: Query<(Entity, &Part)>,
+    mut progress: Single<&mut Node, (With<ProgressRow>, Without<ProgressFill>)>,
+    mut fill: Single<&mut Node, (With<ProgressFill>, Without<ProgressRow>)>,
+    mut words: Single<&mut Text, With<ProgressText>>,
+) {
+    let h = &latest.0;
+    let skin = &*skin;
+    let open = match (&h.build_menu, &h.machine, &h.research) {
+        (Some(_), _, _) => Some(Window::Build),
+        (_, Some(_), _) => Some(Window::Machine),
+        (_, _, Some(_)) => Some(Window::Research),
+        _ => None,
+    };
+    for (w, mut v) in &mut windows {
+        let want = if open == Some(*w) { Visibility::Inherited } else { Visibility::Hidden };
+        if *v != want {
+            *v = want;
+        }
+    }
+    let mut fill_part = |part: Part, draw: &mut dyn FnMut(&mut ChildSpawnerCommands)| {
+        for (e, p) in &parts {
+            if *p == part {
+                commands.entity(e).despawn_related::<Children>();
+                commands.entity(e).with_children(|w| draw(w));
+            }
+        }
+    };
+    if let Some(w) = open
+        && shown.keys != h.keys
+    {
+        fill_part(Part::Keys(w), &mut |c| h.keys.iter().flat_map(|g| &g.hints).for_each(|k| skin.hint(c, k)));
+        shown.keys = h.keys.clone();
+    }
+    if let Some(m) = &h.build_menu {
+        if shown.columns != m.columns {
+            fill_part(Part::Columns, &mut |c| {
+                for col in &m.columns {
+                    c.spawn(Node { flex_grow: 1.0, flex_basis: px(0), ..column(6.0) }).with_children(|list| {
+                        list.spawn(skin.label(&col.title, YELLOW));
+                        for e in &col.entries {
+                            spawn_entry(list, skin, e);
+                        }
+                    });
                 }
             });
-            shown.buttons = p.buttons.clone();
+            shown.columns = m.columns.clone();
         }
+        if shown.card.as_ref() != Some(&m.card) {
+            fill_part(Part::Card, &mut |c| draw_card(c, skin, &m.card));
+            shown.card = Some(m.card.clone());
+        }
+    }
+    if let Some(p) = &h.machine {
+        progress.display = if p.progress.is_some() { Display::Flex } else { Display::None };
+        if let Some((share, text)) = &p.progress {
+            fill.width = percent(share * 100.0);
+            if words.0 != *text {
+                words.0 = text.clone();
+            }
+        }
+        let still = MachinePanel { progress: None, ..p.clone() };
+        let was = shown.machine.as_ref();
+        if was != Some(&still) {
+            if was.map(|w| &w.title) != Some(&p.title) {
+                fill_part(Part::MachineHead, &mut |c| {
+                    c.spawn(skin.text(p.title.to_uppercase(), 24.0, Face::Sign, LIGHT));
+                });
+            }
+            if was.map(|w| &w.buttons) != Some(&p.buttons) {
+                fill_part(Part::MachineButtons, &mut |c| p.buttons.iter().for_each(|b| spawn_button(c, skin, b, Val::Auto)));
+            }
+            fill_part(Part::MachineBody, &mut |c| draw_machine(c, skin, p));
+            shown.machine = Some(still);
+        }
+    }
+    if let Some(sections) = &h.research
+        && shown.research != *sections
+    {
+        fill_part(Part::Research, &mut |c| draw_research(c, skin, sections));
+        shown.research = sections.clone();
     }
 }
 
 /// Pointing at an entry of the build menu shows its card.
-pub fn hover_entries(mut entries: Query<(&EntryOf, &Hovered, &mut BackgroundColor), Changed<Hovered>>, mut ui: ResMut<UiCommands>) {
-    for (e, hovered, mut color) in &mut entries {
+pub fn hover_entries(entries: Query<(&EntryOf, &Hovered), Changed<Hovered>>, mut ui: ResMut<UiCommands>) {
+    for (e, hovered) in &entries {
         if hovered.get() {
             ui.0.push(Command::Hover(e.0));
-        }
-        if color.0 == Color::WHITE || color.0 == CARD {
-            color.0 = if hovered.get() { CARD } else { Color::WHITE };
         }
     }
 }

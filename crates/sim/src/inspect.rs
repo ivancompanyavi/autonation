@@ -1710,6 +1710,9 @@ pub fn cycle_progress(w: &World, id: u32) -> Option<f64> {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct StockLine {
     pub name: &'static str,
+    /// the item, or None for developers of any level
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<ItemKind>,
     pub count: usize,
     pub capacity: f64,
 }
@@ -1732,6 +1735,7 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
         .filter(|slot| slot_capacity(m, slot) > 0.0)
         .map(|slot| StockLine {
             name: item_words(slot.kind),
+            kind: Some(slot.kind),
             count: m.input.iter().filter(|i| slot_takes(slot, i.kind)).count(),
             capacity: slot_capacity(m, slot),
         })
@@ -1739,6 +1743,7 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
     if crew_of_m(m).is_some() {
         inputs.push(StockLine {
             name: "Developers",
+            kind: None,
             count: m.crew.as_ref().map_or(0, Vec::len),
             capacity: HUMANS.crew_buffer as f64,
         });
@@ -1747,6 +1752,7 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
     if let Some(kind) = def.output {
         outputs.push(StockLine {
             name: item_words(kind),
+            kind: Some(kind),
             count: m.output.len(),
             capacity: def.storage.unwrap_or(1) as f64,
         });
@@ -1754,6 +1760,7 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
     if def.writes_code.is_some() {
         outputs.push(StockLine {
             name: item_words(ItemKind::Bug),
+            kind: Some(ItemKind::Bug),
             count: m.bugs.as_ref().map_or(0, Vec::len),
             capacity: bug_storage(&w.state),
         });

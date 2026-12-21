@@ -9,6 +9,7 @@ mod panels;
 mod room;
 #[cfg(not(target_arch = "wasm32"))]
 mod shot;
+mod theme;
 mod touch;
 mod world;
 

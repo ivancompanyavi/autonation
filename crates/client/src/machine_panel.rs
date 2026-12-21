@@ -4,39 +4,44 @@
 use autonation_sim::actions::next_model;
 use autonation_sim::cash::money;
 use autonation_sim::config::building;
+use autonation_sim::ItemKind;
 use autonation_sim::inspect::{
-    IoWhat, LiveState, NetLink, StatusState, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, js_num,
+    IoWhat, NetLink, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, js_num,
     ladder_view, machine_io, machine_status, rate, stock_view,
 };
 
 use crate::game::{Command, Game};
-use crate::hud::{Button, pct};
+use crate::hud::{Button, Row, Tone, Weight, pct, row, tone_of};
+use crate::icons::Icon;
 
-/// How good or bad a machine's status is, for its colour.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tone {
-    Good,
-    /// short of something, or only just stopped
-    Warn,
-    /// stopped long enough to need the player
-    Bad,
+/// What waits inside a machine, kind by kind.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Hold {
+    pub icon: Icon,
+    pub name: String,
+    /// "3 / 10"
+    pub count: String,
+    /// how full it is, 0..1
+    pub fill: f32,
+    /// finished, waiting to leave
+    pub ready: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MachinePanel {
     pub id: u32,
+    pub icon: Icon,
     pub title: String,
     pub summary: String,
     pub tone: Tone,
     pub status: String,
     /// how far through its cycle, 0..1, and in words; None for machines that run no cycle
     pub progress: Option<(f32, String)>,
-    pub needs: Vec<String>,
-    pub makes: Vec<String>,
-    /// what waits inside it
-    pub holds: Vec<String>,
-    /// who works here, its model, its speed
-    pub facts: Vec<String>,
+    pub needs: Vec<Row>,
+    pub makes: Vec<Row>,
+    pub holds: Vec<Hold>,
+    /// who works here, its model, its speed: (what, how much)
+    pub facts: Vec<(String, String)>,
     pub buttons: Vec<Button>,
 }
 
@@ -44,8 +49,14 @@ fn network(link: &NetLink) -> String {
     if link.connected { format!("network at {}", pct(link.ratio)) } else { "not connected".into() }
 }
 
-fn stock(l: &StockLine) -> String {
-    format!("{} {} / {}", l.name, l.count, js_num(l.capacity))
+fn hold(l: &StockLine, ready: bool) -> Hold {
+    Hold {
+        icon: Icon::Item(l.kind.unwrap_or(ItemKind::Junior)),
+        name: l.name.into(),
+        count: format!("{} / {}", l.count, js_num(l.capacity)),
+        fill: (l.count as f64 / l.capacity).clamp(0.0, 1.0) as f32,
+        ready,
+    }
 }
 
 /// The panel of machine `id`, or None if it is gone.
@@ -58,11 +69,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     let io = machine_io(w, id)?;
     let held = stock_view(w, id)?;
 
-    let tone = match status.state {
-        StatusState::Live(LiveState::Working) => Tone::Good,
-        _ if status.alert => Tone::Bad,
-        _ => Tone::Warn,
-    };
+    let tone = tone_of(&status);
     let burning = v.burning.is_some();
     let progress = cycle_progress(w, id).map(|p| {
         let what = if burning { "of this piece burnt" } else { "of this cycle" };
@@ -77,79 +84,97 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
                 IoWhat::Compute => v.compute.as_ref(),
                 _ => None,
             };
-            link.map_or(l.text.clone(), |n| format!("{}, {}", l.text, network(n)))
+            let mut r = row(l);
+            if let Some(n) = link {
+                r.detail = format!("{}, {}", r.detail, network(n));
+                r.tone = match (n.connected, n.ratio < 1.0) {
+                    (false, _) => Tone::Bad,
+                    (true, true) => Tone::Warn,
+                    _ => Tone::Good,
+                };
+            }
+            r
         })
         .collect();
 
     let mut facts = Vec::new();
+    let mut fact = |what: &str, much: String| facts.push((what.to_string(), much));
     // sinks and suppliers have no speed of their own
     if def.output.is_some() {
-        facts.push(format!("Speed {}", pct(v.speed)));
+        fact("Speed", pct(v.speed));
     }
     if let Some(model) = &m.model {
-        facts.push(format!("Model {model}"));
+        fact("Model", model.clone());
     }
     if let Some(f) = v.failure_rate {
-        facts.push(format!("Failure rate on the spec sheet {}", pct(f)));
+        fact("Failure rate on the spec sheet", pct(f));
     }
     if let Some(s) = v.supplies {
-        facts.push(format!("Supplying {} {} now", rate(s.amount), s.unit.key()));
+        fact("Supplying now", format!("{} {}", rate(s.amount), s.unit.key()));
     }
     if let Some(h) = &v.human {
-        facts.push(format!("{} ({}), {}", h.name, h.title, if h.staffed { "at work" } else { "nobody here" }));
+        fact(h.title, format!("{}, {}", h.name, if h.staffed { "at work" } else { "nobody here" }));
     }
     if let Some(o) = &v.office {
-        facts.push(format!("Developer: {}", o.developer));
+        fact("Developer", o.developer.to_string());
     }
 
     let mut buttons = Vec::new();
-    let mut add = |label: String, detail: String, command: Command, enabled: bool| {
-        buttons.push(Button { label, detail, command, enabled })
-    };
     let key = |k: &str| if g.touch { String::new() } else { k.to_string() };
     if v.jammed {
-        add("Clear jam".into(), key("J"), Command::ClearJam, true);
+        buttons.push(Button { key: key("J"), weight: Weight::Primary, ..Button::new("Clear jam", Command::ClearJam) });
     }
     let cash = cash_view(w).map(|c| c.cash);
     if let Some(ladder) = ladder_view(w, id) {
         if let Some(up) = ladder.automate {
-            let price = if up.price > 0.0 { format!(" ({})", money(up.price)) } else { String::new() };
             let detail = match (up.unlocked, up.payback_seconds) {
                 (false, _) => "Not open yet: see Research".into(),
                 (true, Some(s)) if s > 0.0 => format!("Pays itself back in about {} s", s.round()),
-                _ => key("T"),
+                _ => String::new(),
             };
             let afford = cash.is_none_or(|c| c >= up.price);
-            add(format!("Automate to {}{price}", up.title), detail, Command::Automate, up.unlocked && afford);
+            buttons.push(Button {
+                detail,
+                key: key("T"),
+                badge: if up.price > 0.0 { money(up.price) } else { String::new() },
+                badge_tone: if afford { Tone::Good } else { Tone::Bad },
+                weight: Weight::Primary,
+                enabled: up.unlocked && afford,
+                ..Button::new(format!("Automate to {}", up.title), Command::Automate)
+            });
         }
         if let Some(down) = ladder.rehire {
-            add(format!("Rehire: {}", down.title), key("Y"), Command::Rehire, true);
+            buttons.push(Button { key: key("Y"), ..Button::new(format!("Rehire: {}", down.title), Command::Rehire) });
         }
     }
     if let Some(next) = m.model.as_deref().and_then(|now| next_model(w, now)) {
-        add(format!("Upgrade to model {next}"), key("U"), Command::Upgrade, true);
+        buttons.push(Button { key: key("U"), ..Button::new(format!("Upgrade to model {next}"), Command::Upgrade) });
     }
-    add("Rotate".into(), key("R"), Command::Rotate, true);
+    buttons.push(Button { key: key("R"), ..Button::new("Rotate", Command::Rotate) });
     if let Some(d) = dismantle_view(w, id) {
-        let back = d.refund.map(|r| format!(" ({} back)", money(r))).unwrap_or_default();
-        let lost = match d.items_lost {
-            0 => String::new(),
-            1 => "The item inside is lost".into(),
-            _ => "The items inside are lost".into(),
-        };
-        add(format!("Dismantle{back}"), lost, Command::DismantleOpen, true);
+        buttons.push(Button {
+            detail: match d.items_lost {
+                0 => String::new(),
+                1 => "The item inside is lost".into(),
+                _ => "The items inside are lost".into(),
+            },
+            badge: d.refund.map(|r| format!("{} back", money(r))).unwrap_or_default(),
+            weight: Weight::Danger,
+            ..Button::new("Dismantle", Command::DismantleOpen)
+        });
     }
 
     Some(MachinePanel {
         id,
+        icon: Icon::Type(m.ty.into()),
         title: def.name.to_string(),
         summary: def.summary.to_string(),
         tone,
         status: status.message,
         progress,
         needs,
-        makes: io.makes.iter().map(|l| l.text.clone()).collect(),
-        holds: held.inputs.iter().map(stock).chain(held.outputs.iter().map(|l| format!("{}, ready", stock(l)))).collect(),
+        makes: io.makes.iter().map(row).collect(),
+        holds: held.inputs.iter().map(|l| hold(l, false)).chain(held.outputs.iter().map(|l| hold(l, true))).collect(),
         facts,
         buttons,
     })

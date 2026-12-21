@@ -3,7 +3,9 @@
 
 use glam::{Vec2, Vec3};
 
-use crate::game::{Game, Start, View, bounds_of};
+use autonation_sim::{EntityType, MachineType};
+
+use crate::game::{Game, Panel, Start, View, bounds_of};
 use crate::models::CELL;
 use crate::player::{Overhead, Player};
 
@@ -15,6 +17,8 @@ pub struct Params {
     pub warmup: u32,
     /// a viewpoint name: the world freezes there for a screenshot
     pub capture: Option<String>,
+    /// with a viewpoint: the interface to show over it (one of `INTERFACES`); none otherwise
+    pub ui: Option<String>,
 }
 
 impl Params {
@@ -30,12 +34,13 @@ impl Params {
         });
         let start = Start::from_name(&scenario, seed).unwrap_or(Start::Tutorial(seed));
         let warmup = get("ticks").and_then(|s| s.parse().ok()).unwrap_or(if capture.is_some() { 2400 } else { 0 });
-        Params { start, warmup, capture }
+        let ui = get("ui").filter(|_| capture.is_some());
+        Params { start, warmup, capture, ui }
     }
 
-    /// Screenshots: no crosshair, help or hotbar on screen.
+    /// Screenshots of the world: no crosshair, help or hotbar on screen.
     pub fn recording(&self) -> bool {
-        self.capture.is_some()
+        self.capture.is_some() && self.ui.is_none()
     }
 }
 
@@ -84,14 +89,44 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
     true
 }
 
+/// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand, and each window.
+pub const INTERFACES: [&str; 6] = ["play", "keys", "hand", "build", "machine", "research"];
+
+/// Open a named part of the interface. False if unknown.
+pub fn apply_interface(g: &mut Game, name: &str) -> bool {
+    match name {
+        "play" => {}
+        "keys" => g.all_keys = true,
+        "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),
+        "build" => {
+            g.panel = Some(Panel::Build);
+            g.hovered = Some(EntityType::Machine(MachineType::Office));
+        }
+        // the machine aimed at, or else the first one built
+        "machine" => {
+            g.aim();
+            let machine = |id: &u32| g.sim.state().machine(*id).is_some();
+            let first = || g.sim.state().entities.values().find_map(|e| e.as_machine().map(|m| m.id));
+            g.panel = g.target.entity.filter(machine).or_else(first).map(Panel::Machine);
+        }
+        "research" => g.panel = Some(Panel::Research),
+        _ => return false,
+    }
+    true
+}
+
 /// A game set up from the options: started, warmed up and, for a screenshot, frozen in place.
 pub fn start(params: &Params) -> Game {
     let mut sim = params.start.sim();
-    sim.run(params.warmup);
+    let events = sim.run(params.warmup);
     let mut g = Game::with_sim(sim);
     if let Some(view) = &params.capture {
         apply_viewpoint(&mut g, view);
         g.frozen = true;
+    }
+    if let Some(ui) = &params.ui {
+        g.record(events);
+        apply_interface(&mut g, ui);
     }
     g
 }
