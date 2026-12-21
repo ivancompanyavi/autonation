@@ -11,4 +11,5 @@ name = "autonation_client"
 [dependencies]
 autonation-sim = { path = "../sim" }
 glam = "0.33"
+serde.workspace = true
 serde_json.workspace = true

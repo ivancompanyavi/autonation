@@ -14,6 +14,7 @@ pub mod models;
 pub mod player;
 pub mod room;
 pub mod scene;
+pub mod sound;
 pub mod touch;
 
 pub use game::{Command, Game, Input, Panel, Start, Storage, View};

@@ -13,6 +13,17 @@
 <body>
   <canvas id="bevy" tabindex="0"></canvas>
   <div id="loading">Loading the factory floor…</div>
+  <script>
+    // Browsers keep sound off until the player does something: wake the game's audio at the first
+    // click, tap or key (and again if the browser puts it to sleep).
+    window.AudioContext = class extends window.AudioContext {
+      constructor(...options) {
+        super(...options);
+        const wake = () => { if (this.state !== 'running') this.resume(); };
+        for (const e of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(e, wake, true);
+      }
+    };
+  </script>
   <script type="module">
     import init from './autonation-3d.js';
     init().catch((e) => {
