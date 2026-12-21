@@ -100,11 +100,14 @@ pub struct ItemDrawn {
     pub kind: ItemKind,
     /// drawn red: a defective code block that is not fake-green (that is the joke)
     pub looks_defective: bool,
+    /// on the belt's surface
     pub pos: Vec3,
+    /// faces the way the belt runs
+    pub yaw: f32,
 }
 
-/// Height items ride at on a belt.
-pub const ITEM_HEIGHT: f32 = 0.6;
+/// Height of a belt's surface, where items ride.
+pub const ITEM_HEIGHT: f32 = 0.24;
 
 /// Items on belts, `alpha` of the way into the next tick.
 pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
@@ -118,7 +121,7 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         let c = footprint_centre(b.x, b.y, 1);
         let d = b.dir as usize;
         let pos = c + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * (p - 0.5) * CELL + Vec3::Y * ITEM_HEIGHT;
-        out.push(ItemDrawn { id: item.id, kind: item.kind, looks_defective: item.defective && !item.fake_green, pos });
+        out.push(ItemDrawn { id: item.id, kind: item.kind, looks_defective: item.defective && !item.fake_green, pos, yaw: yaw_of(b.dir) });
     }
     out
 }

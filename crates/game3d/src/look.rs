@@ -1,9 +1,11 @@
 //! The clean industrial look (Ivan's pick, 2026-12-21): a concrete factory floor, grass around it, a
-//! hazy sky and sunlight with shadows. Buildings come from Blender models (see `world`); shapes that
-//! have no model yet keep the flat marker colours and ink outlines of the old sketchbook look (an
+//! hazy sky and late-morning sunlight with shadows; lights on the models glow through bloom. Every
+//! entity and item comes from a Blender model (see `world`); the few shapes left (status lamps,
+//! markers) keep the flat marker colours and ink outlines of the old sketchbook look (an
 //! "inverted hull": a slightly bigger black copy drawn inside-out).
 
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
+use bevy::light::CascadeShadowConfigBuilder;
 use bevy::math::Affine2;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Face, TextureFormat};
@@ -15,14 +17,14 @@ pub struct LookPlugin;
 impl Plugin for LookPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ClearColor(SKY))
-            .insert_resource(GlobalAmbientLight { color: Color::srgb(0.85, 0.9, 1.0), brightness: 700.0, ..default() })
+            .insert_resource(GlobalAmbientLight { color: Color::srgb(0.85, 0.9, 1.0), brightness: 450.0, ..default() })
             .add_systems(PreStartup, setup_palette)
             .add_systems(Startup, (spawn_ground, spawn_light))
             .add_systems(PostUpdate, add_mips);
     }
 }
 
-pub const SKY: Color = Color::srgb(0.74, 0.82, 0.90);
+pub const SKY: Color = Color::srgb(0.58, 0.74, 0.93);
 pub const INK: Color = Color::srgb(0.14, 0.13, 0.16);
 
 fn color(ink: Ink) -> Color {
@@ -183,9 +185,13 @@ fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Ass
     }
 }
 
+/// Late-morning sun, about 40 degrees up, so buildings cast long readable shadows. The web build
+/// (WebGL 2) gets a single shadow cascade, so it covers a shorter distance to stay sharp.
 fn spawn_light(mut commands: Commands) {
+    let reach = if cfg!(target_arch = "wasm32") { 100.0 } else { 150.0 };
     commands.spawn((
-        DirectionalLight { illuminance: 9000.0, color: Color::srgb(1.0, 0.96, 0.9), shadow_maps_enabled: true, ..default() },
-        Transform::from_xyz(40.0, 80.0, 30.0).looking_at(Vec3::new(64.0, 0.0, 64.0), Vec3::Y),
+        DirectionalLight { illuminance: 13000.0, color: Color::srgb(1.0, 0.95, 0.86), shadow_maps_enabled: true, ..default() },
+        Transform::from_xyz(20.0, 50.0, 20.0).looking_at(Vec3::new(64.0, 0.0, 64.0), Vec3::Y),
+        CascadeShadowConfigBuilder { maximum_distance: reach, first_cascade_far_bound: 12.0, ..default() }.build(),
     ));
 }
