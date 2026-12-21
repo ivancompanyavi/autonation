@@ -1,11 +1,11 @@
-//! Mirrors the game into the scene: a model per entity (a Blender glTF where `models` names one,
-//! shapes otherwise), a model per item on a belt, mood colours and alert signs, the build ghost,
+//! Mirrors the game into the scene: the Blender models (glTF) that `models` names for each entity
+//! and each item on a belt (shapes where a building has none), mood colours and alert signs, the build ghost,
 //! the highlight and port markers. Everything it draws comes from `autonation_client::scene` and
 //! `models`.
 
 use std::collections::HashMap;
 
-use autonation_client::models::{self, CELL, Ink, Part, Shape, belt_model, item_parts, line_parts, machine_model, machine_parts};
+use autonation_client::models::{self, CELL, Ink, Part, Placed, Shape, belt_model, item_model, line_models, machine_model, machine_parts};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark, footprint_centre, yaw_of};
 use autonation_client::{Game, View};
 use autonation_sim::config::PortKind;
@@ -132,16 +132,19 @@ fn sync_entities(
             continue;
         }
         let pos = d.pos;
-        let (parts, machine, top, file) = match d.key {
-            ModelKey::Machine(t) => (machine_parts(t), Some(d.id), models::height(t.into()), machine_model(t).map(|m| m.file)),
-            ModelKey::Belt(tier) => (Vec::new(), None, 0.0, Some(belt_model(tier).file)),
-            ModelKey::Line(kind, tier, links) => (line_parts(kind, tier, links), None, 0.0, None),
+        let whole = |file: &'static str| vec![Placed { file, pos: Vec3::ZERO, yaw: 0.0 }];
+        let (parts, machine, top, files) = match d.key {
+            ModelKey::Machine(t) => {
+                (machine_parts(t), Some(d.id), models::height(t.into()), machine_model(t).map(|m| whole(m.file)).unwrap_or_default())
+            }
+            ModelKey::Belt(tier) => (Vec::new(), None, 0.0, whole(belt_model(tier).file)),
+            ModelKey::Line(kind, tier, links) => (Vec::new(), None, 0.0, line_models(kind, tier, links)),
         };
         let root = commands
             .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)), Visibility::default()))
             .with_children(|p| {
-                if let Some(f) = file {
-                    p.spawn(WorldAssetRoot(models.get(f)));
+                for f in &files {
+                    p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw))));
                 }
                 spawn_parts(p, &kit, &pal, &parts, machine);
                 if let Some(id) = machine {
@@ -162,8 +165,7 @@ fn sync_entities(
 fn sync_items(
     mut commands: Commands,
     game: Res<GameRes>,
-    kit: Res<Kit>,
-    pal: Res<Palette>,
+    models: Res<Models>,
     mut spawned: ResMut<Spawned>,
     mut transforms: Query<&mut Transform, With<ItemModel>>,
 ) {
@@ -177,18 +179,15 @@ fn sync_items(
         keep
     });
     for v in views {
-        let pos = v.pos;
+        let place = Transform::from_translation(v.pos).with_rotation(Quat::from_rotation_y(v.yaw));
         if let Some(&e) = spawned.items.get(&v.id) {
             if let Ok(mut t) = transforms.get_mut(e) {
-                t.translation = pos;
+                *t = place;
             }
             continue;
         }
-        let parts = item_parts(v.kind, v.looks_defective);
-        let root = commands
-            .spawn((Transform::from_translation(pos), Visibility::default(), ItemModel))
-            .with_children(|p| spawn_parts(p, &kit, &pal, &parts, None))
-            .id();
+        let file = item_model(v.kind, v.looks_defective).file;
+        let root = commands.spawn((place, Visibility::default(), ItemModel, WorldAssetRoot(models.get(file)))).id();
         spawned.items.insert(v.id, root);
     }
 }

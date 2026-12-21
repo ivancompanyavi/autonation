@@ -50,6 +50,10 @@ FLAT = {
     "shirt_purple": ((0.42, 0.28, 0.60), 0.0, 0.8), "shirt_orange": ((0.85, 0.45, 0.15), 0.0, 0.8),
     "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "bug": ((0.70, 0.10, 0.08), 0.0, 0.35),
     "coffee": ((0.25, 0.14, 0.07), 0.0, 0.3), "pizza": ((0.85, 0.55, 0.20), 0.0, 0.8),
+    "case_green": ((0.16, 0.55, 0.28), 0.0, 0.45), "case_red": ((0.78, 0.14, 0.10), 0.0, 0.45),
+    "jacket_yellow": ((0.92, 0.70, 0.08), 0.0, 0.55), "jacket_blue": ((0.12, 0.35, 0.80), 0.0, 0.55),
+    "tape_red": ((0.75, 0.10, 0.08), 0.0, 0.5), "sticky": ((0.98, 0.85, 0.25), 0.0, 0.85),
+    "hair_grey": ((0.62, 0.62, 0.60), 0.0, 0.6), "lanyard": ((0.10, 0.45, 0.75), 0.0, 0.7),
 }
 GLOW = {
     "glow_cyan": (0.2, 0.85, 1.0), "glow_green": (0.2, 1.0, 0.4), "glow_amber": (1.0, 0.55, 0.1),
@@ -638,6 +642,141 @@ def coffee_machine():
     hazard_edge(8, -3.75)
 
 
+# ---------------------------------------------------------------- items on belts (origin at the bottom)
+
+
+def item_coal():
+    """A heap of coal lumps."""
+    import random
+    rnd = random.Random(3)
+    for k in range(9):
+        a = k * 2.4
+        r = 0.0 if k == 0 else 0.22 + 0.06 * (k % 3)
+        x, y = r * math.cos(a), r * math.sin(a)
+        s = 0.2 + rnd.random() * 0.08
+        z = (0.3 if k == 0 else 0.2) + rnd.random() * 0.04
+        o = sphere((x, y, z), s, "coal", scale=(1.0 + rnd.random() * 0.3, 0.9, 0.75), seg=6)
+        o.rotation_euler = (rnd.random(), rnd.random(), rnd.random())
+
+
+def item_data():
+    """A rugged data drive: a dark sled with a blue bezel and a row of lights."""
+    box((0, 0, 0.12), (0.5, 0.7, 0.2), "dark", bevel=0.03)
+    box((0, -0.36, 0.12), (0.54, 0.06, 0.24), "jacket_blue", bevel=0.02)
+    for k in range(4):
+        box((-0.15 + k * 0.1, -0.395, 0.17), (0.05, 0.01, 0.03), "glow_cyan", bevel=0)
+    box((0, 0.05, 0.225), (0.36, 0.4, 0.01), "paper", bevel=0)
+    for k in range(3):
+        box((0, -0.05 + k * 0.1, 0.232), (0.28, 0.025, 0.004), "black", bevel=0)
+    for x in (-0.21, 0.21):
+        box((x, 0.1, 0.12), (0.06, 0.5, 0.05), "steel", bevel=0.01)
+
+
+def item_code(colour):
+    """A code block: a rugged hard case with latches and a handle."""
+    box((0, 0, 0.21), (0.72, 0.5, 0.4), colour, bevel=0.06)
+    box((0, 0, 0.27), (0.74, 0.52, 0.03), "black", bevel=0.01)
+    for x in (-0.22, 0.22):
+        box((x, -0.26, 0.27), (0.09, 0.04, 0.12), "steel", bevel=0.01)
+    limb((-0.14, 0, 0.42), (-0.14, 0, 0.47), 0.02, "black", seg=6, joint=False)
+    limb((0.14, 0, 0.42), (0.14, 0, 0.47), 0.02, "black", seg=6, joint=False)
+    limb((-0.14, 0, 0.47), (0.14, 0, 0.47), 0.025, "black", seg=8, joint=False)
+    text("</>", (0, -0.255, 0.14), 0.13, "white")
+    for x in (-0.3, 0.3):
+        for y in (-0.2, 0.2):
+            cyl((x, y, 0.01), 0.04, 0.02, "rubber", seg=10, bevel=0)
+
+
+def item_feature():
+    """A feature: a shipping carton with a red strap and a label."""
+    box((0, 0, 0.28), (0.8, 0.62, 0.52), "cardboard", bevel=0.02)
+    box((0, 0, 0.28), (0.1, 0.64, 0.54), "tape_red", bevel=0.005)
+    box((0, 0, 0.28), (0.82, 0.1, 0.54), "tape_red", bevel=0.005)
+    box((-0.25, -0.312, 0.36), (0.18, 0.005, 0.12), "paper", bevel=0)
+    box((0, 0, 0.545), (0.6, 0.06, 0.01), "cardboard", bevel=0)
+
+
+def item_story():
+    """A story: a clipboard with sticky notes."""
+    box((0, 0, 0.03), (0.5, 0.68, 0.03), "wood", bevel=0.01)
+    box((0, 0.3, 0.06), (0.2, 0.06, 0.04), "steel", bevel=0.01)
+    box((0, 0.02, 0.05), (0.42, 0.56, 0.008), "paper", bevel=0)
+    for (x, y, a) in ((-0.1, 0.12, 0.1), (0.1, 0.1, -0.15), (-0.08, -0.14, -0.05), (0.11, -0.13, 0.2)):
+        box((x, y, 0.058), (0.16, 0.16, 0.006), "sticky", bevel=0, rot=(0, 0, a))
+
+
+def item_coffee():
+    """Coffee: a pump airpot."""
+    cyl((0, 0, 0.03), 0.17, 0.06, "black", seg=24, bevel=0.01)
+    cyl((0, 0, 0.29), 0.15, 0.46, "steel", seg=24, bevel=0.01)
+    cyl((0, 0, 0.55), 0.155, 0.08, "black", seg=24, bevel=0.01)
+    cyl((0, 0, 0.61), 0.06, 0.05, "black", seg=16, bevel=0.01)
+    limb((0, -0.12, 0.6), (0, -0.24, 0.58), 0.02, "black", seg=6, joint=False)
+    limb((0, 0.15, 0.5), (0, 0.22, 0.4), 0.02, "black", seg=6)
+    limb((0, 0.22, 0.4), (0, 0.15, 0.2), 0.02, "black", seg=6)
+    box((0, -0.151, 0.3), (0.12, 0.004, 0.12), "coffee", bevel=0)
+
+
+def item_person(shirt, hair="hair"):
+    """People hired or trained, riding the belt to their next job."""
+    standing(0, 0, shirt)
+    if hair != "hair":
+        sphere((0, 0.015, 1.77), 0.11, hair)
+    limb((-0.08, -0.12, 1.5), (0, -0.14, 1.2), 0.008, "lanyard", seg=4, joint=False)
+    limb((0.08, -0.12, 1.5), (0, -0.14, 1.2), 0.008, "lanyard", seg=4, joint=False)
+    box((0, -0.145, 1.15), (0.07, 0.005, 0.1), "paper", bevel=0)
+
+
+def item_bug():
+    """A bug: a big red beetle."""
+    sphere((0, 0, 0.2), 0.26, "bug", scale=(0.8, 1.2, 0.6), seg=14)
+    sphere((0, -0.33, 0.2), 0.12, "black", seg=10)
+    box((0, 0.02, 0.33), (0.01, 0.5, 0.02), "black", bevel=0)
+    for k in (-1, 1):
+        for dy in (-0.15, 0.0, 0.15):
+            limb((0.12 * k, dy, 0.18), (0.34 * k, dy + 0.06, 0.1), 0.018, "black", seg=4, joint=False)
+            limb((0.34 * k, dy + 0.06, 0.1), (0.38 * k, dy + 0.1, 0.0), 0.014, "black", seg=4, joint=False)
+        limb((0.05 * k, -0.42, 0.24), (0.14 * k, -0.6, 0.36), 0.01, "black", seg=4, joint=False)
+
+
+# ---------------------------------------------------------------- power and compute lines
+# A line cell is a junction box at its centre and a cable tray run towards each neighbour it joins.
+# The run is drawn towards -Y from the box (the game turns it per neighbour); it is half a cell long.
+
+LINE = {"power": ("yellow", "jacket_yellow", "glow_amber", "PWR"), "compute": ("teal", "jacket_blue", "glow_cyan", "NET")}
+
+
+def line_hub(kind, tier):
+    paint, jacket, glow, label = LINE[kind]
+    box((0, 0, 0.03), (0.6, 0.6, 0.06), "steel", bevel=0.01)
+    box((0, 0, 0.22), (0.46, 0.4, 0.32), paint, bevel=0.03)
+    box((0, 0, 0.39), (0.5, 0.44, 0.03), "dark", bevel=0.01)
+    box((0, -0.201, 0.2), (0.34, 0.004, 0.2), "dark", bevel=0)
+    text(label, (0, -0.205, 0.25), 0.07, "white")
+    for k in range(tier + 1):
+        box((-0.12 + k * 0.08, -0.205, 0.15), (0.05, 0.004, 0.03), glow, bevel=0)
+    for (x, y) in ((-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)):
+        cyl((x, y, 0.07), 0.02, 0.02, "steel", seg=8, bevel=0)
+
+
+def line_run(kind, tier):
+    _, jacket, _, _ = LINE[kind]
+    w = 0.16 + 0.07 * tier
+    a, b = -0.2, -2.0
+    length = a - b
+    mid = (a + b) / 2
+    box((0, mid, 0.05), (w + 0.04, length, 0.012), "steel", bevel=0)
+    for x in (-(w / 2 + 0.02), w / 2 + 0.02):
+        box((x, mid, 0.085), (0.012, length, 0.08), "steel", bevel=0)
+    for y in (-0.7, -1.7):
+        box((0, y, 0.02), (w + 0.12, 0.08, 0.04), "dark", bevel=0.005)
+    n = tier + 1
+    r = 0.03 + 0.008 * tier
+    for k in range(n):
+        x = (k - (n - 1) / 2) * (2 * r + 0.012)
+        cyl((x, mid, 0.056 + r), r, length, jacket, axis="Y", seg=10, bevel=0)
+
+
 MODELS = {
     "generator": (generator, True),
     "assembler": (assembler, True),
@@ -660,7 +799,22 @@ MODELS = {
     "belt_0": (lambda: belt(0), False),
     "belt_1": (lambda: belt(1), False),
     "belt_2": (lambda: belt(2), False),
+    "item_coal": (item_coal, False),
+    "item_data": (item_data, False),
+    "item_code": (lambda: item_code("case_green"), False),
+    "item_code_bad": (lambda: item_code("case_red"), False),
+    "item_feature": (item_feature, False),
+    "item_story": (item_story, False),
+    "item_coffee": (item_coffee, False),
+    "item_junior": (lambda: item_person("shirt_green"), False),
+    "item_intermediate": (lambda: item_person("shirt_blue"), False),
+    "item_senior": (lambda: item_person("shirt_purple", "hair_grey"), False),
+    "item_bug": (item_bug, False),
 }
+for _kind in LINE:
+    for _tier in range(3):
+        MODELS[f"line_{_kind}_{_tier}_hub"] = ((lambda k, t: lambda: line_hub(k, t))(_kind, _tier), False)
+        MODELS[f"line_{_kind}_{_tier}_run"] = ((lambda k, t: lambda: line_run(k, t))(_kind, _tier), False)
 
 # ---------------------------------------------------------------- merge, UVs, grime, export
 

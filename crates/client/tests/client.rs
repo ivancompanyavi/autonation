@@ -218,6 +218,7 @@ fn capture_viewpoints_freeze_the_world() {
 /// The Blender models exist, and the heights and lamps in `models.rs` match the files.
 #[test]
 fn blender_models_match_their_files() {
+    use autonation_client::models::{ITEM_MODELS, item_model};
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets");
     for file in autonation_client::models::model_files() {
         let path = assets.join(file);
@@ -249,6 +250,17 @@ fn blender_models_match_their_files() {
             let size = autonation_sim::config::building(t).size as f64 * CELL as f64;
             assert!(half <= size / 2.0 + 0.01, "{file} reaches {half} m from its centre, footprint {size} m");
             assert!(m.lamp[0].abs() as f64 <= size / 2.0 && m.lamp[2].abs() as f64 <= size / 2.0, "{file} lamp outside");
+        }
+        // items fit on a belt (1.2 m wide) and are as tall as models.rs says
+        if let Some(&(k, bad)) = ITEM_MODELS.iter().find(|&&(k, bad)| item_model(k, bad).file == file) {
+            let m = item_model(k, bad);
+            assert!((top - m.height as f64).abs() < 0.05, "{file} is {top} m tall, models.rs says {}", m.height);
+            assert!(half <= 0.65, "{file} is {} m wide", half * 2.0);
+        }
+        // a cable tray runs from its junction box to the cell edge, where the neighbour's meets it
+        if file.ends_with("_run.gltf") {
+            let reach = -gltf["accessors"].as_array().unwrap().iter().filter_map(|a| a["min"][2].as_f64()).fold(0.0, f64::min);
+            assert!((reach - CELL as f64 / 2.0).abs() < 0.01, "{file} runs {reach} m");
         }
     }
 }

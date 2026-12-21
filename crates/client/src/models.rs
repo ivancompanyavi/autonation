@@ -1,8 +1,8 @@
-//! How things look. Buildings and belts that have a model made in Blender (the "clean industrial"
-//! look, Ivan's pick 2026-12-21; the scripts are in `crates/game3d/models`) name its glTF file here;
-//! everything else (items, lines, buildings still waiting for a model) is a few simple shapes with an
-//! ink outline. Pure data, so it is tested without an engine; the Bevy adapter loads the files and
-//! turns parts into meshes.
+//! How things look. Buildings, belts, items and power and compute lines are models made in Blender
+//! (the "clean industrial" look, Ivan's pick 2026-12-21; the scripts are in `crates/game3d/models`),
+//! named here by their glTF file. A building's status lamp is a pair of simple shapes so its colour
+//! can follow the machine's mood; buildings without a model would fall back to shapes. Pure data, so
+//! it is tested without an engine; the Bevy adapter loads the files and turns parts into meshes.
 //!
 //! A model is in local space: metres, the footprint's centre on the ground at the origin, the
 //! front (the building's output side, `dir`) towards -Z.
@@ -19,9 +19,6 @@ pub const CELL: f32 = 4.0;
 
 /// Buildings are drawn in design units where a cell is 2 units wide; `p` grows them by this.
 const GROW: f32 = CELL / 2.0;
-
-/// How much larger than life items on belts are drawn.
-const ITEM_SIZE: f32 = 1.3;
 
 /// Design units to metres, for placing a real-size thing inside a building.
 fn at(v: [f32; 3]) -> [f32; 3] {
@@ -195,6 +192,8 @@ pub fn belt_model(tier: usize) -> Model {
 pub fn model_files() -> Vec<&'static str> {
     let mut files: Vec<&'static str> = MachineType::ALL.iter().filter_map(|&t| machine_model(t)).map(|m| m.file).collect();
     files.extend((0..3).map(|t| belt_model(t).file));
+    files.extend(ITEM_MODELS.iter().map(|&(k, bad)| item_model(k, bad).file));
+    files.extend(LINE_FILES.iter().flatten().flat_map(|&(hub, run)| [hub, run]));
     files
 }
 
@@ -427,14 +426,6 @@ pub fn belt_parts(tier: usize) -> Vec<Part> {
     o
 }
 
-/// The colour of a line kind: power yellow, compute blue (as in the 2D game).
-pub fn line_ink(kind: LineType) -> Ink {
-    match kind {
-        LineType::PowerLine => Ink::Yellow,
-        LineType::ComputeLine => Ink::Blue,
-    }
-}
-
 /// Where a line runs inside its cell, so power and compute in one cell don't overlap.
 pub fn line_offset(kind: LineType) -> f32 {
     match kind {
@@ -443,66 +434,74 @@ pub fn line_offset(kind: LineType) -> f32 {
     }
 }
 
-/// A line cell: a post, and a cable towards each neighbour in `links` (N, E, S, W) that it joins.
-/// Higher tiers are thicker.
-pub fn line_parts(kind: LineType, tier: usize, links: [bool; 4]) -> Vec<Part> {
-    let ink = line_ink(kind);
-    let off = line_offset(kind);
-    let thick = 0.07 + tier as f32 * 0.04;
-    let mut o = vec![h(Shape::Cylinder, ink, [off, 0.12, off], [0.2, 0.24, 0.2]).plain()];
-    for (d, linked) in links.into_iter().enumerate() {
-        if !linked {
-            continue;
-        }
-        let (dx, dz) = [(0.0, -1.0), (1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)][d];
-        let len = CELL / 2.0;
-        o.push(
-            h(Shape::Cube, ink, [off + dx * len / 2.0, 0.18, off + dz * len / 2.0], [
-                if dx != 0.0 { len } else { thick },
-                thick,
-                if dz != 0.0 { len } else { thick },
-            ])
-            .plain(),
-        );
-    }
-    o
+/// The Blender model of an item on a belt; its origin is at its bottom, on the belt.
+pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
+    use ItemKind as K;
+    let (file, height) = match kind {
+        K::Coal => ("models/item_coal.gltf", 0.52),
+        K::Data => ("models/item_data.gltf", 0.24),
+        K::Code if looks_defective => ("models/item_code_bad.gltf", 0.50),
+        K::Code => ("models/item_code.gltf", 0.50),
+        K::Feature => ("models/item_feature.gltf", 0.55),
+        K::Story => ("models/item_story.gltf", 0.08),
+        K::Coffee => ("models/item_coffee.gltf", 0.63),
+        K::Junior => ("models/item_junior.gltf", 1.88),
+        K::Intermediate => ("models/item_intermediate.gltf", 1.88),
+        K::Senior => ("models/item_senior.gltf", 1.88),
+        K::Bug => ("models/item_bug.gltf", 0.37),
+    };
+    model(file, height, [0.0; 3])
 }
 
-/// An item travelling on a belt, centred on the origin.
-pub fn item_parts(kind: ItemKind, defective_looking: bool) -> Vec<Part> {
-    use ItemKind as K;
-    let mut o = Vec::new();
-    match kind {
-        K::Coal => o.push(h(Shape::Sphere, Ink::Dark, [0.0, 0.0, 0.0], [0.55, 0.45, 0.5])),
-        K::Data => o.push(h(Shape::Cube, Ink::Blue, [0.0, 0.0, 0.0], [0.5, 0.5, 0.5])),
-        K::Code => o.push(h(Shape::Cube, if defective_looking { Ink::Red } else { Ink::Green }, [0.0, 0.0, 0.0], [0.55, 0.45, 0.55])),
-        K::Feature => {
-            o.push(h(Shape::Cube, Ink::Yellow, [0.0, 0.0, 0.0], [0.7, 0.5, 0.7]));
-            o.push(h(Shape::Cube, Ink::Red, [0.0, 0.0, 0.0], [0.72, 0.1, 0.72]).plain());
+/// Every kind of item model (kind, drawn as defective).
+pub const ITEM_MODELS: [(ItemKind, bool); 11] = [
+    (ItemKind::Coal, false),
+    (ItemKind::Data, false),
+    (ItemKind::Code, false),
+    (ItemKind::Code, true),
+    (ItemKind::Feature, false),
+    (ItemKind::Story, false),
+    (ItemKind::Coffee, false),
+    (ItemKind::Junior, false),
+    (ItemKind::Intermediate, false),
+    (ItemKind::Senior, false),
+    (ItemKind::Bug, false),
+];
+
+/// A model placed inside an entity's cell: its file, where its origin goes (from the cell's
+/// centre) and how far it turns around +Y.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Placed {
+    pub file: &'static str,
+    pub pos: Vec3,
+    pub yaw: f32,
+}
+
+const LINE_FILES: [[(&str, &str); 3]; 2] = [
+    [
+        ("models/line_power_0_hub.gltf", "models/line_power_0_run.gltf"),
+        ("models/line_power_1_hub.gltf", "models/line_power_1_run.gltf"),
+        ("models/line_power_2_hub.gltf", "models/line_power_2_run.gltf"),
+    ],
+    [
+        ("models/line_compute_0_hub.gltf", "models/line_compute_0_run.gltf"),
+        ("models/line_compute_1_hub.gltf", "models/line_compute_1_run.gltf"),
+        ("models/line_compute_2_hub.gltf", "models/line_compute_2_run.gltf"),
+    ],
+];
+
+/// A line cell: a junction box, and a cable tray towards each neighbour in `links` (N, E, S, W)
+/// that it joins (half a cell long, so two neighbours' trays meet at the cell edge). Higher tiers
+/// carry more, thicker cables.
+pub fn line_models(kind: LineType, tier: usize, links: [bool; 4]) -> Vec<Placed> {
+    let (hub, run) = LINE_FILES[kind as usize][tier.min(2)];
+    let off = line_offset(kind);
+    let at = Vec3::new(off, 0.0, off);
+    let mut o = vec![Placed { file: hub, pos: at, yaw: 0.0 }];
+    for (d, linked) in links.into_iter().enumerate() {
+        if linked {
+            o.push(Placed { file: run, pos: at, yaw: -(d as f32) * FRAC_PI_2 });
         }
-        K::Story => o.push(h(Shape::Cube, Ink::Yellow, [0.0, -0.1, 0.0], [0.6, 0.08, 0.45])),
-        K::Coffee => {
-            o.push(h(Shape::Cylinder, Ink::Paper, [0.0, 0.0, 0.0], [0.35, 0.45, 0.35]));
-            o.push(h(Shape::Cylinder, Ink::Brown, [0.0, 0.23, 0.0], [0.3, 0.02, 0.3]).plain());
-        }
-        K::Junior | K::Intermediate | K::Senior => {
-            let shirt = match kind {
-                K::Junior => Ink::Green,
-                K::Intermediate => Ink::Blue,
-                _ => Ink::Purple,
-            };
-            o.push(h(Shape::Capsule, shirt, [0.0, 0.05, 0.0], [0.35, 0.3, 0.35]));
-            o.push(h(Shape::Sphere, Ink::Skin, [0.0, 0.5, 0.0], [0.32, 0.32, 0.32]));
-        }
-        K::Bug => {
-            o.push(h(Shape::Sphere, Ink::Red, [0.0, 0.0, 0.0], [0.45, 0.3, 0.55]));
-            o.push(h(Shape::Sphere, Ink::Dark, [0.0, 0.05, -0.25], [0.22, 0.2, 0.2]).plain());
-        }
-    }
-    // a little larger than life, so they read from across the floor
-    for part in &mut o {
-        part.pos *= ITEM_SIZE;
-        part.scale *= ITEM_SIZE;
     }
     o
 }
