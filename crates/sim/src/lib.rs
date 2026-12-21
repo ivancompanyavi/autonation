@@ -1,0 +1,30 @@
+//! Autonation's game simulation: every rule and every number the player sees. Pure Rust, no
+//! renderer, deterministic (fixed 20 ticks/s, seeded RNG, no clock). The 2D game (through
+//! WebAssembly) and the 3D client only draw what it reports and queue actions.
+
+pub mod actions;
+pub mod blueprint;
+pub mod cash;
+pub mod company;
+pub mod config;
+pub mod entities;
+pub mod grid;
+pub mod humans;
+pub mod inspect;
+pub mod layout;
+pub mod moves;
+pub mod ports;
+pub mod rates;
+pub mod rng;
+pub mod scenarios;
+pub mod sim;
+pub mod stages;
+pub mod tutorial;
+pub mod types;
+pub mod undo;
+pub mod upgrades;
+pub mod world;
+
+pub use sim::{CreateOptions, Sim, create_state};
+pub use types::*;
+pub use world::{EventLevel, NetworkInfo, SimEvent};

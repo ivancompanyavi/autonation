@@ -1,0 +1,33 @@
+//! Stage 1: extraction (producers that need no power, e.g. coal mines and universities), generators taking coal.
+
+use crate::config::{Unit, building};
+use crate::entities::is_extractor;
+use crate::layout::Layout;
+use crate::types::MachineType;
+use crate::upgrades::upgrade_speed;
+use crate::world::World;
+
+use super::machines::advance_cycle;
+
+pub fn stage_generation(w: &mut World, layout: &Layout) {
+    for &id in &layout.machines {
+        w.with_machine(id, |w, m| {
+            let def = building(m.ty);
+            if is_extractor(m.ty) {
+                // Extractors need no power, so they run before the networks are balanced. Upgrades can speed them up.
+                let speed = upgrade_speed(&w.state, m.ty);
+                let out = def.output.expect("extractors have an output");
+                advance_cycle(w, m, speed, |w, _, _| vec![w.new_item(out)]);
+            } else if is_burner(m.ty) && m.burn <= 0.0 && !m.input.is_empty() {
+                // A generator burns one piece of input for `cycle_ticks`, supplying power meanwhile.
+                m.input.remove(0);
+                m.burn = def.cycle_ticks;
+            }
+        });
+    }
+}
+
+/// Buildings that supply power by burning their input (generators).
+pub fn is_burner(t: MachineType) -> bool {
+    building(t).supplies.is_some_and(|s| s.unit == Unit::MW)
+}

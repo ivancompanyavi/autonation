@@ -285,5 +285,5 @@ export function clearJam(w: World, x: number, y: number): void {
       w.state.stats.trashed++;
     }
   }
-  if (!isLine(e.type)) (e as MachineEntity).jammed = false;
+  if (e.type !== 'belt' && !isLine(e.type)) (e as MachineEntity).jammed = false;
 }

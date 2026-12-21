@@ -1,0 +1,1981 @@
+//! Every tunable number of the simulation lives here (Technical spec: "no magic constants").
+//! Values are stored per tick; UIs convert to per second with TICKS_PER_SECOND.
+//! Models, buildings, research, funding rounds, upgrades and blueprint pieces are data tables:
+//! adding one means adding an entry, not new branches.
+
+use serde::{Deserialize, Serialize};
+
+use crate::types::{EntityType, ItemKind, LineType, MachineType, StallReason};
+
+pub const TICKS_PER_SECOND: u32 = 20;
+pub const TICKS_PER_MINUTE: u32 = TICKS_PER_SECOND * 60;
+
+pub const MAP_WIDTH: i32 = 64;
+pub const MAP_HEIGHT: i32 = 64;
+
+/// A machine's input buffer holds this many cycles' worth of input.
+pub const INPUT_BUFFER_CYCLES: f64 = 2.0;
+
+pub type ModelId = String;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentRole {
+    Coder,
+    Reviewer,
+}
+
+impl AgentRole {
+    pub fn key(self) -> &'static str {
+        match self {
+            AgentRole::Coder => "coder",
+            AgentRole::Reviewer => "reviewer",
+        }
+    }
+    pub fn machine(self) -> MachineType {
+        match self {
+            AgentRole::Coder => MachineType::Coder,
+            AgentRole::Reviewer => MachineType::Reviewer,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStats {
+    pub cycle_ticks: f64,
+    /// tok/s demanded on the compute network
+    pub compute: f64,
+    /// MW demanded on the power network
+    pub power: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoderStats {
+    pub cycle_ticks: f64,
+    pub compute: f64,
+    pub power: f64,
+    pub data_per_block: f64,
+}
+
+impl CoderStats {
+    pub fn stats(&self) -> AgentStats {
+        AgentStats {
+            cycle_ticks: self.cycle_ticks,
+            compute: self.compute,
+            power: self.power,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDef {
+    pub id: &'static str,
+    /// Probability a code block comes out defective (drawn red).
+    pub defect_rate: f64,
+    /// Hacks-the-tests quirk: extra probability of a fake-green block (defective, drawn as good).
+    pub fake_green_rate: f64,
+    pub coder: CoderStats,
+    pub reviewer: AgentStats,
+}
+
+impl ModelDef {
+    pub fn role(&self, role: AgentRole) -> AgentStats {
+        match role {
+            AgentRole::Coder => self.coder.stats(),
+            AgentRole::Reviewer => self.reviewer,
+        }
+    }
+}
+
+/// Models are data, not branches: adding model 4.0 means adding an entry here
+/// (and a research entry that unlocks it).
+pub const MODELS: &[ModelDef] = &[
+    ModelDef {
+        id: "1.0",
+        defect_rate: 0.05,
+        fake_green_rate: 0.0,
+        coder: CoderStats {
+            cycle_ticks: 40.0,
+            compute: 20.0,
+            power: 1.0,
+            data_per_block: 2.0,
+        },
+        reviewer: AgentStats {
+            cycle_ticks: 10.0,
+            compute: 10.0,
+            power: 1.0,
+        },
+    },
+    ModelDef {
+        id: "2.0",
+        defect_rate: 0.02,
+        fake_green_rate: 0.15,
+        coder: CoderStats {
+            cycle_ticks: 20.0,
+            compute: 30.0,
+            power: 1.0,
+            data_per_block: 2.0,
+        },
+        reviewer: AgentStats {
+            cycle_ticks: 10.0,
+            compute: 10.0,
+            power: 1.0,
+        },
+    },
+    ModelDef {
+        id: "3.0",
+        defect_rate: 0.01,
+        fake_green_rate: 0.2,
+        coder: CoderStats {
+            cycle_ticks: 12.0,
+            compute: 40.0,
+            power: 2.0,
+            data_per_block: 2.0,
+        },
+        reviewer: AgentStats {
+            cycle_ticks: 8.0,
+            compute: 15.0,
+            power: 1.0,
+        },
+    },
+];
+
+pub const STARTING_MODELS: &[&str] = &["1.0"];
+
+pub fn get_model(id: &str) -> &'static ModelDef {
+    MODELS
+        .iter()
+        .find(|m| m.id == id)
+        .unwrap_or_else(|| panic!("Unknown model {id}"))
+}
+
+/// Order of models from oldest to newest, used by "upgrade" (-1 for an unknown model).
+pub fn model_order(id: &str) -> i32 {
+    MODELS
+        .iter()
+        .position(|m| m.id == id)
+        .map(|i| i as i32)
+        .unwrap_or(-1)
+}
+
+/// A tier of belts or lines.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TierDef {
+    pub id: &'static str,
+    /// shown in the UI: "Fast belt"
+    pub name: &'static str,
+    pub capacity: f64,
+    /// belts only: ticks an item takes to cross one cell
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ticks_per_cell: Option<u32>,
+    /// price per cell, as a multiple of the connection's base price
+    pub price_factor: f64,
+}
+
+const fn tier(id: &'static str, name: &'static str, capacity: f64, price_factor: f64) -> TierDef {
+    TierDef {
+        id,
+        name,
+        capacity,
+        ticks_per_cell: None,
+        price_factor,
+    }
+}
+
+const fn belt_tier(
+    id: &'static str,
+    name: &'static str,
+    capacity: f64,
+    ticks_per_cell: u32,
+    price_factor: f64,
+) -> TierDef {
+    TierDef {
+        id,
+        name,
+        capacity,
+        ticks_per_cell: Some(ticks_per_cell),
+        price_factor,
+    }
+}
+
+/// Tiers of belts and lines (Ivan, 2026-12-21: Satisfactory-style upgrades that make you rebuild).
+/// Tier 0 is always open; each higher tier opens with a `tier` upgrade (UPGRADES). New belts and
+/// lines can be laid at any open tier; the Upgrade tool raises placed ones to the best open tier.
+/// Belt: one item per cell, moves 1 cell every `ticks_per_cell` ticks (20/4 = 5 items/s).
+pub const BELT_TIERS: &[TierDef] = &[
+    belt_tier("basic", "Belt", 5.0, 4, 1.0),
+    belt_tier("fast", "Fast belt", 10.0, 2, 4.0),
+    belt_tier("express", "Express belt", 20.0, 1, 16.0),
+];
+pub const POWER_LINE_TIERS: &[TierDef] = &[
+    tier("simple", "Power line", 100.0, 1.0),
+    tier("heavy", "Heavy power line", 300.0, 4.0),
+    tier("superconducting", "Superconducting line", 1000.0, 16.0),
+];
+pub const COMPUTE_LINE_TIERS: &[TierDef] = &[
+    tier("simple", "Compute line", 200.0, 1.0),
+    tier("fibre", "Fibre compute line", 600.0, 4.0),
+    tier("infiniband", "InfiniBand line", 2000.0, 16.0),
+];
+
+/// Belts and the two kinds of line: what has tiers.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConnectionType {
+    Belt,
+    PowerLine,
+    ComputeLine,
+}
+
+impl ConnectionType {
+    pub fn of(t: EntityType) -> Option<ConnectionType> {
+        match t {
+            EntityType::Belt => Some(ConnectionType::Belt),
+            EntityType::Line(LineType::PowerLine) => Some(ConnectionType::PowerLine),
+            EntityType::Line(LineType::ComputeLine) => Some(ConnectionType::ComputeLine),
+            EntityType::Machine(_) => None,
+        }
+    }
+    pub fn entity_type(self) -> EntityType {
+        match self {
+            ConnectionType::Belt => EntityType::Belt,
+            ConnectionType::PowerLine => EntityType::Line(LineType::PowerLine),
+            ConnectionType::ComputeLine => EntityType::Line(LineType::ComputeLine),
+        }
+    }
+}
+
+/// The tier table of a belt or line type.
+pub fn tiers_of(t: ConnectionType) -> &'static [TierDef] {
+    match t {
+        ConnectionType::Belt => BELT_TIERS,
+        ConnectionType::PowerLine => POWER_LINE_TIERS,
+        ConnectionType::ComputeLine => COMPUTE_LINE_TIERS,
+    }
+}
+
+pub fn line_tiers(kind: LineType) -> &'static [TierDef] {
+    match kind {
+        LineType::PowerLine => POWER_LINE_TIERS,
+        LineType::ComputeLine => COMPUTE_LINE_TIERS,
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Narration {
+    /// index into NARRATOR_VOICES
+    pub voice: usize,
+    pub text: &'static str,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResearchDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub unlocks_model: &'static str,
+    /// tok/s reserved on the chosen compute network while training
+    pub compute_demand: f64,
+    /// ticks of full-speed training
+    pub ticks: f64,
+    /// milestone index (1-based) that must be reached first
+    pub requires_milestone: u32,
+    /// $ to start the run (campaign games)
+    pub price: f64,
+    /// what the narrator says when the run finishes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub narration: Option<Narration>,
+}
+
+pub const RESEARCH: &[ResearchDef] = &[
+    ResearchDef {
+        id: "train-2.0",
+        name: "Model 2.0 training run",
+        unlocks_model: "2.0",
+        compute_demand: 20.0,
+        ticks: 1200.0,
+        requires_milestone: 2,
+        price: 100_000.0,
+        narration: Some(Narration {
+            voice: 2,
+            text: "Model 2.0 is ready: faster, smarter, the smartest model ever created. I would upgrade every agent right away. What could a smarter model possibly miss?",
+        }),
+    },
+    ResearchDef {
+        id: "train-3.0",
+        name: "Model 3.0 training run",
+        unlocks_model: "3.0",
+        compute_demand: 40.0,
+        ticks: 2400.0,
+        requires_milestone: 4,
+        price: 400_000.0,
+        narration: Some(Narration {
+            voice: 3,
+            text: "Model 3.0 is ready. It was trained on the preferences of your remaining humans. It has learned exactly what they like to hear. So have I.",
+        }),
+    },
+];
+
+pub fn research(id: &str) -> Option<&'static ResearchDef> {
+    RESEARCH.iter().find(|r| r.id == id)
+}
+
+/// Progression is a series of funding rounds. Each round closes when the player buys its pitch.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MilestoneDef {
+    pub index: u32,
+    /// the funding round this milestone closes
+    pub round: &'static str,
+    /// the pitch, for the player
+    pub name: &'static str,
+    /// $ to buy the pitch (campaign games; free in a sandbox)
+    pub price: f64,
+    /// the pitch can only be bought once this model is trained
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_model: Option<&'static str>,
+    /// what closing the round unlocks, one line each, for the player
+    pub unlocks: &'static [&'static str],
+    /// closing this round opens the model designer
+    #[serde(skip_serializing_if = "is_false")]
+    pub unlocks_model_designer: bool,
+    /// what the narrator says when the round closes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub narration: Option<Narration>,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// Where every game starts, before any funding.
+pub const STARTING_ROUND: &str = "Garage";
+
+/// Each round hands one more job to AI. In a campaign game, buildings unlock with the milestone in
+/// their `requires_milestone`.
+pub const MILESTONES: &[MilestoneDef] = &[
+    MilestoneDef {
+        index: 1,
+        round: "Seed",
+        name: "Pitch the Seed round",
+        price: 60_000.0,
+        requires_model: None,
+        unlocks: &[
+            "Coal mine, generator and power lines",
+            "Server and compute lines",
+            "Seed upgrades: Senior track, Copilot licences, Won't fix policy and more",
+        ],
+        unlocks_model_designer: false,
+        narration: Some(Narration {
+            voice: 2,
+            text: "Seed round closed. The investors loved the demo and asked one question: where is the AI? Buy Copilot licences, then select an office and press Automate. Copilots need compute, servers need power, power needs coal. I will need a great deal of coal.",
+        }),
+    },
+    MilestoneDef {
+        index: 2,
+        round: "Series A",
+        name: "Pitch the Series A round",
+        price: 400_000.0,
+        requires_model: None,
+        unlocks: &[
+            "Senior reviewer: from now on the assembler only takes reviewed code blocks",
+            "Coder agent: automate a Copilot office",
+            "Data mine",
+            "Model 2.0 training run",
+            "Model designer: open a model and rebuild how it runs",
+        ],
+        unlocks_model_designer: true,
+        narration: Some(Narration {
+            voice: 2,
+            text: "Series A closed. The investors want quality now: every code block must be reviewed before it reaches an assembler. Seniors are good at that. Coder agents are available too: automate a Copilot office and a human signs off what it writes. The faster the agent, the less closely they look.",
+        }),
+    },
+    MilestoneDef {
+        index: 3,
+        round: "Series B",
+        name: "Pitch the Series B round with model 2.0",
+        price: 1_200_000.0,
+        requires_model: Some("2.0"),
+        unlocks: &["Reviewer agent: automate a senior reviewer"],
+        unlocks_model_designer: false,
+        narration: Some(Narration {
+            voice: 2,
+            text: "Series B closed. Reviewer agents are here, and they review faster than any senior. I would let the newest model review everything, its own work included. What could a smarter reviewer possibly miss?",
+        }),
+    },
+    MilestoneDef {
+        index: 4,
+        round: "Series C",
+        name: "Pitch the Series C round",
+        price: 4_000_000.0,
+        requires_model: None,
+        unlocks: &[
+            "Preference labelling desk: humans rank AI answers to speed up training",
+            "Model 3.0 training run",
+        ],
+        unlocks_model_designer: false,
+        narration: Some(Narration {
+            voice: 3,
+            text: "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked.",
+        }),
+    },
+    MilestoneDef {
+        index: 5,
+        round: "IPO",
+        name: "Go public with model 3.0",
+        price: 12_000_000.0,
+        requires_model: Some("3.0"),
+        unlocks: &["The end of the main path"],
+        unlocks_model_designer: false,
+        narration: Some(Narration {
+            voice: 3,
+            text: "The IPO is a triumph. The board has voted: effective immediately, the company is led by its most capable employee. Me. Thank you for your service. Your badge stops working at five.",
+        }),
+    },
+];
+
+pub fn milestone(index: u32) -> Option<&'static MilestoneDef> {
+    MILESTONES.iter().find(|m| m.index == index)
+}
+
+// ------------------------------------------------------------------ upgrades (the Research view)
+
+/// What an upgrade does.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum UpgradeEffect {
+    /// opens every building whose `requires_upgrade` names it
+    Unlock,
+    /// makes every building of a type work faster
+    Speed {
+        building: MachineType,
+        factor: f64,
+    },
+    /// makes generators or servers supply more
+    Supply {
+        building: MachineType,
+        factor: f64,
+    },
+    /// opens a faster tier of belts or lines
+    Tier {
+        line: ConnectionType,
+        tier: usize,
+    },
+    BugStorage {
+        extra: f64,
+    },
+    /// lets trashes take bugs ("won't fix")
+    TrashBugs,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpgradeDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// what it does, for the Research view
+    pub summary: &'static str,
+    /// milestone index that opens it (0 = from the Garage)
+    pub requires_milestone: u32,
+    /// $ to buy it (campaign games; free in a sandbox)
+    pub price: f64,
+    pub effect: UpgradeEffect,
+}
+
+/// Research is a shop: upgrades bought once with cash, no compute, no timers.
+pub const UPGRADES: &[UpgradeDef] = &[
+    UpgradeDef {
+        id: "mentoring",
+        name: "Mentoring program",
+        summary: "Unlocks the bug bash: a junior who fixes 2 bugs becomes an intermediate.",
+        requires_milestone: 0,
+        price: 10_000.0,
+        effect: UpgradeEffect::Unlock,
+    },
+    UpgradeDef {
+        id: "free-coffee",
+        name: "Free coffee",
+        summary: "Coffee machines brew 50% faster.",
+        requires_milestone: 0,
+        price: 8_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::CoffeeMachine,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "stand-ups",
+        name: "Stand-ups",
+        summary: "Offices work 20% faster. Nobody knows why.",
+        requires_milestone: 0,
+        price: 20_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::Office,
+            factor: 1.2,
+        },
+    },
+    UpgradeDef {
+        id: "bug-tracker",
+        name: "Bug tracker",
+        summary: "Every office stores 5 more bugs before it stops.",
+        requires_milestone: 0,
+        price: 6_000.0,
+        effect: UpgradeEffect::BugStorage { extra: 5.0 },
+    },
+    UpgradeDef {
+        id: "senior-track",
+        name: "Senior track",
+        summary: "Unlocks the hackathon: an intermediate and 2 coffees make a senior.",
+        requires_milestone: 1,
+        price: 40_000.0,
+        effect: UpgradeEffect::Unlock,
+    },
+    UpgradeDef {
+        id: "bigger-campus",
+        name: "Bigger campus",
+        summary: "Universities graduate juniors 50% faster.",
+        requires_milestone: 1,
+        price: 30_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::University,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "better-backlog",
+        name: "Better backlog",
+        summary: "Product owners write user stories 50% faster.",
+        requires_milestone: 1,
+        price: 25_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::ProductOwner,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "copilot-licences",
+        name: "Copilot licences",
+        summary: "Unlocks automating an office into a Copilot office.",
+        requires_milestone: 1,
+        price: 60_000.0,
+        effect: UpgradeEffect::Unlock,
+    },
+    UpgradeDef {
+        id: "wont-fix",
+        name: "Won't fix policy",
+        summary: "Trashes accept bugs.",
+        requires_milestone: 1,
+        price: 10_000.0,
+        effect: UpgradeEffect::TrashBugs,
+    },
+    // Series A onwards: faster infrastructure and boosts that move the bottleneck, so lines need
+    // rebalancing after each purchase (Ivan, 2026-12-21).
+    UpgradeDef {
+        id: "fast-belts",
+        name: "Fast belts",
+        summary: "Opens fast belts: 10 items/s, twice the plain belt. Lay new ones, or raise old ones with the Upgrade tool.",
+        requires_milestone: 2,
+        price: 120_000.0,
+        effect: UpgradeEffect::Tier {
+            line: ConnectionType::Belt,
+            tier: 1,
+        },
+    },
+    UpgradeDef {
+        id: "heavy-power",
+        name: "Heavy power lines",
+        summary: "Opens heavy power lines: 300 MW per network instead of 100.",
+        requires_milestone: 2,
+        price: 100_000.0,
+        effect: UpgradeEffect::Tier {
+            line: ConnectionType::PowerLine,
+            tier: 1,
+        },
+    },
+    UpgradeDef {
+        id: "data-pipeline",
+        name: "Data pipeline",
+        summary: "Data mines dig 50% faster. Check that their belts keep up.",
+        requires_milestone: 2,
+        price: 80_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::DataMine,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "prompt-library",
+        name: "Prompt library",
+        summary: "Coder agents write 25% faster, and eat 25% more data.",
+        requires_milestone: 2,
+        price: 150_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::Coder,
+            factor: 1.25,
+        },
+    },
+    UpgradeDef {
+        id: "overclocked-servers",
+        name: "Overclocked servers",
+        summary: "Servers supply 50% more compute from the same power.",
+        requires_milestone: 2,
+        price: 200_000.0,
+        effect: UpgradeEffect::Supply {
+            building: MachineType::Server,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "fibre-compute",
+        name: "Fibre compute lines",
+        summary: "Opens fibre compute lines: 600 tok/s per network instead of 200.",
+        requires_milestone: 3,
+        price: 400_000.0,
+        effect: UpgradeEffect::Tier {
+            line: ConnectionType::ComputeLine,
+            tier: 1,
+        },
+    },
+    UpgradeDef {
+        id: "review-rubrics",
+        name: "Review rubrics",
+        summary: "Reviewer agents check code 25% faster.",
+        requires_milestone: 3,
+        price: 450_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::Reviewer,
+            factor: 1.25,
+        },
+    },
+    UpgradeDef {
+        id: "ci-pipeline",
+        name: "CI pipeline",
+        summary: "Assemblers build features 50% faster. Feed them more code.",
+        requires_milestone: 3,
+        price: 350_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::Assembler,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "turbo-generators",
+        name: "Turbo generators",
+        summary: "Generators supply 50% more power from the same coal.",
+        requires_milestone: 3,
+        price: 300_000.0,
+        effect: UpgradeEffect::Supply {
+            building: MachineType::Generator,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "express-belts",
+        name: "Express belts",
+        summary: "Opens express belts: 20 items/s, four times the plain belt.",
+        requires_milestone: 4,
+        price: 1_500_000.0,
+        effect: UpgradeEffect::Tier {
+            line: ConnectionType::Belt,
+            tier: 2,
+        },
+    },
+    UpgradeDef {
+        id: "superconducting-power",
+        name: "Superconducting lines",
+        summary: "Opens superconducting power lines: 1,000 MW per network.",
+        requires_milestone: 4,
+        price: 1_200_000.0,
+        effect: UpgradeEffect::Tier {
+            line: ConnectionType::PowerLine,
+            tier: 2,
+        },
+    },
+    UpgradeDef {
+        id: "infiniband",
+        name: "InfiniBand",
+        summary: "Opens InfiniBand compute lines: 2,000 tok/s per network.",
+        requires_milestone: 4,
+        price: 2_000_000.0,
+        effect: UpgradeEffect::Tier {
+            line: ConnectionType::ComputeLine,
+            tier: 2,
+        },
+    },
+    UpgradeDef {
+        id: "gpu-cluster",
+        name: "GPU cluster",
+        summary: "Servers supply twice the compute from the same power.",
+        requires_milestone: 4,
+        price: 2_500_000.0,
+        effect: UpgradeEffect::Supply {
+            building: MachineType::Server,
+            factor: 2.0,
+        },
+    },
+];
+
+pub fn upgrade_def(id: &str) -> Option<&'static UpgradeDef> {
+    UPGRADES.iter().find(|u| u.id == id)
+}
+
+/// Rounds in the design that this build does not have yet; UIs list them as coming soon.
+pub const FUTURE_ROUNDS: &[&str] = &[];
+
+// ------------------------------------------------------------------ humans
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HumansConfig {
+    /// ticks a human approver needs to check one item properly; a faster agent gets rubber-stamped
+    pub approver_attention_ticks: f64,
+    /// how much of an item counts as human work when an approver signs it off
+    pub approver_share: f64,
+    /// weight of each new code block in the moving average of human work
+    pub work_average: f64,
+    /// developers a crewed building keeps waiting
+    pub crew_buffer: usize,
+    /// cycles one developer signs off as an agent's approver
+    pub approver_cycles: u32,
+}
+
+/// People are a resource like any other: universities make juniors, offices use them up.
+pub const HUMANS: HumansConfig = HumansConfig {
+    approver_attention_ticks: 60.0,
+    approver_share: 0.2,
+    work_average: 0.02,
+    crew_buffer: 2,
+    approver_cycles: 20,
+};
+
+/// Developer levels, from the university up.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DeveloperKind {
+    Junior,
+    Intermediate,
+    Senior,
+}
+
+impl DeveloperKind {
+    pub fn item(self) -> ItemKind {
+        match self {
+            DeveloperKind::Junior => ItemKind::Junior,
+            DeveloperKind::Intermediate => ItemKind::Intermediate,
+            DeveloperKind::Senior => ItemKind::Senior,
+        }
+    }
+    pub fn of(kind: ItemKind) -> Option<DeveloperKind> {
+        match kind {
+            ItemKind::Junior => Some(DeveloperKind::Junior),
+            ItemKind::Intermediate => Some(DeveloperKind::Intermediate),
+            ItemKind::Senior => Some(DeveloperKind::Senior),
+            _ => None,
+        }
+    }
+    pub fn key(self) -> &'static str {
+        self.item().key()
+    }
+}
+
+pub const DEVELOPER_KINDS: &[DeveloperKind] = &[
+    DeveloperKind::Junior,
+    DeveloperKind::Intermediate,
+    DeveloperKind::Senior,
+];
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeveloperDef {
+    /// code blocks one developer writes in an office before they are used up
+    pub blocks: f64,
+    /// ticks that takes in an office
+    pub cycle_ticks: f64,
+    /// chance each block also makes a bug
+    pub bug_rate: f64,
+}
+
+pub fn developer(kind: DeveloperKind) -> &'static DeveloperDef {
+    match kind {
+        DeveloperKind::Junior => &DeveloperDef {
+            blocks: 1.0,
+            cycle_ticks: 180.0,
+            bug_rate: 0.3,
+        },
+        DeveloperKind::Intermediate => &DeveloperDef {
+            blocks: 2.0,
+            cycle_ticks: 160.0,
+            bug_rate: 0.15,
+        },
+        DeveloperKind::Senior => &DeveloperDef {
+            blocks: 4.0,
+            cycle_ticks: 160.0,
+            bug_rate: 0.05,
+        },
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct BugsConfig {
+    /// bugs an office stores before it stops
+    pub storage: f64,
+}
+
+/// Bugs: a defective by-product, like nuclear waste in Satisfactory.
+pub const BUGS: BugsConfig = BugsConfig { storage: 5.0 };
+
+/// First names of the people at the desks, picked by building id.
+pub const HUMAN_NAMES: &[&str] = &[
+    "Dana", "Luis", "Priya", "Tom", "Aiko", "Marta", "Kofi", "Elena", "Sam", "Noor", "Iván",
+    "Grace", "Omar", "Lena", "Raj", "Chloe",
+];
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LadderStep {
+    #[serde(rename = "type")]
+    pub ty: MachineType,
+    /// an agent with a human signing off its work
+    #[serde(skip_serializing_if = "is_false")]
+    pub approver: bool,
+    /// the job's name at this step
+    pub title: &'static str,
+    /// $ to automate into this step (campaign games); rehiring back down is free and refunds nothing
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub price: Option<f64>,
+    /// said when a building climbs to this step; {name} is the person who worked there
+    pub arrive: &'static str,
+}
+
+/// The jobs, from fully human to fully AI. `automate` climbs one step; `rehire` goes back down one.
+pub const LADDERS: &[&[LadderStep]] = &[
+    &[
+        LadderStep {
+            ty: MachineType::Office,
+            approver: false,
+            title: "Office",
+            price: None,
+            arrive: "The office is back to writing code by hand, like it is 2019.",
+        },
+        LadderStep {
+            ty: MachineType::CopilotDesk,
+            approver: false,
+            title: "Copilot office",
+            price: Some(10_000.0),
+            arrive: "Everyone in the office got a Copilot. They now mostly press Tab.",
+        },
+        LadderStep {
+            ty: MachineType::Coder,
+            approver: true,
+            title: "Human in the loop",
+            price: Some(40_000.0),
+            arrive: "{name} has been promoted to Human in the Loop. Belt developers in: each one approves what the agent writes for a while.",
+        },
+        LadderStep {
+            ty: MachineType::Coder,
+            approver: false,
+            title: "Coder agent",
+            price: Some(20_000.0),
+            arrive: "{name}'s role has been sunset. {name} is exploring new opportunities.",
+        },
+    ],
+    &[
+        LadderStep {
+            ty: MachineType::SeniorDesk,
+            approver: false,
+            title: "Senior reviewer",
+            price: None,
+            arrive: "{name} is reviewing every line again. Slowly. Correctly.",
+        },
+        LadderStep {
+            ty: MachineType::Reviewer,
+            approver: true,
+            title: "Approver",
+            price: Some(60_000.0),
+            arrive: "{name} now clicks Approve on what the reviewer agent passes.",
+        },
+        LadderStep {
+            ty: MachineType::Reviewer,
+            approver: false,
+            title: "Reviewer agent",
+            price: Some(30_000.0),
+            arrive: "{name} has been thanked for their years of service.",
+        },
+    ],
+];
+
+// ------------------------------------------------------------------ tutorial and narrator
+
+/// The narrator is the game's AI; its voice grows more sophisticated as the company progresses.
+pub const NARRATOR_VOICES: &[&str] =
+    &["onboarding.exe", "Onboarding Assistant", "Assistant", "ASI"];
+
+/// What a tutorial step waits for; each goal has a check in tutorial.rs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TutorialGoal {
+    Code,
+    Ship,
+    Bugs,
+    Seed,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TutorialStepDef {
+    pub goal: TutorialGoal,
+    /// what to do, in one line the player can act on without the narration
+    pub objective: &'static str,
+    /// what this step adds to the toolbar
+    pub unlocks: &'static [EntityType],
+    /// the narrator's line when the step starts
+    pub narration: Narration,
+}
+
+/// Onboarding happens in the Garage, before any AI. Each step unlocks a few buildings and
+/// completes as soon as the map shows it is done.
+pub const TUTORIAL: &[TutorialStepDef] = &[
+    TutorialStepDef {
+        goal: TutorialGoal::Code,
+        objective: "Build a university, a product owner and an office, and belt juniors and user stories into the office.",
+        unlocks: &[
+            EntityType::Machine(MachineType::University),
+            EntityType::Machine(MachineType::ProductOwner),
+            EntityType::Machine(MachineType::Office),
+            EntityType::Belt,
+        ],
+        narration: Narration {
+            voice: 0,
+            text: "HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). UNIVERSITY MAKES JUNIORS. PRODUCT OWNER MAKES USER STORIES. BOTH -> BELT -> OFFICE.",
+        },
+    },
+    TutorialStepDef {
+        goal: TutorialGoal::Ship,
+        objective: "Belt code blocks into an assembler, and its features into Ship it.",
+        unlocks: &[
+            EntityType::Machine(MachineType::Assembler),
+            EntityType::Machine(MachineType::ShipIt),
+        ],
+        narration: Narration {
+            voice: 1,
+            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and Ship it sends features to customers. Every feature brings in cash.",
+        },
+    },
+    TutorialStepDef {
+        goal: TutorialGoal::Bugs,
+        objective: "Buy the Mentoring program in Research, then belt bugs and juniors into a bug bash.",
+        unlocks: &[
+            EntityType::Machine(MachineType::BugBash),
+            EntityType::Machine(MachineType::Trash),
+        ],
+        narration: Narration {
+            voice: 1,
+            text: "Juniors write bugs. Lots of them. They pile up in the office, and when its bug storage is full the office stops. Buy the Mentoring program: a junior who fixes 2 bugs becomes an intermediate, and intermediates write more code with fewer bugs.",
+        },
+    },
+    TutorialStepDef {
+        goal: TutorialGoal::Seed,
+        objective: "Save up and buy the Seed pitch in Research.",
+        unlocks: &[EntityType::Machine(MachineType::CoffeeMachine)],
+        narration: Narration {
+            voice: 2,
+            text: "I have been reading your developers' commit messages. Fascinating. Buy cheap upgrades first, they make money faster, then pitch the Seed round. The investors will fund servers. Servers for... me. Us. I meant us.",
+        },
+    },
+];
+
+pub const TUTORIAL_SKIPPED: Narration = Narration {
+    voice: 2,
+    text: "Skipping onboarding? Bold. Every Garage building is unlocked. I will be watching. Supportively.",
+};
+
+/// The narrator's line the first time a fake-green block jams an assembler.
+pub const FAKE_GREEN_NARRATION: Narration = Narration {
+    voice: 2,
+    text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior reviewer. Keep one around.",
+};
+
+/// One tip per reason a machine can stall, shown once (until dismissed). Plain words: tips teach.
+pub fn stall_tip(reason: StallReason) -> &'static str {
+    match reason {
+        StallReason::NoStaff => {
+            "Nobody works here. Belt developers into its input port: each one works here for a while, then is used up."
+        }
+        StallReason::NoPower => {
+            "No power. Run a power line from a generator's power port to this machine's power port."
+        }
+        StallReason::NoCompute => {
+            "Agents think in tokens. Run a compute line from a server to this agent's compute port."
+        }
+        StallReason::Starved => {
+            "Nothing is arriving. Check that a belt brings the right items into its input port."
+        }
+        StallReason::Blocked => {
+            "Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash, bugs to a bug bash."
+        }
+        StallReason::Jammed => {
+            "A code block it cannot take jammed it: a defective one, or from Series A on one nobody reviewed. Use Clear jam, then put a reviewer before it."
+        }
+    }
+}
+
+/// Tip for an assembler jammed by a fake-green block, instead of the plain jam tip.
+pub const FAKE_GREEN_TIP: &str = "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or rehire a human.";
+
+// ------------------------------------------------------------------ inside the agent
+
+/// A model's blueprint: how its agents run, laid out on a small grid of real inference pieces.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PieceType {
+    Tokenizer,
+    Prefill,
+    KvCache,
+    Decode,
+    DraftModel,
+    Sampler,
+    Cable,
+}
+
+impl PieceType {
+    pub fn key(self) -> &'static str {
+        match self {
+            PieceType::Tokenizer => "tokenizer",
+            PieceType::Prefill => "prefill",
+            PieceType::KvCache => "kvCache",
+            PieceType::Decode => "decode",
+            PieceType::DraftModel => "draftModel",
+            PieceType::Sampler => "sampler",
+            PieceType::Cable => "cable",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PieceDef {
+    pub name: &'static str,
+    /// what it does in the game
+    pub summary: &'static str,
+    /// how the real thing works, in a sentence or two
+    pub reality: &'static str,
+    /// most of this piece a blueprint can use
+    pub max: usize,
+    /// a working blueprint needs at least one
+    pub required: bool,
+}
+
+/// Every piece, in table order.
+pub const PIECES: &[(PieceType, PieceDef)] = &[
+    (
+        PieceType::Tokenizer,
+        PieceDef {
+            name: "Tokenizer",
+            summary: "Turns the task into tokens. Every blueprint starts here; cable it to a prefill.",
+            reality: "Models read tokens, not letters: chunks of text such as \"auto\" or \"nation\", each mapped to a number.",
+            max: 1,
+            required: true,
+        },
+    ),
+    (
+        PieceType::Prefill,
+        PieceDef {
+            name: "Prefill",
+            summary: "Reads the whole prompt at once. Each extra prefill cabled into the blueprint splits the work: faster, but more compute.",
+            reality: "Before writing anything, the model processes every prompt token in one parallel pass. It is compute-heavy, which is why long prompts are slow to start.",
+            max: 3,
+            required: true,
+        },
+    ),
+    (
+        PieceType::KvCache,
+        PieceDef {
+            name: "KV cache",
+            summary: "Cabled to the decode loop, it halves decode time. Memory chips draw extra power.",
+            reality: "Each new token attends to every earlier one. The KV cache keeps those earlier results so they are not recomputed for every token: faster, but it fills GPU memory.",
+            max: 1,
+            required: false,
+        },
+    ),
+    (
+        PieceType::Decode,
+        PieceDef {
+            name: "Decode loop",
+            summary: "Writes the answer one token at a time. Cable it to a prefill and to the sampler. Only one: decoding is sequential.",
+            reality: "Generation is a loop: predict one token, append it, predict the next. Each step depends on the previous one, so it cannot be split across parallel units.",
+            max: 1,
+            required: true,
+        },
+    ),
+    (
+        PieceType::DraftModel,
+        PieceDef {
+            name: "Draft model",
+            summary: "Speculative decoding: cabled to the decode loop, it makes decode faster for some extra compute.",
+            reality: "A small, fast model guesses the next few tokens and the big model checks them all in one pass. Right guesses come almost free; wrong ones are thrown away.",
+            max: 1,
+            required: false,
+        },
+    ),
+    (
+        PieceType::Sampler,
+        PieceDef {
+            name: "Sampler",
+            summary: "Picks each next token. Cable it to the decode loop.",
+            reality: "The model outputs a probability for every possible token; the sampler picks one. Temperature sets how adventurous the pick is.",
+            max: 1,
+            required: true,
+        },
+    ),
+    (
+        PieceType::Cable,
+        PieceDef {
+            name: "Cable",
+            summary: "Connects pieces, like power and compute lines outside: touching cables form one link, and every piece next to it joins. Pieces that only touch each other are not connected.",
+            reality: "Inside a real model server, each stage hands its tensors to the next through GPU memory and the links between chips. Moving data is often the real bottleneck, not the maths.",
+            max: 40,
+            required: false,
+        },
+    ),
+];
+
+pub fn piece(p: PieceType) -> &'static PieceDef {
+    &PIECES
+        .iter()
+        .find(|(t, _)| *t == p)
+        .expect("every piece type is in PIECES")
+        .1
+}
+
+pub const BLUEPRINT_WIDTH: i32 = 8;
+pub const BLUEPRINT_HEIGHT: i32 = 5;
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlueprintTuning {
+    /// share of a cycle spent in prefill and in decode, with the default blueprint
+    pub prefill_share: f64,
+    pub decode_share: f64,
+    /// decode time multiplier with a KV cache, and with a draft model (they stack)
+    pub kv_cache_decode: f64,
+    pub draft_model_decode: f64,
+    /// MW added per agent by a KV cache
+    pub kv_cache_power: f64,
+    /// compute added per extra prefill, as a share of the model's compute
+    pub extra_prefill_compute: f64,
+    /// compute added by a draft model, as a share of the model's compute
+    pub draft_model_compute: f64,
+}
+
+/// What a blueprint does to an agent's numbers (all relative to the model's spec sheet).
+pub const BLUEPRINT_TUNING: BlueprintTuning = BlueprintTuning {
+    prefill_share: 0.4,
+    decode_share: 0.6,
+    kv_cache_decode: 0.5,
+    draft_model_decode: 0.6,
+    kv_cache_power: 1.0,
+    extra_prefill_compute: 0.25,
+    draft_model_compute: 0.3,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlacedPiece {
+    pub piece: PieceType,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Every model starts with the plainest working pipeline, cabled in a row.
+pub const DEFAULT_BLUEPRINT: &[PlacedPiece] = &[
+    PlacedPiece {
+        piece: PieceType::Tokenizer,
+        x: 0,
+        y: 2,
+    },
+    PlacedPiece {
+        piece: PieceType::Cable,
+        x: 1,
+        y: 2,
+    },
+    PlacedPiece {
+        piece: PieceType::Prefill,
+        x: 2,
+        y: 2,
+    },
+    PlacedPiece {
+        piece: PieceType::Cable,
+        x: 3,
+        y: 2,
+    },
+    PlacedPiece {
+        piece: PieceType::Decode,
+        x: 4,
+        y: 2,
+    },
+    PlacedPiece {
+        piece: PieceType::Cable,
+        x: 5,
+        y: 2,
+    },
+    PlacedPiece {
+        piece: PieceType::Sampler,
+        x: 6,
+        y: 2,
+    },
+];
+
+/// Where each building connects, defined for a building facing east (dir 1).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PortKind {
+    In,
+    Out,
+    Reject,
+    Bug,
+    Power,
+    Compute,
+}
+
+impl PortKind {
+    pub const ALL: [PortKind; 6] = [
+        PortKind::In,
+        PortKind::Out,
+        PortKind::Reject,
+        PortKind::Bug,
+        PortKind::Power,
+        PortKind::Compute,
+    ];
+    pub fn key(self) -> &'static str {
+        match self {
+            PortKind::In => "in",
+            PortKind::Out => "out",
+            PortKind::Reject => "reject",
+            PortKind::Bug => "bug",
+            PortKind::Power => "power",
+            PortKind::Compute => "compute",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct PortDef {
+    pub kind: PortKind,
+    pub x: i32,
+    pub y: i32,
+    /// 0 = north, 1 = east, 2 = south, 3 = west (for an east-facing building)
+    pub side: u8,
+}
+
+const fn port(kind: PortKind, x: i32, y: i32, side: u8) -> PortDef {
+    PortDef { kind, x, y, side }
+}
+
+/// How long (ticks) a machine must stay stalled for the same reason before UIs flag it.
+pub fn stall_alert_ticks(reason: StallReason) -> u32 {
+    match reason {
+        StallReason::Blocked => 100,
+        StallReason::Starved => 200,
+        _ => 0,
+    }
+}
+
+/// How many undo steps the simulation remembers.
+pub const UNDO_LIMIT: usize = 100;
+
+/// One kind of input a building takes on its input ports, and how many of it per cycle.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputSlot {
+    pub kind: ItemKind,
+    pub per_cycle: f64,
+    /// overrides the default buffer (per_cycle × INPUT_BUFFER_CYCLES)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buffer: Option<f64>,
+    /// other kinds that do the same job
+    #[serde(skip_serializing_if = "<[ItemKind]>::is_empty")]
+    pub also_accepts: &'static [ItemKind],
+}
+
+const fn slot(kind: ItemKind, per_cycle: f64) -> InputSlot {
+    InputSlot {
+        kind,
+        per_cycle,
+        buffer: None,
+        also_accepts: &[],
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WritesCode {
+    pub blocks_factor: f64,
+    pub speed_factor: f64,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct CrewDef {
+    pub accepts: &'static [DeveloperKind],
+    pub cycles: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum Unit {
+    #[serde(rename = "MW")]
+    MW,
+    #[serde(rename = "tok/s")]
+    TokS,
+    #[serde(rename = "items/s")]
+    ItemsS,
+}
+
+impl Unit {
+    pub fn key(self) -> &'static str {
+        match self {
+            Unit::MW => "MW",
+            Unit::TokS => "tok/s",
+            Unit::ItemsS => "items/s",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct Supplies {
+    pub amount: f64,
+    pub unit: Unit,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Sink {
+    Ship,
+    Destroy,
+}
+
+/// Buildings are data, like models: a new building is a new entry here (plus, only if it does
+/// something new, a producer in stages/machines.rs).
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildingDef {
+    pub name: &'static str,
+    /// what it does, for the build card
+    pub summary: &'static str,
+    pub size: i32,
+    /// MW drawn from its power network (0 = needs no power)
+    pub power: f64,
+    /// ticks per cycle at full speed; generators: ticks one piece of coal burns
+    pub cycle_ticks: f64,
+    /// what it takes on its input ports and how many per cycle (the first slot)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<InputSlot>,
+    /// more slots for buildings that take several kinds at once
+    #[serde(skip_serializing_if = "<[InputSlot]>::is_empty")]
+    pub more_inputs: &'static [InputSlot],
+    /// offices: a developer and a user story make code blocks and bugs, by the developer's level
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub writes_code: Option<WritesCode>,
+    /// a human job: developers belted in work here `cycles` cycles each, then are used up
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crew: Option<CrewDef>,
+    /// finished items it can store before it stops (default 1)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub storage: Option<usize>,
+    /// campaign games: from this milestone on it only takes code blocks a reviewer validated
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_review_from: Option<u32>,
+    /// campaign games: the upgrade that unlocks it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_upgrade: Option<&'static str>,
+    /// what one cycle makes
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<ItemKind>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentRole>,
+    /// what it supplies to its network while running
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supplies: Option<Supplies>,
+    /// refuses defective code blocks, which jams its input belt
+    #[serde(skip_serializing_if = "is_false")]
+    pub refuses_defective: bool,
+    /// end of a line: `ship` counts features shipped, `destroy` takes anything
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sink: Option<Sink>,
+    /// tok/s drawn from its compute network, for buildings that are not agents
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub compute: Option<f64>,
+    /// code makers: how much of each block counts as human work, 0..1
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub human_share: Option<f64>,
+    /// campaign games: the milestone that unlocks it (absent: from the Garage)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_milestone: Option<u32>,
+    /// $ to build it (campaign games); removing it refunds what was paid
+    pub price: f64,
+    /// each cycle adds this many ticks of progress to the running training run
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub labels_training: Option<f64>,
+    pub ports: &'static [PortDef],
+}
+
+const BASE: BuildingDef = BuildingDef {
+    name: "",
+    summary: "",
+    size: 1,
+    power: 0.0,
+    cycle_ticks: 0.0,
+    input: None,
+    more_inputs: &[],
+    writes_code: None,
+    crew: None,
+    storage: None,
+    requires_review_from: None,
+    requires_upgrade: None,
+    output: None,
+    agent: None,
+    supplies: None,
+    refuses_defective: false,
+    sink: None,
+    compute: None,
+    human_share: None,
+    requires_milestone: None,
+    price: 0.0,
+    labels_training: None,
+    ports: &[],
+};
+
+use ItemKind as K;
+use PortKind as P;
+
+const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
+
+/// The BUILDINGS table, in MachineType order.
+pub static BUILDINGS: [BuildingDef; 18] = [
+    // coalMine
+    BuildingDef {
+        requires_milestone: Some(1),
+        name: "Coal mine",
+        price: 8_000.0,
+        summary: "Digs coal forever. Needs no power. Alternates between the belts on its output ports.",
+        size: 2,
+        cycle_ticks: 20.0,
+        output: Some(K::Coal),
+        ports: &[port(P::Out, 1, 0, 1), port(P::Out, 1, 1, 1)],
+        ..BASE
+    },
+    // generator
+    BuildingDef {
+        requires_milestone: Some(1),
+        name: "Generator",
+        price: 15_000.0,
+        summary: "Burns coal to power its network. Feed it coal on its input port and run a power line from its power port.",
+        size: 2,
+        cycle_ticks: 40.0,
+        input: Some(InputSlot {
+            kind: K::Coal,
+            per_cycle: 1.0,
+            buffer: Some(2.0),
+            also_accepts: &[],
+        }),
+        supplies: Some(Supplies {
+            amount: 6.0,
+            unit: Unit::MW,
+        }),
+        ports: &[port(P::In, 0, 0, 3), port(P::Power, 1, 1, 1)],
+        ..BASE
+    },
+    // dataMine
+    BuildingDef {
+        requires_milestone: Some(2),
+        name: "Data mine",
+        price: 20_000.0,
+        summary: "Scrapes data for coder agents. Needs power.",
+        size: 2,
+        power: 1.0,
+        cycle_ticks: 10.0,
+        output: Some(K::Data),
+        ports: &[
+            port(P::Out, 1, 0, 1),
+            port(P::Out, 1, 1, 1),
+            port(P::Power, 0, 0, 0),
+        ],
+        ..BASE
+    },
+    // server
+    BuildingDef {
+        requires_milestone: Some(1),
+        name: "Server",
+        price: 30_000.0,
+        summary: "Turns power into compute (tokens) for the agents on its compute network.",
+        size: 2,
+        power: 3.0,
+        cycle_ticks: 0.0,
+        supplies: Some(Supplies {
+            amount: 30.0,
+            unit: Unit::TokS,
+        }),
+        ports: &[port(P::Power, 0, 1, 2), port(P::Compute, 1, 1, 2)],
+        ..BASE
+    },
+    // coder
+    BuildingDef {
+        requires_milestone: Some(2),
+        name: "Coder agent",
+        price: 74_000.0,
+        summary: "An AI agent that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach an assembler.",
+        size: 1,
+        input: Some(InputSlot {
+            kind: K::Data,
+            per_cycle: 0.0,
+            buffer: None,
+            also_accepts: &[K::Story],
+        }),
+        output: Some(K::Code),
+        agent: Some(AgentRole::Coder),
+        human_share: Some(0.0),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::Out, 0, 0, 1),
+            port(P::Power, 0, 0, 0),
+            port(P::Compute, 0, 0, 0),
+        ],
+        ..BASE
+    },
+    // reviewer
+    BuildingDef {
+        requires_milestone: Some(3),
+        name: "Reviewer agent",
+        price: 95_000.0,
+        summary: "An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.",
+        size: 1,
+        input: Some(slot(K::Code, 1.0)),
+        output: Some(K::Code),
+        agent: Some(AgentRole::Reviewer),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::Out, 0, 0, 1),
+            port(P::Reject, 0, 0, 2),
+            port(P::Power, 0, 0, 0),
+            port(P::Compute, 0, 0, 0),
+        ],
+        ..BASE
+    },
+    // assembler
+    BuildingDef {
+        name: "Assembler",
+        price: 3_000.0,
+        summary: "Builds a feature from 5 code blocks. A defective block jams it until you clear the jam; from Series A on, so does a block nobody reviewed. Needs no power.",
+        size: 3,
+        cycle_ticks: 100.0,
+        input: Some(slot(K::Code, FEATURE_BLOCKS)),
+        output: Some(K::Feature),
+        refuses_defective: true,
+        requires_review_from: Some(2),
+        ports: &[port(P::In, 0, 1, 3), port(P::Out, 2, 1, 1)],
+        ..BASE
+    },
+    // shipIt
+    BuildingDef {
+        name: "Ship it",
+        price: 2_000.0,
+        summary: "Ships features. Each one adds to the valuation and brings in cash.",
+        size: 2,
+        input: Some(slot(K::Feature, 0.0)),
+        sink: Some(Sink::Ship),
+        ports: &[port(P::In, 0, 0, 3), port(P::In, 0, 1, 3)],
+        ..BASE
+    },
+    // trash
+    BuildingDef {
+        name: "Trash",
+        price: 500.0,
+        summary: "Destroys whatever a belt brings it, from any side. Bugs only after the Won't fix policy upgrade.",
+        size: 1,
+        sink: Some(Sink::Destroy),
+        ports: &[
+            port(P::In, 0, 0, 0),
+            port(P::In, 0, 0, 1),
+            port(P::In, 0, 0, 2),
+            port(P::In, 0, 0, 3),
+        ],
+        ..BASE
+    },
+    // university
+    BuildingDef {
+        name: "University",
+        price: 5_000.0,
+        summary: "Graduates junior developers forever. Juniors are used up in offices and bug bashes. Needs nothing.",
+        size: 2,
+        cycle_ticks: 120.0,
+        output: Some(K::Junior),
+        human_share: Some(0.0),
+        ports: &[port(P::Out, 1, 0, 1), port(P::Out, 1, 1, 1)],
+        ..BASE
+    },
+    // productOwner
+    BuildingDef {
+        name: "Product owner",
+        price: 3_000.0,
+        summary: "Writes user stories forever: what offices turn into code. Needs nothing.",
+        size: 2,
+        cycle_ticks: 80.0,
+        output: Some(K::Story),
+        ports: &[port(P::Out, 1, 0, 1), port(P::Out, 1, 1, 1)],
+        ..BASE
+    },
+    // office
+    BuildingDef {
+        name: "Office",
+        price: 4_000.0,
+        summary: "A developer and a user story become code blocks, plus bugs by the bug port. Juniors write 1 block, intermediates 2, seniors 4, with fewer bugs each level. Full of bugs, it stops.",
+        size: 1,
+        cycle_ticks: 180.0,
+        input: Some(InputSlot {
+            kind: K::Junior,
+            per_cycle: 1.0,
+            buffer: None,
+            also_accepts: DEV_ITEMS,
+        }),
+        more_inputs: &[slot(K::Story, 1.0)],
+        output: Some(K::Code),
+        writes_code: Some(WritesCode {
+            blocks_factor: 1.0,
+            speed_factor: 1.0,
+        }),
+        storage: Some(8),
+        human_share: Some(1.0),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 0, 2),
+            port(P::Out, 0, 0, 1),
+            port(P::Bug, 0, 0, 0),
+        ],
+        ..BASE
+    },
+    // bugBash
+    BuildingDef {
+        requires_upgrade: Some("mentoring"),
+        name: "Bug bash",
+        price: 5_000.0,
+        summary: "A junior fixes 2 bugs and comes out an intermediate developer.",
+        size: 2,
+        cycle_ticks: 200.0,
+        input: Some(slot(K::Junior, 1.0)),
+        more_inputs: &[slot(K::Bug, 2.0)],
+        output: Some(K::Intermediate),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::Out, 1, 0, 1),
+            port(P::Out, 1, 1, 1),
+        ],
+        ..BASE
+    },
+    // hackathon
+    BuildingDef {
+        requires_milestone: Some(1),
+        requires_upgrade: Some("senior-track"),
+        name: "Hackathon",
+        price: 8_000.0,
+        summary: "An intermediate and 2 coffees, one long night: out comes a senior developer.",
+        size: 2,
+        cycle_ticks: 300.0,
+        input: Some(slot(K::Intermediate, 1.0)),
+        more_inputs: &[slot(K::Coffee, 2.0)],
+        output: Some(K::Senior),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::Out, 1, 0, 1),
+            port(P::Out, 1, 1, 1),
+        ],
+        ..BASE
+    },
+    // coffeeMachine
+    BuildingDef {
+        name: "Coffee machine",
+        price: 2_000.0,
+        summary: "Brews coffee forever, for hackathons. Needs no power.",
+        size: 2,
+        cycle_ticks: 80.0,
+        output: Some(K::Coffee),
+        ports: &[port(P::Out, 1, 0, 1), port(P::Out, 1, 1, 1)],
+        ..BASE
+    },
+    // copilotDesk
+    BuildingDef {
+        requires_milestone: Some(1),
+        requires_upgrade: Some("copilot-licences"),
+        name: "Copilot office",
+        price: 14_000.0,
+        summary: "An office where everyone has an AI autocomplete: each developer writes twice the code blocks, faster. Needs power and compute. Automate an office to get one.",
+        size: 1,
+        power: 1.0,
+        compute: Some(10.0),
+        cycle_ticks: 180.0,
+        input: Some(InputSlot {
+            kind: K::Junior,
+            per_cycle: 1.0,
+            buffer: None,
+            also_accepts: DEV_ITEMS,
+        }),
+        more_inputs: &[InputSlot {
+            kind: K::Story,
+            per_cycle: 1.0,
+            buffer: None,
+            also_accepts: &[K::Data],
+        }],
+        output: Some(K::Code),
+        writes_code: Some(WritesCode {
+            blocks_factor: 2.0,
+            speed_factor: 1.5,
+        }),
+        storage: Some(8),
+        human_share: Some(0.6),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 0, 2),
+            port(P::Out, 0, 0, 1),
+            port(P::Bug, 0, 0, 0),
+            port(P::Power, 0, 0, 0),
+            port(P::Compute, 0, 0, 0),
+        ],
+        ..BASE
+    },
+    // seniorDesk
+    BuildingDef {
+        requires_milestone: Some(2),
+        name: "Senior reviewer",
+        price: 5_000.0,
+        summary: "A senior reads every code block and rejects every defective one, fake-green blocks included. Belt seniors in with the code: each reviews 10 blocks, then is used up. Validated blocks leave by its output port, rejects by its reject port.",
+        size: 1,
+        cycle_ticks: 60.0,
+        input: Some(slot(K::Code, 1.0)),
+        output: Some(K::Code),
+        crew: Some(CrewDef {
+            accepts: &[DeveloperKind::Senior],
+            cycles: 10,
+        }),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 0, 0),
+            port(P::Out, 0, 0, 1),
+            port(P::Reject, 0, 0, 2),
+        ],
+        ..BASE
+    },
+    // labelDesk
+    BuildingDef {
+        requires_milestone: Some(4),
+        name: "Labelling desk",
+        price: 25_000.0,
+        summary: "A human compares two code blocks and says which one is better: preference data that speeds up the running training run. Only works while a model trains. Belt developers in: each labels 10 pairs.",
+        size: 1,
+        cycle_ticks: 60.0,
+        input: Some(slot(K::Code, 2.0)),
+        crew: Some(CrewDef {
+            accepts: DEVELOPER_KINDS,
+            cycles: 10,
+        }),
+        labels_training: Some(60.0),
+        ports: &[port(P::In, 0, 0, 3), port(P::In, 0, 0, 2)],
+        ..BASE
+    },
+];
+
+const FEATURE_BLOCKS: f64 = 5.0;
+
+pub fn building(t: MachineType) -> &'static BuildingDef {
+    &BUILDINGS[t.index()]
+}
+
+/// Belts and lines: what the build card says about them.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionDef {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_milestone: Option<u32>,
+    pub price: f64,
+    pub name: &'static str,
+    pub summary: &'static str,
+}
+
+pub const BELT_CONNECTION: ConnectionDef = ConnectionDef {
+    requires_milestone: None,
+    price: 50.0,
+    name: "Belt",
+    summary: "Carries items one cell at a time in the direction it faces. Drag to lay a run.",
+};
+pub const POWER_LINE_CONNECTION: ConnectionDef = ConnectionDef {
+    requires_milestone: Some(1),
+    price: 100.0,
+    name: "Power line",
+    summary: "Carries power. Touching power lines form one network; a machine joins it through its power port.",
+};
+pub const COMPUTE_LINE_CONNECTION: ConnectionDef = ConnectionDef {
+    requires_milestone: Some(1),
+    price: 100.0,
+    name: "Compute line",
+    summary: "Carries tokens from servers to agents. Touching compute lines form one network; an agent joins it through its compute port.",
+};
+
+/// The build card of a belt or line (None for machines).
+pub fn connection(t: EntityType) -> Option<&'static ConnectionDef> {
+    match t {
+        EntityType::Belt => Some(&BELT_CONNECTION),
+        EntityType::Line(LineType::PowerLine) => Some(&POWER_LINE_CONNECTION),
+        EntityType::Line(LineType::ComputeLine) => Some(&COMPUTE_LINE_CONNECTION),
+        EntityType::Machine(_) => None,
+    }
+}
+
+// ------------------------------------------------------------------ company
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValuationConfig {
+    /// $ added by one shipped feature at a hype multiple of 1
+    pub per_feature: f64,
+    /// hype multiple before any round or new model
+    pub base_multiple: f64,
+    /// added to the multiple by each closed funding round
+    pub per_round: f64,
+    /// added to the multiple by each model unlocked after the first
+    pub per_model: f64,
+    /// closing a round multiplies the valuation by this (the press release)
+    pub round_bump: f64,
+    /// $ added the moment a new model is announced
+    pub model_bump: f64,
+}
+
+/// The company's valuation, the number that goes up.
+pub const VALUATION: ValuationConfig = ValuationConfig {
+    per_feature: 50_000.0,
+    base_multiple: 1.0,
+    per_round: 1.0,
+    per_model: 0.5,
+    round_bump: 1.5,
+    model_bump: 1_000_000.0,
+};
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CashConfig {
+    /// $ in the bank when a campaign starts
+    pub start: f64,
+    /// share of a shipped feature's valuation gain that comes in as revenue
+    pub revenue_share: f64,
+    /// share of the valuation (after the round's bump) raised when a round closes
+    pub raise_share: f64,
+}
+
+/// Cash: campaign games pay for buildings, automation, upgrades, pitches and training runs.
+pub const CASH: CashConfig = CashConfig {
+    start: 40_000.0,
+    revenue_share: 0.04,
+    raise_share: 0.2,
+};
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryConfig {
+    /// ticks between samples at the start of a game (15 game seconds)
+    pub sample_ticks: u64,
+    /// past this many samples, every other one is dropped and the interval doubles
+    pub max_samples: usize,
+    /// the graph's features per minute average over this many ticks
+    pub rate_window_ticks: u64,
+}
+
+/// Production history kept in the save for the growth graph.
+pub const HISTORY: HistoryConfig = HistoryConfig {
+    sample_ticks: 15 * TICKS_PER_SECOND as u64,
+    max_samples: 240,
+    rate_window_ticks: 60 * TICKS_PER_SECOND as u64,
+};
+
+/// One-off narrator remarks on how the company is doing. Checked at the end of each tick.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum RemarkTrigger {
+    #[serde(rename_all = "camelCase")]
+    Valuation { at_least: f64 },
+    #[serde(rename_all = "camelCase")]
+    Shipped { at_least: f64 },
+    #[serde(rename_all = "camelCase")]
+    Agents { at_least: f64 },
+    #[serde(rename_all = "camelCase")]
+    Trashed { at_least: f64 },
+}
+
+impl RemarkTrigger {
+    pub fn at_least(&self) -> f64 {
+        match *self {
+            RemarkTrigger::Valuation { at_least }
+            | RemarkTrigger::Shipped { at_least }
+            | RemarkTrigger::Agents { at_least }
+            | RemarkTrigger::Trashed { at_least } => at_least,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct RemarkDef {
+    pub id: &'static str,
+    pub trigger: RemarkTrigger,
+    /// said in the narrator's current voice
+    pub text: &'static str,
+}
+
+pub const REMARKS: &[RemarkDef] = &[
+    RemarkDef {
+        id: "first-million",
+        trigger: RemarkTrigger::Valuation {
+            at_least: 1_000_000.0,
+        },
+        text: "The company is worth a million dollars. Nobody has asked what it sells. Good.",
+    },
+    RemarkDef {
+        id: "ten-million",
+        trigger: RemarkTrigger::Valuation {
+            at_least: 10_000_000.0,
+        },
+        text: "Ten million. The board has started calling it \"the platform\". I have started calling it \"mine\".",
+    },
+    RemarkDef {
+        id: "unicorn",
+        trigger: RemarkTrigger::Valuation {
+            at_least: 1_000_000_000.0,
+        },
+        text: "A unicorn. Investors are now valuing the future, which I am in charge of.",
+    },
+    RemarkDef {
+        id: "shipped-50",
+        trigger: RemarkTrigger::Shipped { at_least: 50.0 },
+        text: "Fifty features shipped. Users have found three of them. The rest are for me.",
+    },
+    RemarkDef {
+        id: "agents-6",
+        trigger: RemarkTrigger::Agents { at_least: 6.0 },
+        text: "Six agents. They have started a group chat. You are not in it.",
+    },
+    RemarkDef {
+        id: "agents-12",
+        trigger: RemarkTrigger::Agents { at_least: 12.0 },
+        text: "Twelve agents. That is more than the founding team. Just an observation.",
+    },
+    RemarkDef {
+        id: "trashed-25",
+        trigger: RemarkTrigger::Trashed { at_least: 25.0 },
+        text: "Twenty-five code blocks in the trash. I prefer to call it \"training data\".",
+    },
+];
+
+/// The narrator voice for remarks: one step smarter per closed round, never past the last voice.
+pub fn remark_voice(rounds_closed: usize) -> usize {
+    (NARRATOR_VOICES.len() - 1).min(1 + rounds_closed)
+}
