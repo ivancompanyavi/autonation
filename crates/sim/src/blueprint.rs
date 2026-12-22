@@ -236,6 +236,16 @@ pub fn applied_blueprint(src: BlueprintSource, model: &str) -> Vec<PlacedPiece> 
         .unwrap_or_else(|| DEFAULT_BLUEPRINT.to_vec())
 }
 
+/// What the blueprint agents of `model` run does to their numbers. Asked for every agent on every
+/// tick, so the default one is worked out once.
+pub fn applied_effect(src: BlueprintSource, model: &str) -> BlueprintEffect {
+    static DEFAULT: std::sync::OnceLock<BlueprintEffect> = std::sync::OnceLock::new();
+    match src.and_then(|b| b.get(model)) {
+        Some(bp) => blueprint_effect(&bp.applied),
+        None => *DEFAULT.get_or_init(|| blueprint_effect(DEFAULT_BLUEPRINT)),
+    }
+}
+
 /// The draft the player is editing for `model`.
 pub fn draft_blueprint(src: BlueprintSource, model: &str) -> Vec<PlacedPiece> {
     match src.and_then(|b| b.get(model)) {

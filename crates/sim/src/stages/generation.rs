@@ -11,6 +11,10 @@ use super::machines::advance_cycle;
 
 pub fn stage_generation(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
+        let ty = w.state.machine(id).unwrap().ty;
+        if !is_extractor(ty) && !is_burner(ty) {
+            continue;
+        }
         w.with_machine(id, |w, m| {
             let def = building(m.ty);
             if is_extractor(m.ty) {

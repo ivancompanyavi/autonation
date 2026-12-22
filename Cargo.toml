@@ -18,6 +18,10 @@ opt-level = 1
 [profile.dev.package."*"]
 opt-level = 3
 
+# the tests play hours of the game
+[profile.dev.package.autonation-sim]
+opt-level = 3
+
 [profile.release]
 codegen-units = 1
 lto = "thin"

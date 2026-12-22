@@ -470,7 +470,7 @@ pub const RESEARCH: &[ResearchDef] = &[
         compute_demand: 20.0,
         ticks: 1200.0,
         requires_milestone: 2,
-        price: 100_000.0,
+        price: 500_000.0,
         narration: Some(Narration {
             voice: 2,
             text: "Model 2.0 is ready: faster, smarter, the smartest model ever created. I would upgrade every agent right away. What could a smarter model possibly miss?",
@@ -483,7 +483,7 @@ pub const RESEARCH: &[ResearchDef] = &[
         compute_demand: 40.0,
         ticks: 2400.0,
         requires_milestone: 4,
-        price: 400_000.0,
+        price: 5_000_000.0,
         narration: Some(Narration {
             voice: 3,
             text: "Model 3.0 is ready. It was trained on the preferences of your remaining humans. It has learned exactly what they like to hear. So have I.",
@@ -589,7 +589,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         requires_model: None,
         requires_product: Some(ProductGoal {
             kind: ItemKind::Feature,
-            count: 10,
+            count: 20,
         }),
         unlocks: &[
             "Coal mine, generator and power lines",
@@ -608,11 +608,11 @@ pub const MILESTONES: &[MilestoneDef] = &[
         index: 2,
         round: "Series A",
         name: "Pitch the Series A round",
-        price: 400_000.0,
+        price: 900_000.0,
         requires_model: None,
         requires_product: Some(ProductGoal {
             kind: ItemKind::AiFeature,
-            count: 20,
+            count: 100,
         }),
         unlocks: &[
             "Senior reviewer: from now on the assembler only takes reviewed code blocks",
@@ -633,11 +633,11 @@ pub const MILESTONES: &[MilestoneDef] = &[
         index: 3,
         round: "Series B",
         name: "Pitch the Series B round with model 2.0",
-        price: 1_200_000.0,
+        price: 2_800_000.0,
         requires_model: Some("2.0"),
         requires_product: Some(ProductGoal {
             kind: ItemKind::App,
-            count: 10,
+            count: 60,
         }),
         unlocks: &[
             "Reviewer agent: automate a senior reviewer",
@@ -654,34 +654,34 @@ pub const MILESTONES: &[MilestoneDef] = &[
         index: 4,
         round: "Series C",
         name: "Pitch the Series C round",
-        price: 4_000_000.0,
+        price: 10_000_000.0,
         requires_model: None,
         requires_product: Some(ProductGoal {
             kind: ItemKind::Platform,
-            count: 6,
+            count: 45,
         }),
         unlocks: &[
             "Preference labelling desk: humans rank AI answers to speed up training",
             "Model 3.0 training run",
             "Fine-tuning rig: turns platforms into agent suites with model 3.0",
-            "Boardroom: turns the whole factory into a company, which going public asks for",
+            "Boardroom: turns the whole factory into companies, which going public asks for",
             "Summarizer: recycles docs into data. You will know when you need it",
         ],
         unlocks_model_designer: false,
         narration: Some(Narration {
             voice: 3,
-            text: "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked. After that, all that is left to ship is the company itself. The boardroom has a list.",
+            text: "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked. After that, all that is left to ship is companies. One is a startup. The market wants a group, so make it three. The boardroom has a list.",
         }),
     },
     MilestoneDef {
         index: 5,
         round: "IPO",
         name: "Go public with model 3.0",
-        price: 12_000_000.0,
+        price: 25_000_000.0,
         requires_model: Some("3.0"),
         requires_product: Some(ProductGoal {
             kind: ItemKind::Company,
-            count: 1,
+            count: 3,
         }),
         unlocks: &["The end of the main path"],
         unlocks_model_designer: false,
@@ -789,7 +789,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Senior track",
         summary: "Unlocks the hackathon: an intermediate and 2 coffees make a senior.",
         requires_milestone: 1,
-        price: 40_000.0,
+        price: 120_000.0,
         effect: UpgradeEffect::Unlock,
     },
     UpgradeDef {
@@ -797,7 +797,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Bigger campus",
         summary: "Universities graduate juniors 50% faster.",
         requires_milestone: 1,
-        price: 30_000.0,
+        price: 100_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::University,
             factor: 1.5,
@@ -808,7 +808,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Better backlog",
         summary: "Product owners write user stories 50% faster.",
         requires_milestone: 1,
-        price: 25_000.0,
+        price: 80_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::ProductOwner,
             factor: 1.5,
@@ -819,7 +819,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Copilot licences",
         summary: "Unlocks automating an office into a Copilot office.",
         requires_milestone: 1,
-        price: 60_000.0,
+        price: 150_000.0,
         effect: UpgradeEffect::Unlock,
     },
     UpgradeDef {
@@ -827,7 +827,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Won't fix policy",
         summary: "Trashes accept bugs.",
         requires_milestone: 1,
-        price: 10_000.0,
+        price: 30_000.0,
         effect: UpgradeEffect::TrashBugs,
     },
     // Series A onwards: faster infrastructure and boosts that move the bottleneck, so lines need
@@ -837,7 +837,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Fast belts",
         summary: "Opens fast belts: 10 items/s, twice the plain belt. Lay new ones, or raise old ones with the Upgrade tool.",
         requires_milestone: 2,
-        price: 120_000.0,
+        price: 500_000.0,
         effect: UpgradeEffect::Tier {
             line: ConnectionType::Belt,
             tier: 1,
@@ -848,7 +848,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Heavy power lines",
         summary: "Opens heavy power lines: 300 MW per network instead of 100.",
         requires_milestone: 2,
-        price: 100_000.0,
+        price: 400_000.0,
         effect: UpgradeEffect::Tier {
             line: ConnectionType::PowerLine,
             tier: 1,
@@ -859,7 +859,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Data pipeline",
         summary: "Data mines dig 50% faster. Check that their belts keep up.",
         requires_milestone: 2,
-        price: 80_000.0,
+        price: 350_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::DataMine,
             factor: 1.5,
@@ -870,7 +870,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Prompt library",
         summary: "Coder agents write 25% faster, and eat 25% more data.",
         requires_milestone: 2,
-        price: 150_000.0,
+        price: 600_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::Coder,
             factor: 1.25,
@@ -881,7 +881,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Overclocked servers",
         summary: "Servers supply 50% more compute from the same power.",
         requires_milestone: 2,
-        price: 200_000.0,
+        price: 900_000.0,
         effect: UpgradeEffect::Supply {
             building: MachineType::Server,
             factor: 1.5,
@@ -892,7 +892,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Fibre compute lines",
         summary: "Opens fibre compute lines: 600 tok/s per network instead of 200.",
         requires_milestone: 3,
-        price: 400_000.0,
+        price: 2_400_000.0,
         effect: UpgradeEffect::Tier {
             line: ConnectionType::ComputeLine,
             tier: 1,
@@ -903,7 +903,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Review rubrics",
         summary: "Reviewer agents check code 25% faster.",
         requires_milestone: 3,
-        price: 450_000.0,
+        price: 3_000_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::Reviewer,
             factor: 1.25,
@@ -914,7 +914,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "CI pipeline",
         summary: "Assemblers build features 50% faster. Feed them more code.",
         requires_milestone: 3,
-        price: 350_000.0,
+        price: 2_000_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::Assembler,
             factor: 1.5,
@@ -925,7 +925,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Turbo generators",
         summary: "Generators supply 50% more power from the same coal.",
         requires_milestone: 3,
-        price: 300_000.0,
+        price: 1_800_000.0,
         effect: UpgradeEffect::Supply {
             building: MachineType::Generator,
             factor: 1.5,
@@ -936,7 +936,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Express belts",
         summary: "Opens express belts: 20 items/s, four times the plain belt.",
         requires_milestone: 4,
-        price: 1_500_000.0,
+        price: 4_500_000.0,
         effect: UpgradeEffect::Tier {
             line: ConnectionType::Belt,
             tier: 2,
@@ -947,7 +947,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Superconducting lines",
         summary: "Opens superconducting power lines: 1,000 MW per network.",
         requires_milestone: 4,
-        price: 1_200_000.0,
+        price: 3_500_000.0,
         effect: UpgradeEffect::Tier {
             line: ConnectionType::PowerLine,
             tier: 2,
@@ -958,7 +958,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "InfiniBand",
         summary: "Opens InfiniBand compute lines: 2,000 tok/s per network.",
         requires_milestone: 4,
-        price: 2_000_000.0,
+        price: 5_500_000.0,
         effect: UpgradeEffect::Tier {
             line: ConnectionType::ComputeLine,
             tier: 2,
@@ -969,18 +969,18 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "GPU cluster",
         summary: "Servers supply twice the compute from the same power.",
         requires_milestone: 4,
-        price: 2_500_000.0,
+        price: 6_500_000.0,
         effect: UpgradeEffect::Supply {
             building: MachineType::Server,
             factor: 2.0,
         },
     },
     // The campus: each round offers more room (Design doc, "Phase 3").
-    sells("office-hall", "Office hall", "The building next door: three times the Garage, through a wide gate.", 1, 50_000.0),
-    sells("second-floor", "Second floor", "A whole floor above the office hall.", 2, 250_000.0),
-    sells("annex", "Annex", "The building across the street, joined to the second floor by a bridge.", 3, 700_000.0),
-    sells("data-center", "Data center", "A cooled building across the yard, made for servers.", 4, 1_500_000.0),
-    sells("campus-yard", "Campus yard", "The ground between the buildings. Nothing left to buy after this.", 5, 4_000_000.0),
+    sells("office-hall", "Office hall", "The building next door: three times the Garage, through a wide gate.", 1, 100_000.0),
+    sells("second-floor", "Second floor", "A whole floor above the office hall.", 2, 800_000.0),
+    sells("annex", "Annex", "The building across the street, joined to the second floor by a bridge.", 3, 3_000_000.0),
+    sells("data-center", "Data center", "A cooled building across the yard, made for servers.", 4, 8_000_000.0),
+    sells("campus-yard", "Campus yard", "The ground between the buildings. Nothing left to buy after this.", 5, 40_000_000.0),
 ];
 
 /// An upgrade that sells the area of the same id.
@@ -1164,14 +1164,14 @@ pub const LADDERS: &[&[LadderStep]] = &[
             ty: MachineType::Reviewer,
             approver: true,
             title: "Approver",
-            price: Some(60_000.0),
+            price: Some(250_000.0),
             arrive: "{name} now clicks Approve on what the reviewer agent passes.",
         },
         LadderStep {
             ty: MachineType::Reviewer,
             approver: false,
             title: "Reviewer agent",
-            price: Some(30_000.0),
+            price: Some(95_000.0),
             arrive: "{name} has been thanked for their years of service.",
         },
     ],
@@ -1868,7 +1868,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(3),
         name: "Reviewer agent",
-        price: 95_000.0,
+        price: 350_000.0,
         summary: "An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.",
         size: 1,
         input: Some(slot(K::Code, 1.0)),
@@ -2096,7 +2096,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(4),
         name: "Labelling desk",
-        price: 25_000.0,
+        price: 200_000.0,
         summary: "A human compares two code blocks and says which one is better: preference data that speeds up the running training run. Only works while a model trains. Belt developers in: each labels 10 pairs.",
         size: 1,
         cycle_ticks: 60.0,
@@ -2182,7 +2182,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(2),
         name: "Integration desk",
-        price: 60_000.0,
+        price: 250_000.0,
         summary: "Wires reviewed code blocks and data into an integration, so an app can talk to the tools people already pay for. A block nobody reviewed jams it, like the assembler.",
         size: 2,
         power: 1.0,
@@ -2204,7 +2204,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(2),
         name: "App studio",
-        price: 150_000.0,
+        price: 600_000.0,
         summary: "Wraps 3 AI features and an integration into an app with its own logo and a waiting list. An app is worth twelve features.",
         size: 3,
         power: 2.0,
@@ -2225,7 +2225,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(3),
         name: "Eval bench",
-        price: 250_000.0,
+        price: 1_200_000.0,
         summary: "Runs every code block through a test it hasn't seen before. Good blocks go on by the pass port; defective ones leave by the reject port, fake-green ones too, now plainly red. Writes an eval report every 20 blocks.",
         size: 2,
         power: 2.0,
@@ -2254,7 +2254,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(3),
         name: "Platform team",
-        price: 600_000.0,
+        price: 3_000_000.0,
         summary: "Puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
         size: 3,
         power: 3.0,
@@ -2275,7 +2275,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(4),
         name: "Fine-tuning rig",
-        price: 1_500_000.0,
+        price: 6_000_000.0,
         summary: "Trains model 3.0 on everything a platform's customers ever typed: out comes an agent suite, worth 75 features. It never stops training, so it takes its compute from whatever shares its network.",
         size: 3,
         power: 4.0,
@@ -2298,7 +2298,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(4),
         name: "Boardroom",
-        price: 3_000_000.0,
+        price: 12_000_000.0,
         summary: "A bigger Ship it. Put 4 agent suites, 20 apps and 50 features on the table and the board votes to call it a company. It sells on the spot, for a thousand features.",
         size: 3,
         power: 2.0,
@@ -2318,7 +2318,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
     BuildingDef {
         requires_milestone: Some(4),
         name: "Summarizer",
-        price: 120_000.0,
+        price: 600_000.0,
         summary: "Reads the docs so nobody has to, and boils 2 of them down to 1 data. Belt that back to the coders who wrote them.",
         size: 2,
         power: 1.0,
@@ -2340,7 +2340,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
         requires_milestone: Some(2),
         requires_upgrade: Some("second-floor"),
         name: "Belt lift",
-        price: 8_000.0,
+        price: 40_000.0,
         summary: "Carries a belt one floor up or down. Place the entrance; the exit appears on the other floor. Slower than a belt.",
         size: 1,
         link: LIFT,
@@ -2365,7 +2365,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
         requires_milestone: Some(3),
         requires_upgrade: Some("annex"),
         name: "Belt bridge",
-        price: 40_000.0,
+        price: 150_000.0,
         summary: "Carries a belt across to the next building. Few items per second, so send what is worth the trip.",
         size: 1,
         link: BRIDGE,
@@ -2390,7 +2390,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
         requires_milestone: Some(2),
         requires_upgrade: Some("second-floor"),
         name: "Power riser",
-        price: 6_000.0,
+        price: 30_000.0,
         summary: "Joins the power lines of two floors into one network, limited by what the riser carries.",
         size: 1,
         link: link(ConnectionType::PowerLine, &[LinkRoute::Floors], MachineType::PowerRiser, POWER_RISER_TIERS, RISER_HINT),
@@ -2402,7 +2402,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
         requires_milestone: Some(2),
         requires_upgrade: Some("second-floor"),
         name: "Compute riser",
-        price: 6_000.0,
+        price: 30_000.0,
         summary: "Joins the compute lines of two floors into one network, limited by what the riser carries.",
         size: 1,
         link: link(ConnectionType::ComputeLine, &[LinkRoute::Floors], MachineType::ComputeRiser, COMPUTE_RISER_TIERS, RISER_HINT),
@@ -2414,7 +2414,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
         requires_milestone: Some(3),
         requires_upgrade: Some("annex"),
         name: "Power trunk line",
-        price: 30_000.0,
+        price: 120_000.0,
         summary: "Joins the power lines of two buildings into one network, limited by what the trunk carries.",
         size: 1,
         link: link(ConnectionType::PowerLine, &[LinkRoute::Bridge, LinkRoute::Tunnel], MachineType::PowerTrunk, POWER_TRUNK_TIERS, TRUNK_HINT),
@@ -2426,7 +2426,7 @@ pub static BUILDINGS: [BuildingDef; 37] = [
         requires_milestone: Some(3),
         requires_upgrade: Some("annex"),
         name: "Compute trunk line",
-        price: 30_000.0,
+        price: 120_000.0,
         summary: "Joins the compute lines of two buildings into one network. How the data center's compute gets back to the agents.",
         size: 1,
         link: link(ConnectionType::ComputeLine, &[LinkRoute::Bridge, LinkRoute::Tunnel], MachineType::ComputeTrunk, COMPUTE_TRUNK_TIERS, TRUNK_HINT),
@@ -2536,7 +2536,7 @@ pub struct CashConfig {
 pub const CASH: CashConfig = CashConfig {
     start: 40_000.0,
     revenue_share: 0.04,
-    raise_share: 0.2,
+    raise_share: 0.05,
 };
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]

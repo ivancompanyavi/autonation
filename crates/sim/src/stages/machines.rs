@@ -165,6 +165,10 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
     }
     stage_links(w, layout);
     for &id in &layout.machines {
+        // taking a machine out of the world costs more than looking at it
+        if w.state.machine(id).is_none_or(|m| nothing_to_push(m)) {
+            continue;
+        }
         w.with_machine(id, |w, m| {
             let mut out = std::mem::take(&mut m.output);
             let port = out_port(m, &out);
@@ -186,6 +190,11 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
         });
     }
     track_stalls(w, layout);
+}
+
+fn nothing_to_push(m: &MachineEntity) -> bool {
+    let empty = |items: &Option<Vec<Item>>| items.as_ref().is_none_or(Vec::is_empty);
+    m.output.is_empty() && m.rejects.is_empty() && empty(&m.passed) && empty(&m.bugs)
 }
 
 pub fn code_block(w: &mut World, model: &str) -> Item {

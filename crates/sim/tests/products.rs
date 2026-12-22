@@ -1,7 +1,7 @@
 //! A product per round (Design doc: "Phase 2"): each is built out of the one before, sells for more,
 //! and is what the round's pitch asks for on top of its price.
 
-use autonation_sim::cash::price_of;
+use autonation_sim::cash::{price_of, research_price};
 use autonation_sim::company::{feature_value, product_value};
 use autonation_sim::config::{BUILDINGS, BuildingDef, CASH, MILESTONES, PRODUCTS, VERBOSE_NARRATION, building, milestone, product};
 use autonation_sim::entities::accepts_kind;
@@ -135,7 +135,7 @@ fn a_pitch_waits_for_its_product() {
     assert_eq!((want.shipped, want.count, want.ready, want.name), (goal.count - 1, goal.count, false, "Features"));
     let cash = sim.state().company.cash;
     let said = pitch(&mut sim);
-    assert_eq!(said, ["Pitch the Seed round: ship 10 features during this round first, 9 so far."]);
+    assert_eq!(said, [format!("Pitch the Seed round: ship {} features during this round first, {} so far.", goal.count, goal.count - 1)]);
     assert_eq!(sim.state().company.cash, cash, "a refused pitch costs nothing");
     ship_n(&mut sim, goal.kind, 1);
     assert!(affordable(&mut sim));
@@ -372,7 +372,7 @@ fn cost(actions: &[Action]) -> f64 {
 /// Wait until the bank holds what `actions` cost, then build them.
 fn save_up_and_build(sim: &mut Sim, what: &str, actions: Vec<Action>) {
     let cost = cost(&actions);
-    run_until(sim, 200_000, what, |s| s.state().company.cash >= cost);
+    run_until(sim, 400_000, what, |s| s.state().company.cash >= cost);
     build(sim, actions);
 }
 
@@ -385,7 +385,7 @@ fn buy(sim: &mut Sim, upgrade: &str) {
 /// Waits for what the pitch wants, checks that its product was made in this round, and closes it.
 fn close_round(sim: &mut Sim, index: u32) {
     let m = milestone(index).unwrap();
-    run_until(sim, 200_000, m.round, affordable);
+    run_until(sim, 400_000, m.round, affordable);
     let goal = m.requires_product.unwrap();
     assert!(sim.state().stats.products_of(goal.kind) >= goal.count);
     pitch(sim);
@@ -412,9 +412,10 @@ fn playthrough() {
     close_round(&mut sim, 1);
 
     // Seed: features alone never close Series A, however rich the company gets
-    let price = milestone(2).unwrap().price;
-    run_until(&mut sim, 60_000, "the cash for Series A", |s| s.state().company.cash >= price);
+    let bank = sim.state().company.cash;
+    sim.state_mut().company.cash = milestone(2).unwrap().price;
     assert!(!affordable(&mut sim));
+    sim.state_mut().company.cash = bank;
     build(&mut sim, seed_addition_actions());
     close_round(&mut sim, 2);
 
@@ -423,7 +424,7 @@ fn playthrough() {
     buy(&mut sim, "senior-track");
     buy(&mut sim, "copilot-licences");
     save_up_and_build(&mut sim, "the app line", moved(product_line_actions(false), 0, 14));
-    run_until(&mut sim, 100_000, "the training run", |s| s.state().company.cash >= 200_000.0);
+    run_until(&mut sim, 100_000, "the training run", |s| s.state().company.cash >= research_price("train-2.0"));
     sim.queue(ActionKind::StartTraining {
         research: "train-2.0".into(),
         x: 35,
@@ -439,16 +440,16 @@ fn playthrough() {
 
     // Series C: model 3.0, then the old lines make room for one with nobody in it, which ends in a company
     assert!(sim.buildable_types().contains(&MachineType::Boardroom.into()));
-    run_until(&mut sim, 200_000, "the 3.0 training run", |s| s.state().company.cash >= 400_000.0);
+    run_until(&mut sim, 400_000, "the 3.0 training run", |s| s.state().company.cash >= research_price("train-3.0"));
     sim.queue(ActionKind::StartTraining {
         research: "train-3.0".into(),
         x: 35,
         y: 34 + 9,
     });
-    run_until(&mut sim, 200_000, "model 3.0", |s| s.state().model_unlocked("3.0"));
+    run_until(&mut sim, 400_000, "model 3.0", |s| s.state().model_unlocked("3.0"));
     let line = moved(company_line_actions(), 1, 3);
     let price = cost(&line);
-    run_until(&mut sim, 300_000, "the company line", |s| s.state().company.cash >= price);
+    run_until(&mut sim, 400_000, "the company line", |s| s.state().company.cash >= price);
     clear(&mut sim, 34);
     build(&mut sim, line);
     close_round(&mut sim, 5);
