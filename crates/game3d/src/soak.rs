@@ -6,6 +6,7 @@
 
 use std::time::{Duration, Instant};
 
+use autonation_client::settings::Quality;
 use autonation_client::soak::Soak;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
@@ -20,7 +21,7 @@ impl Plugin for SoakPlugin {
     fn build(&self, app: &mut App) {
         let Some(seconds) = crate::lookup("soak").and_then(|n| n.parse().ok()) else { return };
         let seed = crate::lookup("seed").and_then(|n| n.parse().ok()).unwrap_or(1);
-        app.insert_resource(Soaking { player: Soak::new(seed), seconds, since: None, frames: 0, at_first: None })
+        app.insert_resource(Soaking { player: Soak::new(seed), seconds, since: None, frames: 0, at_first: None, quality: (Quality::High, 0), memory: Vec::new() })
             // however long a frame takes to draw here, the game goes on as at 10 frames a second
             .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
             .add_systems(Last, watch);
@@ -36,6 +37,11 @@ pub struct Soaking {
     frames: u32,
     /// how much there was once the game had settled
     at_first: Option<Size>,
+    /// the quality it is drawn in, and since which frame
+    quality: (Quality, u32),
+    /// Megabytes at first and at last, in each quality. A software renderer keeps its shadow pictures and its
+    /// shaders in here too, so what another quality takes is not a leak; coming back to one and needing more is.
+    memory: Vec<(Quality, usize, usize)>,
 }
 
 /// What must not grow for ever.
@@ -78,7 +84,19 @@ fn watch(mut soak: ResMut<Soaking>, game: Res<GameRes>, blind: Res<Blind>, loadi
     let state = game.0.sim.state();
     let now = Size { memory: memory(), entities: all.iter().count(), pieces: state.entities.len() };
     if soak.frames.is_multiple_of(200) {
-        info!("soak: frame {}, {} pieces, {} entities, {} MB", soak.frames, now.pieces, now.entities, now.memory);
+        info!("soak: frame {}, {} pieces, {} entities, {} MB, {:?}", soak.frames, now.pieces, now.entities, now.memory, soak.quality.0);
+    }
+    let quality = game.0.settings.quality;
+    if quality != soak.quality.0 {
+        info!("soak: from {:?} to {quality:?} at {} MB", soak.quality.0, now.memory);
+        soak.quality = (quality, soak.frames);
+    }
+    // settled: a few frames were drawn in it
+    if ran >= soak.seconds / 4 && soak.frames >= soak.quality.1 + 4 * drawn() {
+        match soak.memory.iter_mut().find(|(q, ..)| *q == quality) {
+            Some((.., last)) => *last = now.memory,
+            None => soak.memory.push((quality, now.memory, now.memory)),
+        }
     }
     if ran >= soak.seconds / 4 && soak.at_first.is_none() {
         soak.at_first = Some(now);
@@ -92,8 +110,10 @@ fn watch(mut soak: ResMut<Soaking>, game: Res<GameRes>, blind: Res<Blind>, loadi
     if crash::errors() > 0 {
         wrong.push(format!("{} errors in the log", crash::errors()));
     }
-    if now.memory > first.memory + MORE_MEMORY {
-        wrong.push("memory keeps growing".into());
+    for (quality, first, last) in &soak.memory {
+        if *last > first + MORE_MEMORY {
+            wrong.push(format!("memory keeps growing ({quality:?}: {first} to {last} MB)"));
+        }
     }
     if now.entities > first.entities * 2 + MORE_ENTITIES * built {
         wrong.push("things in the world keep growing".into());

@@ -115,7 +115,10 @@ fn update(
         commands.remove_resource::<Loading>();
         return;
     }
+    #[cfg(not(target_arch = "wasm32"))]
     let seed = std::process::id() as usize;
+    #[cfg(target_arch = "wasm32")]
+    let seed = (js_sys::Math::random() * 1e6) as usize;
     let screen = loading_screen(Progress { models: there, all, warming_up: loaded }, seconds, seed);
     if loading.shown.as_ref() == Some(&screen) {
         return;

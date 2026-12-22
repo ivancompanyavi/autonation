@@ -20,7 +20,8 @@ const server = http.createServer((req, res) => {
   page.on('pageerror', (e) => errors.push(String(e)));
   await page.goto(`http://localhost:${port}/index.html?scenario=tutorial`);
   await page.waitForFunction(() => document.querySelector('#bevy').width > 300, null, { timeout: 120000 });
-  await page.waitForTimeout(8000);
+  // the loading screen is gone
+  await page.waitForFunction(() => document.documentElement.dataset.ready === 'play', null, { timeout: 240000, polling: 500 });
   let n = 0;
   const shot = async (name) => { await page.screenshot({ timeout: 120000, path: path.join(out, `${String(n++).padStart(2, '0')}-${name}.png`) }); };
   // Software rendering runs at about a frame a second, so wait for frames, not time.

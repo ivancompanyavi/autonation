@@ -7,6 +7,7 @@
 //! (`crates/game3d/tools/soak.sh`).
 
 use autonation_sim::EntityType;
+use autonation_sim::tutorial::is_unlocked;
 use glam::Vec2;
 
 use crate::build_menu::menu_order;
@@ -14,6 +15,7 @@ use crate::capture::{VIEWPOINTS, apply_viewpoint};
 use crate::game::{Command, Game, Input, Panel, View};
 use crate::hud::{Button, Hud};
 use crate::menu::{Act, Away, Block, Page};
+use crate::scene;
 
 /// The scenarios (`Start::from_name`) that a soak test plays: all of them.
 pub const SCENARIOS: [&str; 10] = ["tutorial", "sandbox", "sample", "garage", "seed", "products", "company", "halls", "after-ipo", "junctions"];
@@ -30,8 +32,8 @@ pub struct Soak {
 #[derive(Clone, Copy, PartialEq)]
 enum Doing {
     Walk { wish: Vec2, turn: Vec2, sprint: bool },
-    /// put down what is in hand: look at the floor, click
-    Build { clicked: bool },
+    /// put down what is in hand: look around for a place where it fits, click
+    Build { turn: f32, clicked: bool },
     /// hold the button and look around: lays a run of belts, or sweeps up what is in the way
     Drag { turn: Vec2, begun: bool },
     /// stand and watch
@@ -76,10 +78,14 @@ impl Soak {
                 input.mouse = *turn * dt;
                 input.sprint = *sprint;
             }
-            Doing::Build { clicked } => {
-                input.primary_pressed = !*clicked;
-                input.primary_held = !*clicked;
-                *clicked = true;
+            Doing::Build { turn, clicked } => {
+                let fits = scene::hologram(g).is_some_and(|h| h.ok);
+                // no place found: click all the same, a refusal must not break anything either
+                let click = !*clicked && (fits || self.left <= dt);
+                input.primary_pressed = click;
+                input.primary_held = click;
+                *clicked |= click;
+                input.mouse.x = if *clicked { 0.0 } else { *turn * dt };
             }
             Doing::Drag { turn, begun } => {
                 input.primary_pressed = !*begun;
@@ -152,11 +158,15 @@ impl Soak {
                 Vec::new()
             }
             6..=10 => {
-                let all = menu_order();
+                // mostly what is open; now and then something that isn't yet
+                let mut all = menu_order();
+                if self.below(5) > 0 {
+                    all.retain(|&ty| is_unlocked(g.sim.state(), ty));
+                }
                 let ty = all[self.below(all.len())];
                 g.player.pitch = -0.15 - self.swing().abs() * 0.5;
-                self.doing = if matches!(ty, EntityType::Machine(_)) { Doing::Build { clicked: false } } else { self.drag() };
-                self.left = if matches!(ty, EntityType::Machine(_)) { 0.3 } else { 1.0 };
+                self.doing = if matches!(ty, EntityType::Machine(_)) { Doing::Build { turn: self.swing() * BRISK, clicked: false } } else { self.drag() };
+                self.left = if matches!(ty, EntityType::Machine(_)) { 1.5 } else { 1.0 };
                 let mut keys = vec![Command::Hold(ty)];
                 keys.extend(std::iter::repeat_n(Command::Rotate, self.below(4)));
                 keys

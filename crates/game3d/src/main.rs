@@ -211,7 +211,14 @@ pub fn settle(default: u32) -> u32 {
 pub fn signal_ready(view: &str) {
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-        doc.set_title(&format!("ready:{view}"));
+        // the tab of somebody who plays keeps its name
+        if view == "play" {
+            if let Some(page) = doc.document_element() {
+                let _ = page.set_attribute("data-ready", view);
+            }
+        } else {
+            doc.set_title(&format!("ready:{view}"));
+        }
     }
     #[cfg(not(target_arch = "wasm32"))]
     info!("ready:{view}");
