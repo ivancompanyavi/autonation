@@ -5,9 +5,9 @@
 
 use autonation_sim::cash::price_of;
 use autonation_sim::config::{AREAS, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, milestone};
-use autonation_sim::inspect::{agents_in_reach, research_view};
+use autonation_sim::inspect::{agents_in_reach, leaderboard_view, research_view};
 use autonation_sim::scenarios::{
-    GarageLineOptions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, seed_addition_actions,
+    GarageLineOptions, after_ipo_line_actions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, seed_addition_actions,
 };
 use autonation_sim::types::RemoveLayer;
 use autonation_sim::{Action, ActionKind, CreateOptions, EntityType, EventLevel, Layer, MachineType, Sim};
@@ -17,8 +17,9 @@ use autonation_sim::{Action, ActionKind, CreateOptions, EntityType, EventLevel, 
 const ACTIONS_PER_MINUTE: u32 = 4;
 const TICKS_PER_ACTION: u32 = TICKS_PER_MINUTE / ACTIONS_PER_MINUTE;
 
-/// Minutes a first play should spend in each round (Design doc, "Phase 4"), in round order.
-const TARGETS: &[(&str, f64)] = &[("Garage", 30.0), ("Seed", 60.0), ("Series A", 90.0), ("Series B", 120.0), ("Series C", 150.0)];
+/// Minutes a first play should spend in each round (Design doc, "Phase 4"), in round order. The last one is
+/// over when model 4.0 has its score on the benchmark.
+const TARGETS: &[(&str, f64)] = &[("Garage", 30.0), ("Seed", 60.0), ("Series A", 90.0), ("Series B", 120.0), ("Series C", 150.0), ("IPO", 120.0)];
 /// How far off a round may be, as a share of its target.
 const TOLERANCE: f64 = 0.15;
 
@@ -185,9 +186,13 @@ impl Player {
         assert_eq!(self.sim.state().milestones_reached.len(), index as usize);
         let round = if index == 1 { autonation_sim::config::STARTING_ROUND } else { milestone(index - 1).unwrap().round };
         let (minutes, building) = (into(self), self.busy as f64 / TICKS_PER_MINUTE as f64);
+        self.done(round, minutes, building, product.unwrap(), cash.unwrap_or(f64::NAN));
+    }
+
+    fn done(&mut self, round: &'static str, minutes: f64, building: f64, product: f64, cash: f64) {
         println!(
             "{:<10} {:>6.0} min, {:>4.0} of them building; its products after {:>4.0}, its price after {:>4.0}",
-            round, minutes, building, product.unwrap(), cash.unwrap_or(f64::NAN)
+            round, minutes, building, product, cash
         );
         self.rows.push(Row { round, minutes });
         self.round_start = self.sim.state().tick;
@@ -238,6 +243,18 @@ fn every_round_takes_the_time_it_should() {
     assert_eq!(agents_in_reach(p.sim.world(), MachineType::Manager.into(), 32, 69), Some(2));
     p.buy_the_rest();
     p.close_round(5);
+
+    // Public: the yard, model 4.0, and a line for it
+    p.buy("campus-yard");
+    p.buy_the_rest();
+    p.train("4.0", (34, 44));
+    p.wait("model 4.0", |s| s.state().model_unlocked("4.0"));
+    let minutes = |p: &Player, tick: u64| (tick - p.round_start) as f64 / TICKS_PER_MINUTE as f64;
+    let trained = minutes(&p, p.sim.state().tick);
+    p.build("the line after the IPO", after_ipo_line_actions("4.0"));
+    p.wait("a score", |s| leaderboard_view(s.world()).is_some_and(|v| v.bests.iter().any(|b| b.0 == "4.0")));
+    let (all, building) = (minutes(&p, p.sim.state().tick), p.busy as f64 / TICKS_PER_MINUTE as f64);
+    p.done("IPO", all, building, trained, f64::NAN);
 
     assert_eq!(p.rows.iter().map(|r| r.round).collect::<Vec<_>>(), TARGETS.iter().map(|t| t.0).collect::<Vec<_>>());
     for (row, (round, target)) in p.rows.iter().zip(TARGETS) {

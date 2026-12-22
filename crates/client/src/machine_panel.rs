@@ -3,11 +3,12 @@
 
 use autonation_sim::actions::next_model;
 use autonation_sim::cash::money;
+use autonation_sim::entities::entity_name;
 use autonation_sim::config::{Unit, building};
 use autonation_sim::world::World;
 use autonation_sim::ItemKind;
 use autonation_sim::inspect::{
-    IoWhat, NetLink, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num,
+    IoWhat, NetLink, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num, known_quirk,
     ladder_view, link_view, machine_io, machine_status, rate, stock_view,
 };
 
@@ -128,6 +129,10 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     }
     if let Some(model) = &m.model {
         fact("Model", model.clone());
+        if let Some(q) = known_quirk(model) {
+            fact("Its quirk", q.name.to_string());
+            fact("What makes up for it", entity_name(q.counter.into()).to_string());
+        }
     }
     if let Some(f) = v.failure_rate {
         fact("Failure rate on the spec sheet", pct(f));

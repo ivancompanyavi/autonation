@@ -10,13 +10,13 @@ use crate::blueprint::{
     model_designer_unlocked, with_blueprint,
 };
 use crate::cash::{charges, money, price_of, research_price};
-use crate::company::{feature_value, hype_multiple, product_value};
+use crate::company::{Standing, feature_value, hype_multiple, points_of, product_value, standings};
 use crate::config::{
     AgentRole, AgentStats, BLUEPRINT_HEIGHT, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
     FUTURE_ROUNDS, HISTORY, HUMANS, LadderStep, LinkDef, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
     PRODUCTS, PlacedPiece, PortKind, ProductGoal, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
     TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, milestone,
-    stall_alert_ticks, stall_tip, tiers_of, upgrade_def,
+    stall_alert_ticks, stall_tip, tiers_of, upgrade_def, BENCHMARK, Quirk, Treatment,
 };
 use crate::entities::{
     accepts_kind, compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, has_overflow, input_capacity, item_words, words_inside,
@@ -936,6 +936,16 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             });
         }
     }
+    if let Some(how) = def.treats {
+        makes.push(IoLine::new(
+            IoWhat::Nothing,
+            match how {
+                Treatment::Finish => "Half-finished blocks come out finished; the rest as they went in",
+                Treatment::Sign => "All of it comes out signed off",
+                Treatment::Simplify => "Over-engineered blocks come out as 2; the rest as they went in",
+            },
+        ));
+    }
     if def.writes_code.is_some() {
         let per_min = rates
             .as_ref()
@@ -1725,6 +1735,7 @@ pub fn cash_view(w: &World) -> Option<CashView> {
         revenue_per_feature: feature_value(st) * CASH.revenue_share,
         research: RESEARCH
             .iter()
+            .filter(|r| r.after.is_none_or(|m| st.campus && st.model_unlocked(m)))
             .map(|r| (r.id, research_price(r.id)))
             .collect(),
     })
@@ -1850,6 +1861,55 @@ pub struct ResearchView {
     pub upgrades: Vec<UpgradeView>,
     pub pitch: Option<PitchView>,
     pub training: Option<TrainingView>,
+}
+
+/// What everybody knows about a model after the IPO, and the building that makes up for it. The quirks of
+/// the models before it are for the player to find out.
+pub fn known_quirk(model: &str) -> Option<QuirkView> {
+    let m = get_model(model);
+    let (name, what, counter) = match m.quirk()? {
+        Quirk::Lazy => ("Lazy", format!("leaves {}% of its blocks half finished, with a TODO", js_num(m.todo_rate * 100.0)), MachineType::Finisher),
+        Quirk::Cautious => ("Cautious", format!("refuses {}% of its jobs on data nobody signed for", js_num(m.refusal_rate * 100.0)), MachineType::ComplianceDesk),
+        Quirk::OverEngineer => {
+            ("Over-engineer", format!("spends {} times the data and compute, on blocks with {} blocks inside", js_num(m.blocks_inside), js_num(m.blocks_inside)), MachineType::Simplifier)
+        }
+        Quirk::HacksTheTests | Quirk::Verbose => return None,
+    };
+    Some(QuirkView { name, what, counter })
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct QuirkView {
+    pub name: &'static str,
+    pub what: String,
+    /// the building that makes up for it
+    pub counter: MachineType,
+}
+
+/// The benchmark leaderboard, or None before the IPO.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LeaderboardView {
+    /// everybody's best score, the highest first
+    pub standings: Vec<Standing>,
+    /// our personal bests, the latest first: model, points, and minutes since the IPO
+    pub bests: Vec<(String, f64, f64)>,
+    /// a better model on its way to a score: how long it has run at full speed and how long it has to, in seconds
+    pub trial: Option<(String, u32, u32)>,
+}
+
+pub fn leaderboard_view(w: &World) -> Option<LeaderboardView> {
+    let board = w.state.company.leaderboard.as_ref()?;
+    let public_since = w.state.company.round_start.tick;
+    Some(LeaderboardView {
+        standings: standings(board),
+        bests: board
+            .bests
+            .iter()
+            .rev()
+            .map(|b| (b.model.clone(), points_of(&b.model), b.tick.saturating_sub(public_since) as f64 / TICKS_PER_MINUTE as f64))
+            .collect(),
+        trial: board.trial.as_ref().map(|t| (t.model.clone(), t.seconds, BENCHMARK.hold_seconds)),
+    })
 }
 
 /// Everything the Research view shows: the upgrade shop, the next pitch, and the training run's progress.

@@ -1,6 +1,6 @@
 //! Stage 4: agents, data mines and assemblers run their cycles and push items out of their ports.
 
-use crate::config::{AgentRole, DeveloperKind, PortKind, building, developer, get_model};
+use crate::config::{AgentRole, CAUTIOUS_NARRATION, DeveloperKind, PortKind, Treatment, building, developer, get_model};
 use crate::entities::{
     cycle_ticks, has_inputs, has_overflow, is_extractor, slot_per_cycle, slot_takes, slots_of, team_size,
 };
@@ -9,9 +9,10 @@ use crate::humans::{approver_catch_chance, end_shift, human_share_of, record_wor
 use crate::layout::Layout;
 use crate::links::stage_links;
 use crate::rng::next_random;
-use crate::types::{Entity, Item, ItemKind, MachineEntity, MachineType, src};
+use crate::tutorial::narrate_once;
+use crate::types::{Entity, Item, ItemKind, MachineEntity, MachineType, Mark, src};
 use crate::upgrades::bug_storage;
-use crate::world::{FlowDir, World};
+use crate::world::{EventLevel, FlowDir, World};
 
 use super::belts::ship;
 use super::routing::{out_is_stuck, out_port};
@@ -19,7 +20,11 @@ use super::status::track_stalls;
 
 /// What a cycle makes. Buildings with no special producer make one item of their output kind.
 fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
+    if building(m.ty).agent == Some(AgentRole::Coder) && refuses(w, m, consumed) {
+        return vec![];
+    }
     match m.ty {
+        _ if building(m.ty).treats.is_some() => consumed.iter().flat_map(|i| treat(w, building(m.ty).treats.unwrap(), i)).collect(),
         _ if building(m.ty).team.is_some() && building(m.ty).agent == Some(AgentRole::Coder) => {
             let mut made = vec![];
             for _ in 0..team_size(m.ty) as usize {
@@ -85,6 +90,42 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
         }
         _ => vec![w.new_item(building(m.ty).output.expect("producers have an output"))],
     }
+}
+
+/// A cautious model won't work with data nobody signed off: now and then it says no, and keeps the data.
+fn refuses(w: &mut World, m: &MachineEntity, consumed: &[Item]) -> bool {
+    let rate = get_model(m.model.as_deref().expect("coders run a model")).refusal_rate;
+    let unsigned = || consumed.iter().any(|i| i.kind == ItemKind::Data && i.mark != Some(Mark::Signed));
+    if rate == 0.0 || !unsigned() || next_random(&mut w.state) >= rate {
+        return false;
+    }
+    *w.state.stats.refusals.get_or_insert(0) += 1;
+    narrate_once(w, "cautious", |w| w.narrate(CAUTIOUS_NARRATION, EventLevel::Info));
+    true
+}
+
+/// What the agent that makes up for a quirk hands on for one item.
+fn treat(w: &mut World, how: Treatment, item: &Item) -> Vec<Item> {
+    let mut item = item.clone();
+    match (how, item.mark) {
+        (Treatment::Finish, Some(Mark::Todo)) => {
+            item.mark = None;
+            item.defective = false;
+        }
+        (Treatment::Sign, _) => item.mark = Some(Mark::Signed),
+        (Treatment::Simplify, Some(Mark::Overbuilt)) => {
+            item.mark = None;
+            let inside = item.model.as_deref().map_or(1.0, |m| get_model(m).blocks_inside).max(1.0);
+            let mut blocks = vec![item.clone()];
+            while (blocks.len() as f64) < inside {
+                let id = w.new_item(item.kind).id;
+                blocks.push(Item { id, ..item.clone() });
+            }
+            return blocks;
+        }
+        _ => {}
+    }
+    vec![item]
 }
 
 /// A code block, and the docs a verbose model writes with it.
@@ -214,6 +255,8 @@ pub fn code_block(w: &mut World, model: &str) -> Item {
     let r = next_random(&mut w.state);
     let defective = r < def.defect_rate + def.fake_green_rate;
     let fake_green = defective && r >= def.defect_rate;
+    // a lazy model stops half way through a good one: it says so in a comment
+    let todo = !defective && def.todo_rate > 0.0 && next_random(&mut w.state) < def.todo_rate;
     if defective {
         w.state.stats.defective_produced += 1;
     }
@@ -222,7 +265,12 @@ pub fn code_block(w: &mut World, model: &str) -> Item {
     }
     let mut item = w.new_item(ItemKind::Code);
     item.model = Some(model.to_string());
-    item.defective = defective;
+    item.defective = defective || todo;
+    item.mark = if todo {
+        Some(Mark::Todo)
+    } else {
+        (def.blocks_inside > 0.0).then_some(Mark::Overbuilt)
+    };
     item.fake_green = fake_green;
     item
 }

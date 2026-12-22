@@ -189,6 +189,14 @@ impl World {
         let Some(ty) = self.state.machine(id).map(|m| m.ty) else {
             return 1.0;
         };
+        self.fed(id) * upgrade_speed(&self.state, ty) * self.management(id)
+    }
+
+    /// The share it gets of the power and compute it asks for (the lower of the two).
+    pub fn fed(&mut self, id: u32) -> f64 {
+        let Some(ty) = self.state.machine(id).map(|m| m.ty) else {
+            return 1.0;
+        };
         let mut speed: f64 = 1.0;
         if needs_power(ty.into()) {
             speed = speed.min(self.ratio_of(id, LineType::PowerLine).unwrap_or(0.0));
@@ -196,7 +204,7 @@ impl World {
         if needs_compute(ty.into()) {
             speed = speed.min(self.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0));
         }
-        speed * upgrade_speed(&self.state, ty) * self.management(id)
+        speed
     }
 
     /// How much faster the managers around an agent make it (1 = nobody manages it). Two managers don't

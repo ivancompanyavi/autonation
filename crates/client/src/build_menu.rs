@@ -68,7 +68,7 @@ impl Category {
                 M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
                 M::Office | M::CopilotDesk | M::Coder | M::Swarm | M::Manager | M::Assembler | M::ShipIt => Category::Production,
                 M::AiLab | M::IntegrationDesk | M::AppStudio | M::PlatformTeam | M::FineTuningRig | M::Boardroom => Category::Products,
-                M::BugBash | M::SeniorDesk | M::Reviewer | M::EvalBench | M::Summarizer => Category::Quality,
+                M::BugBash | M::SeniorDesk | M::Reviewer | M::EvalBench | M::Summarizer | M::Finisher | M::ComplianceDesk | M::Simplifier => Category::Quality,
                 M::CoalMine | M::Generator | M::TurbineHall | M::DataMine | M::Server | M::GpuHall | M::LabelDesk => Category::PowerAndCompute,
             },
         }

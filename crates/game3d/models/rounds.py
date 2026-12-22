@@ -348,3 +348,224 @@ def gpu_hall():
     for x in (-1.5, 1.5):
         bollard((x, -5.72))
     hazard_edge(12, -5.75)
+
+
+def gear(c, r, m, teeth=10, axis="Y", thick=0.16):
+    """A gear wheel that faces along `axis`."""
+    x, y, z = c
+    cyl(c, r, thick, m, axis=axis, seg=28, bevel=0.015)
+    cyl(c, r * 0.3, thick + 0.08, "steel", axis=axis, seg=14, bevel=0.01)
+    for k in range(teeth):
+        a = k * math.tau / teeth
+        u, v = r * 1.06 * math.cos(a), r * 1.06 * math.sin(a)
+        if axis == "Y":
+            box((x + u, y, z + v), (r * 0.26, thick * 0.96, r * 0.24), m, bevel=0.01, rot=(0, -a, 0))
+        else:
+            box((x + u, y + v, z), (r * 0.26, r * 0.24, thick * 0.96), m, bevel=0.01, rot=(0, 0, a))
+
+
+def agent_desk(x, y, glow, who="", wear=None):
+    """An agent at a small desk of its own, facing the front. Stands on whatever floor is set."""
+    box((x, y - 0.55, 0.735), (1.7, 0.85, 0.05), "white", bevel=0.01)
+    for sx in (-0.78, 0.78):
+        box((x + sx, y - 0.55, 0.36), (0.06, 0.75, 0.71), "dark", bevel=0.01)
+    box((x, y - 0.9, 0.46), (1.5, 0.03, 0.42), "teal", bevel=0.005)
+    box((x + 0.45, y - 0.8, 0.9), (0.04, 0.03, 0.28), "dark", bevel=0.005)
+    box((x + 0.45, y - 0.8, 0.77), (0.22, 0.16, 0.015), "dark", bevel=0.005)
+    box((x, y - 0.4, 0.768), (0.44, 0.15, 0.02), "dark", bevel=0.004)
+    cyl((x, y + 0.05, 0.45), 0.24, 0.07, "chair", seg=20, bevel=0.02)
+    cyl((x, y + 0.05, 0.22), 0.035, 0.42, "steel", seg=10, bevel=0)
+    cyl((x, y + 0.05, 0.03), 0.28, 0.04, "steel", seg=20, bevel=0.01)
+    robot(x, y, who, wear)
+    monitor(x + 0.45, y - 0.78, 1.12, glow, who)
+
+
+def finisher():
+    """Finisher agent: does what the model promised to do later, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "rubber", bevel=0)
+    # the wall of promises: one note comes off the pile and onto it at a time
+    box((0, 3.3, 2.5), (7.0, 0.2, 4.3), "wood", bevel=0.03)
+    box((0, 3.17, 2.75), (6.5, 0.05, 2.9), "white", bevel=0.01)
+    for x in (-3.4, 3.4):
+        box((x, 3.3, 2.5), (0.3, 0.34, 4.5), "dark", bevel=0.03)
+    text("TODO", (-2.0, 3.13, 3.8), 0.62, "black")
+    text("DONE", (1.75, 3.13, 3.8), 0.62, "case_green")
+    box((-0.1, 3.13, 2.75), (0.04, 0.02, 2.7), "dark", bevel=0)
+    for k in range(20):
+        x, z = -3.0 + 0.53 * (k % 5), 3.25 - 0.52 * (k // 5)
+        box((x, 3.13, z), (0.4, 0.02, 0.4), ("sticky", "line_yellow", "sticky")[k % 3], bevel=0.004, rot=(0, 0.12 * math.sin(k * 2.3), 0))
+        box((x, 3.115, z), (0.26, 0.01, 0.03), "black", bevel=0)
+    for k in range(6):
+        x, z = 0.55 + 0.9 * (k % 3), 3.1 - 0.75 * (k // 3)
+        with part(f"move_note_{k}", (x, 3.13, z)):
+            box((x, 3.13, z), (0.52, 0.02, 0.52), "case_green", bevel=0.004)
+            limb((x - 0.15, 3.11, z), (x - 0.04, 3.11, z - 0.13), 0.025, "white", seg=6, joint=False)
+            limb((x - 0.04, 3.11, z - 0.13), (x + 0.17, 3.11, z + 0.15), 0.025, "white", seg=6, joint=False)
+    # the bench: a block that is half there, and the press that puts the other half on
+    box((0.9, -0.3, 0.75), (3.6, 2.6, 0.8), "teal", bevel=0.05)
+    box((0.9, -0.3, 1.18), (3.8, 2.8, 0.1), "steel", bevel=0.02)
+    box((0.9, -1.72, 1.18), (3.8, 0.02, 0.1), "hazard", bevel=0)
+    for x in (-0.65, 2.45):
+        for y in (-1.3, 0.7):
+            cyl((x, y, 2.75), 0.1, 3.1, "steel", seg=16, bevel=0)
+    box((0.9, -0.3, 4.4), (3.7, 2.6, 0.5), "yellow", bevel=0.06)
+    text("FINISHER", (0.9, -1.62, 4.4), 0.42, "black")
+    box((0.9, -0.3, 1.55), (1.9, 1.4, 0.66), "case_green", bevel=0.06)
+    box((0.9, -0.3, 1.89), (1.6, 1.1, 0.03), "black", bevel=0)
+    for k in range(4):
+        x = 0.3 + k * 0.4
+        with part(f"move_led_{k}", (x, -0.3, 1.92)):
+            box((x, -0.3, 1.92), (0.16, 0.8, 0.02), ("glow_amber", "glow_cyan", "glow_green", "glow_cyan")[k], bevel=0)
+    text("</>", (0.9, -1.01, 1.55), 0.42, "white")
+    with part("move_lid", (0.9, -0.3, 3.0)):
+        cyl((0.9, -0.3, 3.65), 0.16, 1.3, "steel", seg=20, bevel=0)
+        cyl((0.9, -0.3, 3.05), 0.5, 0.14, "dark", seg=24, bevel=0.02)
+        box((0.9, -0.3, 2.83), (1.92, 1.42, 0.32), "case_green", bevel=0.06)
+        box((0.9, -0.3, 2.99), (0.7, 0.16, 0.08), "black", bevel=0.02)
+    with on_floor(0.36):
+        agent_desk(-2.2, -1.5, "green")
+        # screws left over; it says that is normal
+        cyl((-2.3, 1.4, 0.35), 0.45, 0.7, "steel", seg=24, bevel=0.02)
+        for k in range(9):
+            a = k * 2.4
+            limb((-2.3 + 0.3 * math.cos(a), 1.4 + 0.3 * math.sin(a), 0.68), (-2.3 + 0.12 * math.cos(a), 1.4 + 0.12 * math.sin(a), 0.95), 0.035, "brass", seg=6, joint=False)
+    for x in (-1.3, 1.3):
+        bollard((x, -3.72))
+    hazard_edge(8, -3.75)
+
+
+def compliance():
+    """Compliance agent: a very large rubber stamp, and a queue, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    # the stamp in its portal: columns, a pediment, and two tonnes of approval
+    for x in (-1.0, 3.2):
+        for y in (-1.6, 1.4):
+            cyl((x, y, 2.6), 0.24, 4.5, "white", seg=28, bevel=0)
+            box((x, y, 0.5), (0.72, 0.72, 0.3), "white", bevel=0.03)
+            box((x, y, 4.75), (0.72, 0.72, 0.24), "white", bevel=0.03)
+    box((1.1, -0.1, 5.1), (5.2, 4.0, 0.5), "white", bevel=0.05)
+    box((1.1, -2.12, 5.1), (5.0, 0.04, 0.1), "brass", bevel=0)
+    text("COMPLIANCE", (1.1, -2.13, 5.12), 0.5, "case_purple")
+    for k in range(4):
+        box((1.1, -0.1, 5.45 + 0.2 * k), (4.4 - 1.1 * k, 3.4, 0.2), "white", bevel=0.02)
+    box((1.1, -0.1, 0.75), (2.9, 2.3, 0.8), "wood", bevel=0.05)
+    box((1.1, -0.1, 1.17), (2.6, 2.0, 0.06), "leather", bevel=0.01)
+    # what waits for its signature: a drive, and the form that goes with it
+    box((1.1, -0.1, 1.36), (1.5, 1.1, 0.3), "jacket_blue", bevel=0.04)
+    box((1.1, -0.1, 1.53), (1.0, 0.8, 0.02), "paper", bevel=0)
+    for k in range(3):
+        box((1.1, -0.35 + 0.2 * k, 1.545), (0.75, 0.04, 0.006), "black", bevel=0)
+    with part("move_stamp", (1.1, -0.1, 3.4)):
+        cyl((1.1, -0.1, 2.55), 0.62, 0.2, "red", seg=32, bevel=0.02)
+        cyl((1.1, -0.1, 2.78), 0.68, 0.28, "wood", seg=32, bevel=0.04)
+        cyl((1.1, -0.1, 3.2), 0.2, 0.7, "wood", seg=24, r2=0.32, bevel=0.02)
+        sphere((1.1, -0.1, 3.75), 0.42, "wood", seg=20)
+        cyl((1.1, -0.1, 4.4), 0.09, 1.1, "steel", seg=14, bevel=0)
+    # yes and no; no is the one that works all day
+    box((-1.0, -1.95, 3.1), (0.5, 0.2, 1.1), "dark", bevel=0.04)
+    for k, m in enumerate(("glow_green", "glow_red")):
+        with part(f"move_led_{k}", (-1.0, -2.06, 2.85 + 0.5 * k)):
+            cyl((-1.0, -2.07, 2.85 + 0.5 * k), 0.16, 0.03, m, axis="Y", seg=20, bevel=0)
+    # everything it was ever sent, unread
+    box((-0.2, 3.25, 2.2), (6.6, 0.5, 3.8), "wood", bevel=0.03)
+    for row in range(4):
+        z = 0.75 + 0.92 * row
+        box((-0.2, 2.98, z + 0.36), (6.2, 0.04, 0.78), "dark", bevel=0)
+        for k in range(20):
+            tall = 0.6 + 0.06 * math.sin(k * 1.9 + row)
+            box((-3.1 + k * 0.305, 2.9, z + tall / 2), (0.22, 0.24, tall), ("jacket_blue", "tape_red", "case_green", "paper", "case_purple")[(k * 3 + row) % 5], bevel=0.01)
+    with on_floor(0.36):
+        agent_desk(-2.3, -0.9, "purple", wear=tie)
+        # the queue, and its number, which is not going down
+        for (x, y) in ((-3.2, -3.0), (-1.7, -3.0), (-0.2, -3.0)):
+            cyl((x, y, 0.5), 0.035, 1.0, "brass", seg=12, bevel=0)
+            cyl((x, y, 0.03), 0.2, 0.05, "brass", seg=20, bevel=0.01)
+            sphere((x, y, 1.03), 0.06, "brass", seg=10)
+        for x in (-3.2, -1.7):
+            for k in range(6):
+                a, b = k / 6, (k + 1) / 6
+                sag = lambda t: 0.9 - 0.9 * t * (1 - t)
+                limb((x + 1.5 * a, -3.0, sag(a)), (x + 1.5 * b, -3.0, sag(b)), 0.035, "red", seg=8, joint=False)
+    for x in (-1.3, 1.3):
+        bollard((x, -3.72))
+    hazard_edge(8, -3.75)
+
+
+def simplifier():
+    """Simplifier agent: Occam's razor, full size, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "concrete", bevel=0)
+    # what comes in: a machine for making a machine that says hello
+    box((-0.6, 2.3, 0.6), (5.6, 1.9, 0.5), "dark", bevel=0.04)
+    for (k, x, z, r, m, teeth) in ((0, -2.6, 1.85, 0.8, "brass", 12), (1, -1.25, 2.55, 0.62, "steel", 10), (2, -0.05, 1.75, 0.68, "yellow", 11),
+                                   (3, 1.15, 2.5, 0.6, "case_purple", 10), (4, -0.1, 3.4, 0.55, "teal", 9)):
+        with part(f"move_gear_{k}", (x, 2.0, z)):
+            gear((x, 2.0, z), r, m, teeth)
+        limb((x, 2.1, z), (x, 2.9, z), 0.07, "steel", seg=10, joint=False)
+    box((-0.6, 2.95, 2.2), (5.4, 0.2, 3.4), "teal", bevel=0.04)
+    pipe([(-3.1, 2.7, 0.9), (-3.1, 2.7, 4.3), (-1.8, 2.7, 4.3), (-1.8, 2.7, 3.7)], 0.1, "pipe_red")
+    pipe([(1.7, 2.6, 0.9), (1.7, 2.6, 4.0), (0.8, 2.6, 4.0), (0.8, 2.6, 3.4)], 0.1, "steel")
+    gauge((-2.3, 2.8, 3.5))
+    # the razor: a post, a handle that stays, and a blade that comes down on whatever is not needed
+    box((2.9, 0.4, 2.7), (0.6, 0.8, 4.8), "dark", bevel=0.06)
+    box((2.9, 0.4, 0.55), (1.2, 1.6, 0.4), "hazard", bevel=0.03)
+    cyl((2.9, -0.15, 4.6), 0.34, 0.5, "steel", axis="Y", seg=28, bevel=0.03)
+    with part("move_blade", (2.9, -0.3, 4.6)):
+        box((0.75, -0.3, 4.62), (4.0, 0.09, 0.95), "steel", bevel=0.02)
+        box((0.75, -0.3, 4.12), (3.9, 0.035, 0.12), "white", bevel=0)
+        box((-1.2, -0.3, 4.75), (0.3, 0.08, 0.7), "steel", bevel=0.02)
+        text("OCCAM", (0.75, -0.35, 4.68), 0.55, "black")
+    box((0.6, -0.3, 0.9), (3.0, 1.2, 1.1), "wood", bevel=0.05)
+    box((0.6, -0.3, 1.47), (3.1, 1.3, 0.06), "steel", bevel=0.01)
+    # what comes out: a box
+    box((0.6, -0.3, 1.78), (0.9, 0.8, 0.56), "case_green", bevel=0.06)
+    # and what was cut away
+    for k in range(11):
+        a = k * 2.4
+        r = 0.18 + 0.05 * (k % 4)
+        cyl((2.3 + 0.55 * math.cos(a), -2.3 + 0.45 * math.sin(a), 0.42 + 0.07 * (k // 3)), r, 0.09, ("brass", "steel", "yellow", "case_purple")[k % 4], seg=12, bevel=0.01)
+    box((-0.6, -3.28, 1.2), (4.3, 0.14, 0.8), "teal", bevel=0.05)
+    text("SIMPLIFIER", (-0.6, -3.36, 1.2), 0.52, "white")
+    for x in (-2.4, 1.2):
+        box((x, -3.28, 0.6), (0.14, 0.14, 0.6), "steel", bevel=0)
+    with on_floor(0.36):
+        agent_desk(-2.3, -0.9, "cyan")
+    for k in range(3):
+        with part(f"move_led_{k}", (2.9, -0.02, 2.2 + 0.4 * k)):
+            box((2.9, -0.02, 2.2 + 0.4 * k), (0.2, 0.04, 0.2), ("glow_red", "glow_amber", "glow_green")[k], bevel=0)
+    for x in (-1.3, 1.3):
+        bollard((x, -3.72))
+    hazard_edge(8, -3.75)
+
+
+def item_code_todo(item_code):
+    """A code block with a note where its other half should be."""
+    item_code("case_green")
+    box((0.12, -0.27, 0.2), (0.26, 0.012, 0.26), "line_yellow", bevel=0.003, rot=(0, 0.12, 0))
+    text("TODO", (0.12, -0.279, 0.2), 0.085, "black")
+    box((-0.2, 0.05, 0.43), (0.26, 0.34, 0.02), "line_yellow", bevel=0.003, rot=(0, 0, 0.2))
+    box((0.2, 0.0, 0.43), (0.24, 0.24, 0.02), "sticky", bevel=0.003, rot=(0, 0, -0.3))
+
+
+def item_code_over(item_code):
+    """An over-engineered code block: the same block, with a framework."""
+    item_code("case_green")
+    box((0, 0, 0.6), (0.52, 0.38, 0.24), "case_purple", bevel=0.04)
+    box((0, 0, 0.81), (0.32, 0.26, 0.16), "yellow", bevel=0.03)
+    gear((-0.05, -0.23, 0.6), 0.1, "brass", 8, thick=0.05)
+    gear((0.14, -0.23, 0.66), 0.07, "steel", 7, thick=0.05)
+    for x in (-0.33, 0.33):
+        limb((x, 0.1, 0.4), (x * 0.4, 0.1, 0.86), 0.022, "steel", seg=6, joint=False)
+    limb((0.1, 0.05, 0.88), (0.1, 0.05, 1.08), 0.012, "dark", seg=6, joint=False)
+    sphere((0.1, 0.05, 1.09), 0.03, "glow_red", seg=8)
+
+
+def item_data_signed(item_data):
+    """Data somebody signed for: a form with a red seal on it."""
+    item_data()
+    box((0, 0.02, 0.25), (0.34, 0.4, 0.012), "paper", bevel=0, rot=(0, 0, 0.15))
+    cyl((0.06, -0.04, 0.268), 0.11, 0.03, "tape_red", seg=18, bevel=0.005)
+    for s in (-1, 1):
+        box((0.06 + 0.05 * s, -0.17, 0.26), (0.05, 0.16, 0.01), "tape_red", bevel=0, rot=(0, 0, 0.25 * s))

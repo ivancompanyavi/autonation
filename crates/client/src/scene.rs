@@ -13,7 +13,7 @@ use glam::Vec3;
 
 use crate::game::{Game, View};
 use crate::motion::belt_held;
-use crate::models::{CELL, Placed, belt_model, fittings, height, line_models, machine_model};
+use crate::models::{CELL, Look, Placed, belt_model, fittings, height, line_models, machine_model};
 use crate::place::corner;
 use crate::run::Run;
 
@@ -101,8 +101,7 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
 pub struct ItemDrawn {
     pub id: u32,
     pub kind: ItemKind,
-    /// drawn red: a defective code block that is not fake-green (that is the joke)
-    pub looks_defective: bool,
+    pub look: Look,
     /// on the belt's surface
     pub pos: Vec3,
     /// faces the way the belt runs
@@ -123,7 +122,7 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         {
             // what a filter splitter picks stands on its plinth
             let pos = footprint_centre(m.x, m.y, 1) + Vec3::Y * height(e.ty());
-            out.push(ItemDrawn { id: m.id, kind, looks_defective: false, pos, yaw: yaw_of(m.dir), moving: false });
+            out.push(ItemDrawn { id: m.id, kind, look: Look::Plain, pos, yaw: yaw_of(m.dir), moving: false });
         }
         let Entity::Belt(b) = e else { continue };
         let Some(item) = &b.item else { continue };
@@ -133,7 +132,7 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         let c = footprint_centre(b.x, b.y, 1);
         let d = b.dir as usize;
         let pos = c + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * (p - 0.5) * CELL + Vec3::Y * ITEM_HEIGHT;
-        out.push(ItemDrawn { id: item.id, kind: item.kind, looks_defective: item.defective && !item.fake_green, pos, yaw: yaw_of(b.dir), moving: !belt_held(e) });
+        out.push(ItemDrawn { id: item.id, kind: item.kind, look: Look::of(item), pos, yaw: yaw_of(b.dir), moving: !belt_held(e) });
     }
     out
 }

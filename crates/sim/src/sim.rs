@@ -72,6 +72,7 @@ fn placeholder_company() -> CompanyState {
             defective: 0,
         },
         benchmarks: vec![],
+        leaderboard: None,
     }
 }
 
@@ -394,6 +395,8 @@ impl Sim {
             .filter(|r| {
                 !st.completed_research.iter().any(|c| c == r.id)
                     && st.milestone_reached(r.requires_milestone)
+                    // after the IPO they come one at a time, and only where there is room for them (not in the 2D game)
+                    && r.after.is_none_or(|m| st.campus && st.model_unlocked(m))
             })
             .map(|r| r.id.to_string())
             .collect()

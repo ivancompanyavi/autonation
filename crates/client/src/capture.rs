@@ -14,7 +14,7 @@ use crate::run::Aim;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
-    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, junctions
+    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, after-ipo, junctions
     pub start: Start,
     /// ticks to run before the first frame
     pub warmup: u32,
@@ -41,6 +41,7 @@ impl Params {
             Some(view) if view.starts_with("product") => "products".into(),
             Some(view) if view.starts_with("company") => "company".into(),
             Some(view) if view.starts_with("halls") => "halls".into(),
+            Some(view) if view.starts_with("after-ipo") => "after-ipo".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
@@ -58,7 +59,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 45] = [
+pub const VIEWPOINTS: [&str; 47] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -86,6 +87,8 @@ pub const VIEWPOINTS: [&str; 45] = [
     "halls-power",
     "halls-gpus",
     "halls-swarm",
+    "after-ipo",
+    "after-ipo-razor",
     "junctions",
     "junctions-run",
     "campus-shut",
@@ -183,6 +186,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "halls-power" => walk(m(33.3, 28.4), 0.8, 0.2),
         "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
         "halls-swarm" => walk(m(45.6, 36.2), 0.42, 0.06),
+        // After the IPO: Compliance, and the swarm it signs for; the Finisher and the Simplifier behind it.
+        "after-ipo" => walk(m(38.4, 34.8), 0.42, 0.02),
+        "after-ipo-razor" => walk(m(47.6, 35.3), 0.7, 0.02),
         // What lies outside: the street behind the Garage, the lawn and its trees, the town from a window
         // upstairs, and over the yard towards the towers in the east.
         "campus-street" => walk(m(20.6, -3.3), 0.95, 0.12),

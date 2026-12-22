@@ -8,7 +8,7 @@ use autonation_sim::config::{AREAS, ConnectionType, TICKS_PER_SECOND, Unit, buil
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{agents_in_reach, connection_tiers, dismantle_view, placement_view, unlock_hint};
 use autonation_sim::scenarios::{
-    GarageLineOptions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, junction_line_actions, moved,
+    GarageLineOptions, after_ipo_line, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, junction_line_actions, moved,
     on_campus, seed_addition_actions, series_a_line_actions, trained_campus,
 };
 use autonation_sim::{
@@ -98,6 +98,8 @@ pub enum Start {
     Company,
     /// the big buildings of the last rounds, in the campus yard, in a sandbox
     Halls,
+    /// a public company on model 6.0, with every agent that makes up for a quirk, in a sandbox
+    AfterIpo,
     /// splitter, merger and filter splitter at work, in a sandbox
     Junctions,
 }
@@ -113,6 +115,7 @@ impl Start {
             "products" => Start::Products,
             "company" => Start::Company,
             "halls" => Start::Halls,
+            "after-ipo" => Start::AfterIpo,
             "junctions" => Start::Junctions,
             _ => return None,
         })
@@ -128,6 +131,7 @@ impl Start {
             Start::Products => on_campus(42, campus_line()),
             Start::Company => trained_campus(42, campus_company_actions()),
             Start::Halls => on_campus(42, halls_line_actions()),
+            Start::AfterIpo => after_ipo_line(42, "6.0"),
             Start::Junctions => on_campus(42, in_the_hall(junction_line_actions())),
         }
     }
@@ -859,6 +863,7 @@ impl Game {
                     Start::SeriesA => "Loaded the Series A sample line in a sandbox.",
                     Start::Garage => "Loaded the Garage line in a sandbox.",
                     Start::Halls => "Loaded the halls line in a sandbox: it stands in the campus yard.",
+                    Start::AfterIpo => "Loaded a public company on model 6.0 in a sandbox: it stands in the campus yard.",
                     Start::Junctions => "Loaded the belt junctions in a sandbox.",
                     Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
                     Start::Products => "Loaded the product line, features to platforms, over the hall, the second floor and the annex. A sandbox.",

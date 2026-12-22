@@ -11,7 +11,7 @@ use crate::layout::Layout;
 use crate::links::board;
 use crate::stages::routing::accept_in_turn;
 use crate::tutorial::narrate_once;
-use crate::types::{Entity, Item, ItemKind, MachineEntity};
+use crate::types::{Entity, Item, ItemKind, MachineEntity, Mark};
 use crate::upgrades::trash_takes_bugs;
 use crate::world::{EventLevel, FlowDir, World};
 
@@ -141,7 +141,9 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         m.jammed = true;
         if !item.refused {
             item.refused = true;
-            let what = if item.fake_green {
+            let what = if item.mark == Some(Mark::Todo) {
+                "a half-finished code block. The rest says TODO. Clear the jam."
+            } else if item.fake_green {
                 "a block that passed review. Its tests seem to be... missing."
             } else {
                 "a defective code block. Clear the jam."

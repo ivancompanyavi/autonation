@@ -4,11 +4,11 @@
 //! business. Numbers come from the sim's views; this only words and lays them out.
 
 use autonation_sim::cash::money;
-use autonation_sim::config::{BELT_TIERS, building};
+use autonation_sim::config::{BELT_TIERS, MAIN_MODELS, building, research as research_def};
 use autonation_sim::entities::{entity_name, item_words};
 use autonation_sim::inspect::{
-    IoLine, IoWhat, LiveState, MachineStatus, ProductView, StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round,
-    describe_machine, dismantle_view, js_num, line_capacity, machine_status, products_view, rate, research_view, tutorial_view, workforce,
+    IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round,
+    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_status, products_view, rate, research_view, tutorial_view, workforce,
 };
 use autonation_sim::upgrades::ProductProgress;
 use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType, SimEvent};
@@ -473,7 +473,11 @@ fn top(g: &mut Game) -> TopBar {
     let st = g.sim.state();
     let clock = secs(st.tick);
     let shipped = st.stats.shipped;
-    let models = st.unlocked_models.join(", ");
+    // the main ones fit; after the IPO they keep coming
+    let (models, older) = match st.unlocked_models.as_slice() {
+        [older @ .., last] if older.len() >= MAIN_MODELS.len() => (last.clone(), format!("and {} older", older.len())),
+        all => (all.join(", "), String::new()),
+    };
     // the model only matters once an agent can run it
     let agents = g.sim.buildable_types().contains(&EntityType::Machine(MachineType::Server));
     let next = g.sim.milestone_progress();
@@ -488,7 +492,13 @@ fn top(g: &mut Game) -> TopBar {
     stats.push(stat(Sign::Shipped, "Shipped", shipped.to_string(), String::new()));
     stats.push(stat(Sign::People, "People", people.developers.to_string(), format!("{} human", pct(people.human_work))));
     if agents {
-        stats.push(stat(Sign::Model, "Model", models, String::new()));
+        stats.push(stat(Sign::Model, "Model", models, older));
+    }
+    if let Some(board) = leaderboard_view(w)
+        && let Some(best) = board.bests.first()
+    {
+        let place = board.standings.iter().position(|s| s.ours).map_or(0, |i| i + 1);
+        stats.push(stat(Sign::Valuation, "Benchmark", points(best.1), format!("number {place} of {}", board.standings.len())));
     }
     let goal = next.map(|n| {
         let paying = cash.filter(|_| n.price > 0.0);
@@ -723,6 +733,44 @@ fn log(g: &Game, note: Option<&Note>) -> Vec<LogLine> {
     lines
 }
 
+/// Benchmark points, as the leaderboard writes them.
+fn points(p: f64) -> String {
+    format!("{p:.2}")
+}
+
+/// The benchmark after the IPO: who leads, the model on its way to a score, and our personal bests.
+fn leaderboard(board: &LeaderboardView) -> Vec<Section> {
+    let row = |label: String, detail: String, badge: String, tone: Tone| Button {
+        detail,
+        badge,
+        badge_tone: tone,
+        enabled: false,
+        ..Button::new(label, Command::ToggleResearch)
+    };
+    let standings = board.standings.iter().enumerate().map(|(i, s)| {
+        row(format!("{}. {}", i + 1, s.name), String::new(), format!("{} points", points(s.points)), if s.ours { Tone::Good } else { Tone::Plain })
+    });
+    let mut bests: Vec<Button> = Vec::new();
+    if let Some((model, held, hold)) = &board.trial {
+        bests.push(Button {
+            progress: Some(*held as f32 / *hold as f32),
+            icon: Some(Icon::Sign(Sign::Clock)),
+            ..row(format!("Model {model} is taking the test"), "It counts once the model keeps full speed that long".into(), format!("{held} / {hold} s"), Tone::Plain)
+        });
+    }
+    bests.extend(board.bests.iter().enumerate().map(|(i, (model, score, minutes))| Button {
+        icon: Some(Icon::Sign(Sign::Done)),
+        ..row(format!("Model {model}"), format!("{} min after the IPO", minutes.round()), format!("{} points", points(*score)), if i == 0 { Tone::Good } else { Tone::Plain })
+    }));
+    if bests.is_empty() {
+        bests.push(row("No score yet".into(), "The benchmark takes the best model that an agent runs at full speed".into(), String::new(), Tone::Plain));
+    }
+    vec![
+        Section { title: "Benchmark leaderboard".into(), columns: 3, buttons: standings.collect() },
+        Section { title: "Personal bests".into(), columns: 3, buttons: bests },
+    ]
+}
+
 fn research(g: &mut Game) -> Vec<Section> {
     let tutorial_on = !g.sim.state().tutorial.done;
     let next = g.sim.available_research().into_iter().next();
@@ -763,19 +811,32 @@ fn research(g: &mut Game) -> Vec<Section> {
         (None, Some(id)) => {
             let cost = cash.as_ref().and_then(|c| c.research.get(id.as_str()).copied()).unwrap_or(0.0);
             let afford = cash.as_ref().is_none_or(|c| c.cash >= cost);
+            let where_ = "Trains on the compute network you aim at, or the first server's";
+            let quirk = research_def(&id).and_then(|r| known_quirk(r.unlocks_model));
+            let (label, detail) = match (research_def(&id), quirk) {
+                (Some(r), Some(q)) => (
+                    format!("Train model {}", r.unlocks_model),
+                    format!("{}: it {}. {} makes up for it.\n{where_}", q.name, q.what, capital(&a(entity_name(q.counter.into())))),
+                ),
+                _ => ("Start training run".to_string(), where_.to_string()),
+            };
             pitch.push(Button {
-                detail: "Trains on the compute network you aim at, or the first server's".into(),
+                detail,
                 icon: Some(Icon::Sign(Sign::Model)),
                 badge: price(cost),
                 badge_tone: short(afford),
                 enabled: afford,
-                ..Button::new("Start training run", Command::Train)
+                ..Button::new(label, Command::Train)
             });
         }
         _ => {}
     }
     if !pitch.is_empty() {
         out.push(Section { title: "Funding and models".into(), columns: 2, buttons: pitch });
+    }
+
+    if let Some(board) = leaderboard_view(w) {
+        out.extend(leaderboard(&board));
     }
 
     let products = products_view(w);
@@ -838,6 +899,7 @@ fn research(g: &mut Game) -> Vec<Section> {
         b("Product line", "", "Everything a round has asked for so far, made in one line, in a sandbox", Command::Start(Start::Products)),
         b("Company line", "", "Agents only: model 3.0, its docs, agent suites and a Boardroom, in a sandbox", Command::Start(Start::Company)),
         b("Halls line", "", "A swarm, its manager, a turbine hall and a GPU hall in the yard, in a sandbox", Command::Start(Start::Halls)),
+        b("Public company", "", "After the IPO: model 6.0 at work and on the leaderboard, in a sandbox", Command::Start(Start::AfterIpo)),
         b("Sandbox", "", "An empty map where everything is free", Command::Start(Start::Sandbox(seed))),
     ];
     if tutorial_on {
