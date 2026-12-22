@@ -1,24 +1,14 @@
 //! Laying belts and lines from a start to an end, and the filter splitter's choice, headless.
 
+use autonation_client::saves::Memory;
 use autonation_client::hud::{Tone, Weight, hud};
 use autonation_client::models::CELL;
 use autonation_client::run::{Aim, Cell, Run, plan};
 use autonation_client::scene::{hologram, items};
-use autonation_client::{Command, Game, Input, Panel, Start, Storage};
+use autonation_client::{Command, Game, Input, Panel, Start};
 use autonation_sim::cash::price_of;
 use autonation_sim::{ActionKind, Dir, Entity, EntityType, ItemKind, Layer, LineType, MachineType, Sim};
 use glam::{Vec2, Vec3};
-
-struct NoSaves;
-
-impl Storage for NoSaves {
-    fn read(&self) -> Option<String> {
-        None
-    }
-    fn write(&mut self, _: &str) -> bool {
-        false
-    }
-}
 
 const BELT: EntityType = EntityType::Belt;
 const POWER: EntityType = EntityType::Line(LineType::PowerLine);
@@ -27,7 +17,7 @@ const E: Dir = 1;
 const S: Dir = 2;
 
 fn frame(g: &mut Game, input: Input) {
-    g.frame(&Input { dt: 0.05, pointer_locked: true, ..input }, &mut NoSaves);
+    g.frame(&Input { dt: 0.05, pointer_locked: true, ..input }, &mut Memory::default());
 }
 
 fn command(g: &mut Game, c: Command) {

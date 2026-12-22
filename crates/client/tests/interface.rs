@@ -1,26 +1,16 @@
 //! What the HUD says and which icons it uses, headless.
 
+use autonation_client::saves::Memory;
 use autonation_client::capture::{INTERFACES, Params, start};
 use autonation_client::hud::{Hud, Tone, hud, ui_scale};
 use autonation_client::icons::Icon;
-use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
+use autonation_client::{Command, Game, Input, Panel, Start, View};
 use autonation_sim::config::milestone;
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, ItemKind, MachineType};
 
-struct Nowhere;
-
-impl Storage for Nowhere {
-    fn read(&self) -> Option<String> {
-        None
-    }
-    fn write(&mut self, _: &str) -> bool {
-        false
-    }
-}
-
 fn run(g: &mut Game, dt: f32, commands: Vec<Command>) {
-    g.frame(&Input { dt, pointer_locked: true, commands, ..Input::default() }, &mut Nowhere);
+    g.frame(&Input { dt, pointer_locked: true, commands, ..Input::default() }, &mut Memory::default());
 }
 
 fn keys(h: &Hud) -> Vec<&'static str> {
@@ -191,6 +181,11 @@ fn screenshots_can_show_each_part_of_the_interface() {
         run(&mut g, 0.05, vec![]);
         assert_eq!(g.view, View::Walk);
         let h = hud(&mut g, p.recording());
+        let menu = ["title", "pause", "new", "save", "load", "name"].contains(&ui);
+        assert_eq!(h.menu.is_some(), menu, "{ui}");
+        if menu {
+            continue;
+        }
         assert!(!h.hotbar.is_empty());
         let open = (h.build_menu.is_some(), h.machine.is_some(), h.research.is_some());
         assert_eq!(open, (ui == "build", ui == "machine", ui == "research"), "{ui}");

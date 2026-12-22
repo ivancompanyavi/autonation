@@ -1,34 +1,14 @@
 //! What is heard, headless: cues for what happened, loops for the machines at work, volume and mute.
 
+use autonation_client::menu::Act;
+use autonation_client::saves::{Memory, OLD_SAVE, Place};
+use autonation_client::sound::SETTINGS_FILE;
 use autonation_client::models::CELL;
 use autonation_client::sound::{Bed, Cue, Hum, MAX_VOLUME, Settings, Source, VOICES, files, heard, mix};
-use autonation_client::{Command, Game, Input, Start, Storage};
+use autonation_client::{Command, Game, Input, Start};
 use autonation_sim::config::milestone;
 use autonation_sim::{Action, ActionKind, Entity, EntityType, ItemKind, LineType, MachineType};
 use glam::{Vec2, Vec3};
-
-#[derive(Default)]
-struct Memory {
-    save: Option<String>,
-    settings: Option<String>,
-}
-
-impl Storage for Memory {
-    fn read(&self) -> Option<String> {
-        self.save.clone()
-    }
-    fn write(&mut self, json: &str) -> bool {
-        self.save = Some(json.into());
-        true
-    }
-    fn read_settings(&self) -> Option<String> {
-        self.settings.clone()
-    }
-    fn write_settings(&mut self, json: &str) -> bool {
-        self.settings = Some(json.into());
-        true
-    }
-}
 
 /// One frame of a tick's length; the cues it sounded.
 fn frame(g: &mut Game, input: Input) -> Vec<Cue> {
@@ -222,9 +202,10 @@ fn a_loaded_game_does_not_ring_its_old_jams() {
     jam(&mut g, true);
     let json = g.sim.serialize();
     let mut g = Game::new(Start::Sandbox(1));
-    let mut disk = Memory { save: Some(json), settings: None };
+    let mut disk = Memory::default();
+    disk.files.insert(OLD_SAVE.into(), json);
     g.sound.settings.volume = 3;
-    g.frame(&Input { dt: 0.05, commands: vec![Command::Load], ..Input::default() }, &mut disk);
+    g.frame(&Input { dt: 0.05, commands: vec![Command::Load, Command::Menu(Act::Load(Place::Slot(1)))], ..Input::default() }, &mut disk);
     assert!(g.sound.cues.iter().all(|c| !matches!(c.cue, Cue::Jam | Cue::FakeGreen | Cue::Ship)));
     assert_eq!(g.sound.settings.volume, 3, "loading keeps the volume");
 }
@@ -335,7 +316,7 @@ fn volume_and_mute_are_remembered() {
     assert_eq!(mix(&mut again).master, 1.0);
 
     // a broken file is no reason to be silent
-    disk.settings = Some("{".into());
+    disk.files.insert(SETTINGS_FILE.into(), "{".into());
     again.load_settings(&disk);
     assert_eq!(again.sound.settings, Settings::default());
 }

@@ -1,25 +1,14 @@
 //! Touch controls, headless: the stick walks, a drag looks, a tap or the Build button builds, and
 //! the buttons fit on a phone.
 
+use autonation_client::saves::Memory;
 use autonation_client::models::CELL;
 use autonation_client::touch::{Button, HOTBAR_ROOM, Phase, TOP_ROOM, Touch, TouchPad};
-use autonation_client::{Game, Input, Panel, Start, Storage, View};
+use autonation_client::{Game, Input, Panel, Start, View};
 use autonation_sim::{EntityType, Layer, MachineType};
 use glam::{Vec2, Vec3};
 
 const PHONE: Vec2 = Vec2::new(800.0, 380.0);
-
-#[derive(Default)]
-struct Memory;
-
-impl Storage for Memory {
-    fn read(&self) -> Option<String> {
-        None
-    }
-    fn write(&mut self, _: &str) -> bool {
-        true
-    }
-}
 
 /// One frame with these touches, the way the adapter runs it.
 fn frame(g: &mut Game, pad: &mut TouchPad, touches: &[Touch]) {
@@ -28,7 +17,7 @@ fn frame(g: &mut Game, pad: &mut TouchPad, touches: &[Touch]) {
     let mut input = Input { dt: 0.05, ..Input::default() };
     pad.apply(&f, g.view, open, &mut input);
     g.touch = pad.active;
-    g.frame(&input, &mut Memory);
+    g.frame(&input, &mut Memory::default());
 }
 
 fn t(id: u64, phase: Phase, x: f32, y: f32) -> Touch {

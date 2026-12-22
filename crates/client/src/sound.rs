@@ -15,7 +15,8 @@ use autonation_sim::{Dir, Entity, EntityType, EventLevel, GameState, MachineType
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
-use crate::game::{Game, Storage, View};
+use crate::game::{Game, View};
+use crate::saves::Storage;
 use crate::room;
 use crate::scene::footprint_centre;
 
@@ -159,6 +160,9 @@ pub struct Settings {
     pub muted: bool,
 }
 
+/// The player's preferences, kept apart from the saved games.
+pub const SETTINGS_FILE: &str = "autonation-3d-settings";
+
 pub const MAX_VOLUME: u8 = 10;
 
 impl Default for Settings {
@@ -169,13 +173,13 @@ impl Default for Settings {
 
 impl Settings {
     pub fn read(storage: &dyn Storage) -> Settings {
-        let s: Settings = storage.read_settings().and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
+        let s: Settings = storage.read(SETTINGS_FILE).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
         Settings { volume: s.volume.min(MAX_VOLUME), ..s }
     }
 
     pub fn write(&self, storage: &mut dyn Storage) {
         // a preference that can't be saved still holds until the game closes
-        let _ = storage.write_settings(&serde_json::to_string(self).expect("plain data"));
+        let _ = storage.write(SETTINGS_FILE, &serde_json::to_string(self).expect("plain data"));
     }
 
     /// One step louder (+1) or softer (-1). Either way the sound comes back on.
@@ -534,7 +538,7 @@ fn ears(g: &Game) -> (Vec3, f32) {
 pub fn mix(g: &mut Game) -> Mix {
     let (ears, yaw) = ears(g);
     let place = room::room_at(ears);
-    let still = g.frozen || g.speed == 0;
+    let still = g.frozen || g.speed == 0 || g.menu.is_some();
     let bed = |file, here: bool, near: f32, far: f32| Bed { file, gain: if here { near } else { far } * if still { 0.6 } else { 1.0 } };
     let here = place.map(|i| room::campus().rooms[i].area.id);
     let mut beds: Vec<Bed> = AIRS.iter().map(|(file, areas, gain)| bed(file, here.is_some_and(|h| areas.contains(&h)), *gain, 0.0)).collect();

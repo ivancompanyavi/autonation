@@ -114,6 +114,8 @@ pub(crate) fn objectives(g: &Game) -> Option<Objectives> {
         .chain(after)
         .take(LINES)
         .map(|o| Objective { text: o.text.clone(), mark: if o.done { Mark::Done } else if Some(o) == now { Mark::Now } else { Mark::Later } })
+        // a phone has room for the one to do now
+        .filter(|l: &Objective| !g.touch || l.mark == Mark::Now)
         .collect();
     let first_time = !g.sim.state().tutorial.done;
     Some(Objectives {

@@ -7,6 +7,7 @@ use autonation_client::campus_guide::AreaLabel;
 use autonation_client::guidance::{Mark, Objectives};
 use autonation_client::hud::{self, Goal, Hud, Inspector, KeyGroup, LogLine, Note, Slot, Stat, Tone, TopBar};
 use autonation_client::icons::{Icon, Sign};
+use autonation_client::menu::Page;
 use autonation_client::{Command, Panel, View};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -16,6 +17,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PresentMode};
 
 use crate::input::UiCommands;
 use crate::look::WEB;
+use crate::menus;
 use crate::panels;
 use crate::theme::{self, DIM, EDGE, FAINT, Face, GREEN, LIGHT, ON_YELLOW, PANEL, RAISED, RED, Skin, TEAL, WELL, YELLOW, bar, card, card_node, column, row};
 use crate::touch::Pad;
@@ -27,13 +29,13 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<panels::Latest>()
             .add_systems(PreStartup, theme::load)
-            .add_systems(Startup, (spawn_hud, panels::spawn_panels).chain())
+            .add_systems(Startup, (spawn_hud, panels::spawn_panels, menus::spawn_menus).chain())
             .add_systems(
                 Update,
                 (
                     fit_ui,
                     time_frames,
-                    (update_hud, panels::update_panels, panels::hover_entries, theme::light_up, place_areas).chain(),
+                    (update_hud, menus::update_menus, panels::update_panels, panels::hover_entries, theme::light_up, place_areas).chain(),
                     scroll_window,
                     capture_ready,
                 ),
@@ -59,6 +61,10 @@ enum Part {
     Areas,
 }
 
+/// Holds the objectives and the note.
+#[derive(Component)]
+struct GuideColumn;
+
 /// The name of one area on the map, by its place in the list.
 #[derive(Component)]
 struct AreaName(usize);
@@ -74,6 +80,8 @@ const ABOVE_HOTBAR: f32 = 112.0;
 const MARGIN: f32 = 14.0;
 /// What an open window neither hides nor dims.
 const OVER_WINDOWS: GlobalZIndex = GlobalZIndex(1);
+/// Nor does a menu hide these.
+const OVER_MENUS: GlobalZIndex = GlobalZIndex(3);
 
 fn spawn_hud(mut commands: Commands, params: Res<ParamsRes>) {
     let place = |node: Node| Node { position_type: PositionType::Absolute, ..node };
@@ -92,14 +100,14 @@ fn spawn_hud(mut commands: Commands, params: Res<ParamsRes>) {
     commands.spawn((centred(Node { top: percent(56), ..default() }), Part::Target));
     commands.spawn((place(Node { top: px(BELOW_TOP), left: px(MARGIN), width: px(330), ..default() }), Part::Inspector));
     // what there is to do, and under it what there is to know
-    commands.spawn(place(Node { top: px(BELOW_TOP), right: px(MARGIN), width: px(350), ..column(10.0) })).with_children(|c| {
+    commands.spawn((place(Node { top: px(BELOW_TOP), right: px(MARGIN), width: px(350), ..column(10.0) }), GuideColumn)).with_children(|c| {
         c.spawn((Node::default(), Part::Objectives));
         c.spawn((Node::default(), Part::Note));
     });
     commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), left: px(MARGIN), width: px(430), ..column(4.0) }), Part::Log));
     commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), right: px(MARGIN), ..default() }), Part::Keys));
-    commands.spawn((centred(Node { top: px(BELOW_TOP), ..default() }), Part::Notice, OVER_WINDOWS));
-    commands.spawn((centred(Node { bottom: px(ABOVE_HOTBAR), ..default() }), Part::Frames, OVER_WINDOWS));
+    commands.spawn((centred(Node { top: px(BELOW_TOP), ..default() }), Part::Notice, OVER_MENUS));
+    commands.spawn((centred(Node { bottom: px(ABOVE_HOTBAR), ..default() }), Part::Frames, OVER_MENUS));
     commands.spawn((
         centred(Node { bottom: px(MARGIN), column_gap: px(5), row_gap: px(5), flex_wrap: FlexWrap::Wrap, ..default() }),
         Part::Hotbar,
@@ -504,6 +512,7 @@ fn update_hud(
     cursor: Single<&CursorOptions>,
     mut latest: ResMut<panels::Latest>,
     mut drawn: Local<bool>,
+    guide: Option<Single<&mut Node, (With<GuideColumn>, Without<Part>)>>,
 ) {
     let skin = &*skin;
     let h = hud::hud(&mut game.0, params.0.recording());
@@ -550,7 +559,10 @@ fn update_hud(
         parts.fill(Part::ClickToPlay, |w| draw_click_to_play(w, skin));
     }
 
-    let window = g.panel.is_some();
+    let window = g.covered();
+    let menu = h.menu.is_some();
+    parts.show(Part::Top, !menu);
+    parts.show(Part::Hotbar, !menu);
     let locked = cursor.grab_mode != CursorGrabMode::None || g.touch;
     parts.show(Part::Crosshair, h.crosshair);
     parts.show(Part::Target, !h.target.is_empty());
@@ -565,17 +577,22 @@ fn update_hud(
     parts.show(Part::Notice, h.notice.is_some());
     parts.show(Part::Frames, h.frames.is_some());
     parts.show(Part::ClickToPlay, !locked && g.view == View::Walk && !window && params.0.capture.is_none());
-    for (e, p, _, mut node) in &mut parts.all {
-        // without objectives the note moves up
-        let display = if h.objectives.is_some() { Display::Flex } else { Display::None };
-        if *p == Part::Objectives && node.display != display {
+    // a card that isn't there leaves its place to the other
+    for (_, p, _, mut node) in &mut parts.all {
+        let there = match p {
+            Part::Objectives => h.objectives.is_some(),
+            Part::Note => h.note.is_some(),
+            _ => continue,
+        };
+        let display = if there { Display::Flex } else { Display::None };
+        if node.display != display {
             node.display = display;
         }
-        // On a touch screen the note moves to the bottom left, out of the buttons' way.
-        if *p == Part::Note && g.touch && node.position_type != PositionType::Absolute {
-            *node = Node { position_type: PositionType::Absolute, left: px(MARGIN), bottom: px(ABOVE_HOTBAR), width: px(350), ..default() };
-            parts.commands.entity(e).remove::<ChildOf>();
-        }
+    }
+    // On a touch screen they stand at the bottom left, out of the buttons' way.
+    if let Some(mut guide) = guide.filter(|n| g.touch && n.right != Val::Auto) {
+        (guide.top, guide.right) = (Val::Auto, Val::Auto);
+        (guide.left, guide.bottom) = (px(MARGIN), px(ABOVE_HOTBAR));
     }
     latest.0 = h;
 }
@@ -585,19 +602,20 @@ fn scroll_window(
     scroll: Res<bevy::input::mouse::AccumulatedMouseScroll>,
     pad: Res<Pad>,
     game: Res<GameRes>,
-    mut last: Local<Option<Panel>>,
+    mut last: Local<(Option<Panel>, Option<Page>)>,
     mut body: Query<&mut ScrollPosition, With<Scrolls>>,
 ) {
     // every window opens at its top
-    if *last != game.0.panel {
-        *last = game.0.panel;
+    let open = (game.0.panel, game.0.menu.as_ref().map(|m| m.page().clone()));
+    if *last != open {
+        *last = open;
         for mut p in &mut body {
             p.0.y = 0.0;
         }
     }
     let step = if scroll.unit == bevy::input::mouse::MouseScrollUnit::Line { 40.0 } else { 1.0 };
     let by = pad.scroll - scroll.delta.y * step;
-    if game.0.panel.is_none() || by == 0.0 {
+    if !game.0.covered() || by == 0.0 {
         return;
     }
     for mut p in &mut body {

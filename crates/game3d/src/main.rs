@@ -7,6 +7,7 @@ mod gauge;
 mod hud;
 mod input;
 mod look;
+mod menus;
 mod motion;
 mod outdoors;
 mod panels;
@@ -43,7 +44,8 @@ fn main() {
     #[cfg(not(target_arch = "wasm32"))]
     deep_loading_threads();
     let params = Params::read(lookup);
-    let game = capture::start(&params);
+    let mut game = capture::start(&params);
+    game.desktop = cfg!(not(target_arch = "wasm32"));
     let mut app = App::new();
     let plugins = DefaultPlugins.build();
     #[cfg(not(target_arch = "wasm32"))]

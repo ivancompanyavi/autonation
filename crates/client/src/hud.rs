@@ -16,9 +16,10 @@ use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType};
 use crate::build_menu::{BuildMenu, build_menu};
 use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::guidance::{self, Objectives};
-use crate::game::{Command, Game, Panel, Start, View, is_run};
+use crate::game::{Command, Game, Panel, View, is_run};
 use crate::icons::{Icon, Sign};
 use crate::machine_panel::{MachinePanel, link_facts, machine_panel};
+use crate::menu;
 use crate::place::level_at;
 use crate::run::Run;
 
@@ -253,6 +254,8 @@ pub struct Hud {
     pub build_menu: Option<BuildMenu>,
     /// the panel of one machine, when open
     pub machine: Option<MachinePanel>,
+    /// the title screen or the pause menu, when open: nothing else shows then
+    pub menu: Option<menu::Screen>,
     pub crosshair: bool,
 }
 
@@ -279,6 +282,12 @@ pub fn ui_scale(width: f32, height: f32, touch: bool) -> f32 {
 fn secs(ticks: u64) -> String {
     let s = ticks / 20;
     format!("{}:{:02}", s / 60, s % 60)
+}
+
+/// Time played: "0:12:40".
+pub(crate) fn play_time(ticks: u64) -> String {
+    let s = ticks / 20;
+    format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
 pub(crate) fn pct(x: f64) -> String {
@@ -326,6 +335,10 @@ pub(crate) fn row(l: &IoLine) -> Row {
 }
 
 pub fn hud(g: &mut Game, recording: bool) -> Hud {
+    let frames = |g: &Game| if g.show_frames { crate::frames::readout(&g.frames, &g.screen, &g.load) } else { None };
+    if let Some(menu) = menu::screen(g) {
+        return Hud { menu: Some(menu), notice: g.notice.as_ref().map(|(t, _)| t.clone()), frames: frames(g), ..Hud::default() };
+    }
     let mut h = Hud { crosshair: g.view == View::Walk && g.panel.is_none() && !recording, top: top(g), ..Hud::default() };
     if recording {
         return h;
@@ -336,7 +349,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     h.note = guidance::card(g);
     h.log = log(g, h.note.as_ref());
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
-    h.frames = if g.show_frames { crate::frames::readout(&g.frames, &g.screen, &g.load) } else { None };
+    h.frames = frames(g);
     match g.panel {
         Some(Panel::Research) => h.research = Some(research(g)),
         Some(Panel::Build) => h.build_menu = Some(build_menu(g)),
@@ -427,6 +440,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                     k(&["N"], "Sound on or off"),
                     k(&["[", "]"], "Volume"),
                     k(&["F3"], "Frame rate"),
+                    k(&["Esc"], "Menu"),
                     k(&["K"], "Save"),
                     k(&["L"], "Load"),
                     k(&["G"], "Got it: put a card away"),
@@ -875,23 +889,12 @@ fn research(g: &mut Game) -> Vec<Section> {
         b("Louder", "]", "", Command::Louder),
     ];
     out.push(Section { title: "Sound".into(), columns: 3, buttons: sounds });
-    let seed = (g.sim.state().tick as u32).wrapping_mul(2654435761) ^ 0x5eed;
-    let mut game = vec![
-        b("Save", "K", "Keep this company for later", Command::Save),
-        b("Load", "L", "Back to the last save", Command::Load),
-        b("New game", "", "Start over with the tutorial", Command::Start(Start::Tutorial(seed))),
-        b("Sample line", "", "A Series A line, people and AI together, in a sandbox", Command::Start(Start::SeriesA)),
-        b("Garage line", "", "The people-run first phase, in a sandbox", Command::Start(Start::Garage)),
-        b("Seed line", "", "The Garage line with an AI lab at its end, in a sandbox", Command::Start(Start::Seed)),
-        b("Product line", "", "Everything a round has asked for so far, made in one line, in a sandbox", Command::Start(Start::Products)),
-        b("Company line", "", "Agents only: model 3.0, its docs, agent suites and a Boardroom, in a sandbox", Command::Start(Start::Company)),
-        b("Halls line", "", "A swarm, its manager, a turbine hall and a GPU hall in the yard, in a sandbox", Command::Start(Start::Halls)),
-        b("Public company", "", "After the IPO: model 6.0 at work and on the leaderboard, in a sandbox", Command::Start(Start::AfterIpo)),
-        b("Sandbox", "", "An empty map where everything is free", Command::Start(Start::Sandbox(seed))),
-    ];
-    if tutorial_on {
-        game.push(b("Skip tutorial", "", "Unlock every building now", Command::SkipTutorial));
+    if g.touch {
+        // no Esc key, and no room for one more button on a phone
+        out.push(Section { title: "Game".into(), columns: 3, buttons: vec![b("Menu", "", "Save, load, or leave", Command::OpenMenu)] });
     }
-    out.push(Section { title: "Game".into(), columns: 4, buttons: game });
+    if tutorial_on {
+        out.push(Section { title: "Onboarding".into(), columns: 3, buttons: vec![b("Skip tutorial", "", "Unlock every building now", Command::SkipTutorial)] });
+    }
     out
 }

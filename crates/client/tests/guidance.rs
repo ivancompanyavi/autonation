@@ -2,22 +2,13 @@
 
 use autonation_client::guidance::{Mark, Objectives};
 use autonation_client::hud::{Note, hud};
-use autonation_client::{Command, Game, Input, Panel, Start, Storage};
+use autonation_client::{Command, Game, Input, Panel, Start};
+use autonation_client::saves::Memory;
 use autonation_sim::config::{MILESTONES, MODELS, PRODUCTS, building};
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
-struct NoDisk;
-impl Storage for NoDisk {
-    fn read(&self) -> Option<String> {
-        None
-    }
-    fn write(&mut self, _: &str) -> bool {
-        true
-    }
-}
-
 fn frame(g: &mut Game, dt: f32, commands: Vec<Command>) {
-    g.frame(&Input { dt, pointer_locked: true, commands, ..Input::default() }, &mut NoDisk);
+    g.frame(&Input { dt, pointer_locked: true, commands, ..Input::default() }, &mut Memory::default());
 }
 
 fn wait(g: &mut Game, seconds: f32) {
@@ -85,7 +76,8 @@ fn the_card_shows_what_to_do_now_and_ticks_it_off() {
     assert_eq!(now(&mut g), "Build a product owner");
     assert!(heard, "it is heard");
     g.touch = true;
-    assert!(objectives(&mut g).keys.is_empty(), "no keys on a phone");
+    let o = objectives(&mut g);
+    assert!(o.keys.is_empty() && o.lines.len() == 1 && o.lines[0].mark == Mark::Now, "a phone has no keys and little room");
 }
 
 #[test]

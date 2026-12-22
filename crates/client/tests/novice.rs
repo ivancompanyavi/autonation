@@ -7,7 +7,8 @@ use std::collections::{BTreeSet, HashMap};
 
 use autonation_client::guidance::Mark;
 use autonation_client::hud::hud;
-use autonation_client::{Command, Game, Input, Start, Storage};
+use autonation_client::{Command, Game, Input, Start};
+use autonation_client::saves::Memory;
 use autonation_sim::cash::price_of;
 use autonation_sim::config::{ObjectiveGoal, PortKind, TICKS_PER_MINUTE, building, milestone, research};
 use autonation_sim::grid::{DX, DY, opposite};
@@ -16,16 +17,6 @@ use autonation_sim::objectives::objectives_view;
 use autonation_sim::ports::ports_of;
 use autonation_sim::scenarios::{GarageLineOptions, campus_apps_actions, garage_line_actions, seed_addition_actions};
 use autonation_sim::{Action, ActionKind, Dir, Entity, EntityType, EventLevel, ItemKind, LineType, MachineType};
-
-struct NoDisk;
-impl Storage for NoDisk {
-    fn read(&self) -> Option<String> {
-        None
-    }
-    fn write(&mut self, _: &str) -> bool {
-        true
-    }
-}
 
 type Cell = (i32, i32);
 
@@ -201,7 +192,7 @@ impl Novice {
 
     /// Reads the card and does what it says. Returns what it said.
     fn follow(&mut self) -> String {
-        self.g.frame(&Input { dt: 0.3, commands: vec![Command::GotIt], ..Input::default() }, &mut NoDisk);
+        self.g.frame(&Input { dt: 0.3, commands: vec![Command::GotIt], ..Input::default() }, &mut Memory::default());
         let card = hud(&mut self.g, false).objectives.expect("there is always something to do");
         let now = card.lines.iter().find(|l| l.mark == Mark::Now).unwrap_or_else(|| panic!("nothing to do now: {card:?}")).text.clone();
         let words = format!("{now}. {}", card.how);
