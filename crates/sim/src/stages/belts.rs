@@ -8,6 +8,7 @@ use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes};
 use crate::grid::{DX, DY, opposite};
 use crate::humans::{accept_crew, crew_takes};
 use crate::layout::Layout;
+use crate::links::board;
 use crate::stages::routing::accept_in_turn;
 use crate::tutorial::narrate_once;
 use crate::types::{Entity, Item, ItemKind, MachineEntity};
@@ -84,7 +85,9 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
             let kind = item.kind;
             let taken = w
                 .with_machine(tid, |w, m| {
-                    if building(m.ty).routes {
+                    if building(m.ty).link.is_some() {
+                        board(m, &item)
+                    } else if building(m.ty).routes {
                         accept_in_turn(w, m, &item, port, layout)
                     } else {
                         accept(w, m, &mut item)

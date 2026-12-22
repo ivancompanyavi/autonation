@@ -50,6 +50,11 @@ pub fn owns_area(state: &GameState, a: &AreaDef) -> bool {
     !a.for_sale || upgrade_unlocked(state, a.id)
 }
 
+/// How much more compute a server at (x, y) supplies for being where it is.
+pub fn compute_factor(state: &GameState, x: i32, y: i32) -> f64 {
+    if state.campus { area_at(x, y).map_or(1.0, |a| a.compute_factor) } else { 1.0 }
+}
+
 /// What each cell of the map is good for right now.
 pub fn ground(state: &GameState) -> Vec<Ground> {
     let n = (state.width * state.height).max(0) as usize;

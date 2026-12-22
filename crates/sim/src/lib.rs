@@ -14,6 +14,7 @@ pub mod grid;
 pub mod humans;
 pub mod inspect;
 pub mod layout;
+pub mod links;
 pub mod moves;
 pub mod ports;
 pub mod rates;

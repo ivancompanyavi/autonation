@@ -36,10 +36,12 @@ pub struct AreaDef {
     pub level: i32,
     /// false: owned from the start
     pub for_sale: bool,
+    /// servers here supply this many times their usual compute, for the same power
+    pub compute_factor: f64,
 }
 
 const fn area(id: &'static str, name: &'static str, (x, y): (i32, i32), (width, height): (i32, i32), level: i32) -> AreaDef {
-    AreaDef { id, name, x, y, width, height, level, for_sale: true }
+    AreaDef { id, name, x, y, width, height, level, for_sale: true, compute_factor: 1.0 }
 }
 
 /// The campus, in the order the company grows into it (Design doc, "Phase 3"). Walls and aisles stand
@@ -49,7 +51,7 @@ pub const AREAS: &[AreaDef] = &[
     area("office-hall", "Office hall", (23, 0), (32, 20), 0),
     area("second-floor", "Second floor", (23, 0), (32, 20), 1),
     area("annex", "Annex", (64, 0), (24, 20), 1),
-    area("data-center", "Data center", (23, 40), (32, 14), 0),
+    AreaDef { compute_factor: 2.0, ..area("data-center", "Data center", (23, 40), (32, 14), 0) },
     area("campus-yard", "Campus yard", (23, 23), (32, 14), 0),
 ];
 
@@ -68,6 +70,113 @@ pub const GATES: &[GateDef] = &[
     GateDef { between: ["garage", "office-hall"], x: 20, y: 3, width: 3, height: 4 },
     GateDef { between: ["office-hall", "campus-yard"], x: 38, y: 20, width: 4, height: 3 },
 ];
+
+/// How two areas that don't touch can be joined by a link building.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LinkRoute {
+    /// straight up or down through the slab: both ends stand on the same spot of their floor
+    Floors,
+    /// across the gap between two buildings that face each other: both ends stand at the wall
+    Bridge,
+    /// under the ground from one building to another, wall to wall: no belts down there
+    Tunnel,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct RouteDef {
+    pub between: [&'static str; 2],
+    pub route: LinkRoute,
+    /// first cell along the walls that face each other, and how many, kept free for the walkway
+    pub walkway: (i32, i32),
+}
+
+/// Where links can go. A link's partner cell follows from this table, so one click places both ends.
+pub const ROUTES: &[RouteDef] = &[
+    RouteDef { between: ["office-hall", "second-floor"], route: LinkRoute::Floors, walkway: (0, 0) },
+    RouteDef { between: ["second-floor", "annex"], route: LinkRoute::Bridge, walkway: (9, 2) },
+    RouteDef { between: ["office-hall", "data-center"], route: LinkRoute::Tunnel, walkway: (0, 0) },
+];
+
+/// One grade of a link. It opens together with the same tier of what it carries.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkTier {
+    pub name: &'static str,
+    /// items/s, MW or tok/s
+    pub capacity: f64,
+    /// belts only: ticks an item takes to the other end
+    pub travel_ticks: u32,
+    /// price of the pair, as a multiple of the building's price
+    pub price_factor: f64,
+}
+
+/// A building that is one end of a pair and joins two areas (belts, power or compute).
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkDef {
+    pub carries: ConnectionType,
+    pub routes: &'static [LinkRoute],
+    /// what stands at the other end
+    pub other: MachineType,
+    /// the end the player places; the other one comes with it
+    pub entrance: bool,
+    pub tiers: &'static [LinkTier],
+    /// where one can stand, when it can't stand where the player wants it
+    pub place_hint: &'static str,
+}
+
+const fn link_tier(name: &'static str, capacity: f64, travel_ticks: u32, price_factor: f64) -> LinkTier {
+    LinkTier { name, capacity, travel_ticks, price_factor }
+}
+
+/// Links carry less than the plain belt or line of their tier, so each one is worth planning around.
+const BELT_LIFT_TIERS: &[LinkTier] =
+    &[link_tier("Belt lift", 2.5, 32, 1.0), link_tier("Fast belt lift", 5.0, 16, 4.0), link_tier("Express belt lift", 10.0, 8, 16.0)];
+const BELT_BRIDGE_TIERS: &[LinkTier] = &[
+    link_tier("Belt bridge", 1.0, 80, 1.0),
+    link_tier("Fast belt bridge", 2.5, 40, 4.0),
+    link_tier("Express belt bridge", 5.0, 20, 16.0),
+];
+const POWER_RISER_TIERS: &[LinkTier] = &[
+    link_tier("Power riser", 80.0, 0, 1.0),
+    link_tier("Heavy power riser", 240.0, 0, 4.0),
+    link_tier("Superconducting riser", 800.0, 0, 16.0),
+];
+const COMPUTE_RISER_TIERS: &[LinkTier] = &[
+    link_tier("Compute riser", 160.0, 0, 1.0),
+    link_tier("Fibre compute riser", 480.0, 0, 4.0),
+    link_tier("InfiniBand riser", 1600.0, 0, 16.0),
+];
+const POWER_TRUNK_TIERS: &[LinkTier] = &[
+    link_tier("Power trunk line", 60.0, 0, 1.0),
+    link_tier("Heavy power trunk line", 180.0, 0, 4.0),
+    link_tier("Superconducting trunk line", 600.0, 0, 16.0),
+];
+const COMPUTE_TRUNK_TIERS: &[LinkTier] = &[
+    link_tier("Compute trunk line", 120.0, 0, 1.0),
+    link_tier("Fibre compute trunk line", 400.0, 0, 4.0),
+    link_tier("InfiniBand trunk line", 1200.0, 0, 16.0),
+];
+
+const LIFT_HINT: &str = "A lift needs a floor right above or below it: the office hall and the second floor";
+const RISER_HINT: &str = "A riser needs a floor right above or below it: the office hall and the second floor";
+const BRIDGE_HINT: &str = "A bridge starts at the wall between the second floor and the annex";
+const TRUNK_HINT: &str = "A trunk line starts at a wall that faces another building: second floor to annex, or office hall to data center";
+
+const fn link(carries: ConnectionType, routes: &'static [LinkRoute], other: MachineType, tiers: &'static [LinkTier], place_hint: &'static str) -> Option<LinkDef> {
+    Some(LinkDef { carries, routes, other, entrance: true, tiers, place_hint })
+}
+
+const fn exit(entrance: Option<LinkDef>, other: MachineType) -> Option<LinkDef> {
+    match entrance {
+        Some(l) => Some(LinkDef { other, entrance: false, ..l }),
+        None => None,
+    }
+}
+
+const LIFT: Option<LinkDef> = link(ConnectionType::Belt, &[LinkRoute::Floors], MachineType::BeltLiftExit, BELT_LIFT_TIERS, LIFT_HINT);
+const BRIDGE: Option<LinkDef> = link(ConnectionType::Belt, &[LinkRoute::Bridge], MachineType::BeltBridgeExit, BELT_BRIDGE_TIERS, BRIDGE_HINT);
 
 /// A machine's input buffer holds this many cycles' worth of input.
 pub const INPUT_BUFFER_CYCLES: f64 = 2.0;
@@ -1612,6 +1721,9 @@ pub struct BuildingDef {
     /// a cycle ends in a sale: it ships one of these itself, with no belt to Ship it
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sells: Option<ItemKind>,
+    /// one end of a pair that joins two areas (campus games only)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub link: Option<LinkDef>,
     pub ports: &'static [PortDef],
 }
 
@@ -1642,8 +1754,15 @@ const BASE: BuildingDef = BuildingDef {
     labels_training: None,
     requires_model: None,
     sells: None,
+    link: None,
     ports: &[],
 };
+
+const fn all_sides(kind: PortKind) -> [PortDef; 4] {
+    [port(kind, 0, 0, 0), port(kind, 0, 0, 1), port(kind, 0, 0, 2), port(kind, 0, 0, 3)]
+}
+const POWER_ALL_SIDES: &[PortDef] = &all_sides(PortKind::Power);
+const COMPUTE_ALL_SIDES: &[PortDef] = &all_sides(PortKind::Compute);
 
 use ItemKind as K;
 use PortKind as P;
@@ -1654,7 +1773,7 @@ const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform, K::Agen
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 29] = [
+pub static BUILDINGS: [BuildingDef; 37] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -2214,6 +2333,104 @@ pub static BUILDINGS: [BuildingDef; 29] = [
             port(P::Power, 0, 1, 2),
             port(P::Compute, 1, 1, 2),
         ],
+        ..BASE
+    },
+    // beltLift
+    BuildingDef {
+        requires_milestone: Some(2),
+        requires_upgrade: Some("second-floor"),
+        name: "Belt lift",
+        price: 8_000.0,
+        summary: "Carries a belt one floor up or down. Place the entrance; the exit appears on the other floor. Slower than a belt.",
+        size: 1,
+        link: LIFT,
+        ports: &[port(P::In, 0, 0, 3)],
+        ..BASE
+    },
+    // beltLiftExit
+    BuildingDef {
+        requires_milestone: Some(2),
+        requires_upgrade: Some("second-floor"),
+        name: "Belt lift exit",
+        price: 0.0,
+        summary: "Where a belt lift lets its items out.",
+        size: 1,
+        routes: true,
+        link: exit(LIFT, MachineType::BeltLift),
+        ports: &[port(P::Out, 0, 0, 1)],
+        ..BASE
+    },
+    // beltBridge
+    BuildingDef {
+        requires_milestone: Some(3),
+        requires_upgrade: Some("annex"),
+        name: "Belt bridge",
+        price: 40_000.0,
+        summary: "Carries a belt across to the next building. Few items per second, so send what is worth the trip.",
+        size: 1,
+        link: BRIDGE,
+        ports: &[port(P::In, 0, 0, 3)],
+        ..BASE
+    },
+    // beltBridgeExit
+    BuildingDef {
+        requires_milestone: Some(3),
+        requires_upgrade: Some("annex"),
+        name: "Belt bridge exit",
+        price: 0.0,
+        summary: "Where a belt bridge lets its items out.",
+        size: 1,
+        routes: true,
+        link: exit(BRIDGE, MachineType::BeltBridge),
+        ports: &[port(P::Out, 0, 0, 1)],
+        ..BASE
+    },
+    // powerRiser
+    BuildingDef {
+        requires_milestone: Some(2),
+        requires_upgrade: Some("second-floor"),
+        name: "Power riser",
+        price: 6_000.0,
+        summary: "Joins the power lines of two floors into one network, limited by what the riser carries.",
+        size: 1,
+        link: link(ConnectionType::PowerLine, &[LinkRoute::Floors], MachineType::PowerRiser, POWER_RISER_TIERS, RISER_HINT),
+        ports: POWER_ALL_SIDES,
+        ..BASE
+    },
+    // computeRiser
+    BuildingDef {
+        requires_milestone: Some(2),
+        requires_upgrade: Some("second-floor"),
+        name: "Compute riser",
+        price: 6_000.0,
+        summary: "Joins the compute lines of two floors into one network, limited by what the riser carries.",
+        size: 1,
+        link: link(ConnectionType::ComputeLine, &[LinkRoute::Floors], MachineType::ComputeRiser, COMPUTE_RISER_TIERS, RISER_HINT),
+        ports: COMPUTE_ALL_SIDES,
+        ..BASE
+    },
+    // powerTrunk
+    BuildingDef {
+        requires_milestone: Some(3),
+        requires_upgrade: Some("annex"),
+        name: "Power trunk line",
+        price: 30_000.0,
+        summary: "Joins the power lines of two buildings into one network, limited by what the trunk carries.",
+        size: 1,
+        link: link(ConnectionType::PowerLine, &[LinkRoute::Bridge, LinkRoute::Tunnel], MachineType::PowerTrunk, POWER_TRUNK_TIERS, TRUNK_HINT),
+        ports: POWER_ALL_SIDES,
+        ..BASE
+    },
+    // computeTrunk
+    BuildingDef {
+        requires_milestone: Some(3),
+        requires_upgrade: Some("annex"),
+        name: "Compute trunk line",
+        price: 30_000.0,
+        summary: "Joins the compute lines of two buildings into one network. How the data center's compute gets back to the agents.",
+        size: 1,
+        link: link(ConnectionType::ComputeLine, &[LinkRoute::Bridge, LinkRoute::Tunnel], MachineType::ComputeTrunk, COMPUTE_TRUNK_TIERS, TRUNK_HINT),
+        ports: COMPUTE_ALL_SIDES,
         ..BASE
     },
 ];

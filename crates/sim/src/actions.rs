@@ -5,11 +5,12 @@ use crate::blueprint::{
 };
 use crate::cash::{pay, pay_to_build, price_of, refund};
 use crate::config::{
-    ConnectionType, MODELS, PieceType, PortKind, milestone, model_order, piece, research, tiers_of,
+    ConnectionType, LinkDef, LinkRoute, MODELS, PieceType, PortKind, building, milestone, model_order, piece, research, tiers_of,
 };
 use crate::entities::{has_filter, is_agent, size_of};
 use crate::grid::{opposite, rotate_cw};
 use crate::humans::{become_step, human_name, ladder_position};
+use crate::links::{Partner, link_of, partner, peer_of};
 use crate::moves::do_move;
 use crate::ports::ports_of;
 use crate::tutorial::{is_unlocked, skip_tutorial};
@@ -44,6 +45,9 @@ pub fn apply_action(w: &mut World, a: &Action) {
                 return w.warn("Nothing to rotate there.");
             };
             let e = w.state.entities.get_mut(&id).unwrap();
+            if link_of(e.ty()).is_some_and(|l| !l.routes.contains(&LinkRoute::Floors)) {
+                return w.warn("It faces the building it leads to.");
+            }
             e.set_dir(rotate_cw(e.dir()));
             w.invalidate();
         }
@@ -61,6 +65,9 @@ pub fn apply_action(w: &mut World, a: &Action) {
             let id = w.id_at(*x, *y, Layer::Building);
             if let Some(bid) = id.filter(|id| w.state.entities[id].ty() == EntityType::Belt) {
                 return raise_tier(w, bid);
+            }
+            if let Some(lid) = id.filter(|id| link_of(w.state.entities[id].ty()).is_some()) {
+                return raise_link(w, lid);
             }
             let Some(id) = id.filter(|id| is_agent(w.state.entities[id].ty())) else {
                 // Every line on the cell (power and compute can share one) rises; warn only if none can.
@@ -282,6 +289,16 @@ pub fn can_place(w: &mut World, ty: EntityType, x: i32, y: i32) -> Result<(), &'
     if !is_unlocked(&w.state, ty) {
         return Err("Locked: finish the current onboarding step first.");
     }
+    if let (Some(_), EntityType::Machine(mt)) = (link_of(ty), ty) {
+        let there = partner(mt, x, y)?;
+        let layout = w.layout();
+        if layout.refusal(ty, there.x, there.y).is_some() {
+            return Err("The other end would stand in an area you don't own yet: buy it in Research");
+        }
+        if layout.at(Layer::Building, there.x, there.y) != 0 {
+            return Err("The other end has no room: that space is taken");
+        }
+    }
     let size = size_of(ty);
     let layer = Layer::of(ty);
     let layout = w.layout();
@@ -313,14 +330,18 @@ pub fn place(
     if let Err(reason) = can_place(w, ty, x, y) {
         return w.warn(reason);
     }
-    let tier = match ConnectionType::of(ty) {
+    let link = link_of(ty);
+    let tier = match ConnectionType::of(ty).or(link.map(|l| l.carries)) {
         None => 0,
         Some(c) => {
             if tier < 0 || !tier_open(&w.state, c, tier as usize) {
                 let name = if tier < 0 {
                     None
                 } else {
-                    tiers_of(c).get(tier as usize).map(|t| t.name)
+                    match link {
+                        Some(l) => l.tiers.get(tier as usize).map(|t| t.name),
+                        None => tiers_of(c).get(tier as usize).map(|t| t.name),
+                    }
                 };
                 return w.warn(format!(
                     "{} is not open yet: buy it in Research.",
@@ -375,6 +396,52 @@ pub fn place(
         entity.set_paid(Some(paid));
     }
     w.state.entities.insert(id, entity);
+    if let (Some(l), EntityType::Machine(mt)) = (link, ty) {
+        pair_up(w, id, l, partner(mt, x, y).expect("can_place found it"), tier);
+    }
+    w.invalidate();
+}
+
+/// Put the other end of the link `id` where it belongs, and tie the two together.
+fn pair_up(w: &mut World, id: u32, l: &LinkDef, there: Partner, tier: usize) {
+    let other = w.state.next_id;
+    w.state.next_id += 1;
+    let m = w.state.machine_mut(id).expect("the end just placed");
+    if let Some(dir) = there.dir {
+        m.dir = dir;
+    }
+    (m.peer, m.tier) = (Some(other), Some(tier));
+    let mut end = MachineEntity::new(other, l.other, there.x, there.y, m.dir, None);
+    (end.peer, end.tier) = (Some(id), Some(tier));
+    w.state.entities.insert(other, Entity::Machine(end));
+}
+
+/// The Upgrade tool on a link: both ends rise to the best tier open for what they carry.
+fn raise_link(w: &mut World, id: u32) {
+    let m = w.state.machine(id).expect("a link is a machine");
+    let (ty, now, peer) = (m.ty, m.tier.unwrap_or(0), m.peer);
+    let l = building(ty).link.as_ref().expect("checked by the caller");
+    let target = best_tier(&w.state, l.carries);
+    if now >= target {
+        return w.warn(match l.tiers.get(now + 1) {
+            Some(next) => format!("{}: already the best open tier. {} opens with {}s, in Research.", l.tiers[now].name, next.name, tiers_of(l.carries)[now + 1].name.to_lowercase()),
+            None => format!("{}: already the best there is.", l.tiers[now].name),
+        });
+    }
+    // the price is on the end the player places
+    let priced = if l.entrance { ty } else { l.other };
+    let cost = price_of(priced.into(), target) - price_of(priced.into(), now);
+    if !pay(w, cost, &format!("a {}", l.tiers[target].name.to_lowercase())) {
+        return;
+    }
+    let campaign = w.state.campaign;
+    for end in [Some(id), peer].into_iter().flatten() {
+        let Some(m) = w.state.machine_mut(end) else { continue };
+        m.tier = Some(target);
+        if campaign && end == id {
+            m.paid = Some(m.paid.unwrap_or(0.0) + cost);
+        }
+    }
     w.invalidate();
 }
 
@@ -423,9 +490,12 @@ pub fn remove(w: &mut World, x: i32, y: i32, layer: Option<RemoveLayer>) {
     };
     for l in layers {
         if let Some(id) = w.id_at(x, y, l) {
-            let paid = w.state.entities[&id].paid().unwrap_or(0.0);
-            refund(w, paid);
-            w.state.entities.remove(&id);
+            // a link goes with its other end
+            for end in [Some(id), peer_of(w, id)].into_iter().flatten() {
+                let paid = w.state.entities[&end].paid().unwrap_or(0.0);
+                refund(w, paid);
+                w.state.entities.remove(&end);
+            }
             w.invalidate();
             return;
         }

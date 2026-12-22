@@ -13,7 +13,7 @@ use crate::cash::{charges, money, price_of, research_price};
 use crate::company::{feature_value, hype_multiple, product_value};
 use crate::config::{
     AgentRole, AgentStats, BLUEPRINT_HEIGHT, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
-    FUTURE_ROUNDS, HISTORY, HUMANS, LadderStep, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
+    FUTURE_ROUNDS, HISTORY, HUMANS, LadderStep, LinkDef, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
     PRODUCTS, PlacedPiece, PortKind, ProductGoal, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
     TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, milestone,
     stall_alert_ticks, stall_tip, tiers_of, upgrade_def,
@@ -25,6 +25,8 @@ use crate::entities::{
 };
 use crate::grid::{js_round, opposite};
 use crate::humans::{approver_catch_chance, human_name, ladder_position};
+use crate::areas::{area_at, compute_factor};
+use crate::links::{interval, link_of, link_tier, partner, peer_of};
 use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
 use crate::stages::generation::is_burner;
@@ -149,7 +151,7 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
     });
     let capacity = input_capacity(&m);
     let def = building(m.ty);
-    let boost = upgrade_supply(&w.state, m.ty);
+    let boost = upgrade_supply(&w.state, m.ty) * compute_factor(&w.state, m.x, m.y);
     let supplies = def.supplies.map(|r| match r.unit {
         Unit::MW => SupplyView {
             amount: if m.burn > 0.0 { r.amount * boost } else { 0.0 },
@@ -577,6 +579,12 @@ pub fn describe_building_type(
             return view;
         }
     };
+    if let Some(l) = link_of(ty) {
+        let t = &l.tiers[tier.min(l.tiers.len() - 1)];
+        view.name = t.name;
+        view.price = price_of(ty, tier);
+        view.carries = Some(Carries { amount: t.capacity, unit: link_unit(l) });
+    }
     // A stand-in instance, so the per-instance helpers give the type's numbers.
     let m = MachineEntity::stand_in(mt, is_agent(ty).then(|| model.to_string()));
     if let Some(rates) = machine_max_rates(&m, src) {
@@ -715,6 +723,34 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     let mut makes = vec![];
     let port = |k: PortKind| format!(" ({})", port_words(k));
 
+    if let Some(l) = &def.link {
+        let t = link_tier(m).unwrap_or(&l.tiers[0]);
+        let (what, thing) = match l.carries {
+            ConnectionType::Belt => (IoWhat::Item, "Items"),
+            ConnectionType::PowerLine => (IoWhat::Power, "Power"),
+            ConnectionType::ComputeLine => (IoWhat::Compute, "Compute"),
+        };
+        let line = |text: String| IoLine {
+            amount: Some(t.capacity),
+            port: def.ports.first().map(|p| p.kind),
+            ..IoLine::new(what, text)
+        };
+        let much = format!("{} {}", js_num(t.capacity), link_unit(l).key());
+        return match (l.carries, l.entrance) {
+            (ConnectionType::Belt, true) => BuildingIoView {
+                needs: vec![line(format!("{thing} from one belt: up to {much} (input port)"))],
+                makes: vec![IoLine::new(what, "The same items, at the other end")],
+            },
+            (ConnectionType::Belt, false) => BuildingIoView {
+                needs: vec![IoLine::new(what, "Items from its entrance")],
+                makes: vec![line(format!("{thing} on one belt: up to {much} (output port)"))],
+            },
+            _ => BuildingIoView {
+                needs: vec![line(format!("A {} at each end", entity_name(l.carries.entity_type()).to_lowercase()))],
+                makes: vec![line(format!("{thing} both ways: up to {much} for the whole network"))],
+            },
+        };
+    }
     if def.sink == Some(Sink::Destroy) {
         let mut l = IoLine::new(
             IoWhat::Item,
@@ -1083,6 +1119,10 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
             alert: ticks >= stall_alert_ticks(stall) && !normal,
         });
     }
+    if let Some(s) = link_status(w, id) {
+        return Some(s);
+    }
+    let Some(m) = machine_of(w, id) else { return None };
     let unset = has_filter(ty) && m.filter.is_none();
     let speed = w.speed_of(id);
     if speed < 1.0 {
@@ -1116,6 +1156,98 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
         .to_string(),
         seconds: 0.0,
         alert: false,
+    })
+}
+
+/// A riser or trunk line that joins nothing yet, or that holds its network back.
+fn link_status(w: &mut World, id: u32) -> Option<MachineStatus> {
+    let v = link_view(w, id)?;
+    let status = |state, message: String, alert| Some(MachineStatus { state, message, seconds: 0.0, alert });
+    if v.unit == Unit::ItemsS {
+        return None;
+    }
+    let what = if v.unit == Unit::MW { "power" } else { "compute" };
+    let missing = match (v.connected, v.other_connected) {
+        (true, true) => None,
+        (false, true) => Some(format!("Not connected: run a {what} line to this end.")),
+        (true, false) => Some(format!("Not connected: run a {what} line to its other end, in the {}.", v.other_area.to_lowercase())),
+        (false, false) => Some(format!("Not connected: run a {what} line to both ends.")),
+    };
+    if let Some(message) = missing {
+        return status(StatusState::Live(LiveState::Slow), message, false);
+    }
+    if v.limits {
+        let message = format!("Full: its network could use more {what} than the {} {} it carries.", js_num(v.capacity), v.unit.key());
+        return status(StatusState::Live(LiveState::Slow), message, false);
+    }
+    None
+}
+
+/// One end of a link: what it carries, where it leads, and whether it holds things back.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkEndView {
+    pub name: &'static str,
+    /// the machine at the other end, and where it stands
+    pub other: u32,
+    pub other_area: &'static str,
+    pub capacity: f64,
+    pub unit: Unit,
+    /// a belt or line is plugged into this end, and into the other
+    pub connected: bool,
+    pub other_connected: bool,
+    /// risers and trunk lines: what their network draws now, and whether it is short because of the link
+    pub load: f64,
+    pub limits: bool,
+    /// the next tier, if there is one: its name, $ for the step, and whether it is open
+    pub next: Option<LinkUpgrade>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct LinkUpgrade {
+    pub name: &'static str,
+    pub price: f64,
+    pub open: bool,
+}
+
+pub fn link_unit(l: &LinkDef) -> Unit {
+    match l.carries {
+        ConnectionType::Belt => Unit::ItemsS,
+        ConnectionType::PowerLine => Unit::MW,
+        ConnectionType::ComputeLine => Unit::TokS,
+    }
+}
+
+/// None for anything that is not one end of a link.
+pub fn link_view(w: &mut World, id: u32) -> Option<LinkEndView> {
+    let m = machine_of(w, id)?.clone();
+    let l = building(m.ty).link.as_ref()?;
+    let other = machine_of(w, m.peer?)?.clone();
+    let t = link_tier(&m)?;
+    let plugged = |w: &mut World, m: &MachineEntity| describe_ports(w, m).iter().any(|p| p.connected);
+    let kind = match l.carries {
+        ConnectionType::Belt => None,
+        ConnectionType::PowerLine => Some(LineType::PowerLine),
+        ConnectionType::ComputeLine => Some(LineType::ComputeLine),
+    };
+    let net = kind.and_then(|k| w.network_of(id, k));
+    let now = m.tier.unwrap_or(0);
+    let priced = if l.entrance { m.ty } else { l.other };
+    Some(LinkEndView {
+        name: t.name,
+        other: other.id,
+        other_area: area_at(other.x, other.y).map_or("", |a| a.name),
+        capacity: t.capacity,
+        unit: link_unit(l),
+        connected: plugged(w, &m),
+        other_connected: plugged(w, &other),
+        load: net.as_ref().map_or(0.0, |n| n.demand.min(n.supply).min(n.capacity)),
+        limits: net.as_ref().is_some_and(|n| n.capacity == t.capacity && n.demand > n.capacity && n.supply > n.capacity),
+        next: l.tiers.get(now + 1).map(|n| LinkUpgrade {
+            name: n.name,
+            price: price_of(priced.into(), now + 1) - price_of(priced.into(), now),
+            open: tier_open(&w.state, l.carries, now + 1),
+        }),
     })
 }
 
@@ -1168,7 +1300,9 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
         }
         .into(),
         StallReason::Blocked => {
-            if def.routes {
+            if def.link.is_some_and(|l| l.entrance) {
+                "Full: nothing leaves at the other end. Run a belt from its exit.".into()
+            } else if def.routes {
                 let port = port_words(out_port(&m, &m.output));
                 let kind = m.output.first().map_or("items", |i| kind_names(i.kind));
                 if nowhere_to_go(w, id) {
@@ -1805,6 +1939,30 @@ pub fn placement_view(w: &mut World, ty: EntityType, x: i32, y: i32, tier: usize
             });
         }
     }
+    // a link needs room for its other end too
+    if let (Some(_), EntityType::Machine(mt)) = (link_of(ty), ty) {
+        match partner(mt, x, y) {
+            Err(why) if refused.is_empty() => refused.push(why),
+            Err(_) => {}
+            Ok(there) => {
+                let closed = layout.refusal(ty, there.x, there.y).is_some();
+                let taken = layout.at(layer, there.x, there.y);
+                if closed {
+                    refused.push("The other end would stand in an area you don't own yet: buy it in Research");
+                } else if taken != 0 {
+                    let name = entity_name(w.state.entities[&taken].ty());
+                    refused.push("The other end has no room");
+                    if !in_the_way.contains(&name) {
+                        in_the_way.push(name);
+                    }
+                }
+                cells.push(PlacementCell { x: there.x, y: there.y, free: !closed && taken == 0 });
+            }
+        }
+        if refused.contains(&link_of(ty).unwrap().place_hint) {
+            cells.iter_mut().for_each(|c| c.free = false);
+        }
+    }
     problems.extend(refused.into_iter().map(String::from));
     if !in_the_way.is_empty() {
         problems.push(format!("In the way: {}", in_the_way.join(", ")));
@@ -1899,13 +2057,23 @@ pub fn dismantle_view(w: &World, id: u32) -> Option<DismantleView> {
                 + m.passed.as_ref().map_or(0, Vec::len)
                 + m.bugs.as_ref().map_or(0, Vec::len)
                 + m.crew.as_ref().map_or(0, Vec::len)
+                + held_by_link(w, m)
         }
     };
+    // a link goes with its other end
+    let paid = e.paid().unwrap_or(0.0) + peer_of(w, id).and_then(|p| w.state.entities[&p].paid()).unwrap_or(0.0);
     Some(DismantleView {
         name: entity_name(e.ty()),
-        refund: charges(&w.state).then(|| e.paid().unwrap_or(0.0)),
+        refund: charges(&w.state).then_some(paid),
         items_lost,
     })
+}
+
+/// Items on their way through the link `m` is one end of, and at its other end.
+fn held_by_link(w: &World, m: &MachineEntity) -> usize {
+    let carrying = |m: &MachineEntity| m.carrying.as_ref().map_or(0, Vec::len);
+    let other = m.peer.and_then(|p| w.state.machine(p));
+    carrying(m) + other.map_or(0, |o| carrying(o) + o.output.len())
 }
 
 /// How far through its cycle a machine is, 0..1 (generators: how much of the piece they burn is
@@ -1964,6 +2132,14 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
             kind: None,
             count: m.crew.as_ref().map_or(0, Vec::len),
             capacity: HUMANS.crew_buffer as f64,
+        });
+    }
+    if let Some(t) = link_tier(m).filter(|t| t.travel_ticks > 0 && def.link.is_some_and(|l| l.entrance)) {
+        inputs.push(StockLine {
+            name: "On the way",
+            kind: None,
+            count: m.carrying.as_ref().map_or(0, Vec::len),
+            capacity: (t.travel_ticks / interval(t) + 1) as f64,
         });
     }
     let mut outputs = vec![];

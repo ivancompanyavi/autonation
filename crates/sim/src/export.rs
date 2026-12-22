@@ -1,11 +1,13 @@
 //! The config tables as one JSON object, in the shape the TypeScript package exports them
-//! (`packages/sim/src/generated/config.json`), so UIs read every number from the Rust sim.
+//! (`packages/sim/src/generated/config.json`), so UIs read every number from the Rust sim. That package
+//! plays on one open map, so the campus is left out: its areas, their upgrades and the links between them.
 
 use serde_json::{json, Map, Value};
 
 use crate::config::*;
 use crate::entities::{LINE_TYPES, PLACEABLE};
 use crate::grid::{DX, DY};
+use crate::links::link_of;
 use crate::scenarios::{BASIC_LINE, GARAGE_LINE, SERIES_A_LINE};
 use crate::types::{MachineType, StallReason};
 
@@ -15,7 +17,7 @@ fn v<T: serde::Serialize>(t: T) -> Value {
 
 pub fn config_export() -> Value {
     let mut buildings = Map::new();
-    for t in MachineType::ALL {
+    for t in MachineType::ALL.into_iter().filter(|&t| building(t).link.is_none()) {
         buildings.insert(t.key().into(), v(building(t)));
     }
     let mut developers = Map::new();
@@ -46,9 +48,6 @@ pub fn config_export() -> Value {
     out.insert("TICKS_PER_MINUTE".into(), v(TICKS_PER_MINUTE));
     out.insert("MAP_WIDTH".into(), v(MAP_WIDTH));
     out.insert("MAP_HEIGHT".into(), v(MAP_HEIGHT));
-    out.insert("LEVEL_ROWS".into(), v(LEVEL_ROWS));
-    out.insert("AREAS".into(), v(AREAS));
-    out.insert("GATES".into(), v(GATES));
     out.insert("INPUT_BUFFER_CYCLES".into(), v(INPUT_BUFFER_CYCLES));
     out.insert("MODELS".into(), v(MODELS));
     out.insert("STARTING_MODELS".into(), v(STARTING_MODELS));
@@ -59,7 +58,7 @@ pub fn config_export() -> Value {
     out.insert("PRODUCTS".into(), v(PRODUCTS));
     out.insert("STARTING_ROUND".into(), v(STARTING_ROUND));
     out.insert("MILESTONES".into(), v(MILESTONES));
-    out.insert("UPGRADES".into(), v(UPGRADES));
+    out.insert("UPGRADES".into(), v(UPGRADES.iter().filter(|u| !matches!(u.effect, UpgradeEffect::Area { .. })).collect::<Vec<_>>()));
     out.insert("FUTURE_ROUNDS".into(), v(FUTURE_ROUNDS));
     out.insert("HUMANS".into(), v(HUMANS));
     out.insert("DEVELOPER_KINDS".into(), v(DEVELOPER_KINDS));
@@ -90,7 +89,7 @@ pub fn config_export() -> Value {
     out.insert("BASIC_LINE".into(), v(BASIC_LINE));
     out.insert("GARAGE_LINE".into(), v(GARAGE_LINE));
     out.insert("SERIES_A_LINE".into(), v(SERIES_A_LINE));
-    out.insert("PLACEABLE".into(), v(PLACEABLE));
+    out.insert("PLACEABLE".into(), v(PLACEABLE.iter().filter(|&&t| link_of(t).is_none()).collect::<Vec<_>>()));
     out.insert("LINE_TYPES".into(), v(LINE_TYPES));
     out.insert("DX".into(), v(DX));
     out.insert("DY".into(), v(DY));

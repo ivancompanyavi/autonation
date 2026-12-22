@@ -7,6 +7,7 @@
 use std::fs;
 use std::path::Path;
 
+use autonation_sim::links::link_of;
 use autonation_sim::config::ConnectionType;
 use autonation_sim::inspect::*;
 use autonation_sim::rates::{max_rates, slowest_link};
@@ -109,7 +110,7 @@ fn views(sim: &mut Sim) -> Value {
         "research": research_view(w),
         "workforce": workforce(w),
         "slowest": slowest_link(w),
-        "buildingTypes": all_types().into_iter().map(|t| describe_building_type(t, Some("1.0"), Some(&blueprints), 0)).collect::<Vec<_>>(),
+        "buildingTypes": all_types().into_iter().filter(|t| link_of(*t).is_none()).map(|t| describe_building_type(t, Some("1.0"), Some(&blueprints), 0)).collect::<Vec<_>>(),
     });
     let mut v = v;
     let o = v.as_object_mut().unwrap();

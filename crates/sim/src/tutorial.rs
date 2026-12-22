@@ -3,6 +3,7 @@
 //! this module holds the goal checks and the building lock.
 
 use crate::config::{TUTORIAL, TUTORIAL_SKIPPED, TutorialGoal, building, connection};
+use crate::links::link_of;
 use crate::types::{EntityType, GameState, LineType, MachineType, TutorialState};
 use crate::upgrades::upgrade_unlocked;
 use crate::world::{EventLevel, World};
@@ -11,6 +12,8 @@ use crate::world::{EventLevel, World};
 pub fn all_types() -> Vec<EntityType> {
     let mut v: Vec<EntityType> = MachineType::ALL
         .iter()
+        // the far end of a link comes with its entrance
+        .filter(|&&m| building(m).link.is_none_or(|l| l.entrance))
         .map(|&m| EntityType::Machine(m))
         .collect();
     v.extend([
@@ -53,6 +56,11 @@ pub fn unlocked_types(state: &GameState) -> Vec<EntityType> {
             .flat_map(|s| s.unlocks.iter().copied())
             .collect()
     };
+    // links join the areas of a campus
+    let shown: Vec<EntityType> = shown
+        .into_iter()
+        .filter(|&ty| link_of(ty).is_none_or(|_| state.campus))
+        .collect();
     if !state.campaign {
         return shown;
     }

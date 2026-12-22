@@ -53,7 +53,15 @@ impl Category {
             EntityType::Belt => Category::Logistics,
             EntityType::Line(_) => Category::Lines,
             EntityType::Machine(m) => match m {
-                M::Trash | M::Splitter | M::Merger | M::FilterSplitter => Category::Logistics,
+                M::Trash
+                | M::Splitter
+                | M::Merger
+                | M::FilterSplitter
+                | M::BeltLift
+                | M::BeltLiftExit
+                | M::BeltBridge
+                | M::BeltBridgeExit => Category::Logistics,
+                M::PowerRiser | M::ComputeRiser | M::PowerTrunk | M::ComputeTrunk => Category::Lines,
                 M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
                 M::Office | M::CopilotDesk | M::Coder | M::Assembler | M::ShipIt => Category::Production,
                 M::AiLab | M::IntegrationDesk | M::AppStudio | M::PlatformTeam | M::FineTuningRig | M::Boardroom => Category::Products,

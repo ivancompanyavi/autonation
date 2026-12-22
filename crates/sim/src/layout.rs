@@ -3,9 +3,10 @@
 use std::collections::HashMap;
 
 use crate::areas::{Ground, ground, refusal};
-use crate::config::line_tiers;
+use crate::config::{ConnectionType, line_tiers};
 use crate::entities::size_of;
 use crate::grid::{DX, DY};
+use crate::links::joined_cells;
 use crate::ports::{Port, ports_of};
 use crate::types::{Entity, EntityType, GameState, Layer, LineType};
 
@@ -13,6 +14,8 @@ use crate::types::{Entity, EntityType, GameState, Layer, LineType};
 pub struct NetDef {
     pub lines: Vec<u32>,
     pub machines: Vec<u32>,
+    /// risers and trunk lines it runs through (one end of each)
+    pub links: Vec<u32>,
     pub capacity: f64,
 }
 
@@ -129,6 +132,14 @@ fn build_networks(state: &GameState, layout: &mut Layout, kind: LineType) {
     let k = kind as usize;
     let lines = layout.layer(kind.into()).to_vec();
     let tiers = line_tiers(kind);
+    // risers and trunk lines join cells that don't touch
+    let joins = joined_cells(state, layout, ConnectionType::of(kind.into()).unwrap());
+    let mut joins_at: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (j, (_, cells, _)) in joins.iter().enumerate() {
+        for &c in cells {
+            joins_at.entry(c).or_default().push(j);
+        }
+    }
     for c in 0..lines.len() {
         if lines[c] == 0 || layout.net_of_cell[k][c] >= 0 {
             continue;
@@ -137,6 +148,7 @@ fn build_networks(state: &GameState, layout: &mut Layout, kind: LineType) {
         let mut net = NetDef {
             lines: vec![],
             machines: vec![],
+            links: vec![],
             capacity: f64::INFINITY,
         };
         let mut stack = vec![c];
@@ -149,6 +161,19 @@ fn build_networks(state: &GameState, layout: &mut Layout, kind: LineType) {
                 .expect("a line on a line layer");
             net.lines.push(line.id);
             net.capacity = net.capacity.min(tiers[line.tier].capacity);
+            for &j in joins_at.get(&cur).map(Vec::as_slice).unwrap_or(&[]) {
+                let (id, cells, capacity) = &joins[j];
+                if !net.links.contains(id) {
+                    net.links.push(*id);
+                    net.capacity = net.capacity.min(*capacity);
+                }
+                for &nc in cells {
+                    if layout.net_of_cell[k][nc] < 0 {
+                        layout.net_of_cell[k][nc] = index as i32;
+                        stack.push(nc);
+                    }
+                }
+            }
             let x = cur as i32 % width;
             let y = cur as i32 / width;
             for d in 0..4 {

@@ -30,7 +30,8 @@ BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "seni
              "reviewer", "coal_mine", "data_mine", "ship_it", "trash", "university", "product_owner", "bug_bash",
              "hackathon", "coffee_machine", "splitter", "merger", "filter_splitter",
              "ai_lab", "integration_desk", "app_studio", "eval_bench", "platform_team",
-             "summarizer", "fine_tuning_rig", "boardroom"]
+             "summarizer", "fine_tuning_rig", "boardroom",
+             "belt_lift", "belt_lift_exit", "belt_bridge", "belt_bridge_exit", "power_riser", "compute_riser", "power_trunk", "compute_trunk"]
 ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "agent_suite", "company", "docs",
          "story", "coffee", "bug"]
 

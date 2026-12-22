@@ -839,7 +839,11 @@ impl Game {
 
     /// The tier the build tool lays a belt or line at.
     pub fn lay_tier(&mut self, ty: EntityType) -> Option<usize> {
-        ConnectionType::of(ty).map(|c| connection_tiers(self.sim.world(), c).lay)
+        let carries = match ty.machine().and_then(|m| building(m).link.as_ref()) {
+            Some(link) => Some(link.carries),
+            None => ConnectionType::of(ty),
+        };
+        carries.map(|c| connection_tiers(self.sim.world(), c).lay)
     }
 
     /// $ the thing in hand costs, if this game charges.

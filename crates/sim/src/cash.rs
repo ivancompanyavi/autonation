@@ -15,7 +15,10 @@ pub fn charges(state: &GameState) -> bool {
 /// $ to build one of `ty` (one cell, for belts and lines, at `tier`).
 pub fn price_of(ty: EntityType, tier: usize) -> f64 {
     match ty {
-        EntityType::Machine(m) => building(m).price,
+        EntityType::Machine(m) => {
+            let grade = building(m).link.as_ref().and_then(|l| l.tiers.get(tier));
+            building(m).price * grade.map_or(1.0, |t| t.price_factor)
+        }
         other => {
             let factor = ConnectionType::of(other)
                 .and_then(|c| tiers_of(c).get(tier))

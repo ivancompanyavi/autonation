@@ -952,6 +952,34 @@ def loop_belt():
     return s.room(0.3, 0.12, 4000).x
 
 
+@loop(0.065)
+def loop_lift():
+    # trays on two chains: a geared motor, the chain over its wheels, a tray coming past
+    L = 6.0
+    s = circle(L)
+    s.add(tone(L, 98, (1, 0.6, 0.4, 0.3, 0.15), 0.5) * drift(L, 3, 0.85, 1.0), 0, 0.09)
+    s.add(tone(L, 392, (1, 0.4, 0.2), 0.4), 0, 0.02)
+    s.add(noise(L, 80, 700, tilt=-3) * (0.7 + 0.3 * pulses(L, 4, 1)), 0, 0.22)
+    for k in range(48):
+        s.add(struck(0.05, 900 + 90 * (k % 2), PLATE, 0.02, 0.65), k * L / 48, 0.045)
+    for k in range(4):
+        s.add(struck(0.25, 210, PLATE, 0.09, 0.7), k * L / 4 + 0.2, 0.16)
+        s.add(tick(0.03, 900, 3500), k * L / 4 + 0.24, 0.2)
+    return s.room(0.4, 0.16, 4500).x
+
+
+@loop(0.045)
+def loop_riser():
+    # a lot of current in a small cabinet, and a fan that keeps it from thinking about it
+    L = 8.0
+    s = circle(L)
+    s.add(tone(L, 100, (0.6, 1, 0.3, 0.7, 0.2, 0.45, 0.1, 0.25)) * drift(L, 2, 0.8, 1.0), 0, 0.11)
+    s.add(noise(L, 200, 2600, tilt=-3.5), 0, 0.2)
+    s.add(tone(L, 187, (1, 0.3), 0.4), 0, 0.03)
+    scatter(s, lambda: tick(0.02, 2500, 7000, 0.006), 14, L, (0.03, 0.12))
+    return s.room(0.3, 0.12).x
+
+
 @loop(0.055)
 def loop_fault():
     # a motor that tries, stalls and gives up, and the relay that cuts it off

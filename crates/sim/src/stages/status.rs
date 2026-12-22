@@ -32,6 +32,10 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
         // it only passes items on: with none to pass on, nothing is wrong
         return (!m.output.is_empty()).then_some(StallReason::Blocked);
     }
+    if def.link.is_some() {
+        let stuck = m.carrying.as_ref().and_then(|c| c.first()).is_some_and(|c| c.left == 0);
+        return stuck.then_some(StallReason::Blocked);
+    }
     if m.jammed {
         return Some(StallReason::Jammed);
     }

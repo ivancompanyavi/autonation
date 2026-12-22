@@ -145,6 +145,12 @@ const AGENT: [Joint; 9] = [
 const CONVEYOR_GAP: Vec3 = Vec3::new(0.0, 0.48, 0.504);
 const CHUTE_GAP: Vec3 = Vec3::new(0.0, -0.252, -0.384);
 
+/// The trays of a belt lift hang this far apart.
+const TRAY_GAP: Vec3 = Vec3::new(0.0, 1.2, 0.0);
+/// The pulse that goes along a riser's or a trunk line's cables, away from the cabinet.
+const RINGS: [Joint; 3] =
+    [blink("move_ring_0", 0.6, 0.4, 0.66), blink("move_ring_1", 0.6, 0.4, 0.33), blink("move_ring_2", 0.6, 0.4, 0.0)];
+
 /// How far the two leaves of a door open, outwards.
 const DOOR: f32 = 1.35;
 
@@ -266,6 +272,31 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             j("move_ring", Move::Lit),
             j("move_scan", Move::Stroke { by: Vec3::new(0.0, 1.5, 0.0), cycles: 4.0 }),
             blink("move_led_0", 0.8, 0.5, 0.0),
+        ]],
+        M::BeltLift | M::BeltLiftExit => &[&[
+            j("move_trays", Move::Row { gap: TRAY_GAP, hz: 0.7 }),
+            j("move_motor_0", Move::Spin { axis: Vec3::X, hz: 1.4 }),
+            j("move_motor_1", Move::Spin { axis: Vec3::X, hz: -1.4 }),
+            blink("move_led_0", 0.7, 0.6, 0.0),
+            blink("move_led_1", 0.7, 0.4, 0.4),
+        ]],
+        // the lights run the way the belt does
+        M::BeltBridge | M::BeltBridgeExit => &[&[
+            j("move_roller_0", Move::Spin { axis: Vec3::X, hz: 0.6 }),
+            j("move_roller_1", Move::Spin { axis: Vec3::X, hz: 0.6 }),
+            blink("move_led_0", 0.6, 0.3, 0.75),
+            blink("move_led_1", 0.6, 0.3, 0.5),
+            blink("move_led_2", 0.6, 0.3, 0.25),
+            blink("move_led_3", 0.6, 0.3, 0.0),
+        ]],
+        M::PowerRiser | M::PowerTrunk => &[&RINGS, &[
+            j("move_needle_0", Move::Swing { axis: Vec3::Z, angle: 0.7, hz: 0.3 }),
+            j("move_needle_1", Move::Swing { axis: Vec3::Z, angle: 0.5, hz: 0.45 }),
+        ]],
+        M::ComputeRiser | M::ComputeTrunk => &[&RINGS, &[
+            blink("move_leds_0", 3.1, 0.6, 0.0),
+            blink("move_leds_1", 2.3, 0.7, 0.3),
+            blink("move_leds_2", 4.3, 0.5, 0.6),
         ]],
         // the core's rings turn, and a head puts a chip on the carton halfway through
         M::AiLab => &[

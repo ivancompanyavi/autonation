@@ -155,8 +155,7 @@ export type UpgradeEffect =
   | { kind: 'supply'; building: MachineType; factor: number }
   | { kind: 'tier'; line: 'belt' | 'powerLine' | 'computeLine'; tier: number }
   | { kind: 'bugStorage'; extra: number }
-  | { kind: 'trashBugs' }
-  | { kind: 'area'; area: string };
+  | { kind: 'trashBugs' };
 
 export interface UpgradeDef {
   id: string;
@@ -174,9 +173,7 @@ export interface UpgradeDef {
  * Research is a shop (Ivan, 2026-12-19): upgrades bought once with cash, no compute, no timers.
  * Model training is a separate track (RESEARCH). Each round's pitch closes the round (MILESTONES).
  */
-export const UPGRADES: readonly UpgradeDef[] = (C.UPGRADES as readonly UpgradeDef[]).filter(
-  (u) => u.effect.kind !== 'area', // areas are for the 3D game's campus; this facade runs on one open map
-);
+export const UPGRADES: readonly UpgradeDef[] = C.UPGRADES;
 
 /** Rounds in the design that this build does not have yet; UIs list them as coming soon. */
 export const FUTURE_ROUNDS: readonly string[] = C.FUTURE_ROUNDS;

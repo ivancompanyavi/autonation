@@ -135,7 +135,7 @@ fn tier(e: &Entity) -> Option<usize> {
     match e {
         Entity::Belt(b) => Some(b.tier),
         Entity::Line(l) => Some(l.tier),
-        Entity::Machine(_) => None,
+        Entity::Machine(m) => m.tier,
     }
 }
 
@@ -162,6 +162,7 @@ fn restore_placement(now: &mut Entity, old: &Entity) {
         (Entity::Machine(n), Entity::Machine(o)) => {
             n.ty = o.ty;
             n.filter = o.filter;
+            n.tier = o.tier;
             if o.model.is_some() {
                 n.model = o.model.clone();
             }
