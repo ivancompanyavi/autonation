@@ -5,7 +5,9 @@ detail, the tint gives the colour. Writes, for every surface, `<name>_color.jpg`
 (glTF packing: R occlusion, G roughness, B metalness), and one `<scan>_normal.jpg` per scan (OpenGL, as
 glTF wants), shared by the surfaces made from it.
 
-    python crates/game3d/models/textures.py            # into crates/game3d/assets/models/textures/
+    python crates/game3d/models/textures.py [name ...]  # into crates/game3d/assets/models/textures/
+
+The clouds, the leaves and the fronts of the far buildings are in scenery_textures.py.
 
 Downloads go to a cache (~/.cache/autonation-textures). Needs Pillow and numpy.
 """
@@ -23,6 +25,8 @@ OUT = os.path.join(HERE, "..", "assets", "models", "textures")
 CACHE = os.path.expanduser("~/.cache/autonation-textures")
 SIZE = 1024
 QUALITY = 85
+# outdoors, never seen from near: half the size, to save memory (phones play the web build)
+HALF = {"asphalt", "paving", "bark"}
 
 # surface: (scan, tint in sRGB or None to keep the scan's colour, how much of the scan's own hue to keep,
 #           roughness = a + b * scan roughness or None for
@@ -42,6 +46,9 @@ SURFACES = {
     "grass": ("leafy_grass", (0.17, 0.285, 0.12), 0.08, None, 0.0),
     "brick": ("red_brick_03", None, 1.0, (0.1, 0.9), 0.0),
     "chair": ("rough_linen", (0.06, 0.06, 0.07), 0.0, (0.4, 0.5), 0.0),
+    "asphalt": ("asphalt_02", (0.27, 0.27, 0.28), 0.15, (0.3, 0.7), 0.0),
+    "paving": ("rectangular_paving", (0.55, 0.53, 0.50), 0.25, (0.3, 0.7), 0.0),
+    "bark": ("bark_brown_02", (0.33, 0.27, 0.22), 0.35, (0.4, 0.6), 0.0),
 }
 
 
@@ -77,8 +84,8 @@ def to_srgb(a):
     return np.where(a <= 0.0031308, a * 12.92, 1.055 * a ** (1 / 2.4) - 0.055)
 
 
-def load(path, mode="RGB"):
-    return np.asarray(Image.open(path).convert(mode).resize((SIZE, SIZE), Image.LANCZOS), dtype=np.float32) / 255.0
+def load(path, mode="RGB", size=SIZE):
+    return np.asarray(Image.open(path).convert(mode).resize((size, size), Image.LANCZOS), dtype=np.float32) / 255.0
 
 
 def save(a, path):
@@ -87,7 +94,8 @@ def save(a, path):
 
 def make(name, spec):
     scan, tint, keep, roughness, metal = spec
-    diff = to_lin(load(fetch(scan, "diff")))
+    size = SIZE // 2 if name in HALF else SIZE
+    diff = to_lin(load(fetch(scan, "diff"), size=size))
     if tint is None:
         color = diff
     else:
@@ -98,12 +106,12 @@ def make(name, spec):
     save(to_srgb(color), os.path.join(OUT, f"{name}_color.jpg"))
     if roughness:
         ra, rb = roughness
-        rough = load(fetch(scan, "rough"), "L")
+        rough = load(fetch(scan, "rough"), "L", size)
         orm = np.stack([np.ones_like(rough), ra + rb * rough, np.full_like(rough, metal)], axis=-1)
         save(orm, os.path.join(OUT, f"{name}_orm.jpg"))
     normal = os.path.join(OUT, f"{scan}_normal.jpg")
     if not os.path.exists(normal):
-        Image.open(fetch(scan, "nor_gl")).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS).save(normal, quality=QUALITY)
+        Image.open(fetch(scan, "nor_gl")).convert("RGB").resize((size, size), Image.LANCZOS).save(normal, quality=QUALITY)
 
 
 def belt():

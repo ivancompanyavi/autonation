@@ -28,7 +28,9 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import campus  # noqa: E402
+import city  # noqa: E402
 import links  # noqa: E402
+import plants  # noqa: E402
 import room  # noqa: E402
 import shapes  # noqa: E402
 from shapes import (Ctx, bollard, box, cable, cyl, desk, drum, flange, gauge, hazard_edge, lamp_wall, lattice,  # noqa: E402
@@ -48,6 +50,10 @@ TEXTURED = {
     "steel": (1.0, "blue_metal_plate"), "concrete": (4.0, "concrete_floor_worn_001"), "wood": (1.5, "wood_table_001"),
     "carpet": (1.5, "dirty_carpet"), "fabric": (1.2, "rough_linen"), "chair": (0.6, "rough_linen"),
     "hazard": (0.6, None), "brick": (2.0, "red_brick_03"),
+    "asphalt": (4.0, "asphalt_02"), "paving": (3.0, "rectangular_paving"), "bark": (1.0, "bark_brown_02"),
+    # walls with windows (scenery_textures.py): four floors by eight bays; they have no scan
+    "front_glass": ((12.0, 14.0), None), "front_ribbon": ((12.0, 14.0), None), "front_brick": ((12.0, 14.0), None),
+    "front_flats": ((12.0, 14.0), None),
     # a belt's running surface: the picture is one cell long and as wide as the belt, so it can scroll
     "belt": ((BELT_WIDTH, 4.0), None),
 }
@@ -56,7 +62,7 @@ FLAT = {
     "black": ((0.06, 0.065, 0.07), 0.3, 0.5), "rubber": ((0.13, 0.13, 0.14), 0.0, 0.7),
     "window": ((0.05, 0.09, 0.12), 0.5, 0.1),
     "shoe": ((0.05, 0.04, 0.04), 0.0, 0.5), "cardboard": ((0.62, 0.45, 0.26), 0.0, 0.85),
-    "foliage": ((0.22, 0.38, 0.09), 0.0, 0.6), "foliage_dark": ((0.11, 0.21, 0.05), 0.0, 0.75), "bark": ((0.13, 0.09, 0.06), 0.0, 0.9),
+    "foliage": ((0.22, 0.38, 0.09), 0.0, 0.6), "foliage_dark": ((0.11, 0.21, 0.05), 0.0, 0.75),
     "leaf": ((0.25, 0.45, 0.18), 0.0, 0.7), "paper": ((0.92, 0.92, 0.9), 0.0, 0.8),
     "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "bug": ((0.70, 0.10, 0.08), 0.0, 0.35),
     "coffee": ((0.25, 0.14, 0.07), 0.0, 0.3), "pizza": ((0.85, 0.55, 0.20), 0.0, 0.8),
@@ -66,8 +72,15 @@ FLAT = {
     "tape_red": ((0.75, 0.10, 0.08), 0.0, 0.5), "sticky": ((0.98, 0.85, 0.25), 0.0, 0.85),
     "tarp": ((0.30, 0.36, 0.42), 0.0, 0.7), "leather": ((0.36, 0.17, 0.08), 0.0, 0.45),
     "pipe_red": ((0.62, 0.08, 0.05), 0.0, 0.4), "line_yellow": ((0.85, 0.62, 0.08), 0.0, 0.7),
+    "road_white": ((0.78, 0.78, 0.75), 0.0, 0.7), "gravel": ((0.42, 0.40, 0.37), 0.0, 0.95),
+    "paint_red": ((0.55, 0.07, 0.05), 0.1, 0.3), "paint_blue": ((0.07, 0.16, 0.36), 0.1, 0.3), "paint_green": ((0.10, 0.25, 0.16), 0.1, 0.3),
+    "paint_silver": ((0.62, 0.64, 0.66), 0.4, 0.3), "tyre": ((0.05, 0.05, 0.05), 0.0, 0.8),
     "plaster": ((0.86, 0.85, 0.82), 0.0, 0.85), "brass": ((0.80, 0.58, 0.22), 1.0, 0.25),
 }
+# plants and hills: their colour is in the mesh, corner by corner (plants.py); roughness
+TINTED = {"blades": 0.8, "hills": 1.0}
+# pictures with holes in them: roughness
+CUTOUT = {"leaves": 0.7}
 # see-through surfaces: sRGB colour, roughness, opacity
 CLEAR = {"glass": ((0.62, 0.74, 0.76), 0.08, 0.16)}
 GLOW = {
@@ -109,24 +122,36 @@ def material(key):
     m.use_nodes = True
     nt = m.node_tree
     b = nt.nodes["Principled BSDF"]
-    if key in TEXTURED:
+    if key in TINTED:
+        b.inputs["Base Color"].default_value = (1, 1, 1, 1)
+        b.inputs["Roughness"].default_value = TINTED[key]
+        b.inputs["Specular IOR Level"].default_value = 0.2
+    elif key in CUTOUT:
+        t = nt.nodes.new("ShaderNodeTexImage")
+        t.image = image(f"{key}.png", True)
+        nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
+        nt.links.new(t.outputs["Alpha"], b.inputs["Alpha"])
+        b.inputs["Roughness"].default_value = CUTOUT[key]
+        b.inputs["Specular IOR Level"].default_value = 0.25
+    elif key in TEXTURED:
         _, scan = TEXTURED[key]
         t = nt.nodes.new("ShaderNodeTexImage")
         t.image = image(f"{key}_color.jpg", True)
         nt.links.new(t.outputs["Color"], b.inputs["Base Color"])
-        if scan:
+        if scan or key.startswith("front_"):
             orm = nt.nodes.new("ShaderNodeTexImage")
             orm.image = image(f"{key}_orm.jpg", False)
             sep = nt.nodes.new("ShaderNodeSeparateColor")
             nt.links.new(orm.outputs["Color"], sep.inputs["Color"])
             nt.links.new(sep.outputs["Green"], b.inputs["Roughness"])
             nt.links.new(sep.outputs["Blue"], b.inputs["Metallic"])
+        if scan:
             nor = nt.nodes.new("ShaderNodeTexImage")
             nor.image = image(f"{scan}_normal.jpg", False)
             nm = nt.nodes.new("ShaderNodeNormalMap")
             nt.links.new(nor.outputs["Color"], nm.inputs["Color"])
             nt.links.new(nm.outputs["Normal"], b.inputs["Normal"])
-        else:
+        elif not key.startswith("front_"):
             b.inputs["Roughness"].default_value = 0.6
     elif key in FLAT:
         c, metal, rough = FLAT[key]
@@ -1872,7 +1897,7 @@ for _kind in LINE:
         MODELS[f"line_{_kind}_{_tier}_run"] = ((lambda k, t: lambda: line_run(k, t))(_kind, _tier), False)
 
 MODELS.update({name: (fn, True) for name, fn in links.MODELS.items()})
-MODELS.update({name: (fn, False) for name, fn in {**room.MODELS, **campus.MODELS}.items()})
+MODELS.update({name: (fn, False) for name, fn in {**room.MODELS, **campus.MODELS, **city.MODELS, **plants.MODELS}.items()})
 
 # ---------------------------------------------------------------- merge, UVs, grime, export
 
@@ -1889,7 +1914,14 @@ def merged(objects, grimy):
     """One mesh per material, for the still body and for each moving part (around its pivot)."""
     deps = bpy.context.evaluated_depsgraph_get()
     groups = {}
+    out = []
     for o in objects:
+        if "finished" in o:
+            # plants bring their own texture coordinates, colours and normals: they only turn round
+            me = o.data.copy()
+            me.transform(TURN @ o.matrix_world)
+            out.append(bpy.data.objects.new(o.data.materials[0].name, me))
+            continue
         ev = o.evaluated_get(deps)
         me = ev.to_mesh()
         key = o.data.materials[0].name if o.type == "MESH" else o.data.materials[0].name
@@ -1908,7 +1940,6 @@ def merged(objects, grimy):
         bm.from_mesh(tmp)
         bpy.data.meshes.remove(tmp)
         ev.to_mesh_clear()
-    out = []
     for (owner, key), bm in groups.items():
         bmesh.ops.triangulate(bm, faces=bm.faces)
         tile = TEXTURED.get(key, (1.0, None))[0]
@@ -1965,6 +1996,19 @@ def mend_tangents(path):
         open(path[:-4] + "bin", "wb").write(data)
 
 
+def cut_out(path):
+    """The exporter has materials with holes blend with what is behind them, which is slow and draws them in
+    the wrong order: a leaf is there or it isn't."""
+    gltf = json.load(open(path))
+    for m in gltf.get("materials", []):
+        if m["name"] in CUTOUT:
+            m["alphaMode"], m["alphaCutoff"] = "MASK", 0.4
+        if m["name"] in CUTOUT or m["name"] in TINTED:
+            # both sides of a leaf are there, and are lit alike
+            m["doubleSided"] = False
+    json.dump(gltf, open(path, "w"), indent="\t", separators=(",", ":"))
+
+
 def build(name):
     fn, grimy = MODELS[name]
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -2002,6 +2046,8 @@ def build(name):
         export_tangents=True, export_vertex_color="ACTIVE", export_yup=True, export_extras=False,
     )
     mend_tangents(path)
+    if any(o.data.materials[0].name in {*CUTOUT, *TINTED} for o in parts):
+        cut_out(path)
     top = max((o.matrix_world @ v.co).z for o in parts for v in o.data.vertices)
     tris = sum(len(p.vertices) - 2 for o in parts for p in o.data.polygons)
     print(f"{name}: {len(parts)} meshes, {len(pivots)} moving parts, {tris} triangles, {top:.2f} m tall")

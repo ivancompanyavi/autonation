@@ -756,7 +756,26 @@ impl Campus {
             c.wall_off(at - Vec3::new(half, 0.0, half), at + Vec3::new(half, tall, half), When::Always);
         };
         for (i, &(x, z)) in TREES.iter().enumerate() {
-            solid(self, "models/yard_tree.gltf", Vec2::new(x, z), i as f32 * 1.9, 1.1, LEVEL_HEIGHT);
+            // every third one is slim
+            let file = if i % 3 == 1 { "models/yard_slim_tree.gltf" } else { "models/yard_tree.gltf" };
+            solid(self, file, Vec2::new(x, z), i as f32 * 1.9, 0.35, LEVEL_HEIGHT);
+        }
+        for &(x, from, to) in &HEDGES {
+            for i in 0..((to - from) / 4.0) as i32 {
+                self.put("models/yard_hedge.gltf", Vec3::new(x, 0.0, from + 2.0 + i as f32 * 4.0), FRAC_PI_2, false, When::Always);
+            }
+            self.wall_off(Vec3::new(x - 0.5, 0.0, from), Vec3::new(x + 0.5, OVERHEAD, to), When::Always);
+        }
+        // bushes round the monument, and in twos and threes on the lawns
+        for i in 0..10 {
+            let a = (i as f32 + 0.5) / 10.0 * 2.0 * PI;
+            solid(self, "models/yard_shrub.gltf", Vec2::new(MONUMENT.0 + 4.6 * a.cos(), MONUMENT.1 + 4.6 * a.sin()), i as f32 * 2.3, 0.6, OVERHEAD);
+        }
+        for (i, &(x, z)) in TREES.iter().enumerate().filter(|(i, _)| i % 2 == 0) {
+            for k in 0..2 + i % 3 {
+                let a = i as f32 * 1.3 + k as f32 * 0.8;
+                solid(self, "models/yard_shrub.gltf", Vec2::new(x + 2.6 * a.cos(), z + 2.6 * a.sin()), a * 3.0, 0.6, OVERHEAD);
+            }
         }
         solid(self, "models/yard_monument.gltf", Vec2::new(MONUMENT.0, MONUMENT.1), FRAC_PI_2, 2.1, LEVEL_HEIGHT);
         for &(x, z, yaw) in &BENCHES {
@@ -769,7 +788,7 @@ impl Campus {
 }
 
 /// Trees and the rest, where nothing is ever built (metres).
-const TREES: [(f32, f32); 31] = [
+const TREES: [(f32, f32); 69] = [
     (0.0, -13.0),
     (26.0, -13.5),
     (55.0, -13.0),
@@ -801,7 +820,47 @@ const TREES: [(f32, f32); 31] = [
     (276.0, 186.0),
     (318.0, 204.0),
     (240.0, 212.0),
+    (16.0, 185.0),
+    (24.0, 220.0),
+    (-14.0, 136.0),
+    (31.0, 168.0),
+    (-14.0, 92.0),
+    (-1.0, 215.0),
+    (15.0, 76.0),
+    (-15.0, 207.0),
+    (33.0, 208.0),
+    (11.0, 173.0),
+    (29.0, 107.0),
+    (3.0, 83.0),
+    (-8.0, 65.0),
+    (0.0, 160.0),
+    (34.0, 193.0),
+    (45.0, 150.0),
+    (62.0, 170.0),
+    (58.0, 121.0),
+    (67.0, 117.0),
+    (59.0, 212.0),
+    (46.0, 181.0),
+    (263.0, 224.0),
+    (265.0, 197.0),
+    (350.0, 222.0),
+    (282.0, 142.0),
+    (303.0, 199.0),
+    (255.0, 196.0),
+    (334.0, 211.0),
+    (246.0, 223.0),
+    (253.0, 140.0),
+    (313.0, 219.0),
+    (281.0, 220.0),
+    (279.0, 118.0),
+    (251.0, 114.0),
+    (322.0, 230.0),
+    (261.0, 101.0),
+    (356.0, 167.0),
+    (289.0, 126.0),
 ];
+/// Hedges run north to south: x, from, to.
+const HEDGES: [(f32, f32, f32); 5] = [(38.4, 48.0, 88.0), (57.6, 48.0, 60.0), (57.6, 68.0, 88.0), (233.8, 86.0, 114.0), (74.4, 110.0, 126.0)];
 const MONUMENT: (f32, f32) = (238.0, 128.0);
 const BENCHES: [(f32, f32, f32); 4] = [(230.0, 118.0, FRAC_PI_2), (230.0, 138.0, FRAC_PI_2), (72.0, 112.0, -FRAC_PI_2), (72.0, 128.0, -FRAC_PI_2)];
 const STREET_LAMPS: [(f32, f32, f32); 7] =

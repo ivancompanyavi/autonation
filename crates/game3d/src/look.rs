@@ -15,6 +15,7 @@ use bevy::render::render_resource::{Face, TextureFormat};
 use autonation_client::models::{CELL, Ink};
 use autonation_client::place::{floor_of, level_at};
 use autonation_client::room::{self, Finish, When};
+use autonation_client::surroundings;
 
 use crate::room::Part;
 
@@ -262,9 +263,9 @@ fn spawn_ground(
     let (lo, hi) = room::bounds();
     let middle = (lo + hi) / 2.0;
     let mut lawn = Sheet::default();
-    let patch = 30.0;
-    for i in -40..40 {
-        for k in -40..40 {
+    let patch = 12.5;
+    for i in -88..88 {
+        for k in -88..88 {
             let at = middle + Vec2::new(i as f32, k as f32) * patch;
             let end = at + patch;
             let corners = [at, Vec2::new(at.x, end.y), end, Vec2::new(end.x, at.y)];
@@ -272,11 +273,29 @@ fn spawn_ground(
             let n = lawn.color.len();
             for (c, p) in lawn.color[n - 4..].iter_mut().zip(corners) {
                 let wave = (p.x * 0.031).sin() * (p.y * 0.043).cos() + (p.x * 0.017 - p.y * 0.023).sin();
-                let shade = 0.88 + 0.12 * wave;
-                *c = [shade * (1.0 + 0.05 * wave), shade, shade * 0.95, 1.0];
+                // smaller spots, some of them dry
+                let spot = (p.x * 0.17 + 2.0 * (p.y * 0.06).sin()).sin() * (p.y * 0.21 + 2.0 * (p.x * 0.05).cos()).sin();
+                let dry = (spot - 0.35).max(0.0) * 0.45;
+                let shade = 0.80 + 0.10 * wave + 0.07 * spot;
+                *c = [shade * (1.0 + 0.05 * wave + dry), shade * (1.0 + 0.2 * dry), shade * (0.95 - 0.2 * dry), 1.0];
             }
         }
     }
+    // the town's own ground, between its blocks
+    let mut town = Sheet::default();
+    for (lo, hi) in surroundings::paved() {
+        let corners = [lo, Vec2::new(lo.x, hi.y), hi, Vec2::new(hi.x, lo.y)];
+        town.quad(lo, hi, -0.02, corners.map(|p| (p / 4.0).to_array()), 1.0);
+    }
+    commands.spawn((
+        Mesh3d(meshes.add(town.mesh())),
+        MeshMaterial3d(materials.add(StandardMaterial {
+            base_color_texture: Some(tex("asphalt_color.jpg".into(), false)),
+            perceptual_roughness: 0.95,
+            reflectance: 0.2,
+            ..default()
+        })),
+    ));
     commands.spawn((
         Mesh3d(meshes.add(lawn.mesh())),
         MeshMaterial3d(materials.add(StandardMaterial {
