@@ -154,6 +154,9 @@ const fn model(file: &'static str, height: f32, lamp: [f32; 3]) -> Model {
 
 const DESK_LAMP: [f32; 3] = [1.8, 1.45, -0.9];
 const JUNCTION_LAMP: [f32; 3] = [1.55, 2.62, -1.55];
+const LIFT_LAMP: [f32; 3] = [1.6, 1.25, -1.55];
+const BRIDGE_LAMP: [f32; 3] = [1.2, 3.06, -1.6];
+const CABINET_LAMP: [f32; 3] = [0.75, 2.28, -0.75];
 
 /// The Blender model of a building type, if it has one yet.
 pub fn machine_model(t: MachineType) -> Option<Model> {
@@ -188,6 +191,14 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::FineTuningRig => model("models/fine_tuning_rig.gltf", 8.43, [-2.0, 0.9, -5.72]),
         M::Boardroom => model("models/boardroom.gltf", 8.72, [-2.0, 0.9, -5.72]),
         M::Summarizer => model("models/summarizer.gltf", 5.75, [-1.3, 0.9, -3.72]),
+        M::BeltLift => model("models/belt_lift.gltf", 5.46, LIFT_LAMP),
+        M::BeltLiftExit => model("models/belt_lift_exit.gltf", 5.46, LIFT_LAMP),
+        M::BeltBridge => model("models/belt_bridge.gltf", 3.79, BRIDGE_LAMP),
+        M::BeltBridgeExit => model("models/belt_bridge_exit.gltf", 3.79, BRIDGE_LAMP),
+        M::PowerRiser => model("models/power_riser.gltf", 4.99, CABINET_LAMP),
+        M::ComputeRiser => model("models/compute_riser.gltf", 4.99, CABINET_LAMP),
+        M::PowerTrunk => model("models/power_trunk.gltf", 4.04, CABINET_LAMP),
+        M::ComputeTrunk => model("models/compute_trunk.gltf", 4.04, CABINET_LAMP),
     })
 }
 
@@ -454,6 +465,10 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
                 o.push(h(Shape::Cube, ink, [x, 1.2, z], [0.84, 2.4, 0.84]));
             }
             o.push(h(Shape::Cube, ink, [0.0, 2.5, 0.0], [3.9, 0.3, 3.9]).mood());
+        }
+        M::BeltLift | M::BeltLiftExit | M::BeltBridge | M::BeltBridgeExit | M::PowerRiser | M::ComputeRiser | M::PowerTrunk | M::ComputeTrunk => {
+            let ink = if matches!(t, M::PowerRiser | M::PowerTrunk) { Ink::Yellow } else { Ink::Blue };
+            o.push(h(Shape::Cube, ink, [0.0, 1.5, 0.0], [2.4, 3.0, 2.4]).mood());
         }
     }
     o

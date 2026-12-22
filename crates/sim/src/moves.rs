@@ -6,6 +6,7 @@ use crate::areas::Ground;
 use crate::config::{ConnectionType, PortKind};
 use crate::entities::size_of;
 use crate::grid::{DX, DY, opposite};
+use crate::links::{partner, peer_of};
 use crate::ports::ports_of;
 use crate::types::{ActionKind, BeltEntity, BeltTag, Dir, Entity, Layer, LineEntity, LineType};
 use crate::upgrades::best_tier;
@@ -42,9 +43,16 @@ pub fn entities_in_rect(w: &World, x0: i32, y0: i32, x1: i32, y1: i32) -> Vec<u3
         .collect()
 }
 
+/// The same, plus the other end of every link among them: a link moves with both ends.
+fn moved_with(w: &World, mut ids: Vec<u32>) -> Vec<u32> {
+    let peers: Vec<u32> = ids.iter().filter_map(|&id| peer_of(w, id)).filter(|p| !ids.contains(p)).collect();
+    ids.extend(peers);
+    ids
+}
+
 /// Whether the entities in the rectangle can shift by (dx, dy): in bounds, and only onto free cells or their own.
 pub fn can_move(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, dx: i32, dy: i32) -> bool {
-    let ids = entities_in_rect(w, x0, y0, x1, y1);
+    let ids = moved_with(w, entities_in_rect(w, x0, y0, x1, y1));
     if ids.is_empty() {
         return false;
     }
@@ -54,6 +62,13 @@ pub fn can_move(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, dx: i32, dy: 
         let e = &w.state.entities[id];
         let size = size_of(e.ty());
         let layer = Layer::of(e.ty());
+        // a link must still face its other end
+        if let Entity::Machine(m) = e
+            && let Some(other) = m.peer.and_then(|p| w.state.entities.get(&p))
+            && !partner(m.ty, m.x + dx, m.y + dy).is_ok_and(|p| (p.x, p.y) == (other.x() + dx, other.y() + dy))
+        {
+            return false;
+        }
         for oy in 0..size {
             for ox in 0..size {
                 let (x, y) = (e.x() + ox + dx, e.y() + oy + dy);
@@ -89,7 +104,7 @@ pub fn do_move(w: &mut World, a: &ActionKind) {
     if !can_move(w, x0, y0, x1, y1, dx, dy) {
         return w.warn("Can't move there: it's blocked or off the map.");
     }
-    let ids = entities_in_rect(w, x0, y0, x1, y1);
+    let ids = moved_with(w, entities_in_rect(w, x0, y0, x1, y1));
     let reconnect = reconnect.unwrap_or(true);
     let belt_links = if reconnect {
         broken_belt_links(w, &ids, dx, dy)

@@ -5,6 +5,7 @@ use autonation_client::hud::{Hud, Tone, hud};
 use autonation_client::models::CELL;
 use autonation_client::scene::{highlight, hologram};
 use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
+use autonation_sim::config::{LEVEL_ROWS, LinkRoute, building};
 use autonation_sim::inspect::ladder_view;
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{ActionKind, EntityType, Layer, LineType, MachineType};
@@ -390,7 +391,15 @@ fn the_panel_shows_status_progress_needs_makes_and_stock() {
 fn every_building_has_a_panel_and_an_idle_one_says_what_is_missing() {
     let mut g = Game::new(Start::Sandbox(1));
     for (i, m) in MachineType::ALL.into_iter().enumerate() {
-        let id = put(&mut g, m.into(), 23 + (i as i32 % 8) * 4, (i as i32 / 8) * 4);
+        let id = match building(m).link {
+            None => put(&mut g, m.into(), 23 + (i as i32 % 8) * 4, (i as i32 / 8) * 4),
+            // an exit comes with its entrance, which was placed just before it
+            Some(link) if !link.entrance => g.sim.state().next_id - 1,
+            // lifts and risers in the hall, bridges and trunk lines at the second floor's east wall
+            Some(link) if link.routes.contains(&LinkRoute::Floors) => put(&mut g, m.into(), 24 + i as i32 % 8, 18),
+            Some(_) => put(&mut g, m.into(), 54, LEVEL_ROWS + i as i32 % 8),
+        };
+        assert_eq!(g.sim.entity(id).unwrap().ty(), m.into());
         frame(&mut g, Input::default());
         g.panel = Some(Panel::Machine(id));
         let p = look(&mut g).machine.unwrap_or_else(|| panic!("{m:?}"));

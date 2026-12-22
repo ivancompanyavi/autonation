@@ -1,5 +1,6 @@
 //! Stage 2: each power and compute network's supply, demand and ratio for this tick.
 
+use crate::areas::compute_factor;
 use crate::config::{Unit, building, research};
 use crate::entities::{compute_demand, power_demand};
 use crate::layout::{Layout, NetDef};
@@ -60,7 +61,7 @@ pub fn stage_networks(w: &mut World, layout: &Layout) {
                         .get(&m.id)
                         .map(|&i| power[i].ratio)
                         .unwrap_or(0.0);
-                    supply += s.amount * upgrade_supply(state, m.ty) * p_ratio;
+                    supply += s.amount * upgrade_supply(state, m.ty) * compute_factor(state, m.x, m.y) * p_ratio;
                 }
                 demand += compute_demand(m, src(state));
             }

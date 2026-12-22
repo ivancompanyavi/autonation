@@ -3,9 +3,9 @@
 
 use serde::Serialize;
 
-use crate::config::MODELS;
+use crate::config::{LEVEL_ROWS, MODELS};
 use crate::sim::{CreateOptions, Sim};
-use crate::types::{Action, ActionKind, Dir, EntityType, ItemKind, LineType, MachineType};
+use crate::types::{Action, ActionKind, Dir, EntityType, ItemKind, LineType, MachineType, RemoveLayer};
 
 pub const N: Dir = 0;
 pub const E: Dir = 1;
@@ -483,13 +483,20 @@ pub const PRODUCT_LINE: ProductLine = ProductLine {
 /// AI in them, and integrations; an app studio joins the two. With `platforms`, an eval bench tests the
 /// code first, and its reports go to a platform team along with the apps.
 pub fn product_line_actions(platforms: bool) -> Vec<Action> {
+    let mut a = reviewed_code_actions();
+    a.extend(copilot_supply_actions());
+    a.extend(product_part_actions(platforms));
+    a
+}
+
+/// The chain from the reviewed code on: everything east of the people.
+fn product_part_actions(platforms: bool) -> Vec<Action> {
     use MachineType as M;
     let l = &PRODUCT_LINE;
     let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
     let power = |x0, y0, x1, y1| line(LineType::PowerLine, x0, y0, x1, y1);
     let compute = |x0, y0, x1, y1| line(LineType::ComputeLine, x0, y0, x1, y1);
-    let mut a = reviewed_code_actions();
-    a.extend(copilot_supply_actions());
+    let mut a = vec![];
     if platforms {
         a.push(place(M::EvalBench, l.eval_bench, E));
         a.extend(belts(&[(17, 7, S)]));
@@ -753,15 +760,181 @@ pub fn on_campus(seed: u32, actions: Vec<Action>) -> Sim {
     sim
 }
 
+// ------------------------------------------------------------------ the campus, round by round
+
+/// Row of the map where the upper floor starts.
+const UP: i32 = LEVEL_ROWS;
+/// Where the people part of the app line stands upstairs, and its product part down in the hall.
+const PEOPLE_AT: (i32, i32) = (23, UP - 1);
+const APPS_AT: (i32, i32) = (18, 3);
+/// The lifts of the app and platform lines: code comes down, apps go up.
+pub const CODE_LIFT: At = at(34, UP + 9);
+pub const APP_LIFT: At = at(52, 8);
+
+fn remove_belts(cells: &[(i32, i32)]) -> Vec<Action> {
+    cells.iter().map(|&(x, y)| Action::new(ActionKind::Remove { x, y, layer: Some(RemoveLayer::Building) })).collect()
+}
+
+/// Series A on the campus, next to the AI features in the hall: people write and review code on the second
+/// floor, a belt lift takes it down, and the hall makes apps of it. Risers bring power and compute up.
+pub fn campus_apps_actions() -> Vec<Action> {
+    use MachineType as M;
+    let mut a = reviewed_code_actions();
+    // the code turns back west to the lift, with room left for an eval bench on the way
+    a.extend(belts(&[(17, 6, E), (18, 6, E)]));
+    a.extend(belts(&(6..10).map(|y| (19, y, S)).collect::<Vec<_>>()));
+    a.extend(belts(&(12..=19).rev().map(|x| (x, 10, W)).collect::<Vec<_>>()));
+    for kind in [LineType::PowerLine, LineType::ComputeLine] {
+        a.extend(line(kind, 7, 5, 7, 13));
+        a.extend(line(kind, 6, 5, 6, 5));
+    }
+    a.push(place(M::PowerRiser, at(6, 13), E));
+    a.push(place(M::ComputeRiser, at(8, 13), E));
+    let mut a = moved(a, PEOPLE_AT.0, PEOPLE_AT.1);
+    a.push(place(M::BeltLift, CODE_LIFT, W));
+    // its exit faces the hall's splitter
+    let exit = ActionKind::Rotate { x: CODE_LIFT.x, y: CODE_LIFT.y - UP };
+    a.extend([Action::new(exit.clone()), Action::new(exit)]);
+    // both risers plug into the AI lab's power and compute
+    a.extend(line(LineType::PowerLine, 29, 11, 29, 11));
+    a.extend(line(LineType::ComputeLine, 31, 11, 31, 11));
+    a.extend(moved(product_part_actions(false), APPS_AT.0, APPS_AT.1));
+    a
+}
+
+/// Series B on the campus: an eval bench tests the code upstairs, and its reports and the apps cross belt
+/// bridges to a platform team in the annex, which a trunk line powers.
+pub fn campus_platforms_actions() -> Vec<Action> {
+    use MachineType as M;
+    let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
+    let (px, py) = PEOPLE_AT;
+    let mut a = remove_belts(&[(17 + px, 6 + py), (18 + px, 6 + py)]);
+    let mut upstairs = vec![place(M::EvalBench, at(17, 5), E), place(M::Trash, at(17, 8), S)];
+    upstairs.extend(belts(&[(17, 7, S)]));
+    upstairs.extend(row(4, 17, 30));
+    upstairs.push(place(M::BeltBridge, at(31, 4), E));
+    upstairs.push(place(M::PowerTrunk, at(31, 12), E));
+    upstairs.extend(line(LineType::PowerLine, 8, 12, 30, 12));
+    upstairs.extend(line(LineType::PowerLine, 20, 4, 20, 11));
+    upstairs.extend(line(LineType::PowerLine, 18, 4, 19, 4));
+    upstairs.extend(line(LineType::ComputeLine, 8, 11, 18, 11));
+    upstairs.extend(line(LineType::ComputeLine, 18, 7, 18, 10));
+    a.extend(moved(upstairs, px, py));
+    // the apps go up and across instead of being sold
+    a.extend(remove_belts(&[(53, 8), (52, 8)]));
+    a.push(place(M::BeltLift, APP_LIFT, E));
+    a.extend(row(APP_LIFT.y + UP, 53, 53));
+    a.push(place(M::BeltBridge, at(54, APP_LIFT.y + UP), E));
+    // the annex
+    let mut annex = row(3, 1, 1);
+    annex.extend(belts(&[(2, 3, S), (2, 4, S), (2, 5, E), (3, 5, E)]));
+    annex.extend(belts(&[(1, 8, E), (2, 8, N), (2, 7, E), (3, 7, E)]));
+    annex.push(place(M::PlatformTeam, at(4, 5), E));
+    annex.extend(row(6, 7, 8));
+    annex.push(place(M::ShipIt, at(9, 6), E));
+    annex.extend(line(LineType::PowerLine, 1, 11, 5, 11));
+    annex.extend(line(LineType::PowerLine, 5, 8, 5, 10));
+    a.extend(moved(annex, 64, UP));
+    // more power and compute, in the hall's free corner, on the same networks
+    a.push(place(M::CoalMine, at(23, 14), E));
+    a.extend(belts(&[(25, 14, E), (25, 15, S), (25, 16, S), (25, 17, E)]));
+    a.push(place(M::Generator, at(26, 14), E));
+    a.push(place(M::Generator, at(26, 17), E));
+    a.push(place(M::Server, at(30, 15), E));
+    a.extend(line(LineType::PowerLine, 28, 12, 28, 18));
+    a.extend(line(LineType::PowerLine, 29, 17, 30, 17));
+    a.extend(line(LineType::ComputeLine, 31, 17, 32, 17));
+    a.extend(line(LineType::ComputeLine, 32, 12, 32, 16));
+    a
+}
+
+/// Series C on the campus: the company line, over four areas. Code becomes apps on the second floor, the
+/// annex makes the company, the hall generates the power, and three servers in the data center do the work of
+/// six. The hall, the second floor and the annex must be empty.
+pub fn campus_company_actions() -> Vec<Action> {
+    use MachineType as M;
+    const MAIN: (i32, i32) = (23, UP + 2);
+    const BOARD: (i32, i32) = (43, UP + 2);
+    let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
+    let (mut main, mut board, mut plant) = (vec![], vec![], vec![]);
+    for a in company_line_actions() {
+        let (x, y, ty) = match &a.kind {
+            ActionKind::Place { x, y, ty, .. } => (*x, *y, Some(*ty)),
+            ActionKind::SetFilter { x, y, .. } => (*x, *y, None),
+            other => unreachable!("the company line has no {other:?}"),
+        };
+        let is_line = ty.is_some_and(|t| matches!(t, EntityType::Line(_)));
+        if y >= 17 {
+            plant.push(a);
+        } else if ty == Some(M::Server.into()) || (ty == Some(EntityType::Belt) && (21..24).contains(&x) && (-1..=1).contains(&y)) {
+            // the servers move out, and the features take a bridge
+        } else if x >= 30 || (x >= 24 && y <= 3) || (is_line && x >= 28 && y <= 7) {
+            board.push(a);
+        } else {
+            main.push(a);
+        }
+    }
+    // three belts, power and compute cross to the annex
+    main.extend(row(-2, 24, 30));
+    main.extend(row(1, 21, 30));
+    main.extend(row(5, 30, 30));
+    for y in [-2, 1, 5] {
+        main.push(place(M::BeltBridge, at(31, y), E));
+    }
+    main.push(place(M::PowerTrunk, at(31, 9), E));
+    main.extend(line(LineType::PowerLine, 28, 9, 30, 9));
+    main.push(place(M::ComputeTrunk, at(31, 10), E));
+    main.extend(line(LineType::ComputeLine, 28, 10, 30, 10));
+    main.push(place(M::PowerRiser, at(9, 17), E));
+    main.push(place(M::ComputeRiser, at(11, 17), E));
+    let mut a = moved(main, MAIN.0, MAIN.1);
+    a.extend(moved(board, BOARD.0, BOARD.1));
+    let mut annex = row(0, 1, 2);
+    annex.extend(belts(&[(1, 3, N), (1, 2, N), (1, 1, E), (2, 1, E)]));
+    annex.extend(row(7, 1, 8));
+    annex.extend(line(LineType::PowerLine, 1, 11, 7, 11));
+    annex.extend(line(LineType::PowerLine, 7, 10, 7, 10));
+    annex.extend(line(LineType::ComputeLine, 1, 12, 7, 12));
+    annex.extend(line(LineType::ComputeLine, 7, 10, 7, 11));
+    a.extend(moved(annex, 64, UP));
+    // the hall: four coal mines, eight generators, and the way to the data center under the yard
+    a.extend(moved(plant, 23, -14));
+    a.extend(line(LineType::PowerLine, 32, 12, 40, 12));
+    a.extend(line(LineType::PowerLine, 32, 13, 32, 18));
+    a.extend(line(LineType::PowerLine, 30, 18, 31, 18));
+    a.extend(line(LineType::ComputeLine, 34, 18, 37, 18));
+    a.push(place(M::PowerTrunk, at(30, 19), E));
+    a.push(Action::new(ActionKind::Place { ty: M::ComputeTrunk.into(), x: 37, y: 19, dir: Some(E), model: None, tier: Some(1) }));
+    a.extend(line(LineType::PowerLine, 30, 41, 30, 44));
+    a.extend(line(LineType::PowerLine, 31, 44, 35, 44));
+    a.extend(line(LineType::ComputeLine, 32, 44, 36, 44));
+    a.extend(line(LineType::ComputeLine, 37, 41, 37, 44));
+    for x in [31, 33, 35] {
+        a.push(place(M::Server, at(x, 42), E));
+    }
+    a
+}
+
+/// A sandbox campus with every model trained and `actions` built.
+pub fn trained_campus(seed: u32, actions: Vec<Action>) -> Sim {
+    let mut sim = on_campus(seed, vec![]);
+    sim.state_mut().unlocked_models = MODELS.iter().map(|m| m.id.to_string()).collect();
+    for a in actions {
+        sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
+}
+
 /// The same actions somewhere else on the map.
 pub fn moved(actions: Vec<Action>, dx: i32, dy: i32) -> Vec<Action> {
     let shift = |mut a: Action| {
         match &mut a.kind {
-            ActionKind::Place { x, y, .. } | ActionKind::Remove { x, y, .. } | ActionKind::SetFilter { x, y, .. } => {
+            ActionKind::Place { x, y, .. } | ActionKind::Remove { x, y, .. } | ActionKind::SetFilter { x, y, .. } | ActionKind::Rotate { x, y } => {
                 *x += dx;
                 *y += dy;
             }
-            other => panic!("a layout is built with place, remove and filter actions, not {other:?}"),
+            other => panic!("a layout is built with place, remove, rotate and filter actions, not {other:?}"),
         }
         a
     };

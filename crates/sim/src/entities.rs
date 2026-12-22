@@ -275,4 +275,10 @@ pub const PLACEABLE: &[EntityType] = &[
     EntityType::Machine(MachineType::FilterSplitter),
     EntityType::Line(LineType::PowerLine),
     EntityType::Line(LineType::ComputeLine),
+    EntityType::Machine(MachineType::BeltLift),
+    EntityType::Machine(MachineType::PowerRiser),
+    EntityType::Machine(MachineType::ComputeRiser),
+    EntityType::Machine(MachineType::BeltBridge),
+    EntityType::Machine(MachineType::PowerTrunk),
+    EntityType::Machine(MachineType::ComputeTrunk),
 ];

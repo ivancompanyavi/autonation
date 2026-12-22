@@ -119,10 +119,18 @@ pub enum MachineType {
     FineTuningRig,
     Boardroom,
     Summarizer,
+    BeltLift,
+    BeltLiftExit,
+    BeltBridge,
+    BeltBridgeExit,
+    PowerRiser,
+    ComputeRiser,
+    PowerTrunk,
+    ComputeTrunk,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 29] = [
+    pub const ALL: [MachineType; 37] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -152,6 +160,14 @@ impl MachineType {
         MachineType::FineTuningRig,
         MachineType::Boardroom,
         MachineType::Summarizer,
+        MachineType::BeltLift,
+        MachineType::BeltLiftExit,
+        MachineType::BeltBridge,
+        MachineType::BeltBridgeExit,
+        MachineType::PowerRiser,
+        MachineType::ComputeRiser,
+        MachineType::PowerTrunk,
+        MachineType::ComputeTrunk,
     ];
 
     pub fn key(self) -> &'static str {
@@ -185,6 +201,14 @@ impl MachineType {
             MachineType::FineTuningRig => "fineTuningRig",
             MachineType::Boardroom => "boardroom",
             MachineType::Summarizer => "summarizer",
+            MachineType::BeltLift => "beltLift",
+            MachineType::BeltLiftExit => "beltLiftExit",
+            MachineType::BeltBridge => "beltBridge",
+            MachineType::BeltBridgeExit => "beltBridgeExit",
+            MachineType::PowerRiser => "powerRiser",
+            MachineType::ComputeRiser => "computeRiser",
+            MachineType::PowerTrunk => "powerTrunk",
+            MachineType::ComputeTrunk => "computeTrunk",
         }
     }
 
@@ -502,6 +526,15 @@ pub struct MachineEntity {
     /// filter splitters: the kind that leaves by the filter port (absent: none chosen)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<ItemKind>,
+    /// links: the machine at the other end
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer: Option<u32>,
+    /// links: index into its tiers
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<usize>,
+    /// belt lifts and bridges, on the entrance: the items on their way across, first in first out
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrying: Option<Vec<Carried>>,
     /// true while the assembler refuses a defective block at its input
     pub jammed: bool,
     /// cumulative items taken in and put out, by flow key (for throughput stats)
@@ -513,6 +546,14 @@ pub struct MachineEntity {
     /// consecutive ticks with the same `stall` reason
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stall_ticks: Option<u32>,
+}
+
+/// An item on its way through a belt lift or bridge.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Carried {
+    pub item: Item,
+    /// ticks until it is at the other end
+    pub left: u32,
 }
 
 impl MachineEntity {
@@ -549,6 +590,9 @@ impl MachineEntity {
             rr: 0,
             turn: None,
             filter: None,
+            peer: None,
+            tier: None,
+            carrying: None,
             jammed: false,
             flow: None,
             stall: None,

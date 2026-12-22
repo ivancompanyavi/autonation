@@ -7,6 +7,7 @@ use crate::entities::{
 use crate::grid::opposite;
 use crate::humans::{approver_catch_chance, end_shift, human_share_of, record_work, staff_cycle};
 use crate::layout::Layout;
+use crate::links::stage_links;
 use crate::rng::next_random;
 use crate::types::{Entity, Item, ItemKind, MachineEntity, MachineType, src};
 use crate::upgrades::bug_storage;
@@ -162,6 +163,7 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
         let speed = w.speed_of(id);
         w.with_machine(id, |w, m| advance_cycle(w, m, speed, produce));
     }
+    stage_links(w, layout);
     for &id in &layout.machines {
         w.with_machine(id, |w, m| {
             let mut out = std::mem::take(&mut m.output);
