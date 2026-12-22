@@ -39,9 +39,8 @@ pub struct Soaking {
     at_first: Option<Size>,
     /// the quality it is drawn in, and since which frame
     quality: (Quality, u32),
-    /// Megabytes at first and at last, in each quality. A software renderer keeps its shadow pictures and its
-    /// shaders in here too, so what another quality takes is not a leak; coming back to one and needing more is.
-    memory: Vec<(Quality, usize, usize)>,
+    /// Megabytes in every frame, by quality: what another quality takes is not a leak.
+    memory: Vec<(Quality, Vec<usize>)>,
 }
 
 /// What must not grow for ever.
@@ -93,9 +92,9 @@ fn watch(mut soak: ResMut<Soaking>, game: Res<GameRes>, blind: Res<Blind>, loadi
     }
     // settled: a few frames were drawn in it
     if ran >= soak.seconds / 4 && soak.frames >= soak.quality.1 + 4 * drawn() {
-        match soak.memory.iter_mut().find(|(q, ..)| *q == quality) {
-            Some((.., last)) => *last = now.memory,
-            None => soak.memory.push((quality, now.memory, now.memory)),
+        match soak.memory.iter_mut().find(|(q, _)| *q == quality) {
+            Some((_, all)) => all.push(now.memory),
+            None => soak.memory.push((quality, vec![now.memory])),
         }
     }
     if ran >= soak.seconds / 4 && soak.at_first.is_none() {
@@ -110,8 +109,13 @@ fn watch(mut soak: ResMut<Soaking>, game: Res<GameRes>, blind: Res<Blind>, loadi
     if crash::errors() > 0 {
         wrong.push(format!("{} errors in the log", crash::errors()));
     }
-    for (quality, first, last) in &soak.memory {
-        if *last > first + MORE_MEMORY {
+    // A software renderer keeps its pictures in here too, and an old one of hundreds of MB stays for a few frames
+    // beside the new one. So compare the least that the first half needed with the least that the second did.
+    let least = |all: &[usize]| all.iter().copied().min().unwrap_or(0);
+    for (quality, all) in &soak.memory {
+        let (first, last) = all.split_at(all.len() / 2);
+        let (first, last) = (least(first), least(last));
+        if all.len() > 1 && last > first + MORE_MEMORY {
             wrong.push(format!("memory keeps growing ({quality:?}: {first} to {last} MB)"));
         }
     }
