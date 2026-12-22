@@ -183,13 +183,13 @@ def corner():
 # ---------------------------------------------------------------- roof
 
 def truss():
-    """A 72 m roof truss, wall to wall, on two columns."""
-    L = 72.0
+    """A 48 m roof truss, wall to wall, on two columns."""
+    L = 48.0
     lo, hi = 12.0, 14.05
     for z in (lo, hi):
         for x in (-0.11, 0.11):
             box((x, 0, z), (0.12, L, 0.16), "white", bevel=0.01)
-    n = 24
+    n = 16
     for k in range(n + 1):
         y = -L / 2 + k * L / n
         box((0, y, (lo + hi) / 2), (0.1, 0.1, hi - lo), "white", bevel=0)

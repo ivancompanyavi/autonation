@@ -14,7 +14,7 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Face, TextureFormat};
 use autonation_client::models::{CELL, Ink};
 use autonation_client::room;
-use autonation_sim::config::{MAP_HEIGHT, MAP_WIDTH};
+use autonation_sim::config::{CAMPUS_HEIGHT as MAP_HEIGHT, CAMPUS_WIDTH as MAP_WIDTH};
 
 pub struct LookPlugin;
 

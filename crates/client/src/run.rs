@@ -18,7 +18,6 @@ use autonation_sim::{Dir, Entity, EntityType, Layer, MachineEntity};
 use glam::Vec2;
 
 use crate::models::CELL;
-use crate::room;
 
 pub type Cell = (i32, i32);
 
@@ -155,11 +154,8 @@ impl Planner<'_> {
 
     /// What keeps a new piece off this cell.
     fn obstacle(&self, c: Cell) -> Option<String> {
-        if !self.layout.in_bounds(c.0, c.1) {
-            return Some("Outside the map".into());
-        }
-        if let Some(wall) = room::why_not(self.ty, c.0, c.1, 1) {
-            return Some(wall.into());
+        if let Some(why) = self.layout.refusal(self.ty, c.0, c.1) {
+            return Some(why.into());
         }
         let there = self.entity(c).filter(|_| self.belt())?;
         Some(format!("In the way: {}", entity_name(there.ty())))

@@ -2,11 +2,12 @@
 
 use std::collections::HashMap;
 
+use crate::areas::{Ground, ground, refusal};
 use crate::config::line_tiers;
 use crate::entities::size_of;
 use crate::grid::{DX, DY};
 use crate::ports::{Port, ports_of};
-use crate::types::{Entity, GameState, Layer, LineType};
+use crate::types::{Entity, EntityType, GameState, Layer, LineType};
 
 #[derive(Clone, Debug, Default)]
 pub struct NetDef {
@@ -23,6 +24,8 @@ pub struct Layout {
     pub building: Vec<u32>,
     pub power_line: Vec<u32>,
     pub compute_line: Vec<u32>,
+    /// cell index -> what the campus allows there
+    pub ground: Vec<Ground>,
     /// belt and machine ids, in id order
     pub belts: Vec<u32>,
     pub machines: Vec<u32>,
@@ -64,6 +67,13 @@ impl Layout {
         }
         self.layer(layer)[self.cell(x, y)]
     }
+    /// Why the campus doesn't let `ty` have the cell (x, y), whatever stands there now, if it doesn't.
+    pub fn refusal(&self, ty: EntityType, x: i32, y: i32) -> Option<&'static str> {
+        if !self.in_bounds(x, y) {
+            return Some("Outside the map");
+        }
+        refusal(self.ground[self.cell(x, y)], ty, x, y)
+    }
     pub fn ports(&self, machine: u32) -> &[Port] {
         self.ports.get(&machine).map(Vec::as_slice).unwrap_or(&[])
     }
@@ -79,6 +89,7 @@ pub fn build_layout(state: &GameState) -> Layout {
         building: vec![0; n],
         power_line: vec![0; n],
         compute_line: vec![0; n],
+        ground: ground(state),
         belts: vec![],
         machines: vec![],
         networks: [vec![], vec![]],

@@ -3,6 +3,7 @@
 //! WebAssembly) and the 3D client only draw what it reports and queue actions.
 
 pub mod actions;
+pub mod areas;
 pub mod blueprint;
 pub mod cash;
 pub mod company;

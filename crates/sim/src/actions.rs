@@ -277,7 +277,7 @@ pub fn next_model(w: &World, current: &str) -> Option<&'static str> {
     ids.first().copied()
 }
 
-/// Whether `ty` fits with its top-left cell at (x, y): inside the map and on free cells of its layer.
+/// Whether `ty` fits with its top-left cell at (x, y): inside the map, where the campus allows it, and on free cells of its layer.
 pub fn can_place(w: &mut World, ty: EntityType, x: i32, y: i32) -> Result<(), &'static str> {
     if !is_unlocked(&w.state, ty) {
         return Err("Locked: finish the current onboarding step first.");
@@ -289,6 +289,9 @@ pub fn can_place(w: &mut World, ty: EntityType, x: i32, y: i32) -> Result<(), &'
         for dx in 0..size {
             if !w.in_bounds(x + dx, y + dy) {
                 return Err("Out of the map.");
+            }
+            if let Some(why) = layout.refusal(ty, x + dx, y + dy) {
+                return Err(why);
             }
             if layout.layer(layer)[w.cell(x + dx, y + dy)] != 0 {
                 return Err("That space is taken.");

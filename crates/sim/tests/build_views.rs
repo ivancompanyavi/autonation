@@ -13,6 +13,7 @@ fn campaign() -> Sim {
         CreateOptions {
             tutorial: false,
             campaign: true,
+            campus: false,
         },
     );
     sim.state_mut().company.cash = 1_000_000.0;
@@ -84,6 +85,7 @@ fn locked_buildings_say_how_they_open() {
         CreateOptions {
             tutorial: true,
             campaign: true,
+            campus: false,
         },
     );
     assert_eq!(

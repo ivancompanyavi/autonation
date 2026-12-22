@@ -8,6 +8,7 @@ use autonation_client::people::{Carry, crew, hired};
 use autonation_client::scene::footprint_centre;
 use autonation_client::motion::{Fume, Motion, Move, FLUE_TOP, belt_held, rig, vents};
 use autonation_client::{Game, Start};
+use autonation_sim::scenarios::on_campus;
 use autonation_sim::{Action, CreateOptions, Entity, EntityType, LineType, MachineType, Sim};
 use glam::Vec3;
 
@@ -176,8 +177,11 @@ fn belts_run_at_their_tiers_speed_and_stop_under_what_waits() {
 #[test]
 fn smoke_leaves_through_the_roof() {
     let mut m = Motion::default();
-    // The Series A line stands in the Garage: no smoke gathers in the room.
-    let mut sim = Start::SeriesA.sim();
+    // A generator in the Garage: no smoke gathers in the room.
+    let coal_to_power = |x: i32, y: i32| {
+        [Action::place(MachineType::CoalMine, x, y, 1), Action::place(EntityType::Belt, x + 2, y, 1), Action::place(MachineType::Generator, x + 3, y, 1)]
+    };
+    let mut sim = on_campus(1, coal_to_power(4, 4).to_vec());
     run(&mut sim, &mut m, 600);
     let id = id_of(&sim, MachineType::Generator);
     let spot = |sim: &Sim, id: u32| sim.state().machine(id).map(|m| footprint_centre(m.x, m.y, 2)).unwrap();
@@ -191,7 +195,7 @@ fn smoke_leaves_through_the_roof() {
 
     // Outside, it leaves from the chimneys themselves.
     let mut sim = Sim::create(1, CreateOptions::default());
-    for a in [Action::place(MachineType::CoalMine, 30, 4, 1), Action::place(EntityType::Belt, 32, 4, 1), Action::place(MachineType::Generator, 33, 4, 1)] {
+    for a in coal_to_power(30, 4) {
         sim.queue(a);
     }
     let mut m = Motion::default();

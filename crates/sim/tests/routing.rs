@@ -270,7 +270,7 @@ fn choosing_an_item_is_saved_shown_and_undone() {
 
 #[test]
 fn they_open_with_the_rounds_that_say_so() {
-    let mut sim = Sim::create(1, CreateOptions { tutorial: false, campaign: true });
+    let mut sim = Sim::create(1, CreateOptions { tutorial: false, campaign: true, campus: false });
     for ty in [MachineType::Splitter, MachineType::Merger, MachineType::FilterSplitter] {
         let round = building(ty).requires_milestone.unwrap();
         assert_eq!(round, if has_filter(ty) { 2 } else { 1 });
@@ -286,7 +286,7 @@ fn they_open_with_the_rounds_that_say_so() {
 
 #[test]
 fn the_price_of_a_run_is_what_laying_it_takes() {
-    let mut sim = Sim::create(1, CreateOptions { tutorial: false, campaign: true });
+    let mut sim = Sim::create(1, CreateOptions { tutorial: false, campaign: true, campus: false });
     let cash = sim.state().company.cash;
     let v = run_view(sim.world(), EntityType::Belt, 6, 0);
     assert!(v.problems.is_empty());

@@ -46,6 +46,9 @@ pub fn config_export() -> Value {
     out.insert("TICKS_PER_MINUTE".into(), v(TICKS_PER_MINUTE));
     out.insert("MAP_WIDTH".into(), v(MAP_WIDTH));
     out.insert("MAP_HEIGHT".into(), v(MAP_HEIGHT));
+    out.insert("LEVEL_ROWS".into(), v(LEVEL_ROWS));
+    out.insert("AREAS".into(), v(AREAS));
+    out.insert("GATES".into(), v(GATES));
     out.insert("INPUT_BUFFER_CYCLES".into(), v(INPUT_BUFFER_CYCLES));
     out.insert("MODELS".into(), v(MODELS));
     out.insert("STARTING_MODELS".into(), v(STARTING_MODELS));

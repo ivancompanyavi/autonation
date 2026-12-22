@@ -2,27 +2,26 @@
 //! Everything about it that is not a picture lives here: where each piece of the building stands,
 //! where the lamps hang, what the player bumps into, and which cells the walls keep free.
 //!
-//! The room holds the first `COLS` x `ROWS` cells of the map, with an aisle around them for walls and
-//! props. North and west the aisle lies outside the map; east and south it takes the next row of
-//! cells. Two gates lead to the yard, where the rest of the map is. It is client data: the sim knows
-//! nothing about it, and nothing here is saved.
+//! The room holds the cells of the sim's Garage area, with an aisle around them for walls and props. A
+//! wide gate leads east to the office hall and a plain one south, out of doors. It is client data: where
+//! anything may be built is the sim's business (`autonation_sim::areas`), and nothing here is saved.
 
 use std::f32::consts::{FRAC_PI_2, PI};
 use std::sync::OnceLock;
 
-use autonation_sim::EntityType;
+use autonation_sim::config::AREAS;
 use glam::{Vec2, Vec3};
 
-use crate::models::{CELL, Placed, solid};
+use crate::models::{CELL, Placed};
 
 /// Cells of the map inside the room.
-pub const COLS: i32 = 24;
-pub const ROWS: i32 = 16;
+pub const COLS: i32 = AREAS[0].width;
+pub const ROWS: i32 = AREAS[0].height;
 /// Length of one bay: a wall panel, from column to column.
 pub const BAY: f32 = 8.0;
 /// Bays along the north and south walls, and along the west and east walls.
-pub const BAYS_X: i32 = 13;
-pub const BAYS_Z: i32 = 9;
+pub const BAYS_X: i32 = COLS / 2 + 1;
+pub const BAYS_Z: i32 = ROWS / 2 + 1;
 /// The inner face of the north and west walls, in metres (the grid starts at 0).
 pub const MIN: f32 = -4.6;
 /// Underside of the roof.
@@ -34,8 +33,9 @@ const POST: f32 = 0.45;
 /// Clear width and height of a gate.
 const GATE: f32 = 7.0;
 pub const GATE_HEIGHT: f32 = 6.2;
-/// The bay with the east gate (counted from the north) and with the south gate (from the west).
-const EAST_GATE: i32 = 2;
+/// The two bays with the gate to the office hall (counted from the north) and the one with the south
+/// gate (from the west).
+const EAST_GATES: [i32; 2] = [2, 3];
 const SOUTH_GATE: i32 = 6;
 /// Tall enough that nobody jumps it.
 const OVERHEAD: f32 = 2.2;
@@ -95,7 +95,7 @@ const LAMP: &str = "models/room_lamp.gltf";
 const SIGN: &str = "models/room_sign.gltf";
 
 /// Lamps hang in rows of this many, north to south (the order of `Room::lamps`).
-pub const LAMPS_ACROSS: usize = 4;
+pub const LAMPS_ACROSS: usize = 3;
 
 /// The props along the walls: file, half width and depth of what blocks the way (metres).
 const PROPS: [(&str, Vec2); 13] = [
@@ -156,44 +156,39 @@ impl Side {
 
     fn panel(self, bay: i32) -> &'static str {
         match (self, bay) {
-            (Side::East, EAST_GATE) | (Side::South, SOUTH_GATE) => WALL_GATE,
+            (Side::East, b) if EAST_GATES.contains(&b) => WALL_GATE,
+            (Side::South, SOUTH_GATE) => WALL_GATE,
             // behind the sign, and where tall props stand
-            (Side::North, 5..=7) | (Side::West, 4) => WALL_PLAIN,
-            (Side::West, 6) | (Side::East, 6) => WALL_DOOR,
+            (Side::North, 4..=6) | (Side::West, 1) => WALL_PLAIN,
+            (Side::West, 3) | (Side::East, 5) => WALL_DOOR,
             _ => WALL_WINDOW,
         }
     }
 }
 
 /// What stands along the walls: side, metres along it, prop (index into `PROPS`).
-const ALONG: [(Side, f32, usize); 27] = [
+const ALONG: [(Side, f32, usize); 21] = [
     (Side::North, 5.0, 7),
     (Side::North, 12.0, 0),
-    (Side::North, 19.0, 3),
-    (Side::North, 27.5, 1),
-    (Side::North, 36.5, 11),
-    (Side::North, 42.0, 8),
-    (Side::North, 52.0, 2),
-    (Side::North, 60.5, 12),
-    (Side::North, 67.5, 11),
-    (Side::North, 76.0, 9),
-    (Side::North, 84.0, 1),
-    (Side::North, 91.5, 10),
-    (Side::North, 98.5, 5),
+    (Side::North, 20.0, 3),
+    (Side::North, 28.5, 11),
+    (Side::North, 34.0, 8),
+    (Side::North, 44.0, 2),
+    (Side::North, 52.5, 12),
+    (Side::North, 59.5, 11),
+    (Side::North, 68.0, 9),
+    (Side::North, 76.0, 1),
+    (Side::North, 83.0, 10),
     (Side::West, 12.0, 4),
     (Side::West, 20.5, 1),
     (Side::West, 36.0, 5),
-    (Side::West, 44.0, 10),
-    (Side::West, 60.0, 11),
-    (Side::East, 28.0, 6),
-    (Side::East, 36.0, 1),
-    (Side::East, 44.5, 4),
-    (Side::East, 60.0, 11),
+    (Side::East, 8.0, 6),
+    (Side::East, 36.0, 4),
     (Side::South, 12.0, 1),
     (Side::South, 28.0, 5),
     (Side::South, 36.0, 10),
     (Side::South, 68.0, 3),
-    (Side::South, 84.0, 1),
+    (Side::South, 77.0, 1),
 ];
 
 pub struct Room {
@@ -236,7 +231,7 @@ fn build() -> Room {
         let x = lo.x + (i as f32 + 0.5) * BAY;
         for k in 0..BAYS_Z {
             // two strips of skylights along the room
-            let file = if k == 2 || k == 6 { ROOF_LIGHT } else { ROOF_SOLID };
+            let file = if k == 1 || k == 4 { ROOF_LIGHT } else { ROOF_SOLID };
             put(file, x, 0.0, lo.y + (k as f32 + 0.5) * BAY, 0.0, true);
         }
         for z in [lo.y + 2.4, hi.y - 2.4] {
@@ -253,7 +248,7 @@ fn build() -> Room {
     // Lamps hang from every other truss.
     for joint in (1..BAYS_X).step_by(2) {
         for k in 0..LAMPS_ACROSS {
-            let (x, z) = (lo.x + joint as f32 * BAY, lo.y + 12.0 + k as f32 * 16.0);
+            let (x, z) = (lo.x + joint as f32 * BAY, lo.y + 8.0 + k as f32 * 16.0);
             put(LAMP, x, 0.0, z, 0.0, true);
             r.lamps.push(Lamp { pos: Vec3::new(x, 10.45, z), lumens: 4_200_000.0, reach: 26.0, angle: 1.15, rgb: [1.0, 0.86, 0.68] });
         }
@@ -261,15 +256,13 @@ fn build() -> Room {
 
     for side in sides {
         let len = side.bays() as f32 * BAY;
-        let gate = (0..side.bays()).find(|&b| side.panel(b) == WALL_GATE);
-        match gate {
-            Some(b) => {
-                let c = gate_centre(b);
-                r.blocks.push(side.block(-WALL, c - GATE / 2.0, -WALL, 0.05, ROOF));
-                r.blocks.push(side.block(c + GATE / 2.0, len + WALL, -WALL, 0.05, ROOF));
-            }
-            None => r.blocks.push(side.block(-WALL, len + WALL, -WALL, 0.05, ROOF)),
+        // solid wall between the gates' openings
+        let mut from = -WALL;
+        for b in (0..side.bays()).filter(|&b| side.panel(b) == WALL_GATE) {
+            r.blocks.push(side.block(from, gate_centre(b) - GATE / 2.0, -WALL, 0.05, ROOF));
+            from = gate_centre(b) + GATE / 2.0;
         }
+        r.blocks.push(side.block(from, len + WALL, -WALL, 0.05, ROOF));
         for joint in 1..side.bays() {
             let a = joint as f32 * BAY;
             r.blocks.push(side.block(a - 0.25, a + 0.25, 0.0, POST, ROOF));
@@ -282,7 +275,7 @@ fn build() -> Room {
     r
 }
 
-/// Middle of a gate's opening, metres along its wall. Two rows of cells run through it.
+/// Middle of a gate's opening, metres along its wall. Two rows of cells run through it (the sim's GATES).
 fn gate_centre(bay: i32) -> f32 {
     (bay as f32 + 0.5) * BAY
 }
@@ -316,39 +309,6 @@ pub fn indoors(p: Vec3) -> bool {
     p.x > lo.x && p.x < hi.x && p.z > lo.y && p.z < hi.y && p.y < ROOF
 }
 
-/// Cells of the map that the aisle and the walls take, east and south of the room's floor.
-fn aisle(x: i32, y: i32) -> bool {
-    (x == COLS && (0..=ROWS).contains(&y)) || (y == ROWS && (0..=COLS).contains(&x))
-}
-
-/// Rows (or columns) of cells that run through a gate: belts and lines may use them.
-fn gate_lane(x: i32, y: i32) -> bool {
-    let open = |bay: i32, c: i32| {
-        let mid = MIN + gate_centre(bay);
-        let c = (c as f32 + 0.5) * CELL;
-        (c - mid).abs() + 0.8 < GATE / 2.0
-    };
-    (x == COLS && open(EAST_GATE, y)) || (y == ROWS && open(SOUTH_GATE, x))
-}
-
-/// Why something `size` cells wide can't stand at (x, y) because of the building, if it can't.
-pub fn why_not(ty: EntityType, x: i32, y: i32, size: i32) -> Option<&'static str> {
-    for cy in y..y + size {
-        for cx in x..x + size {
-            if !aisle(cx, cy) {
-                continue;
-            }
-            if !gate_lane(cx, cy) {
-                return Some("The wall is in the way");
-            }
-            if solid(ty) {
-                return Some("That would block the gate");
-            }
-        }
-    }
-    None
-}
-
 /// The `n` lamps nearest to the eye, by index: the ones worth casting shadows.
 pub fn nearest_lamps(eye: Vec3, n: usize) -> Vec<usize> {
     let lamps = &garage().lamps;
@@ -361,7 +321,7 @@ pub fn nearest_lamps(eye: Vec3, n: usize) -> Vec<usize> {
 /// Where a new game begins: feet, yaw and pitch. In front of the lounge, with one founder at the
 /// whiteboard, the other on their round, and the sign over it all. The crosshair is on free floor, so
 /// the first click can build.
-pub const WELCOME: (Vec3, f32, f32) = (Vec3::new(45.5, 0.0, 16.5), -0.02, -0.12);
+pub const WELCOME: (Vec3, f32, f32) = (Vec3::new(37.5, 0.0, 16.5), -0.02, -0.12);
 
 /// Painted lines on the floor, between the grid and the aisle (corners in metres).
 pub fn painted_lines() -> Vec<(Vec2, Vec2)> {

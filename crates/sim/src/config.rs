@@ -13,6 +13,62 @@ pub const TICKS_PER_MINUTE: u32 = TICKS_PER_SECOND * 60;
 pub const MAP_WIDTH: i32 = 64;
 pub const MAP_HEIGHT: i32 = 64;
 
+// ------------------------------------------------------------------ the campus
+
+/// Rows of the map each floor of the campus takes: the cell above (x, y) is (x, y + LEVEL_ROWS).
+pub const LEVEL_ROWS: i32 = 64;
+pub const CAMPUS_WIDTH: i32 = 96;
+pub const CAMPUS_HEIGHT: i32 = LEVEL_ROWS * 2;
+
+/// A part of the campus the player can build in.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AreaDef {
+    /// also the id of the upgrade that sells it
+    pub id: &'static str,
+    pub name: &'static str,
+    /// its place on the campus seen from above, in cells
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    /// 0 = the ground floor
+    pub level: i32,
+    /// false: owned from the start
+    pub for_sale: bool,
+}
+
+const fn area(id: &'static str, name: &'static str, (x, y): (i32, i32), (width, height): (i32, i32), level: i32) -> AreaDef {
+    AreaDef { id, name, x, y, width, height, level, for_sale: true }
+}
+
+/// The campus, in the order the company grows into it (Design doc, "Phase 3"). Walls and aisles stand
+/// between areas, so no two touch.
+pub const AREAS: &[AreaDef] = &[
+    AreaDef { for_sale: false, ..area("garage", "Garage", (0, 0), (20, 10), 0) },
+    area("office-hall", "Office hall", (23, 0), (32, 20), 0),
+    area("second-floor", "Second floor", (23, 0), (32, 20), 1),
+    area("annex", "Annex", (64, 0), (24, 20), 1),
+    area("data-center", "Data center", (23, 40), (32, 14), 0),
+    area("campus-yard", "Campus yard", (23, 23), (32, 14), 0),
+];
+
+/// A wide gate between two areas on the ground floor: belts and lines run through it, nothing solid
+/// stands in it. It opens once both areas are owned.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct GateDef {
+    pub between: [&'static str; 2],
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+pub const GATES: &[GateDef] = &[
+    GateDef { between: ["garage", "office-hall"], x: 20, y: 3, width: 3, height: 4 },
+    GateDef { between: ["office-hall", "campus-yard"], x: 38, y: 20, width: 4, height: 3 },
+];
+
 /// A machine's input buffer holds this many cycles' worth of input.
 pub const INPUT_BUFFER_CYCLES: f64 = 2.0;
 
@@ -559,6 +615,10 @@ pub enum UpgradeEffect {
     },
     /// lets trashes take bugs ("won't fix")
     TrashBugs,
+    /// sells a part of the campus (AREAS): not offered on an open map
+    Area {
+        area: &'static str,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
@@ -806,7 +866,18 @@ pub const UPGRADES: &[UpgradeDef] = &[
             factor: 2.0,
         },
     },
+    // The campus: each round offers more room (Design doc, "Phase 3").
+    sells("office-hall", "Office hall", "The building next door: three times the Garage, through a wide gate.", 1, 50_000.0),
+    sells("second-floor", "Second floor", "A whole floor above the office hall.", 2, 250_000.0),
+    sells("annex", "Annex", "The building across the street, joined to the second floor by a bridge.", 3, 700_000.0),
+    sells("data-center", "Data center", "A cooled building across the yard, made for servers.", 4, 1_500_000.0),
+    sells("campus-yard", "Campus yard", "The ground between the buildings. Nothing left to buy after this.", 5, 4_000_000.0),
 ];
+
+/// An upgrade that sells the area of the same id.
+const fn sells(id: &'static str, name: &'static str, summary: &'static str, requires_milestone: u32, price: f64) -> UpgradeDef {
+    UpgradeDef { id, name, summary, requires_milestone, price, effect: UpgradeEffect::Area { area: id } }
+}
 
 pub fn upgrade_def(id: &str) -> Option<&'static UpgradeDef> {
     UPGRADES.iter().find(|u| u.id == id)

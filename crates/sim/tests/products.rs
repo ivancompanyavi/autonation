@@ -23,6 +23,7 @@ fn campaign() -> Sim {
         CreateOptions {
             tutorial: false,
             campaign: true,
+            campus: false,
         },
     );
     sim.state_mut().company.cash = 1e9;
@@ -200,7 +201,7 @@ fn an_ai_lab_needs_compute() {
     assert_eq!(sim.state().stats.products_of(ItemKind::Feature), 0, "every feature goes through the lab");
     // cut its compute line
     sim.queue(ActionKind::Remove {
-        x: 17,
+        x: 31,
         y: 8,
         layer: Some(autonation_sim::types::RemoveLayer::ComputeLine),
     });
@@ -401,6 +402,7 @@ fn playthrough() {
         CreateOptions {
             tutorial: false,
             campaign: true,
+            campus: false,
         },
     );
     // Garage: people make features

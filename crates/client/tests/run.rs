@@ -167,15 +167,15 @@ fn the_whole_price_shows_and_is_paid_or_nothing_is_laid() {
     let each = price_of(BELT, 0);
     g.sim.state_mut().company.cash = each * 4.0;
     command(&mut g, Command::Hold(BELT));
-    look_at(&mut g, (30, 30));
+    look_at(&mut g, (10, 5));
     click(&mut g);
-    look_at(&mut g, (34, 30));
+    look_at(&mut g, (14, 5));
     let h = hud(&mut g, false);
     assert!(h.target.starts_with("Can't lay this belt. Not enough cash"), "{}", h.target);
     assert_eq!(h.target_tone, Tone::Bad);
     click(&mut g);
     assert_eq!(belts(&g.sim), 0);
-    look_at(&mut g, (33, 30));
+    look_at(&mut g, (13, 5));
     let total = autonation_sim::cash::money(each * 4.0);
     assert_eq!(hud(&mut g, false).target, format!("Lay 4 belts for {total}"));
     click(&mut g);
@@ -203,18 +203,18 @@ fn from_a_building_to_a_building_it_joins_their_ports() {
 #[test]
 fn it_goes_round_what_stands_there_and_says_when_there_is_no_way() {
     let mut sim = sandbox();
-    for y in 28..=32 {
+    for y in 8..=12 {
         put(&mut sim, MachineType::Trash, 32, y, E);
     }
-    let run = planned(&mut sim, BELT, (30, 30), (34, 30), E);
+    let run = planned(&mut sim, BELT, (30, 10), (34, 10), E);
     assert_eq!(run.problem, None);
     assert_eq!(run.pieces.len(), 11, "three cells up or down and back");
     assert!(run.pieces.iter().all(|p| sim.entity_at(p.0.0, p.0.1, Layer::Building).is_none()));
     // walled in
-    for (x, y) in [(39, 40), (41, 40), (40, 39), (40, 41)] {
+    for (x, y) in [(39, 10), (41, 10), (40, 9), (40, 11)] {
         put(&mut sim, MachineType::Trash, x, y, E);
     }
-    assert_eq!(planned(&mut sim, BELT, (40, 40), (45, 40), E).problem.as_deref(), Some("No free way through"));
+    assert_eq!(planned(&mut sim, BELT, (40, 10), (45, 10), E).problem.as_deref(), Some("No free way through"));
 }
 
 #[test]
@@ -289,9 +289,9 @@ fn a_line_passes_under_buildings_and_reuses_what_is_there() {
 #[test]
 fn a_line_from_a_generator_powers_a_server() {
     let mut sim = sandbox();
-    put(&mut sim, MachineType::Generator, 30, 30, E);
-    let server = put(&mut sim, MachineType::Server, 38, 36, E);
-    let run = planned(&mut sim, POWER, (31, 31), (38, 36), E);
+    put(&mut sim, MachineType::Generator, 30, 10, E);
+    let server = put(&mut sim, MachineType::Server, 38, 16, E);
+    let run = planned(&mut sim, POWER, (31, 11), (38, 16), E);
     assert_eq!((run.problem, run.from, run.into), (None, Some("Generator"), Some("Server")));
     for ((x, y), _) in run.pieces {
         put(&mut sim, POWER, x, y, N);
