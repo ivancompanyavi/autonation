@@ -1,0 +1,48 @@
+# A restless player plays every scenario in the desktop game for several minutes (crates/game3d/tools/soak.sh).
+# It takes too long for every pull request (those play the scenarios without the engine, in the client tests), so
+# it runs every night, before a release, and by hand from the Actions tab.
+name: Soak test
+on:
+  schedule:
+    - cron: '20 7 * * *'
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: How long to play each scenario
+        default: '240'
+permissions:
+  contents: read
+jobs:
+  soak:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        scenarios: [tutorial sandbox garage seed, sample junctions products, company halls after-ipo]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # the same build as the native pictures in game3d.yml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: native
+          save-if: false
+      - name: Install what Bevy links to, a virtual screen and software Vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libasound2-dev libudev-dev xvfb mesa-vulkan-drivers
+      - run: cargo build -p autonation-3d
+      # another game each night
+      - run: crates/game3d/tools/soak.sh ${{ matrix.scenarios }}
+        env:
+          BIN: target/debug/autonation-3d
+          SECONDS_EACH: ${{ inputs.seconds || '240' }}
+          SEED: ${{ github.run_number }}
+          LOGS: soak-logs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: soak-logs-${{ strategy.job-index }}
+          path: soak-logs

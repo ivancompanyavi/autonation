@@ -13,6 +13,7 @@ use crate::keys::{Bind, CLEAR, ESCAPE, Key, Meant};
 use crate::saves::{self, AUTOSAVE_SECONDS, Found, Head, NAME_LENGTH, Place, Storage, ago};
 use crate::settings::{Dial, Reading, Tab};
 use crate::sound::Cue;
+use crate::version;
 
 /// The name over the title screen, and what it is about.
 pub const TITLE: &str = "Autonation";
@@ -371,7 +372,7 @@ pub fn screen(g: &mut Game) -> Option<Screen> {
             };
             s.blocks = home_page(g, &m);
             if m.home == Home::Title {
-                s.footnote = "No agents were harmed. Several were promoted.".into();
+                s.footnote = format!("No agents were harmed. Several were promoted.\nVersion {}", version());
             }
         }
         Page::New => {

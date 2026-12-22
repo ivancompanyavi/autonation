@@ -2,11 +2,20 @@
 //! `autonation_client::Game` and draws what it reports. No game rule, number or wording lives
 //! here, so a Bevy upgrade only touches this crate.
 
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod audio;
+#[cfg(not(target_arch = "wasm32"))]
+mod crash;
+#[cfg(not(target_arch = "wasm32"))]
+mod files;
 mod gauge;
 mod display;
 mod hud;
+#[cfg(not(target_arch = "wasm32"))]
+mod icon;
 mod input;
+mod loading;
 mod look;
 mod menus;
 mod motion;
@@ -15,6 +24,8 @@ mod panels;
 mod room;
 #[cfg(not(target_arch = "wasm32"))]
 mod shot;
+#[cfg(not(target_arch = "wasm32"))]
+mod soak;
 mod still;
 mod theme;
 mod touch;
@@ -32,26 +43,35 @@ pub struct GameRes(pub Game);
 #[derive(Resource)]
 pub struct ParamsRes(pub Params);
 
-/// Room for loading models: while one waits for its textures the engine starts the next on top of it, so
-/// with every model of the campus asked for at once the usual 2 MB per thread overflow.
+/// Threads for getting ready, made before the engine makes its own.
 #[cfg(not(target_arch = "wasm32"))]
-fn deep_loading_threads() {
-    let threads = (bevy::tasks::available_parallelism() / 4).clamp(1, 4);
-    bevy::tasks::IoTaskPool::get_or_init(|| {
-        bevy::tasks::TaskPoolBuilder::new().num_threads(threads).stack_size(32 << 20).thread_name("IO Task Pool".into()).build()
-    });
+fn loading_threads() {
+    let cores = bevy::tasks::available_parallelism();
+    let pool = |threads: usize, name: &str| bevy::tasks::TaskPoolBuilder::new().num_threads(threads).thread_name(name.into());
+    // Room for loading models: while one waits for its textures the engine starts the next on top of it, so
+    // with every model of the campus asked for at once the usual 2 MB per thread overflow.
+    bevy::tasks::IoTaskPool::get_or_init(|| pool((cores / 4).clamp(1, 4), "IO Task Pool").stack_size(32 << 20).build());
+    // Shaders are most of what the game waits for at the start, and the engine gives them a quarter of the
+    // processor. Once it plays there is little for these threads to do, so they can be as many as there are cores.
+    bevy::tasks::AsyncComputeTaskPool::get_or_init(|| pool(cores.clamp(1, 12), "Async Compute Task Pool").build());
 }
 
-fn main() {
+fn main() -> AppExit {
     #[cfg(not(target_arch = "wasm32"))]
-    deep_loading_threads();
+    {
+        crash::watch();
+        loading_threads();
+    }
     let params = Params::read(lookup);
     let mut game = capture::start(&params);
     game.desktop = cfg!(not(target_arch = "wasm32"));
     let mut app = App::new();
     let plugins = DefaultPlugins.build();
     #[cfg(not(target_arch = "wasm32"))]
-    let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: shot::wanted() || gauge::measuring(), ..default() });
+    let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: shot::wanted() || gauge::measuring(), ..default() }).set(bevy::log::LogPlugin {
+        custom_layer: crash::log_layer,
+        ..default()
+    });
     app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Autonation".into(),
@@ -82,13 +102,17 @@ fn main() {
             touch::TouchPlugin,
             audio::AudioPlugin,
             gauge::GaugePlugin,
+            loading::LoadingPlugin,
         ))
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))
         .configure_sets(Update, world::DrawSet.after(input::FrameSet));
     #[cfg(not(target_arch = "wasm32"))]
-    app.add_plugins(shot::ShotPlugin);
-    app.run();
+    app.add_plugins((shot::ShotPlugin, soak::SoakPlugin, crash::CrashPlugin, icon::IconPlugin));
+    let exit = app.run();
+    #[cfg(not(target_arch = "wasm32"))]
+    crash::check(&exit);
+    exit
 }
 
 /// `size=1920x1080`, or a window that fits most screens. On the web it starts at the size of the page:
@@ -187,7 +211,14 @@ pub fn settle(default: u32) -> u32 {
 pub fn signal_ready(view: &str) {
     #[cfg(target_arch = "wasm32")]
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-        doc.set_title(&format!("ready:{view}"));
+        // the tab of somebody who plays keeps its name
+        if view == "play" {
+            if let Some(page) = doc.document_element() {
+                let _ = page.set_attribute("data-ready", view);
+            }
+        } else {
+            doc.set_title(&format!("ready:{view}"));
+        }
     }
     #[cfg(not(target_arch = "wasm32"))]
     info!("ready:{view}");

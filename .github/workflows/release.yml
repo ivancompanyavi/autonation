@@ -1,0 +1,48 @@
+# Publishes a version of the game: Ivan, and nobody else, starts it by pushing a tag such as v0.1.0
+# (the version in Cargo.toml). It packages that commit for Windows and Linux, lets the soak test play it, and puts
+# both downloads on the repository's Releases page. Nothing is published without a tag.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: The tag must be the game's version, on main
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then echo "::error::Cargo.toml says $version, the tag says $GITHUB_REF_NAME"; exit 1; fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::this commit is not on main"; exit 1; }
+  package:
+    needs: check
+    uses: ./.github/workflows/package.yml
+  soak:
+    needs: check
+    uses: ./.github/workflows/soak.yml
+  publish:
+    needs: [package, soak]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: autonation-windows
+          path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: autonation-linux
+          path: linux
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          game=$(ls windows)
+          (cd windows && zip -qr "../$game.zip" "$game")
+          gh release create "$GITHUB_REF_NAME" "$game.zip" linux/*.tar.gz --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Autonation ${GITHUB_REF_NAME#v}"

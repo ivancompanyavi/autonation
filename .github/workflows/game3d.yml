@@ -2,13 +2,13 @@ name: 3D game
 on:
   push:
     branches: [main]
-    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml']
+    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml', '.github/workflows/package.yml']
   pull_request:
-    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml']
+    paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml', '.github/workflows/package.yml']
 # A PR waits for the slowest job here, so each one is kept to a few minutes: pictures are split over
 # machines and drawn with fewer frames, and test builds skip the final optimisation (LTO), which takes
-# longer than everything else together. What players get is built with it: the Windows game by
-# `windows-build` below, on main only, and the web game by pages.yml.
+# longer than everything else together. What players get is built with it: the desktop game by
+# `package` below, on main only, and the web game by pages.yml.
 # Test builds run on main too, because a PR can only start from caches that main has saved.
 concurrency:
   # a new push to a PR makes the checks of the push before it pointless
@@ -63,7 +63,7 @@ jobs:
           npm install -g playwright@1
           npx playwright install --with-deps chromium
       - name: Take screenshots
-        run: SETTLE=6 NODE_PATH=$(npm root -g) node crates/game3d/tools/capture.mjs crates/game3d/dist captures ${{ matrix.view }}
+        run: SETTLE=6 NODE_PATH=$(npm root -g) node crates/game3d/tools/capture.mjs crates/game3d/dist captures ${{ matrix.view }} ${{ matrix.view == 'line' && 'play' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -112,22 +112,7 @@ jobs:
         with:
           key: windows
       - run: cargo build -p autonation-3d --release
-  # The game to download and play.
-  windows-build:
+  # The game to download and play, for Windows and Linux.
+  package:
     if: github.event_name == 'push'
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: windows
-      - run: cargo build -p autonation-3d --release
-      - name: Put the models next to the game
-        run: Copy-Item -Recurse crates/game3d/assets target/release/assets
-      - uses: actions/upload-artifact@v4
-        with:
-          name: autonation-3d-windows
-          path: |
-            target/release/autonation-3d.exe
-            target/release/assets
+    uses: ./.github/workflows/package.yml

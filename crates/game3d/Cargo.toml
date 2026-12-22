@@ -16,5 +16,16 @@ autonation-sim = { path = "../sim" }
 bevy = { version = "=0.20.1", default-features = false, features = ["3d", "ui", "jpeg", "png", "audio"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-web-sys = { version = "0.3", features = ["Window", "Location", "Document", "UrlSearchParams", "Storage"] }
+web-sys = { version = "0.3", features = ["Window", "Location", "Document", "Element", "UrlSearchParams", "Storage"] }
 js-sys = "0.3"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the window's icon: Bevy has no setting for it. The version Bevy uses.
+winit = { version = "0.30", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+# the shader compiler for DirectX: the one that comes with Windows is old and slow
+bevy = { version = "=0.20.1", default-features = false, features = ["statically-linked-dxc"] }
+
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1.34"

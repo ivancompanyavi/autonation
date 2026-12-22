@@ -17,7 +17,7 @@ pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<UiCommands>().init_resource::<Store>().add_systems(Startup, take_up_settings).add_systems(Update, run_frame.in_set(FrameSet)).add_systems(Last, save_on_the_way_out);
+        app.init_resource::<UiCommands>().init_resource::<Store>().add_systems(Startup, take_up_settings).add_systems(Update, run_frame.in_set(FrameSet).run_if(crate::loading::over)).add_systems(Last, save_on_the_way_out);
     }
 }
 
@@ -28,7 +28,7 @@ pub struct FrameSet;
 #[derive(Resource, Default)]
 pub struct UiCommands(pub Vec<Command>);
 
-/// Saves: the browser's local storage on the web, a file next to the game natively.
+/// Saves: the browser's local storage on the web, a file in the player's folder (`files`) natively.
 #[derive(Resource, Default)]
 pub struct Store;
 
@@ -66,17 +66,20 @@ fn write_key(key: &str, json: &str) -> bool {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn read_key(key: &str) -> Option<String> {
-    std::fs::read_to_string(format!("{key}.json")).ok()
+    let name = format!("{key}.json");
+    // it used to be kept in the folder the game was started from
+    std::fs::read_to_string(crate::files::folder().join(&name)).or_else(|_| std::fs::read_to_string(name)).ok()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn write_key(key: &str, json: &str) -> bool {
-    std::fs::write(format!("{key}.json"), json).is_ok()
+    crate::files::write_whole(&crate::files::folder().join(format!("{key}.json")), json).is_ok()
 }
 
 /// Pictures are taken with the settings the game comes with.
 fn take_up_settings(mut game: ResMut<GameRes>, params: Res<ParamsRes>, store: Res<Store>) {
-    if params.0.capture.is_none() {
+    // pictures and soak tests always play with the settings the game comes with
+    if params.0.capture.is_none() && crate::lookup("soak").is_none() {
         game.0.load_settings(&*store);
     }
 }
@@ -118,8 +121,17 @@ fn run_frame(
     mut store: ResMut<Store>,
     mut game: ResMut<GameRes>,
     mut exit: MessageWriter<AppExit>,
+    #[cfg(not(target_arch = "wasm32"))] soak: Option<ResMut<crate::soak::Soaking>>,
 ) {
     let g: &mut Game = &mut game.0;
+    // a soak test plays by itself
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(mut soak) = soak {
+        let shown = autonation_client::hud::hud(g, false);
+        let input = soak.player.play(g, &shown, time.delta_secs());
+        g.frame(&input, &mut *store);
+        return;
+    }
     let mut commands: Vec<Command> = ui.0.drain(..).collect();
     let recording = params.0.recording();
     // which key does what is the client's business

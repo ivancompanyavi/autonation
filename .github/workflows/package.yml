@@ -1,0 +1,84 @@
+# The game to download and play: one folder each for Windows and Linux, with everything in it.
+# Called by game3d.yml on every push to main and by release.yml; the artifacts are `autonation-windows`
+# and `autonation-linux`.
+name: Package
+on:
+  workflow_call:
+  workflow_dispatch:
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: windows
+            os: windows-latest
+          # an older Ubuntu, so that the game also starts on systems that aren't the newest
+          - system: linux
+            os: ubuntu-22.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      # shown with the version (crates/client/src/version.rs)
+      AUTONATION_BUILD: ${{ github.sha }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: package-${{ matrix.system }}
+      - name: Install what Bevy links to
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libasound2-dev libudev-dev
+      - run: cargo build -p autonation-3d --release
+      - name: Put it together
+        run: echo "GAME=$(crates/game3d/tools/package.sh dist)" >> "$GITHUB_ENV"
+      - name: Start it (Windows, where these machines have no graphics card to draw with)
+        if: matrix.system == 'windows'
+        timeout-minutes: 5
+        run: |
+          if "$GAME/Autonation.exe" --crash=test --size=640x360; then echo "::error::it should have crashed"; exit 1; fi
+          cat "$APPDATA"/Autonation/crashes/*.txt
+      # an artifact doesn't keep what may be run, a tar file does
+      - name: Pack for Linux
+        if: matrix.system == 'linux'
+        run: tar -C dist -czf "$GAME.tar.gz" "$(basename "$GAME")" && rm -r "$GAME"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: autonation-${{ matrix.system }}
+          path: dist
+  # As a player starts it: on another system than it was built on, unpacked anywhere, from another folder. It must
+  # find its assets, draw, and leave a report when it crashes.
+  start-on-linux:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: autonation-linux
+      - name: Install a virtual screen and software Vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-x11-0 xvfb mesa-vulkan-drivers
+      - name: Start it
+        run: |
+          mkdir game && tar -C game --strip-components=1 -xzf Autonation-*-linux.tar.gz
+          game=$PWD/game/autonation
+          mkdir elsewhere && cd elsewhere
+          export XDG_DATA_HOME=$PWD/player
+          screen() { xvfb-run -a -s "-screen 0 640x360x24" "$@"; }
+          screen "$game" --capture=garage-start --shot=packaged.png --settle=2 --size=320x180
+          test -s packaged.png
+          if screen "$game" --crash=test --size=320x180; then echo "::error::it should have crashed"; exit 1; fi
+          grep -q 'crashed on purpose' player/autonation/crashes/*.txt
+          cat player/autonation/crashes/*.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packaged-picture
+          path: elsewhere/packaged.png

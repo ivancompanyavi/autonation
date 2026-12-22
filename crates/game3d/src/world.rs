@@ -72,6 +72,11 @@ impl Models {
         self.0[file].clone()
     }
 
+    /// How many of the models are as `like` asks, and how many there are.
+    pub fn count(&self, like: impl Fn(bevy::asset::UntypedAssetId) -> bool) -> (usize, usize) {
+        (self.0.values().filter(|h| like(h.id().untyped())).count(), self.0.len())
+    }
+
     /// Every model and its textures has loaded (screenshots wait for this).
     pub fn ready(&self, server: &AssetServer) -> bool {
         self.0.values().all(|h| server.is_loaded_with_dependencies(h))

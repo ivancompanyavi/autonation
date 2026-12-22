@@ -16,6 +16,8 @@ const ALL = [
   { name: 'line', query: 'capture=line', title: 'On foot: the Series A line from its south end' },
   { name: 'campus-yard', query: 'capture=campus-yard', title: 'The yard and the town around it' },
   { name: 'map', query: 'capture=map', title: 'The whole factory from above' },
+  // not a viewpoint: the game as a visitor opens it, through the loading screen to its title
+  { name: 'play', query: '', title: 'The title screen' },
 ];
 const unknown = only.filter((n) => !ALL.some((v) => v.name === n));
 if (unknown.length) throw new Error(`no such view: ${unknown.join(', ')}`);
@@ -46,7 +48,7 @@ for (const v of VIEWS) {
   const started = Date.now();
   await page.goto(`http://localhost:${port}/index.html?${v.query}${settle}`);
   try {
-    await page.waitForFunction((n) => document.title === `ready:${n}`, v.name, { timeout: 240_000, polling: 500 });
+    await page.waitForFunction((n) => document.title === `ready:${n}` || document.documentElement.dataset.ready === n, v.name, { timeout: 240_000, polling: 500 });
   } catch (e) {
     console.error(`${v.name}: never became ready`, errors.slice(0, 5));
     await page.screenshot({ timeout: 120_000, path: join(out, `${v.name}-failed.png`) });

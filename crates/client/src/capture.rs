@@ -55,7 +55,7 @@ impl Params {
         let start = Start::from_name(&scenario, seed).unwrap_or(Start::Tutorial(seed));
         let warmup = get("ticks").and_then(|s| s.parse().ok()).unwrap_or(if capture.is_some() { 2400 } else { 0 });
         let ui = get("ui").filter(|_| capture.is_some());
-        let title = ["scenario", "capture", "ticks", "seed"].iter().all(|k| get(k).is_none());
+        let title = ["scenario", "capture", "ticks", "seed", "soak"].iter().all(|k| get(k).is_none());
         Params { start, warmup, capture, ui, title }
     }
 
