@@ -91,6 +91,9 @@ fn spawn_lamps(mut commands: Commands) {
             },
             Transform::from_translation(l.pos).looking_to(Vec3::NEG_Y, Vec3::Z),
             Visibility::Hidden,
+            // The shadows of the sun and of every lamp in view share one picture, over 600 MB of it. If lamps
+            // came and went as the player looks around, the engine would make a new one each time.
+            bevy::camera::visibility::NoFrustumCulling,
             LampLight(i),
         ));
     }
