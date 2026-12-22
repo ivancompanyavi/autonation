@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::grid::js_round;
 use crate::types::{EntityType, ItemKind, LineType, MachineType, StallReason};
 
+mod objectives;
+pub use objectives::*;
+
 pub const TICKS_PER_SECOND: u32 = 20;
 pub const TICKS_PER_MINUTE: u32 = TICKS_PER_SECOND * 60;
 

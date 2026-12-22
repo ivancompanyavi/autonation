@@ -1,0 +1,148 @@
+//! How far the player is with what there is to do in the current round (the OBJECTIVES table in config).
+//! Everything is read off the state and nothing is saved: an objective is done when the factory says so.
+
+use crate::areas::{area, area_at};
+use crate::cash::{charges, price_of, research_price};
+use crate::config::{MILESTONES, OBJECTIVES, ObjectiveGoal, RESEARCH, STARTING_ROUND, Unit, building, upgrade_def};
+use crate::types::{ItemKind, LineType, MachineEntity, MachineType};
+use crate::upgrades::{next_pitch, owns_upgrade, pitch_product};
+use crate::world::World;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ObjectiveView {
+    pub goal: ObjectiveGoal,
+    pub text: String,
+    pub how: String,
+    pub done: bool,
+    /// onboarding has opened what it needs
+    pub open: bool,
+    /// how many of how many, where it counts something
+    pub count: Option<(u64, u64)>,
+    /// $ it takes, in a game that charges
+    pub price: Option<f64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ObjectivesView {
+    /// the round being played
+    pub round: &'static str,
+    /// in an order that works; the player may do them in any other
+    pub all: Vec<ObjectiveView>,
+}
+
+impl ObjectivesView {
+    /// The one to do now: the first that is not done.
+    pub fn current(&self) -> Option<&ObjectiveView> {
+        self.all.iter().find(|o| !o.done).filter(|o| o.open)
+    }
+
+    pub fn done(&self) -> usize {
+        self.all.iter().filter(|o| o.done).count()
+    }
+}
+
+/// What there is to do in the round being played, or None in a sandbox.
+pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
+    if !w.state.campaign || !w.state.campus {
+        return None;
+    }
+    let closed = w.state.milestones_reached.len();
+    let round = MILESTONES.iter().rev().find(|m| w.state.milestone_reached(m.index)).map_or(STARTING_ROUND, |m| m.round);
+    let step = if w.state.tutorial.done { usize::MAX } else { w.state.tutorial.step };
+    let mut all: Vec<ObjectiveView> = Vec::new();
+    for def in OBJECTIVES.iter().filter(|o| o.round == closed) {
+        all.push(view(w, def.goal, def.text.into(), def.how.into(), def.step <= step));
+    }
+    // Once the round's product sells, the factory works, whichever way the player built it. (Features sell from
+    // the start, so in the Garage each step counts.)
+    let sells = next_pitch(&w.state).and_then(|m| pitch_product(&w.state, m)).is_some_and(|p| p.shipped > 0);
+    if closed > 0 && sells {
+        all.iter_mut().filter(|o| is_building(o.goal)).for_each(|o| (o.done, o.price) = (true, None));
+    }
+    // There is no last model: one training run and one score at a time.
+    if closed == MILESTONES.len() && all.iter().all(|o| o.done) {
+        let newest = w.newest_model();
+        if let Some(r) = RESEARCH.iter().find(|r| r.unlocks_model == newest) {
+            let how = "Run it in a coder agent or a swarm that has everything it needs. Its quirk has a building that makes up for it.";
+            all.push(view(w, ObjectiveGoal::Score { model: r.unlocks_model }, format!("Put model {newest} on the benchmark"), how.into(), true));
+        }
+        if let Some(r) = RESEARCH.iter().find(|r| r.after == Some(newest.as_str())) {
+            let how = "Smarter than the smartest ever. It needs more power and compute than the last one.";
+            all.push(view(w, ObjectiveGoal::Train { model: r.unlocks_model }, format!("Train model {}", r.unlocks_model), how.into(), true));
+        }
+    }
+    Some(ObjectivesView { round, all })
+}
+
+/// It asks for a part of the factory, not for something to buy or to sell.
+fn is_building(goal: ObjectiveGoal) -> bool {
+    use ObjectiveGoal as G;
+    matches!(goal, G::Stand { .. } | G::StandIn { .. } | G::Feed { .. } | G::Power { .. } | G::Compute { .. } | G::Make { .. })
+}
+
+fn view(w: &mut World, goal: ObjectiveGoal, text: String, how: String, open: bool) -> ObjectiveView {
+    let done = met(w, goal);
+    ObjectiveView { goal, text, how, done, open, count: count(w, goal), price: price(w, goal).filter(|_| !done) }
+}
+
+fn price(w: &World, goal: ObjectiveGoal) -> Option<f64> {
+    if !charges(&w.state) {
+        return None;
+    }
+    match goal {
+        ObjectiveGoal::Own { upgrade } => upgrade_def(upgrade).map(|u| u.price),
+        ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } => Some(price_of(building.into(), 0)),
+        ObjectiveGoal::Train { model } => RESEARCH.iter().find(|r| r.unlocks_model == model).map(|r| research_price(r.id)),
+        ObjectiveGoal::Pitch => next_pitch(&w.state).map(|m| m.price),
+        _ => None,
+    }
+}
+
+fn count(w: &World, goal: ObjectiveGoal) -> Option<(u64, u64)> {
+    match goal {
+        ObjectiveGoal::Ship => next_pitch(&w.state).and_then(|m| pitch_product(&w.state, m)).map(|p| (p.shipped, p.count)),
+        ObjectiveGoal::Stand { building, count } if count > 1 => Some(((standing(w, building).count()).min(count) as u64, count as u64)),
+        ObjectiveGoal::Make { item, count } if count > 1 => Some((made(w, item).min(count), count)),
+        _ => None,
+    }
+}
+
+/// The buildings that count as `ty`: a GPU hall is a server.
+fn standing(w: &World, ty: MachineType) -> impl Iterator<Item = &MachineEntity> {
+    let counts = move |m: &&MachineEntity| m.ty == ty || building(m.ty).upgrades_as == Some(ty);
+    w.state.entities.values().filter_map(|e| e.as_machine()).filter(counts)
+}
+
+fn made(w: &World, item: ItemKind) -> u64 {
+    w.state.stats.produced.get(item.key()).copied().unwrap_or(0)
+}
+
+fn met(w: &mut World, goal: ObjectiveGoal) -> bool {
+    match goal {
+        ObjectiveGoal::Own { upgrade } => owns_upgrade(&w.state, upgrade),
+        ObjectiveGoal::Stand { building, count } => standing(w, building).count() >= count,
+        ObjectiveGoal::StandIn { building, area: id } => {
+            let Some(a) = area(id) else { return false };
+            standing(w, building).any(|m| area_at(m.x, m.y).is_some_and(|at| at.id == a.id))
+        }
+        ObjectiveGoal::Feed { item, to } => standing(w, to).any(|m| m.flow.as_ref().and_then(|f| f.inp.get(item.key())).is_some_and(|n| *n > 0)),
+        ObjectiveGoal::Power { building } => supplied(w, building, LineType::PowerLine, Unit::MW),
+        ObjectiveGoal::Compute { building } => supplied(w, building, LineType::ComputeLine, Unit::TokS),
+        ObjectiveGoal::Make { item, count } => made(w, item) >= count,
+        ObjectiveGoal::Train { model } => w.state.model_unlocked(model),
+        ObjectiveGoal::Score { model } => w.state.company.leaderboard.as_ref().is_some_and(|l| l.bests.iter().any(|b| b.model == model)),
+        ObjectiveGoal::Ship => next_pitch(&w.state).and_then(|m| pitch_product(&w.state, m)).is_none_or(|p| p.ready),
+        // closing the round brings the next round's list
+        ObjectiveGoal::Pitch => false,
+    }
+}
+
+/// Whether one of these is on a network that something supplies, whatever it is short of right now: running
+/// out of coal for a moment does not undo the work.
+fn supplied(w: &mut World, ty: MachineType, line: LineType, unit: Unit) -> bool {
+    let ids: Vec<u32> = standing(w, ty).map(|m| m.id).collect();
+    ids.into_iter().any(|id| {
+        let on = w.network_of(id, line).map(|n| n.machines).unwrap_or_default();
+        on.iter().any(|m| w.state.machine(*m).and_then(|m| building(m.ty).supplies).is_some_and(|s| s.unit == unit))
+    })
+}

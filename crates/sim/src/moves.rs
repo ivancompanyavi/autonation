@@ -430,6 +430,7 @@ pub fn lay_belt_path(w: &mut World, link: &BeltLink) -> i32 {
                 item: None,
                 progress: 0,
                 passed: None,
+                last_in: None,
             }),
         );
         w.invalidate();

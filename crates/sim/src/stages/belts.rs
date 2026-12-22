@@ -35,6 +35,23 @@ pub fn stage_belts(w: &mut World, layout: &Layout) {
     }
 }
 
+/// The belts that run into this one.
+fn feeders<'a>(w: &'a World, id: u32, layout: &'a Layout) -> impl Iterator<Item = u32> + 'a {
+    let to = w.state.belt(id).unwrap();
+    let (x, y, dir) = (to.x, to.y, to.dir);
+    (0..4u8).filter(move |&d| d != dir).filter_map(move |side| {
+        let (fx, fy) = (x + DX[side as usize], y + DY[side as usize]);
+        let from = if w.in_bounds(fx, fy) { layout.building[w.cell(fx, fy)] } else { 0 };
+        w.state.belt(from).filter(|b| b.dir == opposite(side)).map(|_| from)
+    })
+}
+
+/// It has an item that is ready to move on.
+fn at_its_end(w: &World, id: u32) -> bool {
+    let b = w.state.belt(id).unwrap();
+    b.item.is_some() && b.progress >= BELT_TIERS[b.tier].ticks_per_cell.unwrap()
+}
+
 pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashSet<u32>) {
     if !visited.insert(id) {
         return;
@@ -63,6 +80,12 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
             if w.state.belt(tid).unwrap().item.is_some() {
                 return;
             }
+            // Where belts meet they take turns, as in a merger: whoever was let in last waits for the others.
+            let others: Vec<u32> = feeders(w, tid, layout).filter(|&o| o != id).collect();
+            if w.state.belt(tid).unwrap().last_in == Some(bdir) && others.iter().any(|&o| at_its_end(w, o)) {
+                return;
+            }
+            w.state.belt_mut(tid).unwrap().last_in = (!others.is_empty()).then_some(bdir);
             let b = w.state.belt_mut(id).unwrap();
             let item = b.item.take();
             b.progress = 0;

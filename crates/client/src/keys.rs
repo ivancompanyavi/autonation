@@ -123,6 +123,7 @@ binds! {
         TurnRight "Turn right" "KeyE" OnMap,
     "Game":
         Research "Research" "Tab" Always,
+        GotIt "Got it: put a card away" "KeyG" Always,
         Pause "Pause time" "KeyP" Always,
         Slower "Slower" "Minus" Always,
         Faster "Faster" "Equal" Always,
@@ -177,6 +178,7 @@ impl Bind {
             Bind::Map => Command::ToggleView,
             Bind::Storey => Command::OtherStorey,
             Bind::Research => Command::ToggleResearch,
+            Bind::GotIt => Command::GotIt,
             Bind::Pause => Command::Pause,
             Bind::Slower => Command::Slower,
             Bind::Faster => Command::Faster,

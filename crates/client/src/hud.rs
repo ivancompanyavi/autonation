@@ -7,14 +7,15 @@ use autonation_sim::cash::money;
 use autonation_sim::config::{BELT_TIERS, MAIN_MODELS, building, research as research_def};
 use autonation_sim::entities::{entity_name, item_words};
 use autonation_sim::inspect::{
-    IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round,
-    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_status, products_view, rate, research_view, tutorial_view, workforce,
+    IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, UpgradeStatus, cash_view, company_view, current_round,
+    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_status, products_view, rate, research_view, workforce,
 };
 use autonation_sim::upgrades::ProductProgress;
-use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType, SimEvent};
+use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType};
 
 use crate::build_menu::{BuildMenu, build_menu};
 use crate::campus_guide::{self, AreaLabel, storey_name};
+use crate::guidance::{self, Objectives};
 use crate::game::{Command, Game, Panel, View, is_run};
 use crate::icons::{Icon, Sign};
 use crate::keys::Bind;
@@ -191,17 +192,19 @@ pub struct Inspector {
     pub facts: Vec<(String, String)>,
 }
 
-/// A card with something to do or know: an onboarding step, a remark of the narrator or a tip.
+/// A card with something to know: a remark of the narrator, an explanation or a hint.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Note {
     pub title: String,
-    /// (this step, steps)
-    pub step: Option<(usize, usize)>,
-    /// what to do
+    pub icon: Option<Icon>,
+    /// what to know or do
     pub text: String,
     /// who says `says`, if the narrator speaks
     pub speaker: String,
     pub says: String,
+    pub keys: Vec<KeyHint>,
+    /// which card this is, for `Command::GotIt`
+    pub tip: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -236,6 +239,8 @@ pub struct Hud {
     pub target: String,
     pub target_tone: Tone,
     pub inspector: Option<Inspector>,
+    /// what there is to do in this round
+    pub objectives: Option<Objectives>,
     pub note: Option<Note>,
     /// recent events, newest last
     pub log: Vec<LogLine>,
@@ -343,7 +348,12 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     }
     hotbar(g, &mut h);
     target(g, &mut h);
-    h.note = note(g);
+    h.objectives = guidance::objectives(g);
+    h.note = guidance::card(g);
+    // a phone has no room for all three on its left side
+    if g.touch && h.inspector.is_some() && h.note.is_some() {
+        h.objectives = None;
+    }
     h.log = log(g, h.note.as_ref());
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
     h.frames = frames(g);
@@ -445,6 +455,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                     k(&["Esc"], "Menu"),
                     b(&[Bind::Save], "Save"),
                     b(&[Bind::Load], "Load"),
+                    b(&[Bind::GotIt], "Got it: put a card away"),
                     b(&[Bind::AllKeys], "Hide this list"),
                 ],
             },
@@ -708,26 +719,6 @@ fn dismantle_text(g: &mut Game) -> String {
         s += &format!("  |  {key}: the other thing on this cell");
     }
     s
-}
-
-/// The onboarding step, else what the narrator just said, else a word about the campus, else a tip.
-fn note(g: &mut Game) -> Option<Note> {
-    if let Some(t) = tutorial_view(g.sim.world()) {
-        return Some(Note {
-            title: "Onboarding".into(),
-            step: Some((t.step, t.total)),
-            text: t.objective.into(),
-            speaker: t.speaker.into(),
-            says: t.narration.into(),
-        });
-    }
-    if let Some((SimEvent { speaker: Some(who), text, .. }, _)) = &g.said {
-        return Some(Note { title: "Message".into(), speaker: who.clone(), says: text.clone(), ..Note::default() });
-    }
-    if let Some(n) = campus_guide::note(g) {
-        return Some(n);
-    }
-    active_tip(g.sim.world()).map(|tip| Note { title: "Tip".into(), text: tip.text.into(), ..Note::default() })
 }
 
 fn log(g: &Game, note: Option<&Note>) -> Vec<LogLine> {

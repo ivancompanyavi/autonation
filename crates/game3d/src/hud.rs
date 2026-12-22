@@ -4,19 +4,22 @@
 
 use autonation_client::frames::Screen;
 use autonation_client::campus_guide::AreaLabel;
+use autonation_client::guidance::{Mark, Objectives};
 use autonation_client::hud::{self, Goal, Hud, Inspector, KeyGroup, LogLine, Note, Slot, Stat, Tone, TopBar};
 use autonation_client::icons::{Icon, Sign};
 use autonation_client::menu::Page;
-use autonation_client::{Panel, View};
+use autonation_client::{Command, Panel, View};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
+use bevy::ui_widgets::{Activate, Button, observe};
 use bevy::window::{CursorGrabMode, CursorOptions};
 
+use crate::input::UiCommands;
 use crate::look::WEB;
 use crate::menus;
 use crate::panels;
-use crate::theme::{self, DIM, EDGE, FAINT, Face, LIGHT, ON_YELLOW, PANEL, RAISED, RED, Skin, TEAL, WELL, YELLOW, bar, card, card_node, column, row};
+use crate::theme::{self, DIM, EDGE, FAINT, Face, GREEN, LIGHT, ON_YELLOW, PANEL, RAISED, RED, Skin, TEAL, WELL, YELLOW, bar, card, card_node, column, row};
 use crate::touch::Pad;
 use crate::{GameRes, MainCamera, ParamsRes};
 
@@ -47,6 +50,7 @@ enum Part {
     Crosshair,
     Target,
     Inspector,
+    Objectives,
     Note,
     Log,
     Keys,
@@ -56,6 +60,10 @@ enum Part {
     ClickToPlay,
     Areas,
 }
+
+/// Holds the objectives and the note.
+#[derive(Component)]
+struct GuideColumn;
 
 /// The name of one area on the map, by its place in the list.
 #[derive(Component)]
@@ -91,7 +99,11 @@ fn spawn_hud(mut commands: Commands, params: Res<ParamsRes>) {
     commands.spawn((place(Node { width: percent(100), height: percent(100), ..default() }), Part::Areas));
     commands.spawn((centred(Node { top: percent(56), ..default() }), Part::Target));
     commands.spawn((place(Node { top: px(BELOW_TOP), left: px(MARGIN), width: px(330), ..default() }), Part::Inspector));
-    commands.spawn((place(Node { top: px(BELOW_TOP), right: px(MARGIN), width: px(350), ..default() }), Part::Note));
+    // what there is to do, and under it what there is to know
+    commands.spawn((place(Node { top: px(BELOW_TOP), right: px(MARGIN), width: px(350), ..column(10.0) }), GuideColumn)).with_children(|c| {
+        c.spawn((Node::default(), Part::Objectives));
+        c.spawn((Node::default(), Part::Note));
+    });
     commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), left: px(MARGIN), width: px(430), ..column(4.0) }), Part::Log));
     commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), right: px(MARGIN), ..default() }), Part::Keys));
     commands.spawn((centred(Node { top: px(BELOW_TOP), ..default() }), Part::Notice, OVER_MENUS));
@@ -226,38 +238,90 @@ fn draw_inspector(w: &mut ChildSpawnerCommands, skin: &Skin, i: &Inspector) {
     });
 }
 
-fn draw_note(w: &mut ChildSpawnerCommands, skin: &Skin, n: &Note) {
-    w.spawn((card_node(Node { width: percent(100), row_gap: px(8), ..default() }), card(if n.text.is_empty() { TEAL } else { YELLOW })))
-        .with_children(|c| {
-            c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|r| {
-                r.spawn(skin.label(&n.title, if n.text.is_empty() { TEAL } else { YELLOW }));
-                if let Some((step, steps)) = n.step {
-                    // a mark per step
-                    r.spawn(row(3.0)).with_children(|m| {
-                        for i in 1..=steps {
-                            let color = if i <= step { YELLOW } else { EDGE };
-                            m.spawn((Node { width: px(14), height: px(4), ..default() }, BackgroundColor(color)));
-                        }
-                    });
-                }
-            });
-            if !n.text.is_empty() {
-                c.spawn(skin.text(n.text.clone(), 17.0, Face::Strong, LIGHT));
-            }
-            if !n.says.is_empty() {
-                c.spawn((
-                    Node { padding: UiRect::all(px(10)), border_radius: BorderRadius::all(px(4)), ..column(5.0) },
-                    BackgroundColor(WELL),
-                ))
-                .with_children(|s| {
-                    s.spawn(row(7.0)).with_children(|r| {
-                        r.spawn(skin.icon(Icon::Sign(Sign::Speech), 16.0, TEAL));
-                        r.spawn(skin.text(n.speaker.clone(), 15.0, Face::Sign, TEAL));
-                    });
-                    s.spawn(skin.text(n.says.clone(), 14.0, Face::Body, DIM));
-                });
-            }
+fn draw_objectives(w: &mut ChildSpawnerCommands, skin: &Skin, o: &Objectives) {
+    w.spawn((card_node(Node { width: percent(100), row_gap: px(7), ..default() }), card(YELLOW))).with_children(|c| {
+        c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|r| {
+            r.spawn(skin.label(&o.round, YELLOW));
+            r.spawn(skin.text(format!("{} / {}", o.done, o.total), 14.0, Face::Sign, DIM));
         });
+        for l in &o.lines {
+            let now = l.mark == Mark::Now;
+            let (fill, edge, ink) = match l.mark {
+                Mark::Done => (GREEN, GREEN, FAINT),
+                Mark::Now => (Color::NONE, YELLOW, LIGHT),
+                Mark::Later => (Color::NONE, FAINT, DIM),
+            };
+            c.spawn(Node { align_items: AlignItems::Start, ..row(10.0) }).with_children(|r| {
+                r.spawn((
+                    Node {
+                        width: px(12),
+                        height: px(12),
+                        margin: UiRect::top(px(if now { 4 } else { 2 })),
+                        border: UiRect::all(px(2)),
+                        border_radius: BorderRadius::all(px(2)),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    BackgroundColor(fill),
+                    BorderColor::all(edge),
+                ));
+                r.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, ..column(5.0) }).with_children(|t| {
+                    t.spawn(skin.text(l.text.clone(), if now { 17.0 } else { 14.0 }, if now { Face::Strong } else { Face::Body }, ink));
+                    if !now {
+                        return;
+                    }
+                    if !o.how.is_empty() {
+                        t.spawn(skin.text(o.how.clone(), 14.0, Face::Body, DIM));
+                    }
+                    if let Some((amount, share)) = &o.progress {
+                        t.spawn(row(9.0)).with_children(|p| {
+                            p.spawn(Node { flex_grow: 1.0, ..column(0.0) }).with_children(|b| bar(b, *share, 6.0, YELLOW));
+                            p.spawn(skin.text(amount.clone(), 14.0, Face::Strong, LIGHT));
+                        });
+                    }
+                    for k in &o.keys {
+                        skin.hint(t, k);
+                    }
+                });
+            });
+        }
+    });
+}
+
+/// By touch, a tap on the card puts it away.
+fn draw_note(w: &mut ChildSpawnerCommands, skin: &Skin, n: &Note, touch: bool) {
+    let accent = if n.text.is_empty() { TEAL } else { YELLOW };
+    let mut note = w.spawn((card_node(Node { width: percent(100), row_gap: px(8), ..default() }), card(accent)));
+    if touch {
+        note.insert((Button, observe(|_: On<Activate>, mut ui: ResMut<UiCommands>| ui.0.push(Command::GotIt))));
+    }
+    note.with_children(|c| {
+        c.spawn(row(10.0)).with_children(|r| {
+            if let Some(icon) = n.icon {
+                r.spawn(skin.icon(icon, if matches!(icon, Icon::Sign(_)) { 24.0 } else { 44.0 }, YELLOW));
+            }
+            r.spawn(Node { flex_shrink: 1.0, ..default() }).with_child(skin.label(&n.title, accent));
+        });
+        if !n.text.is_empty() {
+            c.spawn(skin.text(n.text.clone(), 15.0, Face::Body, LIGHT));
+        }
+        if !n.says.is_empty() {
+            c.spawn((
+                Node { padding: UiRect::all(px(10)), border_radius: BorderRadius::all(px(4)), ..column(5.0) },
+                BackgroundColor(WELL),
+            ))
+            .with_children(|s| {
+                s.spawn(row(7.0)).with_children(|r| {
+                    r.spawn(skin.icon(Icon::Sign(Sign::Speech), 16.0, TEAL));
+                    r.spawn(skin.text(n.speaker.clone(), 15.0, Face::Sign, TEAL));
+                });
+                s.spawn(skin.text(n.says.clone(), 14.0, Face::Body, DIM));
+            });
+        }
+        if !n.keys.is_empty() {
+            c.spawn(Node { flex_wrap: FlexWrap::Wrap, row_gap: px(5), ..row(16.0) }).with_children(|k| n.keys.iter().for_each(|h| skin.hint(k, h)));
+        }
+    });
 }
 
 fn draw_frames(w: &mut ChildSpawnerCommands, skin: &Skin, (rate, rest): &(String, String)) {
@@ -429,6 +493,7 @@ fn update_hud(
     cursor: Single<&CursorOptions>,
     mut latest: ResMut<panels::Latest>,
     mut drawn: Local<bool>,
+    guide: Option<Single<&mut Node, (With<GuideColumn>, Without<Part>)>>,
 ) {
     let skin = &*skin;
     let h = hud::hud(&mut game.0, params.0.recording());
@@ -449,8 +514,11 @@ fn update_hud(
     if let Some(i) = h.inspector.as_ref().filter(|_| was.inspector != h.inspector) {
         parts.fill(Part::Inspector, |w| draw_inspector(w, skin, i));
     }
+    if let Some(o) = h.objectives.as_ref().filter(|_| was.objectives != h.objectives) {
+        parts.fill(Part::Objectives, |w| draw_objectives(w, skin, o));
+    }
     if let Some(n) = h.note.as_ref().filter(|_| was.note != h.note) {
-        parts.fill(Part::Note, |w| draw_note(w, skin, n));
+        parts.fill(Part::Note, |w| draw_note(w, skin, n, g.touch));
     }
     if was.log != h.log {
         parts.fill(Part::Log, |w| draw_log(w, skin, &h.log));
@@ -480,6 +548,7 @@ fn update_hud(
     parts.show(Part::Crosshair, h.crosshair);
     parts.show(Part::Target, !h.target.is_empty());
     parts.show(Part::Inspector, h.inspector.is_some());
+    parts.show(Part::Objectives, h.objectives.is_some() && !window);
     parts.show(Part::Note, h.note.is_some() && !window);
     // on a touch screen the buttons stand where the log would be
     parts.show(Part::Log, !g.touch && !window && !h.log.is_empty());
@@ -489,14 +558,22 @@ fn update_hud(
     parts.show(Part::Notice, h.notice.is_some());
     parts.show(Part::Frames, h.frames.is_some());
     parts.show(Part::ClickToPlay, !locked && g.view == View::Walk && !window && params.0.capture.is_none());
-    // On a touch screen the note moves to the bottom left, out of the buttons' way.
-    if g.touch {
-        for (_, p, _, mut node) in &mut parts.all {
-            if *p == Part::Note && node.top != Val::Auto {
-                (node.top, node.right) = (Val::Auto, Val::Auto);
-                (node.left, node.bottom) = (px(MARGIN), px(ABOVE_HOTBAR));
-            }
+    // a card that isn't there leaves its place to the other
+    for (_, p, _, mut node) in &mut parts.all {
+        let there = match p {
+            Part::Objectives => h.objectives.is_some(),
+            Part::Note => h.note.is_some(),
+            _ => continue,
+        };
+        let display = if there { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
         }
+    }
+    // On a touch screen they stand at the bottom left, out of the buttons' way.
+    if let Some(mut guide) = guide.filter(|n| g.touch && n.right != Val::Auto) {
+        (guide.top, guide.right) = (Val::Auto, Val::Auto);
+        (guide.left, guide.bottom) = (px(MARGIN), px(ABOVE_HOTBAR));
     }
     latest.0 = h;
 }

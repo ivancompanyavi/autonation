@@ -90,6 +90,8 @@ export interface BeltEntity extends Base {
   progress: number;
   /** cumulative items that left this belt cell (for throughput stats) */
   passed?: number;
+  /** where several belts run into this one: the way the last item came in (they take turns) */
+  lastIn?: Dir;
 }
 
 export interface LineEntity extends Base {

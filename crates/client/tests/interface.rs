@@ -127,8 +127,7 @@ fn onboarding_is_a_note_and_the_log_does_not_repeat_it() {
     run(&mut g, 0.25, vec![]);
     let h = hud(&mut g, false);
     let n = h.note.unwrap();
-    assert_eq!(n.step.map(|s| s.0), Some(1));
-    assert!(n.text.contains("university") && n.speaker == "onboarding.exe" && !n.says.is_empty());
+    assert!(n.speaker == "onboarding.exe" && !n.says.is_empty());
     assert!(h.log.iter().all(|l| l.text != n.says));
 }
 
@@ -139,7 +138,7 @@ fn a_remark_of_the_narrator_shows_for_a_while_then_stays_in_the_log() {
     run(&mut g, 0.05, vec![]);
     let h = hud(&mut g, false);
     let n = h.note.expect("it comments on skipping");
-    assert!(!n.speaker.is_empty() && !n.says.is_empty() && n.step.is_none());
+    assert!(!n.speaker.is_empty() && !n.says.is_empty());
     assert!(h.log.iter().all(|l| l.speaker.is_empty()));
     for _ in 0..80 {
         run(&mut g, 0.25, vec![Command::Pause]);
