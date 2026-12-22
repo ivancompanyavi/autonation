@@ -1,0 +1,213 @@
+//! A restless player for the soak tests: walks, jumps from place to place, builds, lays belts, takes things
+//! down, opens every window and presses whatever button is on screen, without a plan and without a pause.
+//! It plays through `Input` as a person does, except that it needn't walk: it jumps to the viewpoints of
+//! `capture` and opens the panel of a machine anywhere. The same seed does the same things in the same game.
+//!
+//! `tests/soak.rs` lets it loose headless; the desktop game does with `--soak=<seconds>`
+//! (`crates/game3d/tools/soak.sh`).
+
+use autonation_sim::EntityType;
+use glam::Vec2;
+
+use crate::build_menu::menu_order;
+use crate::capture::{VIEWPOINTS, apply_viewpoint};
+use crate::game::{Command, Game, Input, Panel, View};
+use crate::hud::{Button, Hud};
+
+/// The scenarios (`Start::from_name`) that a soak test plays: all of them.
+pub const SCENARIOS: [&str; 10] = ["tutorial", "sandbox", "sample", "garage", "seed", "products", "company", "halls", "after-ipo", "junctions"];
+
+pub struct Soak {
+    seed: u64,
+    doing: Doing,
+    /// seconds left of it
+    left: f32,
+    /// things done so far
+    pub deeds: usize,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Doing {
+    Walk { wish: Vec2, turn: Vec2, sprint: bool },
+    /// put down what is in hand: look at the floor, click
+    Build { clicked: bool },
+    /// hold the button and look around: lays a run of belts, or sweeps up what is in the way
+    Drag { turn: Vec2, begun: bool },
+    /// stand and watch
+    Rest,
+}
+
+/// Mouse movement (pixels a second) that turns the head at a brisk pace.
+const BRISK: f32 = 500.0;
+
+impl Soak {
+    pub fn new(seed: u64) -> Soak {
+        Soak { seed: seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1, doing: Doing::Rest, left: 0.0, deeds: 0 }
+    }
+
+    fn roll(&mut self) -> u64 {
+        self.seed ^= self.seed << 13;
+        self.seed ^= self.seed >> 7;
+        self.seed ^= self.seed << 17;
+        self.seed.wrapping_mul(0x2545_f491_4f6c_dd1d) >> 16
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.roll() % n.max(1) as u64) as usize
+    }
+
+    /// -1..1
+    fn swing(&mut self) -> f32 {
+        self.below(2001) as f32 / 1000.0 - 1.0
+    }
+
+    /// The next frame's input. `shown` is what is on screen now.
+    pub fn play(&mut self, g: &mut Game, shown: &Hud, dt: f32) -> Input {
+        let mut input = Input { dt, pointer_locked: g.view == View::Walk && g.panel.is_none(), ..Input::default() };
+        self.left -= dt;
+        if self.left <= 0.0 {
+            self.deeds += 1;
+            input.commands = self.decide(g, shown);
+        }
+        match &mut self.doing {
+            Doing::Walk { wish, turn, sprint } => {
+                input.wish = *wish;
+                input.mouse = *turn * dt;
+                input.sprint = *sprint;
+            }
+            Doing::Build { clicked } => {
+                input.primary_pressed = !*clicked;
+                input.primary_held = !*clicked;
+                *clicked = true;
+            }
+            Doing::Drag { turn, begun } => {
+                input.primary_pressed = !*begun;
+                input.primary_held = self.left > dt;
+                input.mouse = *turn * dt;
+                *begun = true;
+            }
+            Doing::Rest => {}
+        }
+        if self.roll() % 40 == 0 {
+            input.jump = true;
+        }
+        if g.view == View::Overhead {
+            input.turn = input.wish.x;
+            input.wheel = if self.roll() % 4 == 0 { self.swing().signum() } else { 0.0 };
+        }
+        input
+    }
+
+    /// What to do next, and the keys and buttons pressed on the way.
+    fn decide(&mut self, g: &mut Game, shown: &Hud) -> Vec<Command> {
+        self.doing = Doing::Rest;
+        self.left = 0.3;
+        // nobody watches a paused or slow game for long
+        if g.speed < 2 && self.below(3) == 0 {
+            return vec![Command::Faster];
+        }
+        // a window is open: press things in it, then close it
+        if g.panel.is_some() {
+            return match self.below(5) {
+                0 => vec![Command::Close],
+                1 => vec![Command::Slot(self.below(11))],
+                _ => self.press(shown).into_iter().collect(),
+            };
+        }
+        // the map is a detour
+        if g.view == View::Overhead {
+            self.doing = self.stroll();
+            self.left = 1.0;
+            return match self.below(4) {
+                0 => vec![Command::OtherStorey],
+                1 | 2 => vec![Command::ToggleView],
+                _ => Vec::new(),
+            };
+        }
+        match self.below(20) {
+            0..=5 => {
+                self.doing = self.stroll();
+                self.left = 1.0 + self.swing().abs() * 2.0;
+                Vec::new()
+            }
+            // somewhere else on the campus; a new company only has its Garage
+            6 if !g.sim.state().campaign => {
+                let view = g.view;
+                let place = VIEWPOINTS[self.below(VIEWPOINTS.len())];
+                if !place.starts_with("map") {
+                    apply_viewpoint(g, place);
+                    g.view = view;
+                }
+                Vec::new()
+            }
+            6..=10 => {
+                let all = menu_order();
+                let ty = all[self.below(all.len())];
+                g.player.pitch = -0.15 - self.swing().abs() * 0.5;
+                self.doing = if matches!(ty, EntityType::Machine(_)) { Doing::Build { clicked: false } } else { self.drag() };
+                self.left = if matches!(ty, EntityType::Machine(_)) { 0.3 } else { 1.0 };
+                let mut keys = vec![Command::Hold(ty)];
+                keys.extend(std::iter::repeat_n(Command::Rotate, self.below(4)));
+                keys
+            }
+            11 => {
+                g.player.pitch = -0.3;
+                self.doing = self.drag();
+                self.left = 1.0;
+                if g.dismantling { Vec::new() } else { vec![Command::ToggleDismantle] }
+            }
+            12 => vec![Command::Undo],
+            13 | 14 => {
+                let window = [Command::ToggleBuildMenu, Command::ToggleResearch, Command::Interact][self.below(3)].clone();
+                vec![Command::Slot(0), window]
+            }
+            // the panel of any machine, near or far
+            15 => {
+                let machines: Vec<u32> = g.sim.state().entities.values().filter_map(|e| e.as_machine().map(|m| m.id)).collect();
+                if !machines.is_empty() {
+                    g.panel = Some(Panel::Machine(machines[self.below(machines.len())]));
+                }
+                Vec::new()
+            }
+            16 => vec![Command::ToggleView],
+            // mostly saves: a load takes back what was built since
+            17 => vec![if self.below(4) == 0 { Command::Load } else { Command::Save }],
+            _ => {
+                use Command as C;
+                let keys = [
+                    C::Upgrade, C::Automate, C::Rehire, C::ClearJam, C::Rotate, C::NextSlot, C::PrevSlot, C::Close, C::ToggleKeys, C::ToggleFrames,
+                    C::Slower, C::Faster, C::Pause, C::ToggleMute, C::Louder, C::Softer, C::Train, C::Pitch, C::SkipTutorial,
+                ];
+                vec![keys[self.below(keys.len())].clone()]
+            }
+        }
+    }
+
+    fn stroll(&mut self) -> Doing {
+        Doing::Walk {
+            wish: Vec2::new(self.swing() * 0.5, 1.0),
+            turn: Vec2::new(self.swing() * BRISK, self.swing() * BRISK * 0.1),
+            sprint: self.below(2) == 0,
+        }
+    }
+
+    fn drag(&mut self) -> Doing {
+        Doing::Drag { turn: Vec2::new(self.swing() * BRISK, 0.0), begun: false }
+    }
+
+    /// One of the buttons of the open window. Not those that leave this game for another one.
+    fn press(&mut self, shown: &Hud) -> Option<Command> {
+        let live = |b: &Button| b.enabled.then(|| b.command.clone());
+        let mut all: Vec<Command> = shown.research.iter().flatten().flat_map(|s| &s.buttons).filter_map(live).collect();
+        if let Some(m) = &shown.machine {
+            all.extend(m.buttons.iter().chain(m.choice.iter().flat_map(|c| &c.buttons)).filter_map(live));
+        }
+        if let Some(m) = &shown.build_menu {
+            let entries = m.columns.iter().flat_map(|c| &c.entries);
+            all.extend(entries.flat_map(|e| [Command::Hover(e.ty), e.command.clone()]));
+        }
+        all.retain(|c| !matches!(c, Command::Start(_)));
+        let i = self.below(all.len());
+        all.into_iter().nth(i)
+    }
+}

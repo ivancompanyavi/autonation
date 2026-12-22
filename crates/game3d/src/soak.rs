@@ -1,0 +1,110 @@
+//! The soak test: `--soak=<seconds>` lets `autonation_client::soak` play the game that `--scenario=` names, for
+//! that long by the clock once everything has loaded, and then quits. `--seed=<n>` plays it differently.
+//! It ends with a line that says what happened, and with an error if something went wrong: anything logged
+//! as an error, or memory or things in the world that keep growing. A panic ends it by itself.
+//! `tools/soak.sh` plays every scenario.
+
+use std::time::{Duration, Instant};
+
+use autonation_client::soak::Soak;
+use bevy::prelude::*;
+use bevy::time::TimeUpdateStrategy;
+
+use crate::gauge::blind::{self, Blind};
+use crate::world::Models;
+use crate::{GameRes, crash};
+
+pub struct SoakPlugin;
+
+impl Plugin for SoakPlugin {
+    fn build(&self, app: &mut App) {
+        let Some(seconds) = crate::lookup("soak").and_then(|n| n.parse().ok()) else { return };
+        let seed = crate::lookup("seed").and_then(|n| n.parse().ok()).unwrap_or(1);
+        app.insert_resource(Soaking { player: Soak::new(seed), seconds, since: None, frames: 0, at_first: None })
+            // however long a frame takes to draw here, the game goes on as at 10 frames a second
+            .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(100)))
+            .add_systems(Last, watch);
+        blind::add(app);
+    }
+}
+
+#[derive(Resource)]
+pub struct Soaking {
+    pub player: Soak,
+    seconds: u64,
+    since: Option<Instant>,
+    frames: u32,
+    /// how much there was once the game had settled
+    at_first: Option<Size>,
+}
+
+/// What must not grow for ever.
+#[derive(Clone, Copy)]
+struct Size {
+    /// megabytes; 0 where the system doesn't say
+    memory: usize,
+    /// everything the engine keeps
+    entities: usize,
+    /// what stands in the factory
+    pieces: usize,
+}
+
+/// One frame in so many is drawn; the others are only prepared, or a machine without a graphics card would
+/// hardly get anywhere.
+const DRAWN: u32 = 40;
+
+/// Growth that isn't a leak: what the player builds takes room too.
+const MORE_MEMORY: usize = 600;
+const MORE_ENTITIES: usize = 60;
+
+fn memory() -> usize {
+    let pages = std::fs::read_to_string("/proc/self/statm").ok().and_then(|s| s.split(' ').nth(1)?.parse::<usize>().ok());
+    pages.unwrap_or(0) * 4096 / 1_000_000
+}
+
+#[allow(clippy::too_many_arguments)]
+fn watch(mut soak: ResMut<Soaking>, game: Res<GameRes>, blind: Res<Blind>, models: Res<Models>, server: Res<AssetServer>, all: Query<()>, mut exit: MessageWriter<AppExit>) {
+    if soak.since.is_none() {
+        if !models.ready(&server) {
+            return;
+        }
+        soak.since = Some(Instant::now());
+    }
+    soak.frames += 1;
+    blind.set(soak.frames % DRAWN != 0);
+    let ran = soak.since.map_or(0, |s| s.elapsed().as_secs());
+    let state = game.0.sim.state();
+    let now = Size { memory: memory(), entities: all.iter().count(), pieces: state.entities.len() };
+    if ran >= soak.seconds / 4 && soak.at_first.is_none() {
+        soak.at_first = Some(now);
+    }
+    if ran < soak.seconds {
+        return;
+    }
+    let first = soak.at_first.unwrap_or(now);
+    let built = now.pieces.saturating_sub(first.pieces);
+    let mut wrong = Vec::new();
+    if crash::errors() > 0 {
+        wrong.push(format!("{} errors in the log", crash::errors()));
+    }
+    if now.memory > first.memory + MORE_MEMORY {
+        wrong.push("memory keeps growing".into());
+    }
+    if now.entities > first.entities * 2 + MORE_ENTITIES * built {
+        wrong.push("things in the world keep growing".into());
+    }
+    println!(
+        "soaked seconds={ran} frames={} deeds={} game_seconds={} pieces={}..{} entities={}..{} memory_mb={}..{} {}",
+        soak.frames,
+        soak.player.deeds,
+        state.tick / 20,
+        first.pieces,
+        now.pieces,
+        first.entities,
+        now.entities,
+        first.memory,
+        now.memory,
+        if wrong.is_empty() { "ok".into() } else { format!("FAILED: {}", wrong.join(", ")) }
+    );
+    exit.write(if wrong.is_empty() { AppExit::Success } else { AppExit::error() });
+}

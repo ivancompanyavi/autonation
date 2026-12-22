@@ -101,17 +101,59 @@ pub fn measuring() -> bool {
     crate::lookup("measure").is_some()
 }
 
+/// Frames without a picture: everything is prepared for the graphics card and then thrown away. A machine
+/// without one gets through a second of the game in far less time that way.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod blind {
+    use std::sync::atomic::AtomicBool;
+
+    use bevy::render::renderer::{PendingCommandBuffers, RenderGraph, RenderGraphSystems, RenderQueue};
+
+    use super::*;
+
+    /// While set, nothing goes to the graphics card but what was uploaded: a frame then takes what the
+    /// processor needs for it, whatever draws the picture.
+    #[derive(Resource, Clone, Default)]
+    pub struct Blind(Arc<AtomicBool>);
+
+    impl Blind {
+        pub fn set(&self, blind: bool) {
+            self.0.store(blind, Ordering::Relaxed);
+        }
+
+        pub fn is_set(&self) -> bool {
+            self.0.load(Ordering::Relaxed)
+        }
+    }
+
+    pub fn add(app: &mut App) {
+        let blind = Blind::default();
+        app.insert_resource(blind.clone());
+        if let Some(render) = app.get_sub_app_mut(RenderApp) {
+            render
+                .insert_resource(blind)
+                .add_systems(RenderGraph, drop_the_drawing.after(RenderGraphSystems::Render).before(RenderGraphSystems::Submit));
+        }
+    }
+
+    fn drop_the_drawing(blind: Res<Blind>, mut pending: ResMut<PendingCommandBuffers>, queue: Res<RenderQueue>) {
+        if blind.is_set() {
+            pending.finish().for_each(drop);
+            queue.submit([]);
+        }
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 mod measure {
     use std::collections::BTreeMap;
-    use std::sync::atomic::AtomicBool;
     use std::time::{Duration, Instant};
 
     use bevy::diagnostic::DiagnosticsStore;
     use bevy::render::diagnostic::RenderDiagnosticsPlugin;
-    use bevy::render::renderer::{PendingCommandBuffers, RenderGraph, RenderGraphSystems, RenderQueue};
     use bevy::time::TimeUpdateStrategy;
 
+    use super::blind::Blind;
     use super::*;
     use crate::still::Areas;
     use crate::world::Models;
@@ -124,30 +166,12 @@ mod measure {
         settle: u32,
     }
 
-    /// While set, nothing goes to the graphics card but what was uploaded: a frame then takes what the
-    /// processor needs for it, whatever draws the picture.
-    #[derive(Resource, Clone, Default)]
-    struct Blind(Arc<AtomicBool>);
-
-    fn drop_the_drawing(blind: Res<Blind>, mut pending: ResMut<PendingCommandBuffers>, queue: Res<RenderQueue>) {
-        if blind.0.load(Ordering::Relaxed) {
-            pending.finish().for_each(drop);
-            queue.submit([]);
-        }
-    }
-
     pub fn add(app: &mut App) {
         let Some(drawn) = crate::lookup("measure").and_then(|n| n.parse().ok()) else { return };
-        let blind = Blind::default();
+        blind::add(app);
         app.insert_resource(Measure { drawn, prepared: 300, settle: crate::settle(8) })
-            .insert_resource(blind.clone())
             .add_plugins(RenderDiagnosticsPlugin)
             .add_systems(Last, run.after(count_pieces));
-        if let Some(render) = app.get_sub_app_mut(RenderApp) {
-            render
-                .insert_resource(blind)
-                .add_systems(RenderGraph, drop_the_drawing.after(RenderGraphSystems::Render).before(RenderGraphSystems::Submit));
-        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -185,7 +209,7 @@ mod measure {
             return;
         };
         let taken = from.elapsed().as_secs_f64() * 1000.0;
-        if !blind.0.load(Ordering::Relaxed) {
+        if !blind.is_set() {
             for d in passes.iter() {
                 if let Some(name) = d.path().as_str().strip_suffix("/elapsed_gpu") {
                     *times.entry(name.trim_start_matches("render/").into()).or_default() += d.value().unwrap_or(0.0);
@@ -193,7 +217,7 @@ mod measure {
             }
             if *frames == measure.drawn {
                 *drawing = taken / *frames as f64;
-                blind.0.store(true, Ordering::Relaxed);
+                blind.set(true);
             }
             return;
         }

@@ -61,7 +61,7 @@ const MORE_KEYS: [(KeyCode, Command); 14] = [
     (KeyCode::BracketRight, Command::Louder),
 ];
 
-/// Saves: the browser's local storage on the web, a file next to the game natively.
+/// Saves: the browser's local storage on the web, a file in the player's folder (`files`) natively.
 #[derive(Resource, Default)]
 pub struct Store;
 
@@ -95,12 +95,14 @@ fn write_key(key: &str, json: &str) -> bool {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn read_key(key: &str) -> Option<String> {
-    std::fs::read_to_string(format!("{key}.json")).ok()
+    let name = format!("{key}.json");
+    // it used to be kept in the folder the game was started from
+    std::fs::read_to_string(crate::files::folder().join(&name)).or_else(|_| std::fs::read_to_string(name)).ok()
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn write_key(key: &str, json: &str) -> bool {
-    std::fs::write(format!("{key}.json"), json).is_ok()
+    crate::files::write_whole(&crate::files::folder().join(format!("{key}.json")), json).is_ok()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -118,8 +120,17 @@ fn run_frame(
     mut ui: ResMut<UiCommands>,
     mut store: ResMut<Store>,
     mut game: ResMut<GameRes>,
+    #[cfg(not(target_arch = "wasm32"))] soak: Option<ResMut<crate::soak::Soaking>>,
 ) {
     let g: &mut Game = &mut game.0;
+    // a soak test plays by itself
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(mut soak) = soak {
+        let shown = autonation_client::hud::hud(g, false);
+        let input = soak.player.play(g, &shown, time.delta_secs());
+        g.frame(&input, &mut *store);
+        return;
+    }
     let mut commands: Vec<Command> = ui.0.drain(..).collect();
     let recording = params.0.recording();
     if !recording {

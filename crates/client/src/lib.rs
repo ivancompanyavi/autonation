@@ -21,8 +21,11 @@ pub mod player;
 pub mod room;
 pub mod run;
 pub mod scene;
+pub mod soak;
 pub mod sound;
 pub mod surroundings;
 pub mod touch;
+pub mod version;
 
 pub use game::{Command, Game, Input, Panel, Start, Storage, View};
+pub use version::version;

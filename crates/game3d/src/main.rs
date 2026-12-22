@@ -2,9 +2,17 @@
 //! `autonation_client::Game` and draws what it reports. No game rule, number or wording lives
 //! here, so a Bevy upgrade only touches this crate.
 
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 mod audio;
+#[cfg(not(target_arch = "wasm32"))]
+mod crash;
+#[cfg(not(target_arch = "wasm32"))]
+mod files;
 mod gauge;
 mod hud;
+#[cfg(not(target_arch = "wasm32"))]
+mod icon;
 mod input;
 mod look;
 mod motion;
@@ -13,6 +21,8 @@ mod panels;
 mod room;
 #[cfg(not(target_arch = "wasm32"))]
 mod shot;
+#[cfg(not(target_arch = "wasm32"))]
+mod soak;
 mod still;
 mod theme;
 mod touch;
@@ -39,15 +49,21 @@ fn deep_loading_threads() {
     });
 }
 
-fn main() {
+fn main() -> AppExit {
     #[cfg(not(target_arch = "wasm32"))]
-    deep_loading_threads();
+    {
+        crash::watch();
+        deep_loading_threads();
+    }
     let params = Params::read(lookup);
     let game = capture::start(&params);
     let mut app = App::new();
     let plugins = DefaultPlugins.build();
     #[cfg(not(target_arch = "wasm32"))]
-    let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: shot::wanted() || gauge::measuring(), ..default() });
+    let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: shot::wanted() || gauge::measuring(), ..default() }).set(bevy::log::LogPlugin {
+        custom_layer: crash::log_layer,
+        ..default()
+    });
     app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Autonation".into(),
@@ -82,8 +98,11 @@ fn main() {
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))
         .configure_sets(Update, world::DrawSet.after(input::FrameSet));
     #[cfg(not(target_arch = "wasm32"))]
-    app.add_plugins(shot::ShotPlugin);
-    app.run();
+    app.add_plugins((shot::ShotPlugin, soak::SoakPlugin, crash::CrashPlugin, icon::IconPlugin));
+    let exit = app.run();
+    #[cfg(not(target_arch = "wasm32"))]
+    crash::check(&exit);
+    exit
 }
 
 /// `size=1920x1080`, or a window that fits most screens. On the web it starts at the size of the page:
