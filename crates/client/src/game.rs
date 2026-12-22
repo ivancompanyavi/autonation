@@ -27,7 +27,8 @@ use crate::place::{cell_at, corner, floor_of, level_at};
 use crate::room::{self, Deeds, When};
 use crate::run::{self, Aim, Run};
 use crate::saves::{Head, Storage, name_for};
-use crate::sound::{self, Cue, Marks, Settings, Sound};
+use crate::settings::Settings;
+use crate::sound::{self, Cue, Marks, Sound};
 
 /// Things a key or a button asks for (the adapter maps keys and clicks to these).
 #[derive(Clone, Debug, PartialEq)]
@@ -297,8 +298,12 @@ pub struct Game {
     pub touch: bool,
     /// what helps the player along
     pub guide: Guide,
-    /// what is heard, and how loud
+    /// what is heard
     pub sound: Sound,
+    /// what the player prefers, in every game
+    pub settings: Settings,
+    /// the sizes the player's screen can show, as the adapter found them
+    pub resolutions: Vec<[u32; 2]>,
     /// what was owned a frame ago, and the shutters on their way up: whose, and for how many seconds
     owned: Deeds,
     opened: Vec<(&'static str, f32)>,
@@ -398,6 +403,8 @@ impl Game {
             touch: false,
             guide: Guide::default(),
             sound: Sound::default(),
+            settings: Settings::default(),
+            resolutions: Vec::new(),
             owned: Deeds::ALL,
             opened: Vec::new(),
             acc: 0.0,
@@ -419,6 +426,8 @@ impl Game {
         next.desktop = self.desktop;
         next.sound = std::mem::take(&mut self.sound);
         next.sound.forget_game();
+        next.settings = std::mem::take(&mut self.settings);
+        next.resolutions = std::mem::take(&mut self.resolutions);
         (next.show_frames, next.screen) = (self.show_frames, std::mem::take(&mut self.screen));
         next.speed = self.speed.max(1);
         *self = next;
@@ -467,17 +476,31 @@ impl Game {
         self.notice = Some((text.into(), NOTICE_SECONDS));
     }
 
-    /// Take up the volume the player chose last time.
+    /// Take up what the player chose last time.
     pub fn load_settings(&mut self, storage: &dyn Storage) {
-        self.sound.settings = Settings::read(storage);
+        self.settings = Settings::read(storage);
     }
 
-    fn change_sound(&mut self, storage: &mut dyn Storage, change: impl FnOnce(&mut Settings)) {
-        change(&mut self.sound.settings);
-        self.sound.settings.write(storage);
-        self.say(self.sound.settings.words());
+    fn change_sound(&mut self, storage: &mut dyn Storage, change: impl FnOnce(&mut sound::Settings)) {
+        change(&mut self.settings.sound);
+        self.settings.write(storage);
+        self.say(self.settings.sound.words());
         // a sound to judge the new volume by
         self.sound.play(Cue::Pick, None);
+    }
+
+    /// Mouse movement as the player likes it.
+    fn steer(&self, mouse: Vec2) -> Vec2 {
+        let v = mouse * (self.settings.mouse as f32 / 100.0);
+        if self.settings.invert { Vec2::new(v.x, -v.y) } else { v }
+    }
+
+    /// How much the camera sees from top to bottom, in degrees.
+    pub fn fov(&self) -> f32 {
+        match self.view {
+            View::Walk => self.settings.fov as f32,
+            View::Overhead => 50.0,
+        }
     }
 
     /// The player asked for something that can't be done.
@@ -668,7 +691,7 @@ impl Game {
         match self.view {
             View::Walk => {
                 if free && input.pointer_locked {
-                    self.player.look(input.mouse);
+                    self.player.look(self.steer(input.mouse));
                     if input.wheel > 0.0 {
                         self.command(Command::PrevSlot, storage);
                     } else if input.wheel < 0.0 {

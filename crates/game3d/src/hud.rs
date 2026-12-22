@@ -13,7 +13,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::ui_widgets::{Activate, Button, observe};
-use bevy::window::{CursorGrabMode, CursorOptions, PresentMode};
+use bevy::window::{CursorGrabMode, CursorOptions};
 
 use crate::input::UiCommands;
 use crate::look::WEB;
@@ -123,32 +123,13 @@ fn fit_ui(window: Single<&Window>, game: Res<GameRes>, mut scale: ResMut<UiScale
     }
 }
 
-/// Times every frame. While the readout shows, frames don't wait for the screen: at a capped 60 a second
-/// nobody can tell a fast graphics card from a slow one.
-fn time_frames(
-    time: Res<Time<Real>>,
-    gpu: Option<Res<RenderAdapterInfo>>,
-    mut window: Single<&mut Window>,
-    mut game: ResMut<GameRes>,
-    mut usual: Local<Option<PresentMode>>,
-) {
-    let unlimited = !WEB;
-    let shown = game.0.show_frames;
+/// Times every frame, and notes for the readout what draws them.
+fn time_frames(time: Res<Time<Real>>, gpu: Option<Res<RenderAdapterInfo>>, window: Single<&Window>, mut game: ResMut<GameRes>) {
     let g = &mut game.0;
     g.frames.tick(time.delta_secs());
-    if shown {
-        let (width, height) = (window.physical_width(), window.physical_height());
-        if g.screen.width != width || g.screen.height != height {
-            g.screen = Screen { width, height, gpu: gpu.map(|i| i.name.clone()).unwrap_or_default(), unlimited };
-        }
-    }
-    if unlimited && shown == usual.is_none() {
-        if shown {
-            *usual = Some(window.present_mode);
-            window.present_mode = PresentMode::AutoNoVsync;
-        } else if let Some(mode) = usual.take() {
-            window.present_mode = mode;
-        }
+    let (width, height) = (window.physical_width(), window.physical_height());
+    if g.show_frames && (g.screen.width != width || g.screen.height != height) {
+        g.screen = Screen { width, height, gpu: gpu.map(|i| i.name.clone()).unwrap_or_default(), unlimited: !WEB };
     }
 }
 

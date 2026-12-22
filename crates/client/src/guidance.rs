@@ -14,9 +14,10 @@ use glam::Vec3;
 
 use crate::build_menu::Category;
 use crate::campus_guide;
-use crate::game::{Command, Game, View};
+use crate::game::{Game, View};
 use crate::hud::{KeyHint, Note};
 use crate::icons::{Icon, Sign};
+use crate::keys::Bind;
 use crate::room;
 use crate::sound::Cue;
 
@@ -34,24 +35,12 @@ const STUCK_SECONDS: f32 = 180.0;
 const LINES: usize = 4;
 
 /// Whether the player wants any of this.
-pub fn on(_g: &Game) -> bool {
-    true
+pub fn on(g: &Game) -> bool {
+    g.settings.guidance
 }
 
-/// The key of a command, for a hint.
-fn key(c: &Command) -> &'static str {
-    match c {
-        Command::ToggleBuildMenu => "Q",
-        Command::ToggleResearch => "Tab",
-        Command::GotIt => "G",
-        Command::Slot(10) => "0",
-        Command::Slot(i @ 1..=9) => ["1", "2", "3", "4", "5", "6", "7", "8", "9"][i - 1],
-        _ => "",
-    }
-}
-
-fn hint(c: Command, does: impl Into<String>) -> KeyHint {
-    KeyHint { keys: vec![key(&c)], does: does.into() }
+fn hint(g: &Game, bind: Bind, does: impl Into<String>) -> KeyHint {
+    KeyHint { keys: vec![g.settings.keys.cap(bind)], does: does.into(), range: false }
 }
 
 /// What the guide keeps in mind between frames. None of it is saved.
@@ -143,12 +132,12 @@ fn keys_for(g: &Game, goal: ObjectiveGoal) -> Vec<KeyHint> {
         return Vec::new();
     }
     let take = |ty: EntityType| match g.hotbar().iter().position(|s| *s == Some(ty)) {
-        _ if g.hand == Some(ty) => KeyHint { keys: vec!["Click"], does: if crate::game::is_run(ty) { "Its start, then its end" } else { "Build it" }.into() },
-        Some(slot) if slot > 0 => hint(Command::Slot(slot), format!("Take {} in hand", a(entity_name(ty)))),
-        _ => hint(Command::ToggleBuildMenu, "Build menu"),
+        _ if g.hand == Some(ty) => KeyHint { keys: vec!["Click".into()], does: if crate::game::is_run(ty) { "Its start, then its end" } else { "Build it" }.into(), range: false },
+        Some(slot) if slot > 0 && let Some(bind) = Bind::slot(slot) => hint(g, bind, format!("Take {} in hand", a(entity_name(ty)))),
+        _ => hint(g, Bind::BuildMenu, "Build menu"),
     };
     match goal {
-        ObjectiveGoal::Own { .. } | ObjectiveGoal::Train { .. } | ObjectiveGoal::Pitch => vec![hint(Command::ToggleResearch, "Research")],
+        ObjectiveGoal::Own { .. } | ObjectiveGoal::Train { .. } | ObjectiveGoal::Pitch => vec![hint(g, Bind::Research, "Research")],
         ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } => vec![take(building.into())],
         ObjectiveGoal::Feed { .. } => vec![take(EntityType::Belt)],
         ObjectiveGoal::Power { .. } => vec![take(LineType::PowerLine.into())],
@@ -179,7 +168,7 @@ fn seen(st: &GameState, tip: &str) -> bool {
 pub(crate) fn card(g: &Game) -> Option<Note> {
     let mut n = pick(g)?;
     if !n.tip.is_empty() {
-        let got_it = if g.touch { KeyHint { keys: vec!["Tap"], does: "Got it".into() } } else { hint(Command::GotIt, "Got it") };
+        let got_it = if g.touch { KeyHint { keys: vec!["Tap".into()], does: "Got it".into(), range: false } } else { hint(g, Bind::GotIt, "Got it") };
         n.keys.push(got_it);
     }
     Some(n)

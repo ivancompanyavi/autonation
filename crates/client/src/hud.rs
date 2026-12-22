@@ -18,6 +18,7 @@ use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::guidance::{self, Objectives};
 use crate::game::{Command, Game, Panel, View, is_run};
 use crate::icons::{Icon, Sign};
+use crate::keys::Bind;
 use crate::machine_panel::{MachinePanel, link_facts, machine_panel};
 use crate::menu;
 use crate::place::level_at;
@@ -218,7 +219,9 @@ pub struct LogLine {
 /// Keys (or gestures) and what they do.
 #[derive(Clone, Debug, PartialEq)]
 pub struct KeyHint {
-    pub keys: Vec<&'static str>,
+    pub keys: Vec<String>,
+    /// from the first of the two keys to the second
+    pub range: bool,
     pub does: String,
 }
 
@@ -362,7 +365,12 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
 }
 
 fn keys(g: &mut Game) -> Vec<KeyGroup> {
-    let k = |keys: &[&'static str], does: &str| KeyHint { keys: keys.to_vec(), does: does.into() };
+    let own = g.settings.keys.clone();
+    // gestures and Esc, which are fixed; and keys, which are the player's
+    let k = |keys: &[&'static str], does: &str| KeyHint { keys: keys.iter().map(|k| k.to_string()).collect(), range: false, does: does.into() };
+    let b = |binds: &[Bind], does: &str| KeyHint { keys: binds.iter().map(|b| own.cap(*b)).collect(), range: false, does: does.into() };
+    let hotbar = |does: &str| KeyHint { range: true, ..b(&[Bind::Slot1, Bind::Slot10], does) };
+    let walk = [Bind::Forward, Bind::Left, Bind::Back, Bind::Right];
     let one = |title: &'static str, hints: Vec<KeyHint>| vec![KeyGroup { title, hints }];
     // a window says how to use it
     if let Some(panel) = g.panel {
@@ -373,9 +381,9 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             return one("", hints);
         }
         match panel {
-            Panel::Build => hints.extend([k(&["Click"], "Build it"), k(&["1", "-", "0"], "Put on the hotbar"), k(&["Q"], "Close")]),
-            Panel::Machine(_) => hints.push(k(&["E"], "Close")),
-            Panel::Research => hints.push(k(&["Tab"], "Close")),
+            Panel::Build => hints.extend([k(&["Click"], "Build it"), hotbar("Put on the hotbar"), b(&[Bind::BuildMenu], "Close")]),
+            Panel::Machine(_) => hints.push(b(&[Bind::Open], "Close")),
+            Panel::Research => hints.push(b(&[Bind::Research], "Close")),
         }
         return one("", hints);
     }
@@ -388,12 +396,12 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
         return one(
             storey_name(here),
             vec![
-                k(&["X"], storey_name(1 - here)),
-                k(&["W", "A", "S", "D"], "Move"),
-                k(&["Q", "E"], "Turn"),
+                b(&[Bind::Storey], storey_name(1 - here)),
+                b(&walk, "Move"),
+                b(&[Bind::TurnLeft, Bind::TurnRight], "Turn"),
                 k(&["Wheel"], "Zoom"),
-                k(&["Tab"], "Research"),
-                k(&["M"], "Back on foot"),
+                b(&[Bind::Research], "Research"),
+                b(&[Bind::Map], "Back on foot"),
             ],
         );
     }
@@ -402,75 +410,75 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             KeyGroup {
                 title: "Move",
                 hints: vec![
-                    k(&["W", "A", "S", "D"], "Walk"),
-                    k(&["Shift"], "Run"),
-                    k(&["Space"], "Jump"),
-                    k(&["M"], "Map"),
+                    b(&walk, "Walk"),
+                    b(&[Bind::Run], "Run"),
+                    b(&[Bind::Jump], "Jump"),
+                    b(&[Bind::Map], "Map"),
                 ],
             },
             KeyGroup {
                 title: "Build",
                 hints: vec![
-                    k(&["Q"], "Build menu"),
-                    k(&["1", "-", "0"], "Hotbar"),
+                    b(&[Bind::BuildMenu], "Build menu"),
+                    hotbar("Hotbar"),
                     k(&["Wheel"], "Next on the hotbar"),
                     k(&["Click"], "Build, or start and end a belt"),
                     k(&["Right click"], "Put away"),
-                    k(&["R"], "Rotate"),
-                    k(&["F"], "Dismantle"),
-                    k(&["Z"], "Undo"),
+                    b(&[Bind::Rotate], "Rotate"),
+                    b(&[Bind::Dismantle], "Dismantle"),
+                    b(&[Bind::Undo], "Undo"),
                 ],
             },
             KeyGroup {
                 title: "Machines",
                 hints: vec![
-                    k(&["E"], "Open"),
-                    k(&["U"], "Upgrade"),
-                    k(&["T"], "Automate"),
-                    k(&["Y"], "Rehire"),
-                    k(&["J"], "Clear a jam"),
+                    b(&[Bind::Open], "Open"),
+                    b(&[Bind::Upgrade], "Upgrade"),
+                    b(&[Bind::Automate], "Automate"),
+                    b(&[Bind::Rehire], "Rehire"),
+                    b(&[Bind::ClearJam], "Clear a jam"),
                 ],
             },
             KeyGroup {
                 title: "Game",
                 hints: vec![
-                    k(&["Tab"], "Research"),
-                    k(&["P"], "Pause"),
-                    k(&["-", "+"], "Speed"),
-                    k(&["N"], "Sound on or off"),
-                    k(&["[", "]"], "Volume"),
-                    k(&["F3"], "Frame rate"),
+                    b(&[Bind::Research], "Research"),
+                    b(&[Bind::Pause], "Pause"),
+                    b(&[Bind::Slower, Bind::Faster], "Speed"),
+                    b(&[Bind::Mute], "Sound on or off"),
+                    b(&[Bind::Softer, Bind::Louder], "Volume"),
+                    b(&[Bind::Frames], "Frame rate"),
                     k(&["Esc"], "Menu"),
-                    k(&["K"], "Save"),
-                    k(&["L"], "Load"),
-                    k(&["G"], "Got it: put a card away"),
-                    k(&["H"], "Hide this list"),
+                    b(&[Bind::Save], "Save"),
+                    b(&[Bind::Load], "Load"),
+                    b(&[Bind::GotIt], "Got it: put a card away"),
+                    b(&[Bind::AllKeys], "Hide this list"),
                 ],
             },
         ];
     }
-    let all = k(&["H"], "All keys");
+    let all = b(&[Bind::AllKeys], "All keys");
     if g.dismantling {
         let mut hints = vec![k(&["Click"], "Remove")];
         if g.stacked() > 1 {
-            hints.push(k(&["R"], "The other thing here"));
+            hints.push(b(&[Bind::Rotate], "The other thing here"));
         }
-        hints.extend([k(&["Z"], "Undo"), k(&["F"], "Done"), all]);
+        hints.extend([b(&[Bind::Undo], "Undo"), b(&[Bind::Dismantle], "Done"), all]);
         return one("Dismantle", hints);
     }
     if let Some(ty) = g.hand {
         if g.run_from.is_some() {
             return one(
                 "Build",
-                vec![k(&["Click"], "Lay it to here"), k(&["R"], "Turn the other way"), k(&["Right click"], "Cancel"), all],
+                vec![k(&["Click"], "Lay it to here"), b(&[Bind::Rotate], "Turn the other way"), k(&["Right click"], "Cancel"), all],
             );
         }
         return one(
             "Build",
             vec![
                 k(&["Click"], if is_run(ty) { "Start here, click again at the end" } else { "Build" }),
-                k(&["R"], "Rotate"),
-                k(&["Z"], "Undo"),
+                b(&[Bind::Rotate], "Rotate"),
+                b(&[Bind::Undo], "Undo"),
                 k(&["Right click"], "Put away"),
                 all,
             ],
@@ -479,13 +487,13 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
     let mut hints = Vec::new();
     let machine = g.target.entity.and_then(|id| g.sim.state().machine(id));
     if let Some(m) = machine {
-        hints.push(k(&["E"], "Open"));
-        hints.push(k(&["R"], "Rotate"));
+        hints.push(b(&[Bind::Open], "Open"));
+        hints.push(b(&[Bind::Rotate], "Rotate"));
         if m.stall == Some(autonation_sim::StallReason::Jammed) {
-            hints.push(k(&["J"], "Clear the jam"));
+            hints.push(b(&[Bind::ClearJam], "Clear the jam"));
         }
     }
-    hints.extend([k(&["Q"], "Build menu"), k(&["F"], "Dismantle"), k(&["Tab"], "Research"), all]);
+    hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), all]);
     one("", hints)
 }
 
@@ -543,6 +551,7 @@ fn hotbar(g: &mut Game, h: &mut Hud) {
     let charges = autonation_sim::cash::charges(g.sim.state());
     let cash = g.sim.state().company.cash;
     let bar = g.hotbar();
+    let keys = g.settings.keys.clone();
     h.hotbar = bar
         .iter()
         .enumerate()
@@ -553,11 +562,7 @@ fn hotbar(g: &mut Game, h: &mut Hud) {
             });
             let hand = i == 0;
             Slot {
-                key: match i {
-                    1..=9 => i.to_string(),
-                    10 => "0".into(),
-                    _ => String::new(),
-                },
+                key: Bind::slot(i).map(|b| keys.cap(b)).unwrap_or_default(),
                 name: s.map(entity_name).unwrap_or(if hand { "Hand" } else { "" }).to_string(),
                 icon: s.map(Icon::Type).or(hand.then_some(Icon::Sign(Sign::Hand))),
                 price: cost.map(money).unwrap_or_default(),
@@ -706,7 +711,8 @@ fn dismantle_text(g: &mut Game) -> String {
         s += &format!(" ({} inside {} lost)", v.items_lost, if v.items_lost == 1 { "is" } else { "are" });
     }
     if g.stacked() > 1 {
-        s += if g.touch { "  |  Rotate: the other thing on this cell" } else { "  |  R: the other thing on this cell" };
+        let key = if g.touch { "Rotate".into() } else { g.settings.keys.cap(Bind::Rotate) };
+        s += &format!("  |  {key}: the other thing on this cell");
     }
     s
 }
@@ -876,25 +882,13 @@ fn research(g: &mut Game) -> Vec<Section> {
         .collect();
     out.push(Section { title: "Upgrades".into(), columns: 3, buttons: upgrades });
 
-    let b = |label: &str, key: &str, detail: &str, command: Command| Button {
-        detail: detail.into(),
-        key: if g.touch { String::new() } else { key.into() },
-        ..Button::new(label, command)
-    };
-    let sound = g.sound.settings;
-    let mute = if sound.muted { "Turn sound on" } else { "Turn sound off" };
-    let sounds = vec![
-        Button { badge: sound.words(), ..b(mute, "N", "", Command::ToggleMute) },
-        b("Softer", "[", "", Command::Softer),
-        b("Louder", "]", "", Command::Louder),
-    ];
-    out.push(Section { title: "Sound".into(), columns: 3, buttons: sounds });
+    let b = |label: &str, detail: &str, command: Command| Button { detail: detail.into(), ..Button::new(label, command) };
     if g.touch {
         // no Esc key, and no room for one more button on a phone
-        out.push(Section { title: "Game".into(), columns: 3, buttons: vec![b("Menu", "", "Save, load, or leave", Command::OpenMenu)] });
+        out.push(Section { title: "Game".into(), columns: 3, buttons: vec![b("Menu", "Save, load, settings, or leave", Command::OpenMenu)] });
     }
     if tutorial_on {
-        out.push(Section { title: "Onboarding".into(), columns: 3, buttons: vec![b("Skip tutorial", "", "Unlock every building now", Command::SkipTutorial)] });
+        out.push(Section { title: "Onboarding".into(), columns: 3, buttons: vec![b("Skip tutorial", "Unlock every building now", Command::SkipTutorial)] });
     }
     out
 }

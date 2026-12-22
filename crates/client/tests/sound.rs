@@ -2,7 +2,7 @@
 
 use autonation_client::menu::Act;
 use autonation_client::saves::{Memory, OLD_SAVE, Place};
-use autonation_client::sound::SETTINGS_FILE;
+use autonation_client::settings::FILE;
 use autonation_client::models::CELL;
 use autonation_client::sound::{Bed, Cue, Hum, MAX_VOLUME, Settings, Source, VOICES, files, heard, mix};
 use autonation_client::{Command, Game, Input, Start};
@@ -204,10 +204,10 @@ fn a_loaded_game_does_not_ring_its_old_jams() {
     let mut g = Game::new(Start::Sandbox(1));
     let mut disk = Memory::default();
     disk.files.insert(OLD_SAVE.into(), json);
-    g.sound.settings.volume = 3;
+    g.settings.sound.volume = 3;
     g.frame(&Input { dt: 0.05, commands: vec![Command::Load, Command::Menu(Act::Load(Place::Slot(1)))], ..Input::default() }, &mut disk);
     assert!(g.sound.cues.iter().all(|c| !matches!(c.cue, Cue::Jam | Cue::FakeGreen | Cue::Ship)));
-    assert_eq!(g.sound.settings.volume, 3, "loading keeps the volume");
+    assert_eq!(g.settings.sound.volume, 3, "loading keeps the volume");
 }
 
 fn walk(g: &mut Game, sprint: bool, frames: usize) -> Vec<Cue> {
@@ -298,7 +298,7 @@ fn volume_and_mute_are_remembered() {
     let mut disk = Memory::default();
     let mut g = Game::new(Start::Sandbox(1));
     g.load_settings(&disk);
-    assert_eq!(g.sound.settings, Settings::default());
+    assert_eq!(g.settings.sound, Settings::default());
     let mut press = |c: Command| g.frame(&Input { dt: 0.05, commands: vec![c], ..Input::default() }, &mut disk);
     press(Command::Softer);
     press(Command::ToggleMute);
@@ -307,18 +307,18 @@ fn volume_and_mute_are_remembered() {
 
     let mut again = Game::new(Start::Sandbox(1));
     again.load_settings(&disk);
-    assert_eq!(again.sound.settings, Settings { volume: Settings::default().volume - 1, muted: true });
+    assert_eq!(again.settings.sound, Settings { volume: Settings::default().volume - 1, muted: true, ..Settings::default() });
     // turning it up brings the sound back, and stops at the top
     for _ in 0..20 {
         again.frame(&Input { dt: 0.05, commands: vec![Command::Louder], ..Input::default() }, &mut disk);
     }
-    assert_eq!(again.sound.settings, Settings { volume: MAX_VOLUME, muted: false });
+    assert_eq!(again.settings.sound, Settings { volume: MAX_VOLUME, muted: false, ..Settings::default() });
     assert_eq!(mix(&mut again).master, 1.0);
 
     // a broken file is no reason to be silent
-    disk.files.insert(SETTINGS_FILE.into(), "{".into());
+    disk.files.insert(FILE.into(), "{".into());
     again.load_settings(&disk);
-    assert_eq!(again.sound.settings, Settings::default());
+    assert_eq!(again.settings.sound, Settings::default());
 }
 
 #[test]

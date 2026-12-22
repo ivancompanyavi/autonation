@@ -14,6 +14,7 @@ use autonation_sim::inspect::{
 
 use crate::game::{Command, Game};
 use crate::hud::{Button, Row, Section, Tone, Weight, pct, row, tone_of};
+use crate::keys::Bind;
 use crate::icons::Icon;
 
 /// Title of a filter splitter's list.
@@ -171,9 +172,10 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     });
 
     let mut buttons = Vec::new();
-    let key = |k: &str| if g.touch { String::new() } else { k.to_string() };
+    let (own, touch) = (g.settings.keys.clone(), g.touch);
+    let key = |b: Bind| if touch { String::new() } else { own.cap(b) };
     if v.jammed {
-        buttons.push(Button { key: key("J"), weight: Weight::Primary, ..Button::new("Clear jam", Command::ClearJam) });
+        buttons.push(Button { key: key(Bind::ClearJam), weight: Weight::Primary, ..Button::new("Clear jam", Command::ClearJam) });
     }
     let cash = cash_view(w).map(|c| c.cash);
     if let Some(ladder) = ladder_view(w, id) {
@@ -186,7 +188,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
             let afford = cash.is_none_or(|c| c >= up.price);
             buttons.push(Button {
                 detail,
-                key: key("T"),
+                key: key(Bind::Automate),
                 badge: if up.price > 0.0 { money(up.price) } else { String::new() },
                 badge_tone: if afford { Tone::Good } else { Tone::Bad },
                 weight: Weight::Primary,
@@ -195,17 +197,17 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
             });
         }
         if let Some(down) = ladder.rehire {
-            buttons.push(Button { key: key("Y"), ..Button::new(format!("Rehire: {}", down.title), Command::Rehire) });
+            buttons.push(Button { key: key(Bind::Rehire), ..Button::new(format!("Rehire: {}", down.title), Command::Rehire) });
         }
     }
     if let Some(next) = m.model.as_deref().and_then(|now| next_model(w, now)) {
-        buttons.push(Button { key: key("U"), ..Button::new(format!("Upgrade to model {next}"), Command::Upgrade) });
+        buttons.push(Button { key: key(Bind::Upgrade), ..Button::new(format!("Upgrade to model {next}"), Command::Upgrade) });
     }
     if let Some(next) = link_view(w, id).and_then(|l| l.next) {
         let afford = cash.is_none_or(|c| c >= next.price);
         buttons.push(Button {
             detail: if next.open { "Both ends at once".into() } else { "Not open yet: see Research".into() },
-            key: key("U"),
+            key: key(Bind::Upgrade),
             badge: if cash.is_some() { money(next.price) } else { String::new() },
             badge_tone: if afford { Tone::Good } else { Tone::Bad },
             weight: Weight::Primary,
@@ -213,7 +215,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
             ..Button::new(format!("Upgrade to {}", next.name), Command::Upgrade)
         });
     }
-    buttons.push(Button { key: key("R"), ..Button::new("Rotate", Command::Rotate) });
+    buttons.push(Button { key: key(Bind::Rotate), ..Button::new("Rotate", Command::Rotate) });
     if let Some(d) = dismantle_view(w, id) {
         buttons.push(Button {
             detail: match d.items_lost {

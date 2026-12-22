@@ -13,7 +13,7 @@ fn run(g: &mut Game, dt: f32, commands: Vec<Command>) {
     g.frame(&Input { dt, pointer_locked: true, commands, ..Input::default() }, &mut Memory::default());
 }
 
-fn keys(h: &Hud) -> Vec<&'static str> {
+fn keys(h: &Hud) -> Vec<String> {
     h.keys.iter().flat_map(|k| &k.hints).flat_map(|k| k.keys.clone()).collect()
 }
 
@@ -102,16 +102,16 @@ fn the_top_bar_and_the_research_window_show_what_the_pitch_wants_shipped() {
 fn the_keys_follow_what_the_player_is_doing() {
     let mut g = Game::new(Start::Sandbox(1));
     let now = |g: &mut Game| keys(&hud(g, false));
-    assert!(now(&mut g).contains(&"Q") && !now(&mut g).contains(&"Right click"));
+    assert!(now(&mut g).iter().any(|k| k == "Q") && !now(&mut g).iter().any(|k| k == "Right click"));
     run(&mut g, 0.0, vec![Command::Hold(EntityType::Belt)]);
-    assert!(now(&mut g).contains(&"Right click"));
+    assert!(now(&mut g).iter().any(|k| k == "Right click"));
     run(&mut g, 0.0, vec![Command::ToggleDismantle]);
-    assert!(now(&mut g).contains(&"F"));
+    assert!(now(&mut g).iter().any(|k| k == "F"));
     run(&mut g, 0.0, vec![Command::ToggleDismantle, Command::ToggleKeys]);
     // every key is on the full list
     let all = now(&mut g);
     for k in ["Q", "R", "F", "Z", "E", "U", "T", "Y", "J", "Tab", "P", "K", "L", "M", "H", "N", "[", "]", "Space", "Shift"] {
-        assert!(all.contains(&k), "{k}");
+        assert!(all.iter().any(|a| a == k), "{k}");
     }
     run(&mut g, 0.0, vec![Command::ToggleKeys, Command::ToggleResearch]);
     assert_eq!(now(&mut g), ["Tab"]);
@@ -181,7 +181,7 @@ fn screenshots_can_show_each_part_of_the_interface() {
         run(&mut g, 0.05, vec![]);
         assert_eq!(g.view, View::Walk);
         let h = hud(&mut g, p.recording());
-        let menu = ["title", "pause", "new", "save", "load", "name"].contains(&ui);
+        let menu = ["title", "pause", "new", "save", "load", "name", "display", "sound", "controls", "conflict"].contains(&ui);
         assert_eq!(h.menu.is_some(), menu, "{ui}");
         if menu {
             continue;
@@ -192,21 +192,6 @@ fn screenshots_can_show_each_part_of_the_interface() {
         assert_eq!(g.hand.is_some(), ui == "hand" || ui == "run");
         assert_eq!(g.run_from.is_some(), ui == "run");
     }
-}
-
-#[test]
-fn the_research_window_turns_the_sound_off_and_down() {
-    let mut g = Game::new(Start::Sandbox(1));
-    run(&mut g, 0.0, vec![Command::ToggleResearch]);
-    let sounds = |g: &mut Game| hud(g, false).research.unwrap().into_iter().find(|s| s.title == "Sound").unwrap().buttons;
-    let before = sounds(&mut g)[0].badge.clone();
-    let softer = sounds(&mut g)[1].command.clone();
-    run(&mut g, 0.0, vec![softer]);
-    assert_ne!(sounds(&mut g)[0].badge, before);
-    let mute = sounds(&mut g)[0].command.clone();
-    run(&mut g, 0.0, vec![mute]);
-    assert!(g.sound.settings.muted);
-    assert_eq!((sounds(&mut g)[0].label.as_str(), sounds(&mut g)[0].badge.as_str()), ("Turn sound on", "Sound off"));
 }
 
 #[test]

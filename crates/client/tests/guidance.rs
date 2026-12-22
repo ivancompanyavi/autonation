@@ -3,6 +3,7 @@
 use autonation_client::guidance::{Mark, Objectives};
 use autonation_client::hud::{Note, hud};
 use autonation_client::{Command, Game, Input, Panel, Start};
+use autonation_client::keys::{Bind, Key};
 use autonation_client::saves::Memory;
 use autonation_sim::config::{MILESTONES, MODELS, PRODUCTS, building};
 use autonation_sim::{ActionKind, EntityType, MachineType};
@@ -253,4 +254,28 @@ fn cards_name_no_keys_in_their_sentences() {
     for word in ["press", "Press", "Tab", " key"] {
         assert!(!n.text.contains(word), "{}", n.text);
     }
+}
+
+#[test]
+fn it_can_all_be_turned_off_and_then_nothing_is_locked() {
+    let mut g = Game::new(Start::Tutorial(1));
+    frame(&mut g, 0.05, vec![]);
+    g.settings.guidance = false;
+    frame(&mut g, 0.05, vec![]);
+    frame(&mut g, 0.05, vec![]);
+    assert!(g.sim.state().tutorial.done, "nobody is held back by a list they can't see");
+    g.said = None;
+    let h = hud(&mut g, false);
+    assert!(h.objectives.is_none() && h.note.is_none());
+    g.settings.guidance = true;
+    frame(&mut g, 0.05, vec![]);
+    assert_eq!(now(&mut g), "Build a university");
+}
+
+#[test]
+fn the_cards_name_the_keys_the_player_chose() {
+    let mut g = Game::new(Start::Tutorial(1));
+    g.settings.keys.set(Bind::GotIt, Key::named("KeyV"));
+    frame(&mut g, 0.05, vec![]);
+    assert_eq!(card(&mut g).unwrap().keys.last().unwrap().keys, ["V"]);
 }
