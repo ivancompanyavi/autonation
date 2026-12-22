@@ -22,7 +22,8 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.normpath(os.path.join(HERE, "..", "assets"))
 OUT = os.path.join(ASSETS, "light")
-CELLS = (26, 5, 18)  # grid points along x, y (up), z of the game
+SPACING = 4.0  # metres between grid points along x and z
+ROWS_UP = 5  # grid points from floor to ceiling
 SKY = (0.42, 0.62, 1.0)  # colour of the sky seen through the windows...
 SKY_LEVEL = 1.1  # ...and its brightness, thousands of cd/m2
 
@@ -58,8 +59,9 @@ def scene_from(layout):
             clear = nt.nodes.new("ShaderNodeBsdfTransparent")
             clear.inputs[0].default_value = (0.85, 0.9, 0.9, 1)
             nt.links.new(clear.outputs[0], out.inputs[0])
-    ground("floor", (47.4, -31.4), (105, 73), 0.0, (0.30, 0.29, 0.27))
-    ground("yard", (128, -128), (256, 256), -0.02, (0.30, 0.29, 0.27))
+    lo, hi = layout["lo"], layout["hi"]
+    ground("floor", ((lo[0] + hi[0]) / 2, -(lo[2] + hi[2]) / 2), (hi[0] - lo[0] + 1, hi[2] - lo[2] + 1), 0.0, (0.30, 0.29, 0.27))
+    ground("yard", (hi[0] / 2, -hi[2] / 2), (400, 400), -0.02, (0.30, 0.29, 0.27))
     ground("grass", (0, 0), (2400, 2400), -0.05, (0.07, 0.13, 0.04))
     world = bpy.data.worlds.new("sky")
     scene.world = world
@@ -120,7 +122,7 @@ SIDES = [np.array(s, float) for s in ((-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 
 def bake_volume(layout, lights):
     """A tiny card per grid point and side; Cycles bakes the light each one receives into one pixel."""
     lo, hi = np.array(layout["lo"]), np.array(layout["hi"])
-    nx, ny, nz = CELLS
+    nx, ny, nz = round((hi[0] - lo[0]) / SPACING), ROWS_UP, round((hi[2] - lo[2]) / SPACING)
     pts = [lo + (hi - lo) * np.array([(x + 0.5) / nx, (y + 0.5) / ny, (z + 0.5) / nz]) for z in range(nz) for y in range(ny) for x in range(nx)]
     n = len(pts) * 6
     w = 128
@@ -335,7 +337,7 @@ def preview(path):
     cam.angle = math.radians(95)
     cam.clip_end = 1000
     o = bpy.data.objects.new("cam", cam)
-    o.location = to_blender((90, 1.7, 58))
+    o.location = to_blender((layout["hi"][0] - 9, 1.7, layout["hi"][2] - 9))
     o.rotation_euler = (math.pi / 2 + 0.06, 0, 0.95)
     scene.collection.objects.link(o)
     scene.camera = o

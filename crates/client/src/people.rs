@@ -619,17 +619,17 @@ const fn stop(x: f32, z: f32, wait: f32, yaw: f32) -> Stop {
 
 const ROUND: [Stop; 8] = [
     // a word about the plan
-    stop(39.6, -2.0, 14.0, 1.1),
-    stop(40.8, -0.35, 0.0, 0.0),
+    stop(31.6, -2.0, 14.0, 1.1),
+    stop(32.8, -0.35, 0.0, 0.0),
     // back of the lounge, looking at the empty floor
-    stop(47.4, -0.35, 9.0, PI),
-    stop(54.0, -0.6, 0.0, 0.0),
+    stop(39.4, -0.35, 9.0, PI),
+    stop(46.0, -0.6, 0.0, 0.0),
     // the arcade
-    stop(56.7, -2.1, 11.0, 0.0),
-    stop(58.5, -0.6, 0.0, 0.0),
+    stop(48.7, -2.1, 11.0, 0.0),
+    stop(50.5, -0.6, 0.0, 0.0),
     // a refill
-    stop(71.0, -1.7, 8.0, 0.0),
-    stop(58.0, -0.35, 0.0, 0.0),
+    stop(63.0, -1.7, 8.0, 0.0),
+    stop(50.0, -0.35, 0.0, 0.0),
 ];
 
 /// Seconds to turn round on the spot, and to get up to walking speed.
@@ -645,7 +645,7 @@ pub fn founders(t: f32) -> [Founder; 2] {
     // He writes for a while, then steps back to think about it.
     let bout = t.rem_euclid(34.0);
     let busy = smooth(bout / 1.2) * (1.0 - smooth((bout - 26.0) / 1.2));
-    let writer = Founder { file: FOUNDERS[0], pos: Vec3::new(36.9, 0.0, -2.86), yaw: 0.0, figure: writing(t, busy) };
+    let writer = Founder { file: FOUNDERS[0], pos: Vec3::new(28.9, 0.0, -2.86), yaw: 0.0, figure: writing(t, busy) };
 
     let (at, yaw, walked, pace) = on_the_round(t);
     let still = standing(t, Carry::Mug);

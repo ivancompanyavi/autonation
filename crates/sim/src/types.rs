@@ -994,6 +994,9 @@ pub struct GameState {
     /// A campaign game: buildings unlock round by round. Absent: a sandbox.
     #[serde(default, skip_serializing_if = "is_false")]
     pub campaign: bool,
+    /// Played on the campus: building only inside owned areas. Absent: one open map.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub campus: bool,
     pub stats: Stats,
     pub company: CompanyState,
 }

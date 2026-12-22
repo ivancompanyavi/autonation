@@ -105,6 +105,11 @@ pub fn trash_takes_bugs(state: &GameState) -> bool {
     owned(state).any(|u| u.effect == UpgradeEffect::TrashBugs)
 }
 
+/// Whether this game has any use for `u`: only a campus sells areas.
+pub fn upgrade_offered(state: &GameState, u: &UpgradeDef) -> bool {
+    state.campus || !matches!(u.effect, UpgradeEffect::Area { .. })
+}
+
 /// Whether `u` can be bought now: its round is open and it is not owned yet.
 pub fn upgrade_available(state: &GameState, u: &UpgradeDef) -> bool {
     (u.requires_milestone == 0 || state.milestone_reached(u.requires_milestone))
@@ -112,7 +117,7 @@ pub fn upgrade_available(state: &GameState, u: &UpgradeDef) -> bool {
 }
 
 pub fn buy_upgrade(w: &mut World, id: &str) {
-    let Some(u) = upgrade_def(id) else {
+    let Some(u) = upgrade_def(id).filter(|u| upgrade_offered(&w.state, u)) else {
         return w.warn(format!("Unknown upgrade {id}."));
     };
     if owns_upgrade(&w.state, id) {

@@ -37,7 +37,7 @@ use crate::types::{
 };
 use crate::upgrades::{
     ProductProgress, best_tier, bug_storage, next_pitch, owns_upgrade, pitch_model_ready, pitch_product, tier_open,
-    upgrade_available, upgrade_supply,
+    upgrade_available, upgrade_offered, upgrade_supply,
 };
 use crate::world::{NetworkInfo, World};
 
@@ -1706,6 +1706,7 @@ pub fn research_view(w: &mut World) -> ResearchView {
     };
     let upgrades = UPGRADES
         .iter()
+        .filter(|u| upgrade_offered(st, u))
         .map(|u| {
             let status = if owns_upgrade(st, u.id) {
                 UpgradeStatus::Owned
@@ -1781,13 +1782,16 @@ pub fn placement_view(w: &mut World, ty: EntityType, x: i32, y: i32, tier: usize
     let layer = Layer::of(ty);
     let size = size_of(ty);
     let mut cells = vec![];
-    let mut outside = false;
     let mut in_the_way: Vec<&'static str> = vec![];
+    let mut refused: Vec<&'static str> = vec![];
+    let layout = w.layout();
     for cy in y..y + size {
         for cx in x..x + size {
-            let inside = w.in_bounds(cx, cy);
-            outside |= !inside;
-            let taken = inside.then(|| w.id_at(cx, cy, layer)).flatten();
+            let refusal = layout.refusal(ty, cx, cy);
+            if let Some(why) = refusal.filter(|why| !refused.contains(why)) {
+                refused.push(why);
+            }
+            let taken = w.id_at(cx, cy, layer);
             if let Some(id) = taken {
                 let name = entity_name(w.state.entities[&id].ty());
                 if !in_the_way.contains(&name) {
@@ -1797,13 +1801,11 @@ pub fn placement_view(w: &mut World, ty: EntityType, x: i32, y: i32, tier: usize
             cells.push(PlacementCell {
                 x: cx,
                 y: cy,
-                free: inside && taken.is_none(),
+                free: refusal.is_none() && taken.is_none(),
             });
         }
     }
-    if outside {
-        problems.push("Outside the map".into());
-    }
+    problems.extend(refused.into_iter().map(String::from));
     if !in_the_way.is_empty() {
         problems.push(format!("In the way: {}", in_the_way.join(", ")));
     }

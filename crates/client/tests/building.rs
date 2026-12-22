@@ -249,9 +249,9 @@ fn belts_and_lines_have_holograms_and_the_map_view_has_none() {
 #[test]
 fn dismantle_mode_shows_the_refund_pays_it_and_z_undoes() {
     let mut g = Game::new(Start::Tutorial(1));
-    let id = put(&mut g, UNIVERSITY, 30, 28);
+    let id = put(&mut g, UNIVERSITY, 10, 5);
     let paid = g.sim.entity(id).unwrap().paid().unwrap();
-    stand(&mut g, 31.0, 30.4);
+    stand(&mut g, 11.0, 7.4);
     assert_eq!(g.target.entity, Some(id));
     assert!(!highlight(&g).unwrap().dismantle);
     run(&mut g, Command::Hold(TRASH)); // locked: nothing in hand
@@ -390,7 +390,7 @@ fn the_panel_shows_status_progress_needs_makes_and_stock() {
 fn every_building_has_a_panel_and_an_idle_one_says_what_is_missing() {
     let mut g = Game::new(Start::Sandbox(1));
     for (i, m) in MachineType::ALL.into_iter().enumerate() {
-        let id = put(&mut g, m.into(), 2 + (i as i32 % 6) * 5, 2 + (i as i32 / 6) * 5);
+        let id = put(&mut g, m.into(), 23 + (i as i32 % 8) * 4, (i as i32 / 8) * 4);
         frame(&mut g, Input::default());
         g.panel = Some(Panel::Machine(id));
         let p = look(&mut g).machine.unwrap_or_else(|| panic!("{m:?}"));

@@ -7,7 +7,8 @@ use serde_json::{Value, json};
 
 use crate::actions::{apply_action, can_place};
 use crate::company::new_company;
-use crate::config::{CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, ModelId, RESEARCH, STARTING_MODELS};
+use crate::areas::move_to_campus;
+use crate::config::{CAMPUS_HEIGHT, CAMPUS_WIDTH, CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, ModelId, RESEARCH, STARTING_MODELS};
 use crate::moves::{can_move, entities_in_rect};
 use crate::stages::{
     belts::stage_belts, consumption::stage_consumption, generation::stage_generation,
@@ -40,6 +41,7 @@ pub fn create_state(seed: u32, width: i32, height: i32) -> GameState {
         blueprints: IndexMap::new(),
         tutorial: finished_tutorial(),
         campaign: false,
+        campus: false,
         stats: Stats::default(),
         company: placeholder_company(),
     };
@@ -80,6 +82,8 @@ pub struct CreateOptions {
     pub tutorial: bool,
     /// buildings unlock round by round (a tutorial game is always a campaign)
     pub campaign: bool,
+    /// played on the campus, area by area; otherwise on one open map (`areas`)
+    pub campus: bool,
 }
 
 /// The pitch of the next funding round to close.
@@ -121,7 +125,9 @@ impl Sim {
 
     /// A new game. Without options it is a sandbox: everything is buildable.
     pub fn create(seed: u32, opts: CreateOptions) -> Sim {
-        let mut state = create_state(seed, MAP_WIDTH, MAP_HEIGHT);
+        let (width, height) = if opts.campus { (CAMPUS_WIDTH, CAMPUS_HEIGHT) } else { (MAP_WIDTH, MAP_HEIGHT) };
+        let mut state = create_state(seed, width, height);
+        state.campus = opts.campus;
         if opts.tutorial {
             state.tutorial = new_tutorial();
         }
@@ -184,6 +190,14 @@ impl Sim {
             state.company = new_company(&state); // saves from before valuation and growth
         }
         Ok(Sim::new(state))
+    }
+
+    /// Load a save to play on the campus, moving saves from before it there (`areas::move_to_campus`).
+    /// Also returns how many things had no room there and were refunded.
+    pub fn deserialize_on_campus(json: &str) -> Result<(Sim, usize), String> {
+        let mut sim = Sim::deserialize(json)?;
+        let homeless = move_to_campus(&mut sim.w);
+        Ok((sim, homeless))
     }
 
     // ---------------------------------------------------------------- time

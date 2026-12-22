@@ -5,7 +5,7 @@ use glam::{Vec2, Vec3};
 
 use autonation_sim::{EntityType, MachineType};
 
-use crate::game::{Game, Panel, Start, View, bounds_of};
+use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
 use crate::models::CELL;
 use crate::player::{Overhead, Player};
 use crate::room;
@@ -89,40 +89,42 @@ fn m(x: f32, y: f32) -> Vec3 {
 
 /// Put the camera at a named viewpoint (made for the Series A sample line, `garage*` for the Garage line, `junctions*` for the belt junctions). False if unknown.
 pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
+    // Cells of the sample lines in the office hall.
+    let hall = |x: f32, y: f32| m(x + 23.0 + HALL_LINE.0 as f32, y + HALL_LINE.1 as f32);
     let walk = |feet: Vec3, yaw: f32, pitch: f32| (View::Walk, Some(Player::at(feet, yaw, pitch)));
     let (view, player) = match name {
         // The whole Garage from its south-east corner.
-        "garage" => walk(m(19.6, 10.2), 0.72, 0.05),
+        "garage" => walk(m(19.6, 10.2), 0.85, 0.05),
         // Where a new game opens.
         "garage-start" => walk(room::WELCOME.0, room::WELCOME.1, room::WELCOME.2),
         // Close to the lounge and the north wall.
         "garage-floor" => walk(m(9.9, 1.5), -0.95, 0.0),
         // The east gate, with daylight on the floor.
-        "garage-gate" => walk(m(14.0, 9.5), -1.05, 0.04),
+        "garage-gate" => walk(m(12.5, 8.6), -1.1, 0.04),
         // Beside the belts, looking at the people, the machines and the sign.
         "garage-sign" => walk(m(4.4, 5.45), -0.72, 0.03),
         // Outside, looking back at the building and its east gate.
-        "garage-yard" => walk(m(34.0, 8.5), 1.25, 0.08),
+        "garage-yard" => walk(m(30.0, 8.5), 1.25, 0.08),
         // Over the shoulder of whoever sits in the office, at their screen.
         "garage-desk" => walk(m(8.17, 4.13), -2.22, -0.33),
         // Juniors on the belt to the bug bash.
         "garage-riders" => walk(m(4.4, 3.35), 0.95, -0.1),
         // From the south end, looking north over the whole line.
-        "line" => walk(m(12.0, 14.0), 0.0, -0.08),
+        "line" => walk(hall(12.0, 14.0), 0.0, -0.08),
         // At the Copilot office: a person and a robot helper at one desk.
-        "copilot" => walk(m(6.8, 8.2), 0.15, -0.3),
+        "copilot" => walk(hall(6.8, 8.2), 0.15, -0.3),
         // The people's corner: bug bash, coffee and hackathon.
-        "people" => walk(m(11.0, 7.6), 0.0, -0.06),
+        "people" => walk(hall(11.0, 7.6), 0.0, -0.06),
         // Assembler and Ship it.
-        "ship" => walk(m(20.0, 10.6), 0.0, -0.05),
+        "ship" => walk(hall(20.0, 10.6), 0.0, -0.05),
         // The generator, its coal and its smoke.
-        "power" => walk(m(6.75, 11.2), 2.14, 0.22),
+        "power" => walk(hall(6.75, 11.2), 2.14, 0.22),
         // From the yard: the generator's smoke over the roof.
-        "smoke" => walk(m(5.0, 25.0), 0.12, 0.2),
+        "smoke" => walk(hall(5.0, 25.0), 0.12, 0.2),
         // The front of the server room.
-        "server" => walk(m(11.4, 10.2), 1.9, 0.08),
+        "server" => walk(hall(11.4, 10.2), 1.9, 0.08),
         // The AI lab, and the AI features on their way to Ship it.
-        "ai-lab" => walk(m(20.3, 7.5), 0.86, 0.04),
+        "ai-lab" => walk(m(34.3, 7.5), 0.86, 0.04),
         // The buildings of Series A and B, in the yard: the Integration desk, the App studio, the Eval bench
         // and the Platform team.
         "products-desk" => walk(m(26.7, 31.9), 0.94, 0.05),
@@ -134,9 +136,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "company-rig" => walk(m(28.3, 17.0), -2.57, 0.14),
         "company-board" => walk(m(22.9, 23.5), -1.05, 0.1),
         // Merger, filter splitter and splitter, from the south-east.
-        "junctions" => walk(m(12.6, 9.7), 0.62, -0.1),
+        "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
-        "junctions-run" => walk(m(15.5, 14.2), 0.25, -0.13),
+        "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),
         "map" => {
             if let Some((lo, hi)) = bounds_of(&g.sim) {
                 g.overhead = Overhead::frame(lo - Vec2::splat(2.0), hi + Vec2::splat(2.0));

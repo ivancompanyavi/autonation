@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::areas::Ground;
 use crate::config::{ConnectionType, PortKind};
 use crate::entities::size_of;
 use crate::grid::{DX, DY, opposite};
@@ -56,7 +57,7 @@ pub fn can_move(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, dx: i32, dy: 
         for oy in 0..size {
             for ox in 0..size {
                 let (x, y) = (e.x() + ox + dx, e.y() + oy + dy);
-                if !w.in_bounds(x, y) {
+                if layout.refusal(e.ty(), x, y).is_some() {
                     return false;
                 }
                 let occupant = layout.layer(layer)[w.cell(x, y)];
@@ -326,7 +327,11 @@ pub fn lay_belt_path(w: &mut World, link: &BeltLink) -> i32 {
             }
         }
     }
-    let free = |c: usize| c == start_c || (layout.building[c] == 0 && !forbidden[c]);
+    let built_on = |c: usize| layout.ground[c] != Ground::Closed;
+    if !built_on(start_c) {
+        return -1;
+    }
+    let free = |c: usize| c == start_c || (layout.building[c] == 0 && !forbidden[c] && built_on(c));
     let mut goal_dir: HashMap<usize, Dir> = HashMap::new();
     for (c, d) in feed_cells(w, link.target) {
         if free(c) {
@@ -442,13 +447,16 @@ pub fn lay_line_path(w: &mut World, link: &LineLink) -> i32 {
             return 0; // still connected, or it joined another network of this kind
         }
         for p in layout.ports(mid) {
-            if p.kind == kind.port() && w.in_bounds(p.ox, p.oy) {
+            if p.kind == kind.port() && layout.refusal(kind.into(), p.ox, p.oy).is_none() {
                 let c = w.cell(p.ox, p.oy);
                 if !goal.contains(&c) {
                     goal.push(c);
                 }
             }
         }
+    }
+    if goal.is_empty() {
+        return -1;
     }
     let target_net = if link.to_cell.is_some() {
         layout.net_of_cell[k][goal[0]]
@@ -497,7 +505,7 @@ pub fn lay_line_path(w: &mut World, link: &LineLink) -> i32 {
                 hit = nc as i64;
                 break;
             }
-            if line_layer[nc] != 0 || touches_other(nx, ny) {
+            if line_layer[nc] != 0 || layout.ground[nc] == Ground::Closed || touches_other(nx, ny) {
                 continue;
             }
             prev[nc] = c as i64;

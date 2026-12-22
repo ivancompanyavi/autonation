@@ -263,12 +263,12 @@ pub fn garage_line(opts: &GarageLineOptions) -> Sim {
 
 // ------------------------------------------------------------------ Seed: AI features
 
-/// Where the Garage line's AI feature add-on stands.
-pub const AI_LAB: At = at(16, 4);
-const AI_SHIP_IT: At = at(20, 4);
+/// Where the Garage line's AI feature add-on stands: in the office hall, through the gate.
+pub const AI_LAB: At = at(30, 4);
+const AI_SHIP_IT: At = at(34, 4);
 
-/// What a player adds to the Garage line after the Seed round: an AI lab between the assembler and
-/// Ship it, with a generator and a server of its own.
+/// What a player adds to the Garage line after the Seed round, in the office hall next door: an AI lab
+/// between the assembler and Ship it, with a generator and a server of its own.
 pub fn seed_addition_actions() -> Vec<Action> {
     use MachineType as M;
     let mut a = vec![
@@ -279,15 +279,16 @@ pub fn seed_addition_actions() -> Vec<Action> {
         }),
         place(M::AiLab, AI_LAB, E),
         place(M::ShipIt, AI_SHIP_IT, E),
-        place(M::CoalMine, at(10, 9), E),
-        place(M::Generator, at(13, 9), E),
-        place(M::Server, at(18, 8), E),
+        place(M::CoalMine, at(24, 9), E),
+        place(M::Generator, at(27, 9), E),
+        place(M::Server, at(32, 8), E),
     ];
-    a.extend(belts(&[(18, 4, E), (19, 4, E), (12, 9, E)]));
-    a.extend(line(LineType::PowerLine, 15, 10, 18, 10));
-    a.extend(line(LineType::PowerLine, 16, 6, 16, 9));
-    a.extend(line(LineType::ComputeLine, 17, 10, 19, 10));
-    a.extend(line(LineType::ComputeLine, 17, 6, 17, 9));
+    a.extend(belts(&(16..AI_LAB.x).map(|x| (x, 4, E)).collect::<Vec<_>>()));
+    a.extend(belts(&[(32, 4, E), (33, 4, E), (26, 9, E)]));
+    a.extend(line(LineType::PowerLine, 29, 10, 32, 10));
+    a.extend(line(LineType::PowerLine, 30, 6, 30, 9));
+    a.extend(line(LineType::ComputeLine, 31, 10, 33, 10));
+    a.extend(line(LineType::ComputeLine, 31, 6, 31, 9));
     a
 }
 
@@ -741,6 +742,17 @@ pub fn company_line(seed: u32, dx: i32, dy: i32) -> Sim {
     sim
 }
 
+/// A sandbox on the campus, where every area is owned, with a layout already built. The other lines here
+/// stand on an open map, for tests and the 2D game.
+pub fn on_campus(seed: u32, actions: Vec<Action>) -> Sim {
+    let mut sim = Sim::create(seed, CreateOptions { campus: true, ..CreateOptions::default() });
+    for a in actions {
+        sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
+}
+
 /// The same actions somewhere else on the map.
 pub fn moved(actions: Vec<Action>, dx: i32, dy: i32) -> Vec<Action> {
     let shift = |mut a: Action| {
@@ -758,7 +770,7 @@ pub fn moved(actions: Vec<Action>, dx: i32, dy: i32) -> Vec<Action> {
 
 /// A merger, a filter splitter and a splitter at work: coal, user stories and juniors share one belt, the
 /// coal is picked off it, and the rest is dealt out.
-pub fn junction_line(seed: u32) -> Sim {
+pub fn junction_line_actions() -> Vec<Action> {
     use MachineType as M;
     let mut a = vec![
         place(M::CoalMine, at(1, 3), E),
@@ -783,6 +795,11 @@ pub fn junction_line(seed: u32) -> Sim {
     for (x, y) in [(12, 7), (10, 10), (8, 4), (10, 2), (12, 4)] {
         a.push(place(M::Trash, at(x, y), N));
     }
+    a
+}
+
+pub fn junction_line(seed: u32) -> Sim {
+    let a = junction_line_actions();
     let mut sim = Sim::create(seed, CreateOptions::default());
     for action in a {
         sim.queue(action);

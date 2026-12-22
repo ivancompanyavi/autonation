@@ -44,6 +44,7 @@ fn start(s: &Value) -> Sim {
             CreateOptions {
                 tutorial: s["tutorial"].as_bool().unwrap_or(false),
                 campaign: s["campaign"].as_bool().unwrap_or(false),
+                campus: false,
             },
         ),
         other => panic!("unknown start {other}"),

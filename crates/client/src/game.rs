@@ -2,11 +2,15 @@
 //! hands in one `Input` per frame and draws what `Game` and `hud::hud` report. Every rule and
 //! number comes from the sim; this only aims, turns input into actions and keeps time.
 
+use autonation_sim::areas::{area, area_at};
 use autonation_sim::cash::{charges, money, price_of};
 use autonation_sim::config::{ConnectionType, TICKS_PER_SECOND, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{connection_tiers, dismantle_view, placement_view, unlock_hint};
-use autonation_sim::scenarios::{company_line, GarageLineOptions, garage_line, junction_line, moved, product_line_actions, seed_line, series_a_line};
+use autonation_sim::scenarios::{
+    GarageLineOptions, company_line, garage_line_actions, junction_line_actions, moved, on_campus, product_line_actions, seed_addition_actions,
+    series_a_line_actions,
+};
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
 };
@@ -109,17 +113,25 @@ impl Start {
 
     pub fn sim(self) -> Sim {
         match self {
-            Start::Tutorial(seed) => Sim::create(seed, CreateOptions { tutorial: true, campaign: true }),
-            Start::Sandbox(seed) => Sim::create(seed, CreateOptions::default()),
-            Start::SeriesA => series_a_line(42),
-            Start::Garage => garage_line(&GarageLineOptions::default()),
-            Start::Seed => seed_line(42),
+            Start::Tutorial(seed) => Sim::create(seed, CreateOptions { tutorial: true, campaign: true, campus: true }),
+            Start::Sandbox(seed) => on_campus(seed, vec![]),
+            Start::SeriesA => on_campus(42, in_the_hall(series_a_line_actions())),
+            Start::Garage => on_campus(42, garage_line_actions(&GarageLineOptions::default())),
+            Start::Seed => on_campus(42, garage_line_actions(&GarageLineOptions::default()).into_iter().chain(seed_addition_actions()).collect()),
             Start::Products => product_yard(),
             // in the yard too, and for the same reason
             Start::Company => company_line(42, 1, 20),
-            Start::Junctions => junction_line(42),
+            Start::Junctions => on_campus(42, in_the_hall(junction_line_actions())),
         }
     }
+}
+
+/// Where the sample lines that don't fit in the Garage stand: this far into the office hall.
+pub const HALL_LINE: (i32, i32) = (3, 2);
+
+fn in_the_hall(actions: Vec<Action>) -> Vec<Action> {
+    let hall = area("office-hall").expect("the campus has an office hall");
+    moved(actions, hall.x + HALL_LINE.0, hall.row() + HALL_LINE.1)
 }
 
 /// The product line outside, south of the Garage: it is too long to fit in it.
@@ -273,7 +285,6 @@ pub struct Game {
 }
 
 fn opening_view(sim: &Sim) -> (Player, Overhead) {
-    let w = sim.state().width as f32 * CELL;
     let h = sim.state().height as f32 * CELL;
     let floor = Vec2::new(room::COLS as f32, room::ROWS as f32) * CELL;
     // An empty Garage: at home, with the founders, the lounge and the sign.
@@ -281,11 +292,11 @@ fn opening_view(sim: &Sim) -> (Player, Overhead) {
         let (feet, yaw, pitch) = room::WELCOME;
         return (Player::at(feet, yaw, pitch), Overhead::frame(floor * 0.25, floor * 0.75));
     };
-    // Stand south of what is built, looking north at it.
+    // Stand south of what is built, looking north at it, on the floor of the same area.
     let centre = (lo + hi) / 2.0;
-    // Everything stands in the Garage: so does the player. Else anywhere on the map will do.
-    let end = if hi.x <= floor.x && hi.y <= floor.y { floor } else { Vec2::new(w, h) - 1.0 };
-    let feet = Vec3::new(centre.x, 0.0, (hi.y + 3.0 * CELL).min(end.y));
+    let area = area_at((hi.x / CELL) as i32 - 1, (hi.y / CELL) as i32 - 1).filter(|_| sim.state().campus);
+    let end = area.map_or(h, |a| (a.row() + a.height) as f32 * CELL) - 1.0;
+    let feet = Vec3::new(centre.x, 0.0, (hi.y + 3.0 * CELL).min(end));
     (Player::at(feet, 0.0, -0.25), Overhead::frame(lo, hi))
 }
 
@@ -762,11 +773,15 @@ impl Game {
                 let ok = storage.write(&self.sim.serialize());
                 self.say(if ok { "Game saved." } else { "Could not save the game." });
             }
-            Command::Load => match storage.read().map(|json| Sim::deserialize(&json)) {
-                Some(Ok(sim)) => {
+            Command::Load => match storage.read().map(|json| Sim::deserialize_on_campus(&json)) {
+                Some(Ok((sim, homeless))) => {
                     // the player's hotbar stays, minus what this save can't build yet
                     let mut bar = self.bar;
-                    self.replace(sim, "Game loaded.");
+                    let say = match homeless {
+                        0 => "Game loaded.".to_string(),
+                        n => format!("Game loaded. The company moved to the new campus: {n} pieces had no room there and were refunded."),
+                    };
+                    self.replace(sim, &say);
                     let buildable = self.sim.buildable_types();
                     for s in &mut bar {
                         *s = s.filter(|ty| buildable.contains(ty));
@@ -959,12 +974,7 @@ impl Game {
         if view.cells.iter().any(|c| stood_on((c.x, c.y))) {
             view.problems.push("You are standing there".into());
         }
-        let walled = |(x, y): (i32, i32)| room::why_not(ty, x, y, 1).is_some();
-        if let Some(wall) = room::why_not(ty, anchor.0, anchor.1, size_of(ty)) {
-            view.problems.push(wall.into());
-        }
-        let free = |c: (i32, i32)| !stood_on(c) && !walled(c);
-        self.target.cells = view.cells.iter().map(|c| ((c.x, c.y), c.free && free((c.x, c.y)))).collect();
+        self.target.cells = view.cells.iter().map(|c| ((c.x, c.y), c.free && !stood_on((c.x, c.y)))).collect();
         (!view.problems.is_empty()).then(|| view.problems.join(". "))
     }
 

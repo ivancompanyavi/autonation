@@ -23,7 +23,7 @@ pub struct WasmSim {
 impl WasmSim {
     /// A new game (see `Sim::create`).
     pub fn create(seed: u32, tutorial: bool, campaign: bool) -> WasmSim {
-        WasmSim { sim: Sim::create(seed, CreateOptions { tutorial, campaign }) }
+        WasmSim { sim: Sim::create(seed, CreateOptions { tutorial, campaign, campus: false }) }
     }
 
     /// A game from a state as is (no save migration).

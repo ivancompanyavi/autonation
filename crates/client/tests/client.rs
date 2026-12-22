@@ -65,7 +65,7 @@ fn every_building_has_a_model_with_a_height() {
 fn builds_where_the_crosshair_points_and_pays_for_it() {
     let mut g = Game::new(Start::Tutorial(7));
     let cash = g.sim.state().company.cash;
-    stand(&mut g, 20.5, 20.5);
+    stand(&mut g, 10.5, 7.5);
     pick(&mut g, EntityType::Machine(MachineType::University));
     let anchor = g.target.anchor.expect("aims at the ground");
     assert_eq!(g.target.blocked, None);
@@ -78,13 +78,13 @@ fn builds_where_the_crosshair_points_and_pays_for_it() {
 #[test]
 fn walls_stop_the_player() {
     let mut g = Game::new(Start::SeriesA);
-    // Walk north into the assembler (cells 17-19, 5-7) from just south of it.
-    stand(&mut g, 18.5, 8.6);
+    // Walk north into the assembler (cells 43-45, 7-9) from just south of it.
+    stand(&mut g, 44.5, 10.6);
     g.player.pitch = 0.0;
     for _ in 0..40 {
         frame(&mut g, Input { wish: Vec2::new(0.0, 1.0), ..Input::default() });
     }
-    assert!(g.player.feet.z > 8.0 * CELL, "walked into the assembler: z = {}", g.player.feet.z);
+    assert!(g.player.feet.z > 10.0 * CELL, "walked into the assembler: z = {}", g.player.feet.z);
 }
 
 #[test]
@@ -269,6 +269,8 @@ fn blender_models_match_their_files() {
 mod the_garage {
     use super::*;
     use autonation_client::room;
+    use autonation_sim::config::GATES;
+    use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, seed_line, series_a_line};
 
     fn walk(g: &mut Game, yaw: f32, frames: usize) {
         g.player.yaw = yaw;
@@ -280,7 +282,7 @@ mod the_garage {
 
     #[test]
     fn a_new_game_starts_inside() {
-        for start in [Start::Tutorial(1), Start::Sandbox(1), Start::Garage, Start::SeriesA] {
+        for start in [Start::Tutorial(1), Start::Sandbox(1), Start::Garage] {
             let g = Game::new(start);
             let f = g.player.feet;
             assert!(room::indoors(f + Vec3::Y), "{start:?} starts at {f}");
@@ -293,55 +295,54 @@ mod the_garage {
         let mut g = Game::new(Start::Sandbox(1));
         let (lo, hi) = room::inner();
         let half_pi = std::f32::consts::FRAC_PI_2;
-        for (yaw, x, y) in [(0.0, 10.5, 8.0), (half_pi, 10.5, 9.0), (2.0 * half_pi, 4.5, 8.0), (-half_pi, 10.5, 12.0)] {
+        for (yaw, x, y) in [(0.0, 10.5, 8.0), (half_pi, 10.5, 9.0), (2.0 * half_pi, 4.5, 8.0), (-half_pi, 10.5, 9.0)] {
             stand(&mut g, x, y);
             walk(&mut g, yaw, 200);
             let f = g.player.feet;
             assert!(f.x > lo.x && f.x < hi.x && f.z > lo.y && f.z < hi.y, "walked out through a wall to {f}");
         }
-        stand(&mut g, 20.0, 4.0);
+        stand(&mut g, 16.0, 4.5);
         walk(&mut g, -half_pi, 100);
-        assert!(g.player.feet.x > hi.x + 5.0, "the east gate is shut: {}", g.player.feet);
-        stand(&mut g, 11.8, 12.0);
+        assert!(g.player.feet.x > hi.x + 5.0, "the gate to the office hall is shut: {}", g.player.feet);
+        stand(&mut g, 11.8, 7.0);
         walk(&mut g, 2.0 * half_pi, 100);
         assert!(g.player.feet.z > hi.y + 5.0, "the south gate is shut: {}", g.player.feet);
     }
 
     #[test]
-    fn nothing_is_built_into_a_wall_but_belts_run_through_the_gates() {
-        let belt = EntityType::Belt;
-        let trash = EntityType::Machine(MachineType::Trash);
-        assert!(room::why_not(belt, 23, 8, 1).is_none());
-        assert!(room::why_not(belt, 24, 8, 1).is_some());
-        assert!(room::why_not(belt, 25, 8, 1).is_none(), "the yard is free");
-        let through: Vec<i32> = (0..room::ROWS).filter(|&y| room::why_not(belt, 24, y, 1).is_none()).collect();
-        assert_eq!(through, [3, 4]);
-        assert!(room::why_not(trash, 24, 4, 1).is_some(), "keeps the gate clear");
-        // the build tool says so
+    fn the_room_opens_where_the_sim_has_its_gate() {
+        // every cell of the gate to the office hall is clear of walls, and the cells beside it are not
+        let gate = GATES.iter().find(|g| g.between == ["garage", "office-hall"]).unwrap();
+        let wall = room::inner().1.x + 0.3;
+        let clear = |row: i32| !room::blocked(Vec2::new(wall, (row as f32 + 0.5) * CELL), 0.0, 0.8);
+        let open: Vec<i32> = (0..room::ROWS).filter(|&y| clear(y)).collect();
+        assert_eq!(open, (gate.y..gate.y + gate.height).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn nothing_is_built_into_a_wall() {
         let mut g = Game::new(Start::Sandbox(1));
-        stand(&mut g, 21.5, 8.5);
+        stand(&mut g, 17.5, 8.5);
         g.player.yaw = -std::f32::consts::FRAC_PI_2;
         g.player.pitch = -0.16;
-        pick(&mut g, trash);
-        assert_eq!(g.target.anchor.map(|a| a.0), Some(24));
+        pick(&mut g, EntityType::Machine(MachineType::Trash));
+        assert_eq!(g.target.anchor.map(|a| a.0), Some(20));
         assert_eq!(g.target.blocked.as_deref(), Some("The wall is in the way"));
     }
 
     #[test]
-    fn the_sample_lines_fit() {
-        for start in [Start::Garage, Start::SeriesA] {
-            let g = Game::new(start);
-            for e in g.sim.state().entities.values() {
-                let size = autonation_sim::entities::size_of(e.ty());
-                assert!(e.x() + size <= room::COLS && e.y() + size <= room::ROWS, "{start:?}: {:?} at {}, {}", e.ty(), e.x(), e.y());
-            }
-        }
+    fn the_sample_lines_stand_whole_in_areas_of_the_campus() {
+        let pieces = |s: Start| s.sim().state().entities.len();
+        assert_eq!(pieces(Start::Garage), garage_line(&GarageLineOptions::default()).state().entities.len());
+        assert_eq!(pieces(Start::SeriesA), series_a_line(42).state().entities.len());
+        assert_eq!(pieces(Start::Seed), seed_line(42).state().entities.len());
+        assert_eq!(pieces(Start::Junctions), junction_line(42).state().entities.len());
     }
 
     #[test]
     fn walls_hide_the_yard_from_the_build_tool() {
         let mut g = Game::new(Start::Sandbox(1));
-        stand(&mut g, 23.0, 9.0);
+        stand(&mut g, 19.0, 9.0);
         g.player.yaw = -std::f32::consts::FRAC_PI_2;
         g.player.pitch = -0.1;
         idle(&mut g, 1);

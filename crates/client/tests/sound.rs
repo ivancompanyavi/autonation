@@ -262,7 +262,7 @@ fn a_jump_leaves_the_floor_and_lands_once() {
 #[test]
 fn machines_at_work_hum_near_the_player_and_fall_silent_when_paused() {
     let mut g = Game::new(Start::SeriesA);
-    stand(&mut g, 12.0, 9.0);
+    stand(&mut g, 38.0, 11.0);
     idle(&mut g, 1200);
     let m = mix(&mut g);
     let machines: Vec<_> = m.loops.iter().filter(|l| matches!(l.source, Source::Machine(_))).collect();
