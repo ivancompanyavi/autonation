@@ -17,6 +17,7 @@ pub mod motion;
 pub mod people;
 pub mod player;
 pub mod room;
+pub mod run;
 pub mod scene;
 pub mod sound;
 pub mod touch;

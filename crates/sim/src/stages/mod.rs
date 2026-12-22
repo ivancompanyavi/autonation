@@ -5,4 +5,5 @@ pub mod consumption;
 pub mod generation;
 pub mod machines;
 pub mod networks;
+pub mod routing;
 pub mod status;

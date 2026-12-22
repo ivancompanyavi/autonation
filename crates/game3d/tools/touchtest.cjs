@@ -58,6 +58,9 @@ const where = (name) => (name in THUMB ? [col(THUMB[name][0]), row(THUMB[name][1
   await press('Next');
   await wait(1200);
   await shot('ghost');
+  // a belt: one tap for its start, one for its end
+  await tap(520, 150);
+  await wait(2500);
   await tap(520, 150);
   await wait(2500);
   await shot('built');

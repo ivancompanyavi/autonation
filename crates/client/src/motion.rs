@@ -247,6 +247,25 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             j("move_needle_1", Move::Swing { axis: Vec3::Z, angle: 0.7, hz: 0.55 }),
             j("move_pour", Move::During { from: 0.15, to: 0.8 }),
         ]],
+        // the lights over the gates take turns, as the belts do
+        M::Splitter => &[&[
+            j("move_pointer", Move::Spin { axis: Vec3::Y, hz: 0.5 }),
+            blink("move_led_0", 0.5, 0.33, 0.0),
+            blink("move_led_1", 0.5, 0.33, 0.67),
+            blink("move_led_2", 0.5, 0.33, 0.33),
+        ]],
+        M::Merger => &[&[
+            j("move_roller_a", Move::Spin { axis: Vec3::X, hz: 0.6 }),
+            j("move_roller_b", Move::Spin { axis: Vec3::X, hz: -0.6 }),
+            blink("move_led_0", 0.5, 0.33, 0.0),
+            blink("move_led_1", 0.5, 0.33, 0.67),
+            blink("move_led_2", 0.5, 0.33, 0.33),
+        ]],
+        M::FilterSplitter => &[&[
+            j("move_ring", Move::Lit),
+            j("move_scan", Move::Stroke { by: Vec3::new(0.0, 1.5, 0.0), cycles: 4.0 }),
+            blink("move_led_0", 0.8, 0.5, 0.0),
+        ]],
     };
     parts.concat()
 }

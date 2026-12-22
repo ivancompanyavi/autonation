@@ -12,6 +12,7 @@ use crate::types::{Entity, Item, ItemKind, MachineEntity, MachineType, src};
 use crate::upgrades::bug_storage;
 use crate::world::{FlowDir, World};
 
+use super::routing::out_port;
 use super::status::track_stalls;
 
 /// What a cycle makes. Buildings with no special producer make one item of their output kind.
@@ -119,7 +120,8 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
         w.with_machine(id, |w, m| {
             let mut out = std::mem::take(&mut m.output);
-            push_out(w, m, &mut out, PortKind::Out, layout, None);
+            let port = out_port(m, &out);
+            push_out(w, m, &mut out, port, layout, None);
             m.output = out;
             let mut rejects = std::mem::take(&mut m.rejects);
             push_out(w, m, &mut rejects, PortKind::Reject, layout, Some("reject"));

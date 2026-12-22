@@ -14,6 +14,7 @@ use crate::icons::Icon;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
     Logistics,
+    Lines,
     People,
     Production,
     Quality,
@@ -21,12 +22,13 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 5] =
-        [Category::Logistics, Category::People, Category::Production, Category::Quality, Category::PowerAndCompute];
+    pub const ALL: [Category; 6] =
+        [Category::Logistics, Category::Lines, Category::People, Category::Production, Category::Quality, Category::PowerAndCompute];
 
     pub fn title(self) -> &'static str {
         match self {
             Category::Logistics => "Logistics",
+            Category::Lines => "Lines",
             Category::People => "People",
             Category::Production => "Production",
             Category::Quality => "Quality",
@@ -38,9 +40,10 @@ impl Category {
     pub fn of(ty: EntityType) -> Category {
         use MachineType as M;
         match ty {
-            EntityType::Belt | EntityType::Line(_) => Category::Logistics,
+            EntityType::Belt => Category::Logistics,
+            EntityType::Line(_) => Category::Lines,
             EntityType::Machine(m) => match m {
-                M::Trash => Category::Logistics,
+                M::Trash | M::Splitter | M::Merger | M::FilterSplitter => Category::Logistics,
                 M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
                 M::Office | M::CopilotDesk | M::Coder | M::Assembler | M::ShipIt => Category::Production,
                 M::BugBash | M::SeniorDesk | M::Reviewer => Category::Quality,

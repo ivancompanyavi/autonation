@@ -368,6 +368,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks: &[
             "Coal mine, generator and power lines",
             "Server and compute lines",
+            "Splitter and merger",
             "Seed upgrades: Senior track, Copilot licences, Won't fix policy and more",
         ],
         unlocks_model_designer: false,
@@ -386,6 +387,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
             "Senior reviewer: from now on the assembler only takes reviewed code blocks",
             "Coder agent: automate a Copilot office",
             "Data mine",
+            "Filter splitter",
             "Model 2.0 training run",
             "Model designer: open a model and rebuild how it runs",
         ],
@@ -1238,16 +1240,19 @@ pub enum PortKind {
     Out,
     Reject,
     Bug,
+    /// filter splitters: only the chosen kind leaves here
+    Filter,
     Power,
     Compute,
 }
 
 impl PortKind {
-    pub const ALL: [PortKind; 6] = [
+    pub const ALL: [PortKind; 7] = [
         PortKind::In,
         PortKind::Out,
         PortKind::Reject,
         PortKind::Bug,
+        PortKind::Filter,
         PortKind::Power,
         PortKind::Compute,
     ];
@@ -1257,9 +1262,17 @@ impl PortKind {
             PortKind::Out => "out",
             PortKind::Reject => "reject",
             PortKind::Bug => "bug",
+            PortKind::Filter => "filter",
             PortKind::Power => "power",
             PortKind::Compute => "compute",
         }
+    }
+    /// Items leave the building here, onto a belt.
+    pub fn gives_items(self) -> bool {
+        matches!(
+            self,
+            PortKind::Out | PortKind::Reject | PortKind::Bug | PortKind::Filter
+        )
     }
 }
 
@@ -1405,6 +1418,10 @@ pub struct BuildingDef {
     /// end of a line: `ship` counts features shipped, `destroy` takes anything
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sink: Option<Sink>,
+    /// belts pass through it: it takes any item and hands it on, one at a time, to its output ports
+    /// in turn (what splits, merges or filters is only which ports it has)
+    #[serde(skip_serializing_if = "is_false")]
+    pub routes: bool,
     /// tok/s drawn from its compute network, for buildings that are not agents
     #[serde(skip_serializing_if = "Option::is_none")]
     pub compute: Option<f64>,
@@ -1440,6 +1457,7 @@ const BASE: BuildingDef = BuildingDef {
     supplies: None,
     refuses_defective: false,
     sink: None,
+    routes: false,
     compute: None,
     human_share: None,
     requires_milestone: None,
@@ -1454,7 +1472,7 @@ use PortKind as P;
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 18] = [
+pub static BUILDINGS: [BuildingDef; 21] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -1783,6 +1801,54 @@ pub static BUILDINGS: [BuildingDef; 18] = [
         }),
         labels_training: Some(60.0),
         ports: &[port(P::In, 0, 0, 3), port(P::In, 0, 0, 2)],
+        ..BASE
+    },
+    // splitter
+    BuildingDef {
+        requires_milestone: Some(1),
+        name: "Splitter",
+        price: 1_000.0,
+        summary: "Shares one belt between up to three, one item to each in turn. A full belt loses its turn. Needs no power, and no meeting about it.",
+        size: 1,
+        routes: true,
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::Out, 0, 0, 0),
+            port(P::Out, 0, 0, 1),
+            port(P::Out, 0, 0, 2),
+        ],
+        ..BASE
+    },
+    // merger
+    BuildingDef {
+        requires_milestone: Some(1),
+        name: "Merger",
+        price: 1_000.0,
+        summary: "Joins up to three belts into one, one item from each in turn. No layoffs follow. Needs no power.",
+        size: 1,
+        routes: true,
+        ports: &[
+            port(P::In, 0, 0, 0),
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 0, 2),
+            port(P::Out, 0, 0, 1),
+        ],
+        ..BASE
+    },
+    // filterSplitter
+    BuildingDef {
+        requires_milestone: Some(2),
+        name: "Filter splitter",
+        price: 5_000.0,
+        summary: "Picks one kind of item off a mixed belt: what you choose leaves by the filter port, everything else by the sides. Needs no power.",
+        size: 1,
+        routes: true,
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::Filter, 0, 0, 1),
+            port(P::Out, 0, 0, 0),
+            port(P::Out, 0, 0, 2),
+        ],
         ..BASE
     },
 ];

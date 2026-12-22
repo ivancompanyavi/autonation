@@ -28,7 +28,7 @@ SIZE = 256
 
 BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "senior_desk", "label_desk", "coder",
              "reviewer", "coal_mine", "data_mine", "ship_it", "trash", "university", "product_owner", "bug_bash",
-             "hackathon", "coffee_machine"]
+             "hackathon", "coffee_machine", "splitter", "merger", "filter_splitter"]
 ITEMS = ["coal", "data", "code", "code_bad", "feature", "story", "coffee", "bug"]
 
 # icon name -> its models, each turned by some quarter turns

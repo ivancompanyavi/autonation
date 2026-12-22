@@ -650,6 +650,98 @@ def trash():
     sphere((1.0, -1.3, 0.35), 0.25, "paper", scale=(1, 1, 0.7), seg=8)
 
 
+# the sides of a junction: things come in at the back
+FRONT, BACK, LEFT, RIGHT = (0, -1), (0, 1), (-1, 0), (1, 0)
+
+
+def junction(colour, name, ins, outs):
+    """The housing the belt junctions share, 1 cell (4 m): a gate on every side, high enough for people.
+
+    `ins` and `outs` are the sides (dx, dy) things come in and go out by, for the arrows on the roof."""
+    box((0, 0, 0.06), (3.96, 3.96, 0.12), "dark", bevel=0.02)
+    box((0, 0, 0.17), (3.5, 3.5, 0.1), "rubber", bevel=0.01)
+    for (x, y) in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+        box((1.5 * x, 1.5 * y, 1.2), (0.84, 0.84, 2.16), colour, bevel=0.06)
+        box((1.5 * x, 1.5 * y, 0.32), (0.9, 0.9, 0.4), "hazard", bevel=0.02)
+        for k in range(3):  # a vent, low on the outside
+            box((1.5 * x, 1.925 * y, 0.95 + k * 0.12), (0.5, 0.02, 0.05), "black", bevel=0)
+    box((0, 0, 2.4), (3.9, 3.9, 0.3), colour, bevel=0.06)
+    box((0, 0, 2.58), (3.5, 3.5, 0.08), "dark", bevel=0.02)
+    # strip curtains: people and boxes push through
+    for k in range(7):
+        a = -0.93 + k * 0.31
+        for s in (-1, 1):
+            box((a, 1.72 * s + 0.02 * (k % 2), 1.3), (0.29, 0.02, 1.94), "tarp", bevel=0)
+            box((1.72 * s + 0.02 * (k % 2), a, 1.3), (0.02, 0.29, 1.94), "tarp", bevel=0)
+    for (dx, dy) in (FRONT, BACK, LEFT, RIGHT):
+        o = text(name, (1.97 * dx, 1.97 * dy, 2.4), 0.24, "black" if colour in ("yellow", "white") else "paper")
+        o.rotation_euler = (math.pi / 2, 0, math.atan2(dy, dx) + math.pi / 2)
+    for (sides, way, m) in ((ins, -1, "paper"), (outs, 1, "line_yellow")):
+        for (dx, dy) in sides:
+            arrow(1.25 * dx, 1.25 * dy, math.atan2(dy * way, dx * way), m)
+
+
+def arrow(x, y, angle, m):
+    """An arrow painted on a junction's roof, pointing at `angle`."""
+    c, s = math.cos(angle), math.sin(angle)
+    box((x - 0.06 * c, y - 0.06 * s, 2.63), (0.66, 0.16, 0.02), m, bevel=0, rot=(0, 0, angle))
+    for side in (-1, 1):
+        # the two halves of the head meet at the tip, 0.35 ahead
+        a = angle + side * 0.75
+        box((x + 0.35 * c - 0.2 * math.cos(a), y + 0.35 * s - 0.2 * math.sin(a), 2.632), (0.44, 0.14, 0.02), m, bevel=0, rot=(0, 0, a))
+
+
+def gate_light(k, dx, dy, glow):
+    """The light over a gate, which blinks when it is that gate's turn."""
+    with part(f"move_led_{k}", (1.97 * dx, 1.97 * dy, 2.12)):
+        box((1.93 * dx, 1.93 * dy, 2.2), (0.1 if dx else 0.9, 0.1 if dy else 0.9, 0.08), glow, bevel=0.01)
+
+
+def splitter():
+    """Splitter: deals what comes in out to three sides in turn; the pointer on its roof goes round."""
+    junction("teal", "SPLITTER", [BACK], [LEFT, FRONT, RIGHT])
+    for k, side in enumerate((LEFT, FRONT, RIGHT)):
+        gate_light(k, *side, "glow_green")
+    cyl((0, 0, 2.68), 0.62, 0.14, "steel", seg=28)
+    with part("move_pointer", (0, 0, 2.75)):
+        cyl((0, 0, 2.79), 0.5, 0.1, "white", seg=28, bevel=0.01)
+        box((-0.1, 0, 2.87), (0.7, 0.14, 0.06), "red", bevel=0.01)
+        cyl((-0.52, 0, 2.87), 0.2, 0.06, "red", seg=3, bevel=0).rotation_euler = (0, 0, math.pi)
+
+
+def merger():
+    """Merger: three belts in, one out, each in its turn; two rollers on the roof draw them together."""
+    junction("yellow", "MERGER", [LEFT, BACK, RIGHT], [FRONT])
+    for k, side in enumerate((LEFT, BACK, RIGHT)):
+        gate_light(k, *side, "glow_amber")
+    box((0, 0, 2.66), (1.2, 0.9, 0.1), "steel", bevel=0.02)
+    for s, n in ((-1, "a"), (1, "b")):
+        box((0.56 * s, 0, 2.86), (0.08, 0.5, 0.4), "dark", bevel=0.02)
+        with part(f"move_roller_{n}", (0, 0.22 * s, 2.9)):
+            cyl((0, 0.22 * s, 2.9), 0.18, 1.0, "red", axis="X", seg=20, bevel=0.01)
+            for q in range(4):  # ribs, so that one sees it turn
+                a = q * math.pi / 2
+                box((0, 0.22 * s + 0.18 * math.cos(a), 2.9 + 0.18 * math.sin(a)), (0.98, 0.05, 0.05), "white", bevel=0)
+
+
+def filter_splitter():
+    """Filter splitter: looks at each thing and sends the chosen kind straight on, the rest to the sides.
+    The game stands the chosen thing on the plinth."""
+    junction("white", "FILTER", [BACK], [FRONT, LEFT, RIGHT])
+    gate_light(0, *FRONT, "glow_cyan")
+    cyl((0, 0, 2.7), 0.8, 0.18, "dark", seg=32)
+    cyl((0, 0, 2.8), 0.7, 0.04, "steel", seg=32, bevel=0.01)
+    with part("move_ring", (0, 0, 2.76)):
+        torus((0, 0, 2.79), 0.78, 0.035, "glow_cyan", seg=36, sides=6)
+    # the scanner over the way in
+    for x in (-0.95, 0.95):
+        box((x, 1.9, 1.2), (0.1, 0.08, 1.9), "dark", bevel=0.01)
+    with part("move_scan", (0, 1.9, 0.5)):
+        box((0, 1.9, 0.5), (1.8, 0.05, 0.05), "glow_red", bevel=0)
+        for x in (-0.95, 0.95):
+            box((x, 1.9, 0.5), (0.14, 0.14, 0.16), "steel", bevel=0.01)
+
+
 def university():
     """University: a lecture hall with columns where juniors are trained, 2x2 cells (8 m)."""
     pad(8)
@@ -985,6 +1077,9 @@ MODELS = {
     "data_mine": (data_mine, True),
     "ship_it": (ship_it, True),
     "trash": (trash, True),
+    "splitter": (splitter, True),
+    "merger": (merger, True),
+    "filter_splitter": (filter_splitter, True),
     "university": (university, True),
     "product_owner": (product_owner, True),
     "bug_bash": (bug_bash, True),

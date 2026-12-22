@@ -13,9 +13,10 @@ use autonation_sim::inspect::{
 use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType, SimEvent};
 
 use crate::build_menu::{BuildMenu, build_menu};
-use crate::game::{Command, Game, Panel, Start, View};
+use crate::game::{Command, Game, Panel, Start, View, is_run};
 use crate::icons::{Icon, Sign};
 use crate::machine_panel::{MachinePanel, machine_panel};
+use crate::run::Run;
 
 /// How good or bad something is, for its colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -339,7 +340,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                     k(&["Q"], "Build menu"),
                     k(&["1", "-", "0"], "Hotbar"),
                     k(&["Wheel"], "Next on the hotbar"),
-                    k(&["Click"], "Build, hold to lay a run"),
+                    k(&["Click"], "Build, or start and end a belt"),
                     k(&["Right click"], "Put away"),
                     k(&["R"], "Rotate"),
                     k(&["F"], "Dismantle"),
@@ -382,11 +383,16 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
         return one("Dismantle", hints);
     }
     if let Some(ty) = g.hand {
-        let run = ty.machine().is_none();
+        if g.run_from.is_some() {
+            return one(
+                "Build",
+                vec![k(&["Click"], "Lay it to here"), k(&["R"], "Turn the other way"), k(&["Right click"], "Cancel"), all],
+            );
+        }
         return one(
             "Build",
             vec![
-                k(&["Click"], if run { "Build, hold to lay a run" } else { "Build" }),
+                k(&["Click"], if is_run(ty) { "Start here, click again at the end" } else { "Build" }),
                 k(&["R"], "Rotate"),
                 k(&["Z"], "Undo"),
                 k(&["Right click"], "Put away"),
@@ -476,6 +482,28 @@ fn hotbar(g: &mut Game, h: &mut Hud) {
         .collect();
 }
 
+/// What a click does with a belt or line in hand: start a run, or lay the one drawn, for how much.
+fn run_text(ty: EntityType, run: &Run, started: bool) -> (String, Tone) {
+    let name = entity_name(ty).to_lowercase();
+    let n = run.pieces.len();
+    let what = if n == 1 { a(&name) } else { format!("{n} {name}s") };
+    if let Some(why) = &run.problem {
+        let what = if started { format!("lay this {name}") } else { format!("start {} here", a(&name)) };
+        return (format!("Can't {what}. {why}"), Tone::Bad);
+    }
+    let text = match (started, run.from, run.into) {
+        (false, Some(from), _) if from == entity_name(ty) => format!("Continue this {name}"),
+        (false, Some(from), _) => format!("Start {} at the {from}", a(&name)),
+        (false, None, _) => format!("Start {} here", a(&name)),
+        (true, _, into) => {
+            let to = into.map(|i| format!(" into the {i}")).unwrap_or_default();
+            let price = run.price.map(|p| format!(" for {}", money(p))).unwrap_or_default();
+            if n == 0 { format!("Turn this {name}{to}") } else { format!("Lay {what}{to}{price}") }
+        }
+    };
+    (text, Tone::Good)
+}
+
 fn target(g: &mut Game, h: &mut Hud) {
     // an open window says it all
     if g.view != View::Walk || g.panel.is_some() {
@@ -483,9 +511,10 @@ fn target(g: &mut Game, h: &mut Hud) {
     }
     if let (Some(ty), Some(_)) = (g.hand, g.target.anchor) {
         let price = g.hand_price().map(|p| format!(" for {}", money(p))).unwrap_or_default();
-        (h.target, h.target_tone) = match &g.target.blocked {
-            Some(why) => (format!("Can't build {} here. {why}", a(entity_name(ty))), Tone::Bad),
-            None => (format!("Build {}{price}", a(entity_name(ty))), Tone::Good),
+        (h.target, h.target_tone) = match (&g.target.blocked, &g.target.run) {
+            (_, Some(run)) => run_text(ty, run, g.run_from.is_some()),
+            (Some(why), _) => (format!("Can't build {} here. {why}", a(entity_name(ty))), Tone::Bad),
+            (None, _) => (format!("Build {}{price}", a(entity_name(ty))), Tone::Good),
         };
     }
     if g.dismantling {

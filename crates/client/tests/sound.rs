@@ -83,6 +83,9 @@ fn each_kind_of_piece_sounds_its_own_when_it_lands() {
     ] {
         let mut g = sandbox();
         assert_eq!(command(&mut g, Command::Hold(ty)), [Cue::Pick]);
+        if ty.machine().is_none() {
+            assert_eq!(click(&mut g), [Cue::Pick], "the start of a run");
+        }
         assert_eq!(click(&mut g), [cue], "{ty:?}");
     }
 }
@@ -91,6 +94,7 @@ fn each_kind_of_piece_sounds_its_own_when_it_lands() {
 fn a_cue_comes_from_where_it_happened() {
     let mut g = sandbox();
     command(&mut g, Command::Hold(EntityType::Belt));
+    click(&mut g);
     let (x, y) = g.target.anchor.unwrap();
     frame(&mut g, Input { primary_pressed: true, primary_held: true, ..Input::default() });
     let at = g.sound.cues[0].at.unwrap();
@@ -131,6 +135,7 @@ fn building_while_paused_is_heard_too() {
     let mut g = sandbox();
     g.speed = 0;
     command(&mut g, Command::Hold(EntityType::Belt));
+    click(&mut g);
     assert_eq!(click(&mut g), [Cue::PlaceBelt]);
 }
 

@@ -82,7 +82,8 @@ fn load_models(mut commands: Commands, server: Res<AssetServer>) {
 #[derive(Resource, Default)]
 pub struct Spawned {
     entities: HashMap<u32, (Entity, ModelKey, Vec3, f32)>,
-    items: HashMap<u32, Entity>,
+    /// with the model file each one shows
+    items: HashMap<u32, (Entity, &'static str)>,
 }
 
 /// A part that shows how the machine is doing: its own ink when working, yellow when it waits or is slow,
@@ -196,9 +197,9 @@ fn sync_items(
     mut placed: Query<&mut Transform, With<ItemModel>>,
 ) {
     let views = scene::items(&game.0.sim, game.0.alpha());
-    let live: HashMap<u32, ()> = views.iter().map(|v| (v.id, ())).collect();
-    spawned.items.retain(|id, e| {
-        let keep = live.contains_key(id);
+    let live: HashMap<u32, &str> = views.iter().map(|v| (v.id, item_model(v.kind, v.looks_defective).file)).collect();
+    spawned.items.retain(|id, (e, file)| {
+        let keep = live.get(id) == Some(file);
         if !keep {
             commands.entity(*e).despawn();
         }
@@ -206,7 +207,7 @@ fn sync_items(
     });
     for v in views {
         let place = Transform::from_translation(v.pos).with_rotation(Quat::from_rotation_y(v.yaw));
-        if let Some(&e) = spawned.items.get(&v.id) {
+        if let Some(&(e, _)) = spawned.items.get(&v.id) {
             if let Ok(mut t) = placed.get_mut(e) {
                 *t = place;
             }
@@ -218,7 +219,7 @@ fn sync_items(
             root.insert(Person::Rider { item: v.id, carry });
         }
         let root = root.id();
-        spawned.items.insert(v.id, root);
+        spawned.items.insert(v.id, (root, file));
     }
 }
 
@@ -254,7 +255,8 @@ fn sync_moods(
     }
 }
 
-/// The see-through model of what is in hand; hidden until every part of it is tinted.
+/// A see-through model of what is in hand (one for each piece of a run of belts); hidden until every
+/// part of it is tinted.
 #[derive(Component)]
 struct Ghost;
 #[derive(Component)]
@@ -266,7 +268,8 @@ struct Marker;
 /// What the markers and the ghost show now.
 #[derive(Resource, Default)]
 struct ShownTool {
-    files: Vec<Placed>,
+    /// the models, placed in the world, and their ghosts
+    ghosts: Vec<(Placed, Entity)>,
     ports: Vec<PortMark>,
     cells: Vec<(Vec3, bool)>,
     /// the ghost's colour: it can be built there
@@ -285,6 +288,7 @@ fn port_ink(kind: PortKind) -> Ink {
         PortKind::Reject | PortKind::Bug => Ink::Red,
         PortKind::Power => Ink::Yellow,
         PortKind::Compute => Ink::Blue,
+        PortKind::Filter => Ink::Screen,
     }
 }
 
@@ -298,7 +302,7 @@ fn draw_tool(
     models: Res<Models>,
     mut shown: ResMut<ShownTool>,
     markers: Query<Entity, With<Marker>>,
-    mut ghosts: Query<(Entity, &mut Transform), (With<Ghost>, Without<Highlight>)>,
+    mut ghosts: Query<&mut Transform, (With<Ghost>, Without<Highlight>)>,
     mut highlight: Single<(&mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>), (With<Highlight>, Without<Ghost>)>,
 ) {
     let recording = params.0.recording();
@@ -316,23 +320,33 @@ fn draw_tool(
         }
     }
 
-    // The ghost: the building's own model, tinted by `tint_ghost`.
-    let files = holo.as_ref().map(|h| h.files.clone()).unwrap_or_default();
-    if files != shown.files {
-        for (e, _) in &ghosts {
-            commands.entity(e).despawn();
-        }
-        if let Some(h) = &holo {
-            commands.spawn((ghost_place(h), Visibility::Hidden, Ghost)).with_children(|p| {
-                for f in &files {
-                    p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw))));
+    // The ghosts: the models themselves, tinted by `tint_ghost`. One that shows the same model as
+    // before only moves, so a run that grows doesn't flicker.
+    let files: Vec<Placed> = holo.as_ref().map(ghost_places).unwrap_or_default();
+    let keep = files.len().min(shown.ghosts.len());
+    for old in shown.ghosts.drain(keep..) {
+        commands.entity(old.1).despawn();
+    }
+    for (i, f) in files.into_iter().enumerate() {
+        let place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)).with_scale(Vec3::splat(GHOST_SCALE));
+        match shown.ghosts.get_mut(i) {
+            Some((was, _)) if *was == f => {}
+            Some((was, e)) if was.file == f.file => {
+                if let Ok(mut t) = ghosts.get_mut(*e) {
+                    *t = place;
                 }
-            });
-        }
-        shown.files = files;
-    } else if let Some(h) = &holo {
-        for (_, mut t) in &mut ghosts {
-            *t = ghost_place(h);
+                *was = f;
+            }
+            old => {
+                let e = commands.spawn((place, Visibility::Hidden, Ghost)).with_child(WorldAssetRoot(models.get(f.file))).id();
+                match old {
+                    Some(old) => {
+                        commands.entity(old.1).despawn();
+                        *old = (f, e);
+                    }
+                    None => shown.ghosts.push((f, e)),
+                }
+            }
         }
     }
     shown.ok = holo.as_ref().is_some_and(|h| h.ok);
@@ -379,8 +393,12 @@ fn draw_tool(
 }
 
 /// A little bigger than life, so the ghost doesn't flicker against what it overlaps.
-fn ghost_place(h: &scene::Hologram) -> Transform {
-    Transform::from_translation(h.centre + Vec3::Y * 0.02).with_rotation(Quat::from_rotation_y(h.yaw)).with_scale(Vec3::splat(1.005))
+const GHOST_SCALE: f32 = 1.005;
+
+/// The hologram's models, placed in the world.
+fn ghost_places(h: &scene::Hologram) -> Vec<Placed> {
+    let turn = Quat::from_rotation_y(h.yaw);
+    h.files.iter().map(|f| Placed { file: f.file, pos: h.centre + Vec3::Y * 0.02 + turn * f.pos, yaw: h.yaw + f.yaw }).collect()
 }
 
 /// Paint every part of the ghost's model green or red once it has spawned, then show it.
