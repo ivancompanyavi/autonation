@@ -9,7 +9,9 @@ use crate::capture;
 use crate::game::{Command, Game, Start, View};
 use crate::hud::{Button, Section, Tone, Weight, play_time};
 use crate::icons::{Icon, Sign};
+use crate::keys::{Bind, CLEAR, ESCAPE, Key, Meant};
 use crate::saves::{self, AUTOSAVE_SECONDS, Found, Head, NAME_LENGTH, Place, Storage, ago};
+use crate::settings::{Dial, Reading, Tab};
 use crate::sound::Cue;
 
 /// The name over the title screen, and what it is about.
@@ -53,6 +55,7 @@ pub enum Page {
     Leaving(Away),
     /// starting another company will write over the only copy of the last one
     StartOver,
+    Settings(Tab),
 }
 
 /// The menu while it is open.
@@ -66,12 +69,14 @@ pub struct Menu {
     now: u64,
     /// the name being typed
     pub name: String,
+    /// the action waiting for its new key
+    pub listening: Option<Bind>,
     clock: f32,
 }
 
 impl Menu {
     pub fn new(home: Home) -> Menu {
-        Menu { home, pages: Vec::new(), files: None, now: 0, name: String::new(), clock: 0.0 }
+        Menu { home, pages: Vec::new(), files: None, now: 0, name: String::new(), listening: None, clock: 0.0 }
     }
 
     pub fn page(&self) -> &Page {
@@ -111,6 +116,15 @@ pub enum Act {
     Erase,
     /// Enter: the page's main button
     Accept,
+    /// another page of the settings, in place of this one
+    Turn(Tab),
+    Set(Dial, i8),
+    /// every setting of a page as it comes
+    Reset(Tab),
+    /// wait for a key for this action
+    Listen(Bind),
+    /// the key pressed while waiting, by its code
+    Press(String),
 }
 
 /// The company being played, as its saves know it.
@@ -132,10 +146,38 @@ pub struct Company {
 /// One thing on a menu page, top to bottom.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Block {
-    Say(String),
+    Say(String, Tone),
     Buttons(Section),
+    Dials(Vec<DialRow>),
+    /// what each key does, in columns
+    Keys(Vec<KeyColumn>),
     /// a line to type in, with what is in it
     Field { label: String, text: String },
+}
+
+/// A setting, and the buttons that change it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DialRow {
+    pub reading: Reading,
+    pub less: Command,
+    pub more: Command,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyColumn {
+    pub title: &'static str,
+    pub rows: Vec<KeyRow>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyRow {
+    pub does: &'static str,
+    pub cap: String,
+    /// "also Rotate"; empty when nothing is wrong
+    pub note: String,
+    /// waiting for the new key
+    pub listening: bool,
+    pub command: Command,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -213,11 +255,13 @@ fn home_page(g: &mut Game, m: &Menu) -> Vec<Block> {
             let new = act("New game", Act::Open(Page::New));
             list.push(if list.is_empty() { primary(new) } else { new });
             list.push(Button { enabled: m.files().iter().any(|(_, f)| *f != Found::Nothing), ..act("Load game", Act::Open(Page::Load)) });
+            list.push(act("Settings", Act::Open(Page::Settings(Tab::shown(g.desktop)[0]))));
         }
         Home::Pause => {
             list.push(primary(Button { key: if g.touch { String::new() } else { "Esc".into() }, ..act("Resume", Act::Back) }));
             list.push(act("Save game", Act::Open(Page::Save)));
             list.push(act("Load game", Act::Open(Page::Load)));
+            list.push(act("Settings", Act::Open(Page::Settings(Tab::shown(g.desktop)[0]))));
             list.push(act("Main menu", Act::Open(Page::Leaving(Away::Title))));
         }
     }
@@ -253,6 +297,43 @@ fn new_page() -> Vec<Block> {
             ],
         ),
     ]
+}
+
+fn settings_page(g: &Game, m: &Menu, tab: Tab) -> Vec<Block> {
+    let tab_button = |t: Tab| Button { weight: if t == tab { Weight::Primary } else { Weight::Normal }, ..act(t.title(), Act::Turn(t)) };
+    let tabs: Vec<Button> = Tab::shown(g.desktop).into_iter().map(tab_button).collect();
+    let dials = tab.dials(g.desktop).into_iter().map(|d| DialRow {
+        reading: d.read(&g.settings, &g.resolutions),
+        less: Command::Menu(Act::Set(d, -1)),
+        more: Command::Menu(Act::Set(d, 1)),
+    });
+    let mut out = vec![buttons("", tabs.len(), tabs), Block::Dials(dials.collect())];
+    if tab == Tab::Controls && !g.touch {
+        let keys = &g.settings.keys;
+        let double: Vec<Bind> = Bind::ALL.iter().copied().filter(|b| !keys.conflicts(*b).is_empty()).collect();
+        out.push(match (m.listening, double.as_slice()) {
+            (Some(b), _) => Block::Say(format!("Press the new key for \"{}\". Esc keeps the old one, Delete leaves it without a key.", b.does()), Tone::Warn),
+            (None, []) => Block::Say("Click a key to change it. Esc and the mouse buttons are fixed.".into(), Tone::Plain),
+            (None, all) => Block::Say(format!("{} actions share a key with another. Such a key does all of them at once.", all.len()), Tone::Bad),
+        });
+        let mut columns: Vec<KeyColumn> = Vec::new();
+        for &b in Bind::ALL {
+            if columns.last().is_none_or(|c| c.title != b.group()) {
+                columns.push(KeyColumn { title: b.group(), rows: Vec::new() });
+            }
+            let also: Vec<&str> = keys.conflicts(b).into_iter().map(Bind::does).collect();
+            columns.last_mut().expect("just added").rows.push(KeyRow {
+                does: b.does(),
+                cap: if m.listening == Some(b) { "...".into() } else { keys.of(b).map_or("none", Key::cap).into() },
+                note: if also.is_empty() { String::new() } else { format!("also {}", also.join(", ")) },
+                listening: m.listening == Some(b),
+                command: Command::Menu(Act::Listen(b)),
+            });
+        }
+        out.push(Block::Keys(columns));
+    }
+    out.push(buttons("", 3, vec![act("Back to the usual settings", Act::Reset(tab))]));
+    out
 }
 
 /// "4 minutes" since the last save.
@@ -307,9 +388,9 @@ pub fn screen(g: &mut Game) -> Option<Screen> {
             let cards = m.files().iter().filter(|(p, _)| *p != Place::Auto).map(|(p, f)| place_card(&m, *p, f, true)).collect();
             s.blocks = vec![buttons("", 3, cards)];
             if g.sim.state().campaign {
-                s.blocks.push(Block::Say(format!("The game also saves itself every {} minutes, and when you leave.", AUTOSAVE_SECONDS as u32 / 60)));
+                s.blocks.push(Block::Say(format!("The game also saves itself every {} minutes, and when you leave.", AUTOSAVE_SECONDS as u32 / 60), Tone::Plain));
             } else {
-                s.blocks.push(Block::Say("A sandbox does not save itself.".into()));
+                s.blocks.push(Block::Say("A sandbox does not save itself.".into(), Tone::Plain));
             }
         }
         Page::Name(slot) => {
@@ -318,14 +399,14 @@ pub fn screen(g: &mut Game) -> Option<Screen> {
             let there = m.head(Place::Slot(*slot)).filter(|h| h.company == 0 || h.company != g.company.id);
             let save = act(if there.is_some() { "Replace and save" } else { "Save" }, Act::SaveTo(*slot));
             if let Some(h) = there {
-                s.blocks.push(Block::Say(format!("This replaces {} ({}).", h.name, progress(h))));
+                s.blocks.push(Block::Say(format!("This replaces {} ({}).", h.name, progress(h)), Tone::Plain));
             }
             let save = Button { key: if g.touch { String::new() } else { "Enter".into() }, enabled: !m.name.trim().is_empty(), ..save };
             s.blocks.push(buttons("", 1, vec![if there.is_some() { danger(save) } else { primary(save) }]));
         }
         Page::Leaving(to) => {
             s.title = "Leave without saving?".into();
-            s.blocks.push(Block::Say(format!("You would lose {} of {}.", at_stake(g), g.company.name)));
+            s.blocks.push(Block::Say(format!("You would lose {} of {}.", at_stake(g), g.company.name), Tone::Plain));
             let go = match to {
                 Away::Title => "Leave",
                 Away::Quit => "Quit",
@@ -333,10 +414,14 @@ pub fn screen(g: &mut Game) -> Option<Screen> {
             };
             s.blocks.push(buttons("", 2, vec![primary(act("Save first", Act::Open(Page::Save))), danger(act(format!("{go} without saving"), Act::Leave(*to)))]));
         }
+        Page::Settings(tab) => {
+            s.title = "Settings".into();
+            s.blocks = settings_page(g, &m, *tab);
+        }
         Page::StartOver => {
             s.title = "Start another company?".into();
             let Some(h) = saves::only_in_autosave(m.files()) else { return Some(s) };
-            s.blocks.push(Block::Say(format!("{} ({}) is only in the autosave, and the new company will take its place.", h.name, progress(h))));
+            s.blocks.push(Block::Say(format!("{} ({}) is only in the autosave, and the new company will take its place.", h.name, progress(h)), Tone::Plain));
             let mut choices = Vec::new();
             if let Some(n) = free_slot(&m) {
                 choices.push(primary(act(format!("Keep it in slot {n} and start"), Act::KeepAndStart(n))));
@@ -359,6 +444,24 @@ impl Game {
         capture::apply_viewpoint(&mut g, BACKDROP);
         g.menu = Some(Menu::new(Home::Title));
         g
+    }
+
+    /// What the keys of this frame ask for, by their codes: the ones held, and the ones just pressed. Esc is
+    /// always close, back or pause; a menu that waits for a key, or for a name, gets the rest itself.
+    pub fn read_keys(&self, held: &[String], pressed: &[String]) -> Meant {
+        let mut meant = Meant::default();
+        if self.menu.as_ref().is_some_and(|m| m.listening.is_some()) {
+            meant.commands = pressed.first().map(|code| Command::Menu(Act::Press(code.clone()))).into_iter().collect();
+            return meant;
+        }
+        if !self.menu.as_ref().is_some_and(Menu::typing) {
+            let known = |codes: &[String]| codes.iter().filter_map(|c| Key::named(c)).collect::<Vec<_>>();
+            meant = self.settings.keys.read(&known(held), &known(pressed), self.view);
+        }
+        if pressed.iter().any(|c| c == ESCAPE) {
+            meant.commands.push(Command::Close);
+        }
+        meant
     }
 
     pub fn at_title(&self) -> bool {
@@ -446,6 +549,39 @@ impl Game {
             }
             Act::Erase => {
                 m.name.pop();
+            }
+            Act::Turn(tab) => {
+                m.listening = None;
+                if let Some(page) = m.pages.last_mut() {
+                    *page = Page::Settings(tab);
+                }
+            }
+            Act::Set(dial, by) => {
+                dial.turn(&mut self.settings, by, &self.resolutions);
+                self.settings.write(storage);
+                // for the volumes, a sound to judge them by
+                self.sound.play(Cue::Pick, None);
+            }
+            Act::Reset(tab) => {
+                m.listening = None;
+                for d in tab.dials(self.desktop) {
+                    d.reset(&mut self.settings);
+                }
+                if tab == Tab::Controls {
+                    self.settings.keys = Default::default();
+                }
+                self.settings.write(storage);
+            }
+            Act::Listen(b) => m.listening = if m.listening == Some(b) { None } else { Some(b) },
+            Act::Press(code) => {
+                let key = Key::named(&code);
+                let Some(b) = m.listening.filter(|_| code == ESCAPE || code == CLEAR || key.is_some()) else { return };
+                m.listening = None;
+                if code != ESCAPE {
+                    self.settings.keys.set(b, key);
+                    self.settings.write(storage);
+                    self.sound.play(Cue::Pick, None);
+                }
             }
             Act::Accept => {
                 if let Page::Name(slot) = *m.page() {

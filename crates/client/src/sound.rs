@@ -16,7 +16,6 @@ use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
 use crate::game::{Game, View};
-use crate::saves::Storage;
 use crate::room;
 use crate::scene::footprint_centre;
 
@@ -155,33 +154,24 @@ pub struct Played {
 /// Volume and mute: the player's preference, kept apart from saved games.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Settings {
-    /// 0..=10
+    /// all of it, 0..=10
     pub volume: u8,
     pub muted: bool,
+    /// its parts, 0..=10 each: what is heard once, what goes on while machines work, and the air
+    pub effects: u8,
+    pub machines: u8,
+    pub ambience: u8,
 }
-
-/// The player's preferences, kept apart from the saved games.
-pub const SETTINGS_FILE: &str = "autonation-3d-settings";
 
 pub const MAX_VOLUME: u8 = 10;
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { volume: 8, muted: false }
+        Settings { volume: 8, muted: false, effects: MAX_VOLUME, machines: MAX_VOLUME, ambience: MAX_VOLUME }
     }
 }
 
 impl Settings {
-    pub fn read(storage: &dyn Storage) -> Settings {
-        let s: Settings = storage.read(SETTINGS_FILE).and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
-        Settings { volume: s.volume.min(MAX_VOLUME), ..s }
-    }
-
-    pub fn write(&self, storage: &mut dyn Storage) {
-        // a preference that can't be saved still holds until the game closes
-        let _ = storage.write(SETTINGS_FILE, &serde_json::to_string(self).expect("plain data"));
-    }
-
     /// One step louder (+1) or softer (-1). Either way the sound comes back on.
     pub fn turn(&mut self, by: i8) {
         self.volume = self.volume.saturating_add_signed(by).min(MAX_VOLUME);
@@ -192,16 +182,20 @@ impl Settings {
         if self.muted { "Sound off".into() } else { format!("Volume {}%", self.volume as u32 * 100 / MAX_VOLUME as u32) }
     }
 
-    /// What every sound is multiplied by. Ears hear ratios, so equal steps are squared.
+    /// What every sound is multiplied by.
     pub fn master(&self) -> f32 {
-        if self.muted { 0.0 } else { (self.volume as f32 / MAX_VOLUME as f32).powi(2) }
+        if self.muted { 0.0 } else { loud(self.volume) }
     }
+}
+
+/// Ears hear ratios, so equal steps are squared.
+fn loud(volume: u8) -> f32 {
+    (volume as f32 / MAX_VOLUME as f32).powi(2)
 }
 
 /// The sound side of a `Game`: this frame's cues, and what it needs to remember between frames.
 #[derive(Default)]
 pub struct Sound {
-    pub settings: Settings,
     /// what to play this frame
     pub cues: Vec<Played>,
     clock: f32,
@@ -439,6 +433,8 @@ pub struct Bed {
 pub struct Mix {
     /// multiplies every sound; 0 when muted
     pub master: f32,
+    /// and the cues by this too
+    pub effects: f32,
     /// where the player hears from, and which way they face
     pub ears: Vec3,
     pub yaw: f32,
@@ -546,8 +542,11 @@ pub fn mix(g: &mut Game) -> Mix {
     let here = place.map(|i| room::campus().rooms[i].area.id);
     let mut beds: Vec<Bed> = AIRS.iter().map(|(file, areas, gain)| bed(file, here.is_some_and(|h| areas.contains(&h)), *gain, 0.0)).collect();
     beds.push(bed(YARD, place.is_none(), 0.4, 0.04));
-    let loops = if still { Vec::new() } else { loops(g, ears, place) };
-    Mix { master: g.sound.settings.master(), ears, yaw, loops, beds }
+    let mut loops = if still { Vec::new() } else { loops(g, ears, place) };
+    let set = &g.settings.sound;
+    loops.iter_mut().for_each(|l| l.gain *= loud(set.machines));
+    beds.iter_mut().for_each(|b| b.gain *= loud(set.ambience));
+    Mix { master: set.master(), effects: loud(set.effects), ears, yaw, loops, beds }
 }
 
 fn loops(g: &mut Game, ears: Vec3, place: Option<usize>) -> Vec<Loop> {

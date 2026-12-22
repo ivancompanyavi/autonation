@@ -15,6 +15,7 @@ use bevy::render::render_resource::{Face, TextureFormat};
 use autonation_client::models::{CELL, Ink};
 use autonation_client::place::{floor_of, level_at};
 use autonation_client::room::{self, Finish, When};
+use autonation_client::settings::Look;
 use autonation_client::surroundings;
 
 use crate::room::Part;
@@ -362,17 +363,40 @@ fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Ass
     }
 }
 
+/// The sun's shadows, drawn in `n` rings around the eye.
+pub fn sun_rings(n: usize) -> bevy::light::CascadeShadowConfig {
+    // The web build gets a single one, so it covers a shorter distance to stay sharp.
+    let reach = if WEB { 100.0 } else { 160.0 };
+    CascadeShadowConfigBuilder { num_cascades: n, maximum_distance: reach, first_cascade_far_bound: 14.0, ..default() }.build()
+}
+
+/// Shade in the corners and light in the air: what of them a quality preset has.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn air_and_corners(camera: &mut EntityCommands, look: &Look) {
+    use bevy::pbr::{ScreenSpaceAmbientOcclusion, ScreenSpaceAmbientOcclusionQualityLevel as Level};
+    match look.corner_shade {
+        0 => camera.remove::<ScreenSpaceAmbientOcclusion>(),
+        n => camera.insert(ScreenSpaceAmbientOcclusion { quality_level: if n == 1 { Level::Medium } else { Level::High }, radius: 1.0, ..default() }),
+    };
+    if look.light_shafts {
+        camera.insert(bevy::light::VolumetricFog { ambient_intensity: 0.0, ..default() });
+    } else {
+        camera.remove::<bevy::light::VolumetricFog>();
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+pub fn air_and_corners(_: &mut EntityCommands, _: &Look) {}
+
 /// The sun (see `room::SUN_TOWARD`), and natively the air it shines through.
 fn spawn_light(mut commands: Commands, #[cfg(not(target_arch = "wasm32"))] mut media: ResMut<Assets<bevy::light::atmosphere::ScatteringMedium>>) {
     let [r, g, b] = room::SUN_RGB;
-    // The web build gets a single shadow cascade, so it covers a shorter distance to stay sharp.
-    let reach = if WEB { 100.0 } else { 160.0 };
     #[allow(unused_mut, unused_variables)]
     let mut sun = commands.spawn((
         DirectionalLight { illuminance: room::SUN_LUX, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
         Transform::default().looking_to(room::SUN_TOWARD, Vec3::Y),
         // natively in three rings, each as sharp as its distance needs: every one draws the scene again
-        CascadeShadowConfigBuilder { num_cascades: if WEB { 1 } else { 3 }, maximum_distance: reach, first_cascade_far_bound: 14.0, ..default() }.build(),
+        sun_rings(if WEB { 1 } else { 3 }),
     ));
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -422,11 +446,9 @@ pub fn lens() -> impl Bundle {
                 sharpening_strength: 0.45,
                 ..default()
             },
-            bevy::pbr::ScreenSpaceAmbientOcclusion { quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::High, radius: 1.0, ..default() },
             bevy::pbr::AtmosphereSettings::default(),
             // the sky lights the yard; the room has its own baked light
             bevy::light::AtmosphereEnvironmentMapLight::default(),
-            bevy::light::VolumetricFog { ambient_intensity: 0.0, ..default() },
         ),
     )
 }

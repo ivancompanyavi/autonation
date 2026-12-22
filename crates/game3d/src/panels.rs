@@ -162,7 +162,7 @@ pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
 
 // ---------------------------------------------------------------- what is in them
 
-fn send(cmd: Command) -> impl Bundle {
+pub fn send(cmd: Command) -> impl Bundle {
     observe(move |_: On<Activate>, mut ui: ResMut<UiCommands>| ui.0.push(cmd.clone()))
 }
 

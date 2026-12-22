@@ -7,7 +7,7 @@ use autonation_client::sound::{self, Mix, NEAR, Source};
 use bevy::audio::{AudioSinkPlayback, SpatialScale, Volume};
 use bevy::prelude::*;
 
-use crate::input::{FrameSet, Store};
+use crate::input::FrameSet;
 use crate::{GameRes, ParamsRes};
 
 pub struct AudioPlugin;
@@ -15,7 +15,7 @@ pub struct AudioPlugin;
 impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Sounds>()
-            .add_systems(Startup, (spawn_ears, load_volume))
+            .add_systems(Startup, spawn_ears)
             .add_systems(Update, (move_ears, play_cues, play_loops, play_beds, drop_old_cues).chain().after(FrameSet).run_if(not_recording));
     }
 }
@@ -78,10 +78,6 @@ fn spawn_ears(mut commands: Commands) {
     commands.spawn((Ears, ears, Transform::default()));
 }
 
-fn load_volume(mut game: ResMut<GameRes>, store: Res<Store>) {
-    game.0.load_settings(&*store);
-}
-
 /// This frame's mix, for the systems below.
 fn move_ears(mut commands: Commands, mut game: ResMut<GameRes>, mut ears: Single<&mut Transform, With<Ears>>) {
     let mix = sound::mix(&mut game.0);
@@ -105,7 +101,7 @@ fn play_cues(mut commands: Commands, game: Res<GameRes>, mix: Res<MixRes>, sound
     for c in &game.0.sound.cues {
         let mut how = if c.at.is_some() { at_place() } else { PlaybackSettings::ONCE };
         how.mode = bevy::audio::PlaybackMode::Despawn;
-        how.volume = Volume::Linear(c.gain * mix.0.master);
+        how.volume = Volume::Linear(c.gain * mix.0.effects * mix.0.master);
         how.speed = c.speed;
         commands.spawn((CueVoice(0.0), sounds.player(c.file), how, Transform::from_translation(c.at.unwrap_or_default())));
     }
