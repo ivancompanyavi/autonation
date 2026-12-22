@@ -104,6 +104,8 @@ pub struct Piece {
     pub model: Placed,
     /// part of a roof: left out of the view from above
     pub roof: bool,
+    /// goes up when its area is bought
+    pub shutter: bool,
     pub when: When,
 }
 
@@ -557,7 +559,7 @@ pub fn campus() -> &'static Campus {
 
 impl Campus {
     fn put(&mut self, file: &'static str, pos: Vec3, yaw: f32, roof: bool, when: When) {
-        self.pieces.push(Piece { model: Placed { file, pos, yaw }, roof, when });
+        self.pieces.push(Piece { model: Placed { file, pos, yaw }, roof, shutter: file == SHUTTER, when });
     }
 
     fn room(&self, id: &str) -> &Room {
@@ -897,6 +899,11 @@ pub fn hides(p: Vec3, deeds: Deeds) -> bool {
 /// The room a point is in, by its place in `Campus::rooms`; none out of doors.
 pub fn room_at(p: Vec3) -> Option<usize> {
     campus().rooms.iter().position(|r| r.holds(p))
+}
+
+/// The middle of the first shutter of an area, if it has one: where it sounds from.
+pub fn shutter_of(id: &'static str) -> Option<Vec3> {
+    campus().pieces.iter().find(|p| p.model.file == SHUTTER && p.when == When::ForSale(id)).map(|p| p.model.pos + Vec3::Y * GATE_HEIGHT / 2.0)
 }
 
 /// May the player be put down here: on a floor, clear of walls and props, and not in a building that is not

@@ -260,6 +260,24 @@ def invalid():
     return s.room(0.25, 0.12, 2000).x
 
 
+@cue(0.6)
+def shutter():
+    # a chain motor starts, slats roll up one after another, and the door knocks home
+    L = 4.0
+    s = Track(L + 0.8)
+    s.add(thump(0.25, 80, 1.6, 0.12), 0, 0.7)
+    s.add(servo(L, 95, 120), 0.05, 0.5)
+    at, gap = 0.2, 0.16
+    while at < L - 0.1:
+        s.add(struck(0.14, rng.uniform(380, 620), PLATE, 0.06, 0.8), at, 0.22)
+        s.add(tick(0.03, 900, 5000), at, 0.35)
+        gap = 0.10 + 0.08 * abs(at / L - 0.5)
+        at += gap * rng.uniform(0.9, 1.1)
+    s.add(thump(0.4, 62, 2.0, 0.2), L, 1.0)
+    s.add(struck(0.6, 210, PLATE, 0.3, 0.7), L, 0.4)
+    return s.room(1.2, 0.35, 5000).x
+
+
 @cue()
 def dismantle():
     s = Track(1.1)

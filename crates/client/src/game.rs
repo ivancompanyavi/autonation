@@ -18,11 +18,12 @@ use glam::{Vec2, Vec3};
 
 use crate::build_menu::menu_order;
 use crate::frames::{FrameMeter, Screen};
+use crate::campus_guide;
 use crate::models::{CELL, height, solid};
 use crate::people;
 use crate::player::{Overhead, Player};
 use crate::place::{cell_at, corner, floor_of, level_at};
-use crate::room::{self, Deeds};
+use crate::room::{self, Deeds, When};
 use crate::run::{self, Aim, Run};
 use crate::sound::{self, Cue, Marks, Settings, Sound};
 
@@ -63,6 +64,8 @@ pub enum Command {
     /// show or hide how fast the game draws
     ToggleFrames,
     ToggleView,
+    /// the map: look at the other storey
+    OtherStorey,
     Save,
     Load,
     Start(Start),
@@ -226,6 +229,8 @@ const NOTICE_SECONDS: f32 = 4.0;
 const REMARK_SECONDS: f32 = 14.0;
 /// Metres the build tool reaches on foot.
 pub const REACH: f32 = 30.0;
+/// Seconds a shutter takes to go up.
+const SHUTTER_SECONDS: f32 = 4.0;
 const SPEEDS: [u32; 5] = [0, 1, 2, 4, 8];
 
 pub struct Game {
@@ -267,6 +272,9 @@ pub struct Game {
     pub touch: bool,
     /// what is heard, and how loud
     pub sound: Sound,
+    /// what was owned a frame ago, and the shutters on their way up: whose, and for how many seconds
+    owned: Deeds,
+    opened: Vec<(&'static str, f32)>,
     acc: f32,
     /// where the run of belts or lines being laid starts, once chosen
     pub run_from: Option<Aim>,
@@ -350,6 +358,8 @@ impl Game {
             notice: None,
             touch: false,
             sound: Sound::default(),
+            owned: Deeds::ALL,
+            opened: Vec::new(),
             acc: 0.0,
             run_from: None,
             dragging: None,
@@ -601,7 +611,44 @@ impl Game {
             self.sound.play(Cue::Pick, None);
         }
         self.advance(input.dt);
+        for tip in campus_guide::answered(self, self.panel == Some(Panel::Research)) {
+            self.queue(ActionKind::DismissTip { tip });
+        }
+        self.open_shutters(input.dt);
         sound::hear_jams(self);
+    }
+
+    /// An area bought: its shutters go up.
+    fn open_shutters(&mut self, dt: f32) {
+        let now = self.deeds();
+        for t in &mut self.opened {
+            t.1 += dt;
+        }
+        self.opened.retain(|t| t.1 < SHUTTER_SECONDS);
+        if now != self.owned {
+            for a in AREAS.iter().filter(|a| now.holds(When::Owned(a.id)) && !self.owned.holds(When::Owned(a.id))) {
+                self.opened.push((a.id, 0.0));
+                self.sound.play(Cue::Shutter, room::shutter_of(a.id));
+            }
+            self.owned = now;
+        }
+    }
+
+    /// Is a part of the campus on show, and how far has it been lifted (metres)? Only shutters take their
+    /// time to go; the rest of what is there until an area is bought is just gone.
+    pub fn part(&self, when: When, shutter: bool) -> Option<f32> {
+        if self.deeds().holds(when) {
+            return Some(0.0);
+        }
+        let When::ForSale(id) = when else { return None };
+        let (_, t) = self.opened.iter().find(|o| shutter && o.0 == id)?;
+        let s = t / SHUTTER_SECONDS;
+        Some(s * s * (3.0 - 2.0 * s) * room::GATE_HEIGHT)
+    }
+
+    /// From above, only what is on the storey looked at, or under it, shows.
+    pub fn storey(&self) -> Option<i32> {
+        (self.view == View::Overhead).then(|| level_at(self.overhead.focus.y))
     }
 
     /// Advance the sim by real time at the chosen speed.
@@ -770,6 +817,10 @@ impl Game {
                         View::Walk
                     }
                 };
+            }
+            Command::OtherStorey => {
+                let f = &mut self.overhead.focus;
+                f.y = floor_of(1 - level_at(f.y));
             }
             Command::Save => {
                 let ok = storage.write(&self.sim.serialize());

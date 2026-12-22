@@ -142,6 +142,9 @@ impl Icon {
     /// Every icon, for loading them up front.
     pub fn all() -> Vec<Icon> {
         let items = crate::models::ITEM_MODELS.iter().map(|&(k, bad)| if bad { Icon::BadCode } else { Icon::Item(k) });
-        crate::build_menu::menu_order().into_iter().map(Icon::Type).chain(items).chain(Sign::ALL.map(Icon::Sign)).collect()
+        let menu = crate::build_menu::menu_order();
+        // the far ends of links are not on the menu, but have a panel
+        let ends: Vec<EntityType> = MachineType::ALL.iter().map(|&t| t.into()).filter(|t| !menu.contains(t)).collect();
+        menu.into_iter().chain(ends).map(Icon::Type).chain(items).chain(Sign::ALL.map(Icon::Sign)).collect()
     }
 }

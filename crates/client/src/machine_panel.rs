@@ -3,11 +3,12 @@
 
 use autonation_sim::actions::next_model;
 use autonation_sim::cash::money;
-use autonation_sim::config::building;
+use autonation_sim::config::{Unit, building};
+use autonation_sim::world::World;
 use autonation_sim::ItemKind;
 use autonation_sim::inspect::{
     IoWhat, NetLink, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num,
-    ladder_view, machine_io, machine_status, rate, stock_view,
+    ladder_view, link_view, machine_io, machine_status, rate, stock_view,
 };
 
 use crate::game::{Command, Game};
@@ -62,6 +63,23 @@ fn hold(l: &StockLine, ready: bool) -> Hold {
         fill: (l.count as f64 / l.capacity).clamp(0.0, 1.0) as f32,
         ready,
     }
+}
+
+/// What a link carries, and what is at its other end. Nothing for any other building.
+pub(crate) fn link_facts(w: &mut World, id: u32) -> Vec<(String, String)> {
+    let Some(l) = link_view(w, id) else { return Vec::new() };
+    let unit = l.unit.key();
+    let plugged = |yes: bool| if yes { "connected" } else { "nothing connected" };
+    let mut out = vec![
+        ("Tier".to_string(), l.name.to_string()),
+        ("Carries at most".to_string(), format!("{} {unit}", js_num(l.capacity))),
+        ("This end".to_string(), plugged(l.connected).to_string()),
+        ("Other end".to_string(), format!("{}, {}", l.other_area, plugged(l.other_connected))),
+    ];
+    if l.unit != Unit::ItemsS {
+        out.push(("Its network draws".into(), format!("{} {unit}{}", rate(l.load), if l.limits { ", held back by this link" } else { "" })));
+    }
+    out
 }
 
 /// The panel of machine `id`, or None if it is gone.
@@ -124,6 +142,8 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         fact("Developer", o.developer.to_string());
     }
 
+    facts.extend(link_facts(w, id));
+
     let choice = filter_view(w, id).map(|options| Section {
         title: FILTER.into(),
         columns: 5,
@@ -168,6 +188,18 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     }
     if let Some(next) = m.model.as_deref().and_then(|now| next_model(w, now)) {
         buttons.push(Button { key: key("U"), ..Button::new(format!("Upgrade to model {next}"), Command::Upgrade) });
+    }
+    if let Some(next) = link_view(w, id).and_then(|l| l.next) {
+        let afford = cash.is_none_or(|c| c >= next.price);
+        buttons.push(Button {
+            detail: if next.open { "Both ends at once".into() } else { "Not open yet: see Research".into() },
+            key: key("U"),
+            badge: if cash.is_some() { money(next.price) } else { String::new() },
+            badge_tone: if afford { Tone::Good } else { Tone::Bad },
+            weight: Weight::Primary,
+            enabled: next.open && afford,
+            ..Button::new(format!("Upgrade to {}", next.name), Command::Upgrade)
+        });
     }
     buttons.push(Button { key: key("R"), ..Button::new("Rotate", Command::Rotate) });
     if let Some(d) = dismantle_view(w, id) {

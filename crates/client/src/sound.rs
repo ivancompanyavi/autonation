@@ -40,6 +40,8 @@ pub enum Cue {
     ClearJam,
     /// an upgrade bought
     Buy,
+    /// an area bought: its shutters go up
+    Shutter,
     /// an onboarding step done
     StepDone,
     ModelReady,
@@ -57,7 +59,7 @@ pub enum Cue {
 }
 
 impl Cue {
-    pub const ALL: [Cue; 23] = [
+    pub const ALL: [Cue; 24] = [
         Cue::PlaceBuilding,
         Cue::PlaceBelt,
         Cue::PlaceCable,
@@ -71,6 +73,7 @@ impl Cue {
         Cue::Improve,
         Cue::ClearJam,
         Cue::Buy,
+        Cue::Shutter,
         Cue::StepDone,
         Cue::ModelReady,
         Cue::Ship,
@@ -100,6 +103,7 @@ impl Cue {
             Cue::Improve => d(&["sounds/improve.ogg"], 0.6, 0.1, 0.0),
             Cue::ClearJam => d(&["sounds/clear_jam.ogg"], 0.7, 0.1, 0.03),
             Cue::Buy => d(&["sounds/buy.ogg"], 0.65, 0.1, 0.0),
+            Cue::Shutter => d(&["sounds/shutter.ogg"], 0.9, 1.0, 0.0),
             Cue::StepDone => d(&["sounds/step_done.ogg"], 0.5, 0.5, 0.0),
             Cue::ModelReady => d(&["sounds/model_ready.ogg"], 0.7, 1.0, 0.0),
             // at high game speed features ship in bursts: they must not pile up

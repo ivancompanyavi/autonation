@@ -3,8 +3,8 @@
 //! would be in a real room).
 
 use autonation_client::models::Placed;
-use autonation_client::place::level_at;
-use autonation_client::room::{Deeds, When};
+use autonation_client::place::{floor_of, level_at};
+use autonation_client::room::When;
 use autonation_client::{View, room};
 use bevy::gltf::GltfMaterialName;
 use bevy::light::{EnvironmentMapLight, NotShadowCaster};
@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::render::view::ColorGrading;
 
 use crate::look::{EXPOSURE_INDOORS, EXPOSURE_OUTDOORS, WEB};
-use crate::world::{ModelSet, Models};
+use crate::world::{DrawSet, ModelSet, Models};
 use crate::{GameRes, MainCamera};
 
 pub struct RoomPlugin;
@@ -22,7 +22,7 @@ impl Plugin for RoomPlugin {
         app.add_systems(Startup, (spawn_rooms, spawn_lamps).after(ModelSet))
             // once the camera is there
             .add_systems(PostStartup, spawn_bounced_light)
-            .add_systems(Update, (show_what_is_there, adapt_the_eye, light_the_nearest_lamps, fill_the_room, let_light_through_glass));
+            .add_systems(Update, (show_what_is_there, show_the_storey.after(DrawSet), adapt_the_eye, light_the_nearest_lamps, fill_the_room, let_light_through_glass));
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(PostUpdate, reach_the_whole_view.after(bevy::light::SimulationLightSystems::AssignLightsToClusters));
     }
@@ -36,7 +36,12 @@ pub struct Part {
     /// which floor it belongs to: from above, only what is on the floor looked at or under it shows
     pub level: i32,
     pub when: When,
+    pub shutter: bool,
 }
+
+/// Something that comes and goes, on whatever storey it is now.
+#[derive(Component)]
+pub struct OnFloor;
 
 /// A ceiling lamp, by its index in the campus's list.
 #[derive(Component)]
@@ -55,7 +60,7 @@ fn spawn_rooms(mut commands: Commands, models: Res<Models>) {
         commands.spawn((
             WorldAssetRoot(models.get(file)),
             Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
-            Part { roof: p.roof, level: level_at(pos.y), when: p.when },
+            Part { roof: p.roof, level: level_at(pos.y), when: p.when, shutter: p.shutter },
         ));
     }
 }
@@ -230,20 +235,36 @@ fn looked_from(game: &GameRes) -> Vec3 {
     if g.view == View::Overhead { g.overhead.focus + Vec3::Y * 2.0 } else { g.camera().0 }
 }
 
-/// Doors open when an area is bought. From above the roofs are off, and so is everything over the floor
-/// looked at.
-fn show_what_is_there(game: Res<GameRes>, mut parts: Query<(&Part, &mut Visibility)>, mut last: Local<Option<(Deeds, Option<i32>)>>, added: Query<(), Added<Part>>) {
+/// What is there now, and shutters on their way up. From above the roofs are off, and so is everything over
+/// the storey looked at.
+fn show_what_is_there(game: Res<GameRes>, mut parts: Query<(&Part, &mut Visibility, &mut Transform)>) {
     let g = &game.0;
-    let from_above = (g.view == View::Overhead).then(|| level_at(g.overhead.focus.y));
-    let now = Some((g.deeds(), from_above));
-    if *last == now && added.is_empty() {
+    let from_above = g.storey();
+    for (p, mut v, mut t) in &mut parts {
+        let lifted = g.part(p.when, p.shutter);
+        let hidden = from_above.is_some_and(|level| p.roof || p.level > level) || lifted.is_none();
+        let want = if hidden { Visibility::Hidden } else { Visibility::Inherited };
+        if *v != want {
+            *v = want;
+        }
+        if let Some(y) = lifted.map(|l| floor_of(p.level) + l).filter(|y| p.shutter && *y != t.translation.y) {
+            t.translation.y = y;
+        }
+    }
+}
+
+/// Machines, belts, items and people upstairs are off the map of the ground floor too.
+fn show_the_storey(game: Res<GameRes>, mut things: Query<(&Transform, &mut Visibility), With<OnFloor>>, mut last: Local<Option<i32>>) {
+    let now = game.0.storey();
+    if now.is_none() && last.is_none() {
         return;
     }
     *last = now;
-    let deeds = g.deeds();
-    for (p, mut v) in &mut parts {
-        let hidden = from_above.is_some_and(|level| p.roof || p.level > level) || !deeds.holds(p.when);
-        *v = if hidden { Visibility::Hidden } else { Visibility::Inherited };
+    for (at, mut v) in &mut things {
+        let want = if now.is_some_and(|level| level_at(at.translation.y) > level) { Visibility::Hidden } else { Visibility::Inherited };
+        if *v != want {
+            *v = want;
+        }
     }
 }
 

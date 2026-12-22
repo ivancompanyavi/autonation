@@ -12,6 +12,7 @@ use autonation_sim::config::PortKind;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
+use crate::room::OnFloor;
 use crate::GameRes;
 use crate::look::Palette;
 use crate::motion::{Belt, Mover, Person};
@@ -155,7 +156,7 @@ fn sync_entities(
             ModelKey::Line(kind, tier, links) => (Vec::new(), None, 0.0, line_models(kind, tier, links)),
         };
         let root = commands
-            .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)), Visibility::default()))
+            .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)), Visibility::default(), OnFloor))
             .with_children(|p| {
                 for f in &files {
                     p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw))));
@@ -214,7 +215,7 @@ fn sync_items(
             continue;
         }
         let file = item_model(v.kind, v.looks_defective).file;
-        let mut root = commands.spawn((place, Visibility::default(), ItemModel, WorldAssetRoot(models.get(file))));
+        let mut root = commands.spawn((place, Visibility::default(), ItemModel, OnFloor, WorldAssetRoot(models.get(file))));
         if let Some((_, carry)) = hired(v.kind) {
             root.insert(Person::Rider { item: v.id, carry });
         }

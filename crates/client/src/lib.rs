@@ -6,6 +6,7 @@
 //! Like the 2D game, it holds no game rule: every rule and number comes from `autonation-sim`.
 
 pub mod build_menu;
+pub mod campus_guide;
 pub mod capture;
 pub mod frames;
 pub mod game;

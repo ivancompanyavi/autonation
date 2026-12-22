@@ -4,7 +4,7 @@
 //! business. Numbers come from the sim's views; this only words and lays them out.
 
 use autonation_sim::cash::money;
-use autonation_sim::config::BELT_TIERS;
+use autonation_sim::config::{BELT_TIERS, building};
 use autonation_sim::entities::{entity_name, item_words};
 use autonation_sim::inspect::{
     IoLine, IoWhat, LiveState, MachineStatus, ProductView, StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round,
@@ -14,9 +14,11 @@ use autonation_sim::upgrades::ProductProgress;
 use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType, SimEvent};
 
 use crate::build_menu::{BuildMenu, build_menu};
+use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::game::{Command, Game, Panel, Start, View, is_run};
 use crate::icons::{Icon, Sign};
-use crate::machine_panel::{MachinePanel, machine_panel};
+use crate::machine_panel::{MachinePanel, link_facts, machine_panel};
+use crate::place::level_at;
 use crate::run::Run;
 
 /// How good or bad something is, for its colour.
@@ -240,6 +242,8 @@ pub struct Hud {
     pub frames: Option<(String, String)>,
     /// the Research window, when open
     pub research: Option<Vec<Section>>,
+    /// names over the areas, on the map
+    pub areas: Vec<AreaLabel>,
     /// the build menu, when open
     pub build_menu: Option<BuildMenu>,
     /// the panel of one machine, when open
@@ -333,6 +337,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
         Some(Panel::Machine(id)) => h.machine = machine_panel(g, id),
         None => {}
     }
+    h.areas = campus_guide::labels(g);
     h.keys = keys(g);
     h
 }
@@ -360,9 +365,11 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
         return Vec::new();
     }
     if g.view == View::Overhead {
+        let here = level_at(g.overhead.focus.y);
         return one(
-            "Map",
+            storey_name(here),
             vec![
+                k(&["X"], storey_name(1 - here)),
                 k(&["W", "A", "S", "D"], "Move"),
                 k(&["Q", "E"], "Turn"),
                 k(&["Wheel"], "Zoom"),
@@ -599,8 +606,13 @@ fn target(g: &mut Game, h: &mut Hud) {
             if let Some(model) = &m.model {
                 fact("Model", model.clone());
             }
+            for (what, much) in link_facts(w, id) {
+                fact(&what, much);
+            }
             if let Some(v) = describe_machine(w, id) {
-                fact("Speed", pct(v.speed));
+                if building(m.ty).link.is_none() {
+                    fact("Speed", pct(v.speed));
+                }
                 let net = |n: &autonation_sim::inspect::NetLink| {
                     if n.connected { format!("network at {}", pct(n.ratio)) } else { "not connected".into() }
                 };
@@ -659,7 +671,7 @@ fn dismantle_text(g: &mut Game) -> String {
     s
 }
 
-/// The onboarding step, else what the narrator just said, else a tip.
+/// The onboarding step, else what the narrator just said, else a word about the campus, else a tip.
 fn note(g: &mut Game) -> Option<Note> {
     if let Some(t) = tutorial_view(g.sim.world()) {
         return Some(Note {
@@ -672,6 +684,9 @@ fn note(g: &mut Game) -> Option<Note> {
     }
     if let Some((SimEvent { speaker: Some(who), text, .. }, _)) = &g.said {
         return Some(Note { title: "Message".into(), speaker: who.clone(), says: text.clone(), ..Note::default() });
+    }
+    if let Some(n) = campus_guide::note(g) {
+        return Some(n);
     }
     active_tip(g.sim.world()).map(|tip| Note { title: "Tip".into(), text: tip.text.into(), ..Note::default() })
 }

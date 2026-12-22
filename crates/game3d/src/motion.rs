@@ -15,6 +15,7 @@ use bevy::mesh::Indices;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, PrimitiveTopology, TextureDimension, TextureFormat};
 
+use crate::room::OnFloor;
 use crate::world::{DrawSet, EntitySync, ModelSet, Models};
 use crate::{GameRes, MainCamera};
 
@@ -388,7 +389,7 @@ fn draw_fumes(
             }
             None => {
                 let blob = Mesh3d(fumes.blob.clone());
-                let e = commands.spawn((blob, MeshMaterial3d(material), place, Visibility::Inherited, NotShadowCaster, NotShadowReceiver, PuffSprite)).id();
+                let e = commands.spawn((blob, MeshMaterial3d(material), place, Visibility::Inherited, NotShadowCaster, NotShadowReceiver, PuffSprite, OnFloor)).id();
                 fumes.pool.push(e);
             }
         }

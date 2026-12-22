@@ -44,12 +44,13 @@ const KEYS: [(KeyCode, Command); 17] = [
     (KeyCode::KeyP, Command::Pause),
 ];
 
-const MORE_KEYS: [(KeyCode, Command); 13] = [
+const MORE_KEYS: [(KeyCode, Command); 14] = [
     (KeyCode::KeyF, Command::ToggleDismantle),
     (KeyCode::Tab, Command::ToggleResearch),
     (KeyCode::Minus, Command::Slower),
     (KeyCode::Equal, Command::Faster),
     (KeyCode::KeyM, Command::ToggleView),
+    (KeyCode::KeyX, Command::OtherStorey),
     (KeyCode::KeyH, Command::ToggleKeys),
     (KeyCode::F3, Command::ToggleFrames),
     (KeyCode::KeyK, Command::Save),

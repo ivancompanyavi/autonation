@@ -33,6 +33,9 @@ fn every_icon_has_a_picture() {
     for ty in all_types() {
         assert!(all.contains(&Icon::Type(ty)), "{ty:?}");
     }
+    for t in MachineType::ALL {
+        assert!(all.contains(&Icon::Type(t.into())), "{:?} has a panel, so it needs its icon", t);
+    }
     let mut files: Vec<_> = all.iter().map(|i| i.file()).collect();
     for f in &files {
         let png = std::fs::read(assets.join(f)).unwrap_or_else(|e| panic!("{f}: {e}"));
