@@ -63,7 +63,7 @@ jobs:
           npm install -g playwright@1
           npx playwright install --with-deps chromium
       - name: Take screenshots
-        run: SETTLE=6 NODE_PATH=$(npm root -g) node crates/game3d/tools/capture.mjs crates/game3d/dist captures ${{ matrix.view }} ${{ matrix.view == 'map' && 'play' || '' }}
+        run: SETTLE=6 NODE_PATH=$(npm root -g) node crates/game3d/tools/capture.mjs crates/game3d/dist captures ${{ matrix.view }} ${{ matrix.view == 'line' && 'play' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
