@@ -236,6 +236,8 @@ pub struct Hud {
     /// the keys that matter now, or all of them; with a window open, how to use it
     pub keys: Vec<KeyGroup>,
     pub notice: Option<String>,
+    /// how fast the game draws, when asked for: the frames a second, and the rest
+    pub frames: Option<(String, String)>,
     /// the Research window, when open
     pub research: Option<Vec<Section>>,
     /// the build menu, when open
@@ -324,6 +326,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     h.note = note(g);
     h.log = log(g, h.note.as_ref());
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
+    h.frames = if g.show_frames { crate::frames::readout(&g.frames, &g.screen) } else { None };
     match g.panel {
         Some(Panel::Research) => h.research = Some(research(g)),
         Some(Panel::Build) => h.build_menu = Some(build_menu(g)),
@@ -410,6 +413,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                     k(&["-", "+"], "Speed"),
                     k(&["N"], "Sound on or off"),
                     k(&["[", "]"], "Volume"),
+                    k(&["F3"], "Frame rate"),
                     k(&["K"], "Save"),
                     k(&["L"], "Load"),
                     k(&["H"], "Hide this list"),

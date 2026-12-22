@@ -358,6 +358,11 @@ pub fn nearest_lamps(eye: Vec3, n: usize) -> Vec<usize> {
     order
 }
 
+/// Where a new game begins: feet, yaw and pitch. In front of the lounge, with one founder at the
+/// whiteboard, the other on their round, and the sign over it all. The crosshair is on free floor, so
+/// the first click can build.
+pub const WELCOME: (Vec3, f32, f32) = (Vec3::new(45.5, 0.0, 16.5), -0.02, -0.12);
+
 /// Painted lines on the floor, between the grid and the aisle (corners in metres).
 pub fn painted_lines() -> Vec<(Vec2, Vec2)> {
     let w = 0.12;

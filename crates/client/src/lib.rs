@@ -7,12 +7,14 @@
 
 pub mod build_menu;
 pub mod capture;
+pub mod frames;
 pub mod game;
 pub mod hud;
 pub mod icons;
 pub mod machine_panel;
 pub mod models;
 pub mod motion;
+pub mod people;
 pub mod player;
 pub mod room;
 pub mod run;

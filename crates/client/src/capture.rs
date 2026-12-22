@@ -8,6 +8,7 @@ use autonation_sim::{EntityType, MachineType};
 use crate::game::{Game, Panel, Start, View, bounds_of};
 use crate::models::CELL;
 use crate::player::{Overhead, Player};
+use crate::room;
 use crate::run::Aim;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -29,6 +30,8 @@ impl Params {
         let capture = get("capture");
         let scenario = get("scenario").unwrap_or_else(|| match &capture {
             // the garage viewpoints look at the people-run Garage line
+            // the empty Garage of a new game
+            Some(view) if view == "garage-start" => "tutorial".into(),
             Some(view) if view.starts_with("garage") => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
@@ -48,8 +51,9 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 17] = [
+pub const VIEWPOINTS: [&str; 19] = [
     "garage",
+    "garage-start",
     "garage-floor",
     "garage-gate",
     "garage-sign",
@@ -61,6 +65,7 @@ pub const VIEWPOINTS: [&str; 17] = [
     "people",
     "ship",
     "power",
+    "smoke",
     "server",
     "ai-lab",
     "junctions",
@@ -79,6 +84,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
     let (view, player) = match name {
         // The whole Garage from its south-east corner.
         "garage" => walk(m(19.6, 10.2), 0.72, 0.05),
+        // Where a new game opens.
+        "garage-start" => walk(room::WELCOME.0, room::WELCOME.1, room::WELCOME.2),
         // Close to the lounge and the north wall.
         "garage-floor" => walk(m(9.9, 1.5), -0.95, 0.0),
         // The east gate, with daylight on the floor.
@@ -101,6 +108,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "ship" => walk(m(20.0, 10.6), 0.0, -0.05),
         // The generator, its coal and its smoke.
         "power" => walk(m(6.75, 11.2), 2.14, 0.22),
+        // From the yard: the generator's smoke over the roof.
+        "smoke" => walk(m(5.0, 25.0), 0.12, 0.2),
         // The front of the server room.
         "server" => walk(m(11.4, 10.2), 1.9, 0.08),
         // The AI lab, and the AI features on their way to Ship it.
@@ -126,12 +135,13 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, and each window.
-pub const INTERFACES: [&str; 7] = ["play", "keys", "hand", "run", "build", "machine", "research"];
+pub const INTERFACES: [&str; 8] = ["play", "frames", "keys", "hand", "run", "build", "machine", "research"];
 
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
     match name {
         "play" => {}
+        "frames" => g.show_frames = true,
         "keys" => g.all_keys = true,
         "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),
         // a belt from four cells to the right of what the player looks at, and one nearer

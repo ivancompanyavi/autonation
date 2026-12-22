@@ -116,9 +116,22 @@ fn spawn_camera(mut commands: Commands) {
     ));
 }
 
-fn place_camera(game: Res<GameRes>, mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>) {
+/// Metres in one frame that nobody walks: the view has changed.
+#[cfg(not(target_arch = "wasm32"))]
+const CUT: f32 = 4.0;
+
+fn place_camera(
+    game: Res<GameRes>,
+    mut camera: Single<(&mut Transform, &mut Projection), With<MainCamera>>,
+    #[cfg(not(target_arch = "wasm32"))] mut past: Single<&mut bevy::anti_alias::taa::TemporalAntiAliasing, With<MainCamera>>,
+) {
     let (eye, rot) = game.0.camera();
     let (t, proj) = &mut *camera;
+    // to the map and back: what the last frames showed says nothing about this one
+    #[cfg(not(target_arch = "wasm32"))]
+    if t.translation.distance(eye) > CUT {
+        past.reset = true;
+    }
     t.translation = eye;
     t.rotation = rot;
     let fov = if game.0.view == View::Walk { 70f32 } else { 50f32 }.to_radians();
