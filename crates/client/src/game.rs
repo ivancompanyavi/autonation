@@ -12,7 +12,7 @@ use autonation_sim::scenarios::{
     on_campus, seed_addition_actions, series_a_line_actions, trained_campus,
 };
 use autonation_sim::{
-    Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
+    Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, RemoveLayer, Sim, SimEvent,
 };
 use glam::{Vec2, Vec3};
 

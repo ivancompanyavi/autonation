@@ -180,9 +180,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         // The last rounds' buildings in the yard, from its south-east corner; the turbine hall; the GPU hall;
         // the swarm, its manager and the overflow splitter that feeds the reviewers.
         "halls" => walk(m(56.5, 37.5), 0.95, 0.06),
-        "halls-power" => walk(m(34.5, 29.5), 0.85, 0.14),
+        "halls-power" => walk(m(33.3, 28.4), 0.8, 0.2),
         "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
-        "halls-swarm" => walk(m(50.0, 35.5), 0.85, 0.02),
+        "halls-swarm" => walk(m(45.6, 36.2), 0.42, 0.06),
         // What lies outside: the street behind the Garage, the lawn and its trees, the town from a window
         // upstairs, and over the yard towards the towers in the east.
         "campus-street" => walk(m(20.6, -3.3), 0.95, 0.12),
