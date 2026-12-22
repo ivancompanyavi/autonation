@@ -182,8 +182,12 @@ pub fn need(w: &mut ChildSpawnerCommands, skin: &Skin, n: &Need, ink: Color, on_
         r.spawn(skin.text(n.amount.clone(), 14.0, Face::Strong, ink));
     });
     if !on_yellow {
-        bar(w, n.share, 6.0, if n.met() { GREEN } else { YELLOW });
+        bar(w, n.share, 6.0, need_color(n));
     }
+}
+
+pub fn need_color(n: &Need) -> Color {
+    if n.met() { GREEN } else { YELLOW }
 }
 
 /// A surface that lights up under the pointer.

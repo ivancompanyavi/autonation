@@ -104,7 +104,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         // The front of the server room.
         "server" => walk(m(11.4, 10.2), 1.9, 0.08),
         // The AI lab, and the AI features on their way to Ship it.
-        "ai-lab" => walk(m(20.2, 8.6), 0.62, 0.02),
+        "ai-lab" => walk(m(20.3, 7.5), 0.86, 0.04),
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(m(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).

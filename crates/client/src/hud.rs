@@ -707,7 +707,7 @@ fn research(g: &mut Game) -> Vec<Section> {
     let mut pitch = Vec::new();
     if let Some(p) = &v.pitch {
         pitch.push(Button {
-            detail: format!("Unlocks: {}", p.unlocks.join(", ")),
+            detail: format!("Unlocks:\n{}", p.unlocks.join("\n")),
             icon: Some(Icon::Sign(Sign::Pitch)),
             badge: price(p.price),
             badge_tone: short(p.affordable),

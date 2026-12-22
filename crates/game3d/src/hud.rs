@@ -159,16 +159,21 @@ fn draw_stat(w: &mut ChildSpawnerCommands, skin: &Skin, s: &Stat) {
 
 fn draw_goal(w: &mut ChildSpawnerCommands, skin: &Skin, g: &Goal) {
     w.spawn(skin.icon(Icon::Sign(Sign::Pitch), 22.0, YELLOW));
-    w.spawn(Node { flex_grow: 1.0, ..column(6.0) }).with_children(|c| {
+    w.spawn(Node { flex_grow: 1.0, ..column(3.0) }).with_children(|c| {
         c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|r| {
             r.spawn(skin.label(&g.label, DIM));
             r.spawn(skin.text(g.price.clone(), 14.0, Face::Strong, LIGHT));
         });
         if let Some(saved) = g.saved {
-            bar(c, saved, 6.0, YELLOW);
+            bar(c, saved, 5.0, YELLOW);
         }
         if let Some(p) = &g.product {
-            theme::need(c, skin, p, LIGHT, false);
+            // one line: its picture says which product
+            c.spawn(row(7.0)).with_children(|r| {
+                r.spawn(skin.icon(p.icon, 16.0, LIGHT));
+                r.spawn(Node { flex_grow: 1.0, ..column(0.0) }).with_children(|b| bar(b, p.share, 5.0, theme::need_color(p)));
+                r.spawn(skin.text(p.amount.clone(), 14.0, Face::Strong, LIGHT));
+            });
         }
     });
 }
