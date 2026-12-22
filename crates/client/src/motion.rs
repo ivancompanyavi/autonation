@@ -295,7 +295,10 @@ const fn exhaust(x: f32, z: f32, out: Vec3) -> Vent {
     }
 }
 
-const STACKS: [Vent; 2] = [vent(Fume::Smoke, [-1.5, 10.0, 1.9], 0.9, 7.0, 6.5, 3.5), vent(Fume::Smoke, [1.5, 10.0, 1.9], 0.9, 7.0, 6.5, 3.5)];
+const fn stack(x: f32) -> Vent {
+    Vent { grow: 4.2, ..vent(Fume::Smoke, [x, 10.0, 1.9], 1.1, 9.0, 8.0, 3.5) }
+}
+const STACKS: [Vent; 2] = [stack(-1.5), stack(1.5)];
 const ESPRESSO: [Vent; 2] = [vent(Fume::Steam, [-0.6, 1.55, 0.5], 0.14, 0.7, 1.4, 5.0), vent(Fume::Steam, [1.4, 1.55, 0.5], 0.14, 0.7, 1.4, 4.0)];
 const EXHAUST: [Vent; 3] = [
     exhaust(-0.4, 0.0, Vec3::new(0.0, 0.0, -2.4)),
@@ -539,7 +542,7 @@ pub fn belt_held(e: &Entity) -> bool {
 }
 
 /// Where the wind has carried a puff of smoke by the end of its life, in metres.
-const WIND: Vec3 = Vec3::new(2.6, 0.0, 1.1);
+const WIND: Vec3 = Vec3::new(5.0, 0.0, 1.6);
 
 fn puff(v: &Vent, b: &Born, g: &Gait, centre: Vec3, turn: Quat) -> Puff {
     let age = ((g.now - b.at) / v.life).clamp(0.0, 1.0);
@@ -558,7 +561,7 @@ fn puff(v: &Vent, b: &Born, g: &Gait, centre: Vec3, turn: Quat) -> Puff {
     let pos = centre + turn * (at + v.out * gone + Vec3::Y * v.rise * gone) + drift + wind;
     let size = v.size + v.grow * gone;
     // it thins out as it spreads
-    Puff { fume: v.fume, pos, size, thick: smooth(age * 8.0) * (1.0 - age) * (1.0 - 0.4 * age), turn: away + age * (b.seed - 0.5) * 2.0 }
+    Puff { fume: v.fume, pos, size, thick: smooth(age * 8.0) * (1.0 - age), turn: away + age * (b.seed - 0.5) * 2.0 }
 }
 
 /// 0..1: is this the moment to glance up from the work?

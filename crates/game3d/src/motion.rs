@@ -338,7 +338,7 @@ fn setup_fumes(
 ) {
     let picture = images.add(puff_picture());
     let mut shades = HashMap::new();
-    for (fume, colour, most) in [(Fume::Smoke, Color::srgb(0.46, 0.45, 0.44), 0.34), (Fume::Steam, Color::srgb(0.95, 0.96, 0.97), 0.45)] {
+    for (fume, colour, most) in [(Fume::Smoke, Color::srgb(0.40, 0.39, 0.38), 0.5), (Fume::Steam, Color::srgb(0.95, 0.96, 0.97), 0.45)] {
         let steps = (1..=STEPS)
             .map(|k| {
                 materials.add(StandardMaterial {

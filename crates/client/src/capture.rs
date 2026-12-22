@@ -48,7 +48,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 15] = [
+pub const VIEWPOINTS: [&str; 16] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -62,6 +62,7 @@ pub const VIEWPOINTS: [&str; 15] = [
     "people",
     "ship",
     "power",
+    "smoke",
     "server",
     "map",
 ];
@@ -101,6 +102,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "ship" => walk(m(20.0, 10.6), 0.0, -0.05),
         // The generator, its coal and its smoke.
         "power" => walk(m(6.75, 11.2), 2.14, 0.22),
+        // From the yard: the generator's smoke over the roof.
+        "smoke" => walk(m(5.0, 25.0), 0.12, 0.2),
         // The front of the server room.
         "server" => walk(m(11.4, 10.2), 1.9, 0.08),
         "map" => {
@@ -119,12 +122,13 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 }
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand, and each window.
-pub const INTERFACES: [&str; 6] = ["play", "keys", "hand", "build", "machine", "research"];
+pub const INTERFACES: [&str; 7] = ["play", "frames", "keys", "hand", "build", "machine", "research"];
 
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
     match name {
         "play" => {}
+        "frames" => g.show_frames = true,
         "keys" => g.all_keys = true,
         "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),
         "build" => {
