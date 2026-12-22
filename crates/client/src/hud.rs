@@ -812,6 +812,7 @@ fn research(g: &mut Game) -> Vec<Section> {
         b("Garage line", "", "The people-run first phase, in a sandbox", Command::Start(Start::Garage)),
         b("Seed line", "", "The Garage line with an AI lab at its end, in a sandbox", Command::Start(Start::Seed)),
         b("Product line", "", "Everything a round has asked for so far, made in one line, in a sandbox", Command::Start(Start::Products)),
+        b("Company line", "", "Agents only: model 3.0, its docs, agent suites and a Boardroom, in a sandbox", Command::Start(Start::Company)),
         b("Sandbox", "", "An empty map where everything is free", Command::Start(Start::Sandbox(seed))),
     ];
     if tutorial_on {

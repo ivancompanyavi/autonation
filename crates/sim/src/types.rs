@@ -24,6 +24,9 @@ pub enum ItemKind {
     App,
     EvalReport,
     Platform,
+    AgentSuite,
+    Company,
+    Docs,
     Story,
     Coffee,
     Junior,
@@ -33,7 +36,7 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
-    pub const ALL: [ItemKind; 15] = [
+    pub const ALL: [ItemKind; 18] = [
         ItemKind::Coal,
         ItemKind::Data,
         ItemKind::Code,
@@ -43,6 +46,9 @@ impl ItemKind {
         ItemKind::App,
         ItemKind::EvalReport,
         ItemKind::Platform,
+        ItemKind::AgentSuite,
+        ItemKind::Company,
+        ItemKind::Docs,
         ItemKind::Story,
         ItemKind::Coffee,
         ItemKind::Junior,
@@ -63,6 +69,9 @@ impl ItemKind {
             ItemKind::App => "app",
             ItemKind::EvalReport => "evalReport",
             ItemKind::Platform => "platform",
+            ItemKind::AgentSuite => "agentSuite",
+            ItemKind::Company => "company",
+            ItemKind::Docs => "docs",
             ItemKind::Story => "story",
             ItemKind::Coffee => "coffee",
             ItemKind::Junior => "junior",
@@ -107,10 +116,13 @@ pub enum MachineType {
     AppStudio,
     EvalBench,
     PlatformTeam,
+    FineTuningRig,
+    Boardroom,
+    Summarizer,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 26] = [
+    pub const ALL: [MachineType; 29] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -137,6 +149,9 @@ impl MachineType {
         MachineType::AppStudio,
         MachineType::EvalBench,
         MachineType::PlatformTeam,
+        MachineType::FineTuningRig,
+        MachineType::Boardroom,
+        MachineType::Summarizer,
     ];
 
     pub fn key(self) -> &'static str {
@@ -167,6 +182,9 @@ impl MachineType {
             MachineType::AppStudio => "appStudio",
             MachineType::EvalBench => "evalBench",
             MachineType::PlatformTeam => "platformTeam",
+            MachineType::FineTuningRig => "fineTuningRig",
+            MachineType::Boardroom => "boardroom",
+            MachineType::Summarizer => "summarizer",
         }
     }
 

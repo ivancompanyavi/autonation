@@ -13,6 +13,9 @@ export type ItemKind =
   | 'app'
   | 'evalReport'
   | 'platform'
+  | 'agentSuite'
+  | 'company'
+  | 'docs'
   | 'story'
   | 'coffee'
   | 'junior'
@@ -61,6 +64,9 @@ export type BuildingType =
   | 'appStudio'
   | 'evalBench'
   | 'platformTeam'
+  | 'fineTuningRig'
+  | 'boardroom'
+  | 'summarizer'
   | 'belt';
 
 export type LineType = 'powerLine' | 'computeLine';

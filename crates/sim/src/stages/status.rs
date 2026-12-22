@@ -9,7 +9,7 @@ use crate::types::{LineType, StallReason};
 use crate::world::World;
 
 use super::generation::is_burner;
-use super::machines::has_room;
+use super::machines::{has_room, model_ready};
 
 pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     let ty = w.state.machine(id)?.ty;
@@ -55,6 +55,9 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
         };
     }
     if def.labels_training.is_some() && w.state.training.is_none() && !m.running {
+        return Some(StallReason::Starved);
+    }
+    if !model_ready(w, ty) {
         return Some(StallReason::Starved);
     }
     if def.input.is_some() && !m.running && !has_inputs(m) {

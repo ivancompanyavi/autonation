@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use crate::config::MODELS;
 use crate::sim::{CreateOptions, Sim};
 use crate::types::{Action, ActionKind, Dir, EntityType, ItemKind, LineType, MachineType};
 
@@ -565,6 +566,175 @@ pub fn product_line_actions(platforms: bool) -> Vec<Action> {
 pub fn product_line(seed: u32, platforms: bool) -> Sim {
     let mut sim = Sim::create(seed, CreateOptions::default());
     for a in product_line_actions(platforms) {
+        sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
+}
+
+// ------------------------------------------------------------------ Series C: agent suites and the company
+
+/// Where the machines of the company line stand.
+pub struct CompanyLine {
+    pub coder: At,
+    /// takes the docs off the code belt
+    pub filter_splitter: At,
+    pub summarizer: At,
+    pub reviewer: At,
+    pub eval_bench: At,
+    pub integration_desk: At,
+    pub app_studio: At,
+    pub platform_team: At,
+    pub fine_tuning_rig: At,
+    pub boardroom: At,
+    /// a compute-line cell, to pick the network for a training run
+    pub compute: At,
+}
+
+pub const COMPANY_LINE: CompanyLine = CompanyLine {
+    coder: at(6, 6),
+    filter_splitter: at(8, 6),
+    summarizer: at(5, 3),
+    reviewer: at(10, 6),
+    eval_bench: at(13, 5),
+    integration_desk: at(19, 9),
+    app_studio: at(26, 4),
+    platform_team: at(34, 0),
+    fine_tuning_rig: at(29, 0),
+    boardroom: at(24, 0),
+    compute: at(3, 12),
+};
+
+/// The whole chain in one line, from data to a company, with nobody in it. A coder on model 3.0 writes the
+/// code and too many docs, which a summarizer turns back into its data. The code goes three ways: features
+/// for the boardroom, AI features and integrations. Half of the apps go to the boardroom, the rest become
+/// platforms, then agent suites. It goes up to two rows above y = 0.
+pub fn company_line_actions() -> Vec<Action> {
+    use MachineType as M;
+    let l = &COMPANY_LINE;
+    let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
+    let column = |x: i32, y0: i32, y1: i32, dir: Dir| belts(&(y0..=y1).map(|y| (x, y, dir)).collect::<Vec<_>>());
+    let mut a = vec![];
+    // Data, some of it recycled, into the coder.
+    a.push(place(M::DataMine, at(0, 5), E));
+    a.push(place(M::DataMine, at(0, 8), E));
+    a.extend(row(6, 2, 3));
+    a.extend(row(8, 2, 3));
+    a.extend(column(4, 7, 8, N));
+    a.push(place(M::Merger, at(4, 6), E));
+    a.extend(row(6, 5, 5));
+    a.push(place_model(M::Coder, l.coder, E, "3.0"));
+    // Code goes straight on; docs go up to the summarizer, and come back as data.
+    a.extend(row(6, 7, 7));
+    a.push(place(M::FilterSplitter, l.filter_splitter, E));
+    a.push(Action::new(ActionKind::SetFilter {
+        x: l.filter_splitter.x,
+        y: l.filter_splitter.y,
+        item: Some(ItemKind::Code),
+    }));
+    a.extend(belts(&[(8, 5, N), (8, 4, W), (7, 4, W)]));
+    a.push(place(M::Summarizer, l.summarizer, W));
+    a.extend(column(4, 4, 5, S));
+    // Reviewed by an older model, then tested.
+    a.extend(row(6, 9, 9));
+    a.push(place_model(M::Reviewer, l.reviewer, E, "2.0"));
+    a.extend(column(10, 7, 7, S));
+    a.push(place(M::Trash, at(10, 8), S));
+    a.extend(row(6, 11, 12));
+    a.push(place(M::EvalBench, l.eval_bench, E));
+    a.extend(column(13, 7, 7, S));
+    a.push(place(M::Trash, at(13, 8), S));
+    a.extend(row(6, 15, 15));
+    a.push(place(M::Splitter, at(16, 6), E));
+    // Straight on: features, then AI features, for the apps.
+    a.extend(row(6, 17, 17));
+    a.push(place(M::Assembler, at(18, 5), E));
+    a.extend(row(6, 21, 21));
+    a.push(place(M::AiLab, at(22, 5), E));
+    a.extend(row(5, 24, 25));
+    // South: integrations, for the apps.
+    a.extend(column(16, 7, 8, S));
+    a.extend(row(9, 16, 18));
+    a.push(place(M::DataMine, at(15, 11), E));
+    a.extend(belts(&[(17, 11, N), (17, 10, E), (18, 10, E)]));
+    a.push(place(M::IntegrationDesk, l.integration_desk, E));
+    a.extend(row(9, 21, 24));
+    a.extend(column(25, 7, 9, N));
+    a.extend(row(6, 25, 25));
+    // North: features for the boardroom.
+    a.extend(column(16, 2, 5, N));
+    a.extend(row(1, 16, 17));
+    a.push(place(M::Assembler, at(18, 0), E));
+    a.extend(column(21, 0, 1, N));
+    a.extend(row(-1, 21, 26));
+    a.extend(belts(&[(27, -1, S), (27, 0, W)]));
+    // Apps, to the boardroom and to the platform team.
+    a.push(place(M::AppStudio, l.app_studio, E));
+    a.extend(row(5, 29, 29));
+    a.push(place(M::Splitter, at(30, 5), E));
+    a.extend(belts(&[(30, 4, N), (30, 3, W), (29, 3, W), (28, 3, W), (27, 3, N), (27, 2, W)]));
+    a.extend(row(5, 31, 37));
+    a.extend(column(38, 3, 5, N));
+    a.extend(belts(&[(38, 2, W), (37, 2, W)]));
+    // Eval reports, over the top of everything.
+    a.extend(column(13, -1, 4, N));
+    a.extend(row(-2, 13, 37));
+    a.extend(column(38, -2, -1, S));
+    a.extend(belts(&[(38, 0, W), (37, 0, W)]));
+    // Back west: platforms, agent suites, and the board.
+    a.push(place(M::PlatformTeam, l.platform_team, W));
+    a.extend(belts(&[(33, 1, W), (32, 1, W)]));
+    a.push(place(M::FineTuningRig, l.fine_tuning_rig, W));
+    a.extend(belts(&[(28, 1, W), (27, 1, W)]));
+    a.push(place(M::Boardroom, l.boardroom, W));
+    // Six servers in a row, and four coal mines with two generators each.
+    for x in (4..=14).step_by(2) {
+        a.push(place(M::Server, at(x, 14), E));
+    }
+    for (x, y) in [(4, 19), (4, 23), (12, 19), (12, 23)] {
+        a.push(place(M::CoalMine, at(x, y), E));
+        a.extend(belts(&[(x + 2, y, N), (x + 2, y - 1, E), (x + 2, y + 1, E)]));
+        a.push(place(M::Generator, at(x + 3, y - 1), E));
+        a.push(place(M::Generator, at(x + 3, y + 1), E));
+    }
+    // Power and compute share their way: along the servers, up the west side, and round the east.
+    for kind in [LineType::PowerLine, LineType::ComputeLine] {
+        for (x0, y0, x1, y1) in [
+            (3, 16, 17, 16),
+            (3, 2, 3, 15),
+            (4, 2, 6, 2),
+            (4, 5, 11, 5),
+            (17, 11, 17, 15),
+            (18, 11, 27, 11),
+            (22, 7, 23, 10),
+            (27, 7, 27, 10),
+            (28, 7, 29, 7),
+            (29, 3, 29, 6),
+            (28, -1, 28, 3),
+            (25, -1, 27, -1),
+            (29, -1, 35, -1),
+        ] {
+            a.extend(line(kind, x0, y0, x1, y1));
+        }
+    }
+    let power = [(9, 17, 9, 25), (17, 17, 17, 25), (0, 4, 2, 4), (0, 7, 2, 7), (11, 4, 14, 4), (15, 10, 17, 10)];
+    for (x0, y0, x1, y1) in power {
+        a.extend(line(LineType::PowerLine, x0, y0, x1, y1));
+    }
+    a.extend(line(LineType::ComputeLine, 11, 6, 11, 7));
+    a.extend(line(LineType::ComputeLine, 12, 7, 14, 7));
+    a
+}
+
+/// A sandbox with every model trained and the company line at `(dx, dy)`.
+pub fn company_line(seed: u32, dx: i32, dy: i32) -> Sim {
+    let mut sim = Sim::create(seed, CreateOptions::default());
+    for m in MODELS {
+        if !sim.state().model_unlocked(m.id) {
+            sim.state_mut().unlocked_models.push(m.id.to_string());
+        }
+    }
+    for a in moved(company_line_actions(), dx, dy) {
         sim.queue(a);
     }
     sim.apply_pending();
