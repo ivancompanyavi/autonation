@@ -1,12 +1,16 @@
 //! The Research view's shop: upgrades bought once with cash, and each funding round's pitch,
 //! which closes the round. Model training is a separate track (`start_training`).
 
+use serde::Serialize;
+
 use crate::cash::{money, pay};
+use crate::company::shipped_this_round;
 use crate::config::{
     BUGS, ConnectionType, MILESTONES, MilestoneDef, UPGRADES, UpgradeDef, UpgradeEffect, milestone,
     tiers_of, upgrade_def,
 };
-use crate::types::{GameState, MachineType};
+use crate::entities::{item_words, words_inside};
+use crate::types::{GameState, ItemKind, MachineType};
 use crate::world::{EventLevel, World};
 
 pub fn owns_upgrade(state: &GameState, id: &str) -> bool {
@@ -150,6 +154,31 @@ pub fn pitch_model_ready(state: &GameState, m: &MilestoneDef) -> bool {
         .is_none_or(|model| state.model_unlocked(model))
 }
 
+/// How far along the products a pitch asks for are.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct ProductProgress {
+    pub kind: ItemKind,
+    /// "AI features"
+    pub name: &'static str,
+    pub count: u64,
+    /// shipped since the round began, never more than `count`
+    pub shipped: u64,
+    pub ready: bool,
+}
+
+/// What the pitch still wants shipped, or None if it asks for no product. Only campaign games ask.
+pub fn pitch_product(state: &GameState, m: &MilestoneDef) -> Option<ProductProgress> {
+    let goal = m.requires_product.filter(|_| state.campaign)?;
+    let shipped = shipped_this_round(state, goal.kind);
+    Some(ProductProgress {
+        kind: goal.kind,
+        name: item_words(goal.kind),
+        count: goal.count,
+        shipped: shipped.min(goal.count),
+        ready: shipped >= goal.count,
+    })
+}
+
 /// Buy the next round's pitch: it closes the round and unlocks what the round lists.
 pub fn buy_pitch(w: &mut World) {
     let Some(m) = next_pitch(&w.state) else {
@@ -160,6 +189,15 @@ pub fn buy_pitch(w: &mut World) {
             "{}: train model {} first.",
             m.name,
             m.requires_model.unwrap_or("")
+        ));
+    }
+    if let Some(p) = pitch_product(&w.state, m).filter(|p| !p.ready) {
+        return w.warn(format!(
+            "{}: ship {} {} during this round first, {} so far.",
+            m.name,
+            p.count,
+            words_inside(p.kind),
+            p.shipped
         ));
     }
     if !pay(w, m.price, m.name) {

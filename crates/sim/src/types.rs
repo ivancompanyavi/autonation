@@ -19,6 +19,7 @@ pub enum ItemKind {
     Data,
     Code,
     Feature,
+    AiFeature,
     Story,
     Coffee,
     Junior,
@@ -28,11 +29,12 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
-    pub const ALL: [ItemKind; 10] = [
+    pub const ALL: [ItemKind; 11] = [
         ItemKind::Coal,
         ItemKind::Data,
         ItemKind::Code,
         ItemKind::Feature,
+        ItemKind::AiFeature,
         ItemKind::Story,
         ItemKind::Coffee,
         ItemKind::Junior,
@@ -48,6 +50,7 @@ impl ItemKind {
             ItemKind::Data => "data",
             ItemKind::Code => "code",
             ItemKind::Feature => "feature",
+            ItemKind::AiFeature => "aiFeature",
             ItemKind::Story => "story",
             ItemKind::Coffee => "coffee",
             ItemKind::Junior => "junior",
@@ -87,10 +90,11 @@ pub enum MachineType {
     Splitter,
     Merger,
     FilterSplitter,
+    AiLab,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 21] = [
+    pub const ALL: [MachineType; 22] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -112,6 +116,7 @@ impl MachineType {
         MachineType::Splitter,
         MachineType::Merger,
         MachineType::FilterSplitter,
+        MachineType::AiLab,
     ];
 
     pub fn key(self) -> &'static str {
@@ -137,6 +142,7 @@ impl MachineType {
             MachineType::Splitter => "splitter",
             MachineType::Merger => "merger",
             MachineType::FilterSplitter => "filterSplitter",
+            MachineType::AiLab => "aiLab",
         }
     }
 
@@ -800,8 +806,11 @@ pub struct TrainingRun {
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
     pub produced: IndexMap<String, u64>,
+    /// products shipped, of every kind together
     pub shipped: u64,
-    /// features shipped since each model was unlocked
+    /// products shipped, by item kind
+    pub products: IndexMap<String, u64>,
+    /// products shipped since each model was unlocked
     pub shipped_since: IndexMap<ModelId, u64>,
     pub trashed: u64,
     pub rejected: u64,
@@ -816,6 +825,9 @@ pub struct Stats {
 }
 
 impl Stats {
+    pub fn products_of(&self, kind: ItemKind) -> u64 {
+        self.products.get(kind.key()).copied().unwrap_or(0)
+    }
     pub fn produced_of(&self, kind: ItemKind) -> u64 {
         self.produced.get(kind.key()).copied().unwrap_or(0)
     }
@@ -864,6 +876,8 @@ pub struct History {
 pub struct RoundStart {
     pub tick: u64,
     pub shipped: u64,
+    /// `stats.products` when the round began
+    pub products: IndexMap<String, u64>,
     /// MJ
     pub energy: f64,
     pub code: u64,

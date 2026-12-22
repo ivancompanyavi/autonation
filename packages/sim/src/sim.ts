@@ -10,7 +10,7 @@
 import { MAP_HEIGHT, MAP_WIDTH, type ModelId } from './config';
 import { callRust, newWasmSim, WasmSim } from './engine';
 import type { Action, Entity, EntityType, GameState, LineType } from './types';
-import type { NetworkInfo, SimEvent } from './view-types';
+import type { NetworkInfo, ProductProgress, SimEvent } from './view-types';
 
 export type { NetworkInfo, SimEvent } from './view-types';
 
@@ -238,6 +238,7 @@ export class Sim {
     price: number;
     requiresModel?: ModelId;
     modelReady: boolean;
+    product?: ProductProgress;
   } | null {
     return this.call('milestoneProgress');
   }

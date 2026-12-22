@@ -2,14 +2,18 @@
 //! funding round, and the narrator's remarks on how it is going. All of it reacts to what the rest
 //! of the tick already did, so it runs last in stage 5 and changes nothing the machines read.
 
+use indexmap::IndexMap;
+
 use crate::cash::charges;
 use crate::config::{
     CASH, HISTORY, Narration, REMARKS, RemarkTrigger, TICKS_PER_SECOND, VALUATION, milestone,
-    remark_voice,
+    product, remark_voice,
 };
 use crate::entities::is_agent;
 use crate::tutorial::narrate_once;
-use crate::types::{Benchmark, CompanyState, GameState, History, LineType, RoundStart};
+use crate::types::{
+    Benchmark, CompanyState, GameState, History, ItemKind, LineType, RoundStart,
+};
 use crate::world::{EventLevel, World};
 
 fn round_start(state: &GameState, energy: f64) -> RoundStart {
@@ -17,6 +21,7 @@ fn round_start(state: &GameState, energy: f64) -> RoundStart {
     RoundStart {
         tick: state.tick,
         shipped: s.shipped,
+        products: s.products.clone(),
         energy,
         code: s.produced.get("code").copied().unwrap_or(0),
         defective: s.defective_produced,
@@ -57,7 +62,32 @@ pub fn feature_value(state: &GameState) -> f64 {
     VALUATION.per_feature * hype_multiple(state)
 }
 
-/// End of stage 5: value what shipped (and bank the revenue), react to new rounds (and bank the
+/// $ one more shipped product of `kind` adds to the valuation right now.
+pub fn product_value(state: &GameState, kind: ItemKind) -> f64 {
+    feature_value(state) * product(kind).map_or(0.0, |p| p.value)
+}
+
+/// A product shipped: it adds to the valuation, and brings in its share of that as revenue.
+pub fn value_shipment(st: &mut GameState, kind: ItemKind) {
+    let gain = product_value(st, kind);
+    st.company.valuation += gain;
+    if charges(st) {
+        st.company.cash += gain * CASH.revenue_share;
+    }
+    st.company.shipped_valued += 1;
+}
+
+/// Products of `kind` shipped since the round began. A pitch bought this tick opens the next round
+/// at the end of it, so until then nothing counts towards that one.
+pub fn shipped_this_round(st: &GameState, kind: ItemKind) -> u64 {
+    if st.company.rounds_seen < st.milestones_reached.len() {
+        return 0;
+    }
+    let of = |m: &IndexMap<String, u64>| m.get(kind.key()).copied().unwrap_or(0);
+    of(&st.stats.products).saturating_sub(of(&st.company.round_start.products))
+}
+
+/// End of stage 5: react to new rounds (and bank the
 /// raise) and models, sample history, remark.
 pub fn update_company(w: &mut World) {
     // Power actually used this tick: what each network served, in MW, over one tick.
@@ -69,16 +99,6 @@ pub fn update_company(w: &mut World) {
 
     let paying = charges(&w.state);
     let st = &mut w.state;
-
-    let new_ships = st.stats.shipped.saturating_sub(st.company.shipped_valued);
-    if new_ships > 0 {
-        let gain = new_ships as f64 * feature_value(st);
-        st.company.valuation += gain;
-        if paying {
-            st.company.cash += gain * CASH.revenue_share;
-        }
-        st.company.shipped_valued = st.stats.shipped;
-    }
 
     while st.company.models_seen < st.unlocked_models.len() {
         st.company.models_seen += 1;

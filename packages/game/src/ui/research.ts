@@ -26,7 +26,7 @@ export function researchHtml(ctl: Controller): string {
   ];
   if (v.pitch) {
     const p = v.pitch;
-    const why = !p.modelReady ? `Train model ${p.requiresModel} first.` : p.affordable ? '' : 'Not enough cash yet: buy upgrades that make money faster.';
+    const why = !p.modelReady ? `Train model ${p.requiresModel} first.` : p.product && !p.product.ready ? `Ship ${p.product.count} of these this round first: ${p.product.name} (${p.product.shipped} so far).` : p.affordable ? '' : 'Not enough cash yet: buy upgrades that make money faster.';
     parts.push(
       `<section class="pitchbox"><div class="roundhead"><span>🎯 <strong>${p.round}</strong>: ${p.name}</span>` +
         `<button data-pitch ${p.affordable ? '' : 'disabled'}>Pitch ${price(p.price)}</button></div>` +

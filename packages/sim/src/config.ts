@@ -121,6 +121,8 @@ export interface MilestoneDef {
   price: number;
   /** the pitch can only be bought once this model is trained */
   requiresModel?: ModelId;
+  /** campaign games: what must be shipped during the round, on top of the price */
+  requiresProduct?: { kind: ItemKind; count: number };
   /** what closing the round unlocks, one line each, for the player */
   unlocks: readonly string[];
   /** closing this round opens the model designer (Design doc: "Inside the agent") */
@@ -364,7 +366,8 @@ export type MachineType =
   | 'labelDesk'
   | 'splitter'
   | 'merger'
-  | 'filterSplitter';
+  | 'filterSplitter'
+  | 'aiLab';
 type ItemKindName = ItemKind;
 
 /** One kind of input a building takes on its input ports, and how many of it per cycle. */

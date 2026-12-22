@@ -53,6 +53,7 @@ pub fn config_export() -> Value {
     out.insert("POWER_LINE_TIERS".into(), v(POWER_LINE_TIERS));
     out.insert("COMPUTE_LINE_TIERS".into(), v(COMPUTE_LINE_TIERS));
     out.insert("RESEARCH".into(), v(RESEARCH));
+    out.insert("PRODUCTS".into(), v(PRODUCTS));
     out.insert("STARTING_ROUND".into(), v(STARTING_ROUND));
     out.insert("MILESTONES".into(), v(MILESTONES));
     out.insert("UPGRADES".into(), v(UPGRADES));
