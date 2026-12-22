@@ -210,7 +210,8 @@ fn spawn_ground(
 }
 
 /// Image files come without smaller versions of themselves; make them, so textures don't shimmer
-/// far away (a box filter, once per image as it loads).
+/// far away (a box filter, once per image as it loads). To save memory, on the web they then live on the
+/// graphics card only, and a phone gets them at half size (a quarter of the memory).
 fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Assets<Image>>) {
     for event in events.read() {
         let AssetEvent::LoadedWithDependencies { id } = event else { continue };
@@ -225,9 +226,10 @@ fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Ass
         }
         let (mut w, mut h) = (desc.size.width as usize, desc.size.height as usize);
         let Some(base) = image.data.take() else { continue };
-        let mut data = base.clone();
+        let half = crate::on_a_phone() && w > 512 && h > 512;
+        let mut data = if half { Vec::new() } else { base.clone() };
         let mut level = base;
-        let mut levels = 1;
+        let mut levels = if half { 0 } else { 1 };
         while w > 1 && h > 1 {
             let (nw, nh) = (w / 2, h / 2);
             let mut next = vec![0u8; nw * nh * 4];
@@ -245,8 +247,15 @@ fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Ass
             (w, h) = (nw, nh);
             levels += 1;
         }
+        if half {
+            image.texture_descriptor.size.width /= 2;
+            image.texture_descriptor.size.height /= 2;
+        }
         image.texture_descriptor.mip_level_count = levels;
         image.data = Some(data);
+        if WEB {
+            image.asset_usage = RenderAssetUsages::RENDER_WORLD;
+        }
     }
 }
 
@@ -292,6 +301,9 @@ pub fn lens() -> impl Bundle {
             midtones: section,
             highlights: section,
         },
+        #[cfg(target_arch = "wasm32")]
+        // a phone's pixels are too small to see jagged edges, and smoothing them takes four times the memory
+        if crate::on_a_phone() { Msaa::Off } else { Msaa::Sample4 },
         #[cfg(target_arch = "wasm32")]
         bevy::pbr::DistanceFog { color: SKY, falloff: bevy::pbr::FogFalloff::Linear { start: 150.0, end: 840.0 }, ..default() },
         #[cfg(not(target_arch = "wasm32"))]
