@@ -13,7 +13,7 @@ path = "src/main.rs"
 autonation-client = { path = "../client" }
 autonation-sim = { path = "../sim" }
 # Pinned: Bevy breaks its API every few months; upgrade on purpose, in its own change.
-bevy = { version = "=0.20.1", default-features = false, features = ["3d", "ui", "jpeg", "png"] }
+bevy = { version = "=0.20.1", default-features = false, features = ["3d", "ui", "jpeg", "png", "audio"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 web-sys = { version = "0.3", features = ["Window", "Location", "Document", "UrlSearchParams", "Storage"] }

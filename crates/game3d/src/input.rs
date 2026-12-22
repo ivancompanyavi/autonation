@@ -44,7 +44,7 @@ const KEYS: [(KeyCode, Command); 17] = [
     (KeyCode::KeyP, Command::Pause),
 ];
 
-const MORE_KEYS: [(KeyCode, Command); 9] = [
+const MORE_KEYS: [(KeyCode, Command); 12] = [
     (KeyCode::KeyF, Command::ToggleDismantle),
     (KeyCode::Tab, Command::ToggleResearch),
     (KeyCode::Minus, Command::Slower),
@@ -54,6 +54,9 @@ const MORE_KEYS: [(KeyCode, Command); 9] = [
     (KeyCode::KeyK, Command::Save),
     (KeyCode::KeyL, Command::Load),
     (KeyCode::Escape, Command::Close),
+    (KeyCode::KeyN, Command::ToggleMute),
+    (KeyCode::BracketLeft, Command::Softer),
+    (KeyCode::BracketRight, Command::Louder),
 ];
 
 /// Saves: the browser's local storage on the web, a file next to the game natively.
@@ -61,26 +64,41 @@ const MORE_KEYS: [(KeyCode, Command); 9] = [
 pub struct Store;
 
 const SAVE_KEY: &str = "autonation-3d-save";
+const SETTINGS_KEY: &str = "autonation-3d-settings";
 
 impl Storage for Store {
-    #[cfg(target_arch = "wasm32")]
     fn read(&self) -> Option<String> {
-        web_sys::window()?.local_storage().ok()??.get_item(SAVE_KEY).ok()?
+        read_key(SAVE_KEY)
     }
-    #[cfg(target_arch = "wasm32")]
     fn write(&mut self, json: &str) -> bool {
-        web_sys::window()
-            .and_then(|w| w.local_storage().ok().flatten())
-            .is_some_and(|s| s.set_item(SAVE_KEY, json).is_ok())
+        write_key(SAVE_KEY, json)
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    fn read(&self) -> Option<String> {
-        std::fs::read_to_string(format!("{SAVE_KEY}.json")).ok()
+    fn read_settings(&self) -> Option<String> {
+        read_key(SETTINGS_KEY)
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    fn write(&mut self, json: &str) -> bool {
-        std::fs::write(format!("{SAVE_KEY}.json"), json).is_ok()
+    fn write_settings(&mut self, json: &str) -> bool {
+        write_key(SETTINGS_KEY, json)
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read_key(key: &str) -> Option<String> {
+    web_sys::window()?.local_storage().ok()??.get_item(key).ok()?
+}
+
+#[cfg(target_arch = "wasm32")]
+fn write_key(key: &str, json: &str) -> bool {
+    web_sys::window().and_then(|w| w.local_storage().ok().flatten()).is_some_and(|s| s.set_item(key, json).is_ok())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn read_key(key: &str) -> Option<String> {
+    std::fs::read_to_string(format!("{key}.json")).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn write_key(key: &str, json: &str) -> bool {
+    std::fs::write(format!("{key}.json"), json).is_ok()
 }
 
 #[allow(clippy::too_many_arguments)]

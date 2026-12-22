@@ -359,6 +359,8 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                     k(&["Tab"], "Research"),
                     k(&["P"], "Pause"),
                     k(&["-", "+"], "Speed"),
+                    k(&["N"], "Sound on or off"),
+                    k(&["[", "]"], "Volume"),
                     k(&["K"], "Save"),
                     k(&["L"], "Load"),
                     k(&["H"], "Hide this list"),
@@ -694,6 +696,14 @@ fn research(g: &mut Game) -> Vec<Section> {
         key: if g.touch { String::new() } else { key.into() },
         ..Button::new(label, command)
     };
+    let sound = g.sound.settings;
+    let mute = if sound.muted { "Turn sound on" } else { "Turn sound off" };
+    let sounds = vec![
+        Button { badge: sound.words(), ..b(mute, "N", "", Command::ToggleMute) },
+        b("Softer", "[", "", Command::Softer),
+        b("Louder", "]", "", Command::Louder),
+    ];
+    out.push(Section { title: "Sound".into(), columns: 3, buttons: sounds });
     let seed = (g.sim.state().tick as u32).wrapping_mul(2654435761) ^ 0x5eed;
     let mut game = vec![
         b("Save", "K", "Keep this company for later", Command::Save),

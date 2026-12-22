@@ -84,7 +84,7 @@ fn the_keys_follow_what_the_player_is_doing() {
     run(&mut g, 0.0, vec![Command::ToggleDismantle, Command::ToggleKeys]);
     // every key is on the full list
     let all = now(&mut g);
-    for k in ["Q", "R", "F", "Z", "E", "U", "T", "Y", "J", "Tab", "P", "K", "L", "M", "H", "Space", "Shift"] {
+    for k in ["Q", "R", "F", "Z", "E", "U", "T", "Y", "J", "Tab", "P", "K", "L", "M", "H", "N", "[", "]", "Space", "Shift"] {
         assert!(all.contains(&k), "{k}");
     }
     run(&mut g, 0.0, vec![Command::ToggleKeys, Command::ToggleResearch]);
@@ -161,4 +161,19 @@ fn screenshots_can_show_each_part_of_the_interface() {
         assert_eq!(open, (ui == "build", ui == "machine", ui == "research"), "{ui}");
         assert_eq!(g.hand.is_some(), ui == "hand");
     }
+}
+
+#[test]
+fn the_research_window_turns_the_sound_off_and_down() {
+    let mut g = Game::new(Start::Sandbox(1));
+    run(&mut g, 0.0, vec![Command::ToggleResearch]);
+    let sounds = |g: &mut Game| hud(g, false).research.unwrap().into_iter().find(|s| s.title == "Sound").unwrap().buttons;
+    let before = sounds(&mut g)[0].badge.clone();
+    let softer = sounds(&mut g)[1].command.clone();
+    run(&mut g, 0.0, vec![softer]);
+    assert_ne!(sounds(&mut g)[0].badge, before);
+    let mute = sounds(&mut g)[0].command.clone();
+    run(&mut g, 0.0, vec![mute]);
+    assert!(g.sound.settings.muted);
+    assert_eq!((sounds(&mut g)[0].label.as_str(), sounds(&mut g)[0].badge.as_str()), ("Turn sound on", "Sound off"));
 }

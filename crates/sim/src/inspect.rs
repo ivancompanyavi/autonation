@@ -1363,7 +1363,7 @@ pub fn active_tip(w: &mut World) -> Option<TipView> {
 }
 
 /// Whether a fake-green block (it passed review, yet is defective) is what jams this machine.
-fn fake_green_at_input(w: &mut World, id: u32) -> bool {
+pub fn fake_green_at_input(w: &mut World, id: u32) -> bool {
     let m = w.state.machine(id).unwrap();
     let ports = ports_of(m.ty, m.x, m.y, m.dir);
     ports.iter().any(|p| {
