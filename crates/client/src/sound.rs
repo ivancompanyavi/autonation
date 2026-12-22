@@ -469,6 +469,7 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
         MachineType::Coder => ("sounds/loop_robot.ogg", 0.26),
         MachineType::Reviewer => ("sounds/loop_scanner.ogg", 0.29),
         MachineType::Assembler => ("sounds/loop_press.ogg", 0.41),
+        MachineType::AiLab => ("sounds/loop_lab.ogg", 0.29),
         MachineType::ShipIt => ("sounds/loop_dock.ogg", 0.23),
         MachineType::Trash => ("sounds/loop_shredder.ogg", 0.20),
         MachineType::University | MachineType::ProductOwner => ("sounds/loop_people.ogg", 0.23),

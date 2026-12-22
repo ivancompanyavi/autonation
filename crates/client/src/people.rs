@@ -552,6 +552,7 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
     const STORIES: [Worker; 1] = on_foot(MANAGER, [-0.95, 0.36, 2.54], PI, Job::Board, 4.1);
     const CAMPUS: [Worker; 1] = on_foot(GRADUATE, [-2.6, 0.3, -3.2], 0.0, Job::Stand(Carry::Laptop), 2.3);
     const BAR: [Worker; 1] = on_foot(BARISTA, [1.0, 0.36, 1.75], 0.0, Job::Stand(Carry::Mug), 0.8);
+    const RESEARCH: [Worker; 1] = on_foot(SENIOR, [1.05, 0.36, -1.6], 0.0, Job::Stand(Carry::Mug), 1.3);
     match t {
         M::Office => &OFFICE,
         M::CopilotDesk => &COPILOT,
@@ -562,6 +563,7 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
         M::ProductOwner => &STORIES,
         M::University => &CAMPUS,
         M::CoffeeMachine => &BAR,
+        M::AiLab => &RESEARCH,
         _ => &[],
     }
 }

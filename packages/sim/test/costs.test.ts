@@ -232,6 +232,8 @@ describe('income', () => {
     const before = cash(sim);
     const seed = MILESTONES[0]!;
     sim.state.company.cash += seed.price;
+    // The pitch also asks for features shipped during the round.
+    sim.state.stats.products.feature = MILESTONES[0]!.requiresProduct!.count;
     sim.queue({ kind: 'pitch' });
     const shipped = sim.state.stats.shipped;
     sim.step();

@@ -5,11 +5,12 @@
 
 use autonation_sim::cash::money;
 use autonation_sim::config::BELT_TIERS;
-use autonation_sim::entities::entity_name;
+use autonation_sim::entities::{entity_name, item_words};
 use autonation_sim::inspect::{
-    IoLine, IoWhat, LiveState, MachineStatus, StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round,
-    describe_machine, dismantle_view, js_num, line_capacity, machine_status, rate, research_view, tutorial_view, workforce,
+    IoLine, IoWhat, LiveState, MachineStatus, ProductView, StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round,
+    describe_machine, dismantle_view, js_num, line_capacity, machine_status, products_view, rate, research_view, tutorial_view, workforce,
 };
+use autonation_sim::upgrades::ProductProgress;
 use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType, SimEvent};
 
 use crate::build_menu::{BuildMenu, build_menu};
@@ -48,6 +49,50 @@ pub struct Goal {
     pub price: String,
     /// how much of the price is in the bank, 0..1; None where pitches are free
     pub saved: Option<f32>,
+    /// the product the round asks for, shipped so far
+    pub product: Option<Need>,
+}
+
+/// One thing a pitch asks for, and how much of it is there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Need {
+    pub icon: Icon,
+    pub what: String,
+    /// "7 / 10"
+    pub amount: String,
+    /// 0..1
+    pub share: f32,
+}
+
+impl Need {
+    pub fn met(&self) -> bool {
+        self.share >= 1.0
+    }
+
+    fn cash(cash: f64, price: f64) -> Need {
+        let share = if price > 0.0 { (cash / price).clamp(0.0, 1.0) as f32 } else { 1.0 };
+        Need { icon: Icon::Sign(Sign::Cash), what: "Cash".into(), amount: format!("{} / {}", money(cash), money(price)), share }
+    }
+
+    fn product(p: &ProductProgress) -> Need {
+        Need {
+            icon: Icon::Item(p.kind),
+            what: format!("{} shipped this round", capital(p.name)),
+            amount: format!("{} / {}", p.shipped, p.count),
+            share: if p.ready { 1.0 } else { p.shipped as f32 / p.count as f32 },
+        }
+    }
+
+    fn model(name: &str, ready: bool) -> Need {
+        let amount = if ready { "trained" } else { "not trained" };
+        Need { icon: Icon::Sign(Sign::Model), what: format!("Model {name}"), amount: amount.into(), share: if ready { 1.0 } else { 0.0 } }
+    }
+}
+
+/// "features" to "Features".
+fn capital(words: &str) -> String {
+    let mut c = words.chars();
+    c.next().map(|first| first.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -98,6 +143,8 @@ pub struct Button {
     pub weight: Weight,
     /// for something under way: how far it is, 0..1
     pub progress: Option<f32>,
+    /// what it asks for, each with its own bar
+    pub needs: Vec<Need>,
     pub command: Command,
     pub enabled: bool,
 }
@@ -113,6 +160,7 @@ impl Button {
             badge_tone: Tone::Plain,
             weight: Weight::Normal,
             progress: None,
+            needs: Vec::new(),
             command,
             enabled: true,
         }
@@ -446,6 +494,7 @@ fn top(g: &mut Game) -> TopBar {
             label: format!("Next pitch: {}", n.round),
             price,
             saved: paying.map(|c| (c / n.price).clamp(0.0, 1.0) as f32),
+            product: n.product.as_ref().map(Need::product),
         }
     });
     TopBar { round: current_round(w).to_string(), clock, speed, paused: g.speed == 0, stats, goal }
@@ -537,7 +586,7 @@ fn target(g: &mut Game, h: &mut Hud) {
             fact("Tier", t.name.to_string());
             fact("Carries", format!("{} items/s", js_num(t.capacity)));
             if let Some(item) = &b.item {
-                fact("On it", format!("{:?}", item.kind));
+                fact("On it", item_words(item.kind).to_string());
             }
         }
         Entity::Line(l) => {
@@ -662,16 +711,18 @@ fn research(g: &mut Game) -> Vec<Section> {
     let mut pitch = Vec::new();
     if let Some(p) = &v.pitch {
         pitch.push(Button {
-            detail: match (p.model_ready, p.requires_model) {
-                (false, Some(m)) => format!("Needs model {m} trained first"),
-                _ => format!("Unlocks: {}", p.unlocks.join(", ")),
-            },
+            detail: format!("Unlocks:\n{}", p.unlocks.join("\n")),
             icon: Some(Icon::Sign(Sign::Pitch)),
             badge: price(p.price),
             badge_tone: short(p.affordable),
             weight: Weight::Primary,
-            // short of cash: how far the savings are
-            progress: v.cash.filter(|c| p.model_ready && *c < p.price).map(|c| (c / p.price).clamp(0.0, 1.0) as f32),
+            needs: v
+                .cash
+                .map(|c| Need::cash(c, p.price))
+                .into_iter()
+                .chain(p.product.as_ref().map(Need::product))
+                .chain(p.requires_model.map(|m| Need::model(m, p.model_ready)))
+                .collect(),
             enabled: p.affordable,
             ..Button::new(p.name, Command::Pitch)
         });
@@ -701,6 +752,21 @@ fn research(g: &mut Game) -> Vec<Section> {
     }
     if !pitch.is_empty() {
         out.push(Section { title: "Funding and models".into(), columns: 2, buttons: pitch });
+    }
+
+    let products = products_view(w);
+    if !products.is_empty() {
+        let row = |p: &ProductView| Button {
+            detail: match p.revenue {
+                Some(_) => format!("{} shipped, each adds {} to the valuation", p.shipped, money(p.value)),
+                None => format!("{} shipped", p.shipped),
+            },
+            icon: Some(Icon::Item(p.kind)),
+            badge: p.revenue.map(|r| format!("sells for {}", money(r))).unwrap_or_else(|| money(p.value)),
+            enabled: false,
+            ..Button::new(capital(p.name), Command::ToggleResearch)
+        };
+        out.push(Section { title: "Products".into(), columns: 3, buttons: products.iter().map(row).collect() });
     }
 
     let upgrades = v
@@ -744,6 +810,7 @@ fn research(g: &mut Game) -> Vec<Section> {
         b("New game", "", "Start over with the tutorial", Command::Start(Start::Tutorial(seed))),
         b("Sample line", "", "A Series A line, people and AI together, in a sandbox", Command::Start(Start::SeriesA)),
         b("Garage line", "", "The people-run first phase, in a sandbox", Command::Start(Start::Garage)),
+        b("Seed line", "", "The Garage line with an AI lab at its end, in a sandbox", Command::Start(Start::Seed)),
         b("Sandbox", "", "An empty map where everything is free", Command::Start(Start::Sandbox(seed))),
     ];
     if tutorial_on {

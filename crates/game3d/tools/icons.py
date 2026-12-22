@@ -28,8 +28,9 @@ SIZE = 256
 
 BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "senior_desk", "label_desk", "coder",
              "reviewer", "coal_mine", "data_mine", "ship_it", "trash", "university", "product_owner", "bug_bash",
-             "hackathon", "coffee_machine", "splitter", "merger", "filter_splitter"]
-ITEMS = ["coal", "data", "code", "code_bad", "feature", "story", "coffee", "bug"]
+             "hackathon", "coffee_machine", "splitter", "merger", "filter_splitter",
+             "ai_lab"]
+ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "story", "coffee", "bug"]
 
 # icon name -> its models, each turned by some quarter turns
 SCENES = {name: [(name, 0)] for name in BUILDINGS}
@@ -45,6 +46,7 @@ PEOPLE |= {"bug_bash": [("intermediate", "type_stool", (0.8, 0.36, -0.05), 0), (
            "hackathon": [("manager", "type_stool", (0.9, 0.36, 0.05), 0), ("junior", "type_stool", (-0.9, 0.36, 0.05), 0)],
            "product_owner": [("manager", "write", (-0.95, 0.36, 2.54), math.pi)],
            "university": [("graduate", "stand_laptop", (-2.6, 0.3, -3.2), 0)],
+           "ai_lab": [("senior", "stand_mug", (1.05, 0.36, -1.6), 0)],
            "coffee_machine": [("barista", "stand_mug", (1.0, 0.36, 1.75), 0)]}
 SCENES["belt"] = [("belt_0", 0)]
 SCENES |= {f"line_{kind}": [(f"line_{kind}_0_hub", 0), (f"line_{kind}_0_run", 0), (f"line_{kind}_0_run", 2)]

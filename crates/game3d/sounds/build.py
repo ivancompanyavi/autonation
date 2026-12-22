@@ -762,6 +762,23 @@ def loop_press():
     return s.room(0.6, 0.25).x
 
 
+@loop(0.07)
+def loop_lab():
+    # a clean room: soft air, a glowing thing that hums a chord, and a chip pressed on every few seconds
+    L = 8.0
+    s = circle(L)
+    s.add(noise(L, 250, 2400, tilt=-4) * drift(L, 0.4, 0.8, 1.0), 0, 0.22)
+    for k, f in enumerate((110, 164.8, 220, 277.2, 415.3)):
+        s.add(tone(L, f, (1, 0.3, 0.12), 0.5) * drift(L, 0.35 + 0.1 * k, 0.15, 1.0), 0, 0.055)
+    scatter(s, lambda: tone(0.09, rng.choice([1108, 1318, 1661, 2217]), (1, 0.15)) * swell(0.09), 26, L, (0.02, 0.07), 0.5)
+    for at in (0.4, 4.4):
+        s.add(servo(0.5, 300, 420), at, 0.5)
+        s.add(tick(0.03, 1200, 5000), at + 0.55, 0.45)
+        s.add(thump(0.15, 120, 1.6, 0.08), at + 0.55, 0.3)
+        s.add(servo(0.4, 410, 310), at + 0.8, 0.4)
+    return s.room(0.5, 0.25, 6000).x
+
+
 @loop(0.075)
 def loop_dock():
     # rollers waiting for boxes, a van that never turns its engine off

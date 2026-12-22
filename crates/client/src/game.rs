@@ -6,7 +6,7 @@ use autonation_sim::cash::{charges, money, price_of};
 use autonation_sim::config::{ConnectionType, TICKS_PER_SECOND, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{connection_tiers, dismantle_view, placement_view, unlock_hint};
-use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, series_a_line};
+use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, seed_line, series_a_line};
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
 };
@@ -82,6 +82,8 @@ pub enum Start {
     SeriesA,
     /// the people-run Garage line, in a sandbox
     Garage,
+    /// the Garage line making AI features, as at Seed, in a sandbox
+    Seed,
     /// splitter, merger and filter splitter at work, in a sandbox
     Junctions,
 }
@@ -93,6 +95,7 @@ impl Start {
             "sandbox" | "empty" => Start::Sandbox(seed),
             "sample" | "series-a" => Start::SeriesA,
             "garage" => Start::Garage,
+            "seed" => Start::Seed,
             "junctions" => Start::Junctions,
             _ => return None,
         })
@@ -104,6 +107,7 @@ impl Start {
             Start::Sandbox(seed) => Sim::create(seed, CreateOptions::default()),
             Start::SeriesA => series_a_line(42),
             Start::Garage => garage_line(&GarageLineOptions::default()),
+            Start::Seed => seed_line(42),
             Start::Junctions => junction_line(42),
         }
     }
@@ -762,6 +766,7 @@ impl Game {
                     Start::SeriesA => "Loaded the Series A sample line in a sandbox.",
                     Start::Garage => "Loaded the Garage line in a sandbox.",
                     Start::Junctions => "Loaded the belt junctions in a sandbox.",
+                    Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
                 };
                 self.replace(start.sim(), say);
             }

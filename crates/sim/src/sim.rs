@@ -3,7 +3,7 @@
 
 use indexmap::IndexMap;
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::actions::{apply_action, can_place};
 use crate::company::new_company;
@@ -15,10 +15,11 @@ use crate::stages::{
 };
 use crate::tutorial::{finished_tutorial, new_tutorial, unlocked_types};
 use crate::types::{
-    Action, ActionKind, CompanyState, Entity, EntityType, GameState, History, Layer, LineType,
+    Action, ActionKind, CompanyState, Entity, EntityType, GameState, History, ItemKind, Layer, LineType,
     MachineType, RoundStart, Stats,
 };
 use crate::undo::{UndoHistory, undoable};
+use crate::upgrades::{ProductProgress, pitch_product};
 use crate::world::{EventLevel, NetworkInfo, SimEvent, World};
 
 pub fn create_state(seed: u32, width: i32, height: i32) -> GameState {
@@ -63,6 +64,7 @@ fn placeholder_company() -> CompanyState {
         round_start: RoundStart {
             tick: 0,
             shipped: 0,
+            products: IndexMap::new(),
             energy: 0.0,
             code: 0,
             defective: 0,
@@ -91,6 +93,9 @@ pub struct MilestoneProgress {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires_model: Option<&'static str>,
     pub model_ready: bool,
+    /// products it still wants shipped (campaign games)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<ProductProgress>,
 }
 
 /// What a move would do, without doing it.
@@ -172,6 +177,7 @@ impl Sim {
                 serde_json::to_value(placeholder_company()).unwrap(),
             );
         }
+        count_products(obj);
         drop_retired_buildings(obj);
         let mut state: GameState = serde_json::from_value(v).map_err(|e| e.to_string())?;
         if !had_company {
@@ -363,6 +369,7 @@ impl Sim {
             price: next.price,
             requires_model: next.requires_model,
             model_ready: next.requires_model.is_none_or(|m| st.model_unlocked(m)),
+            product: pitch_product(st, next),
         })
     }
 
@@ -387,6 +394,26 @@ impl Sim {
     /// The working context, for the read-only views.
     pub fn world(&mut self) -> &mut World {
         &mut self.w
+    }
+}
+
+/// Saves from before there were several products: everything they shipped was a feature.
+fn count_products(obj: &mut serde_json::Map<String, Value>) {
+    for path in ["stats", "company"] {
+        let Some(mut counters) = obj.get_mut(path) else {
+            continue;
+        };
+        if path == "company" {
+            let Some(start) = counters.get_mut("roundStart") else {
+                continue;
+            };
+            counters = start;
+        }
+        if let Some(c) = counters.as_object_mut() {
+            let features = c.get("shipped").and_then(Value::as_u64).unwrap_or(0);
+            c.entry("products")
+                .or_insert_with(|| json!({ ItemKind::Feature.key(): features }));
+        }
     }
 }
 

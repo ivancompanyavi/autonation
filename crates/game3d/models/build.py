@@ -58,6 +58,7 @@ FLAT = {
     "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "bug": ((0.70, 0.10, 0.08), 0.0, 0.35),
     "coffee": ((0.25, 0.14, 0.07), 0.0, 0.3), "pizza": ((0.85, 0.55, 0.20), 0.0, 0.8),
     "case_green": ((0.16, 0.55, 0.28), 0.0, 0.45), "case_red": ((0.78, 0.14, 0.10), 0.0, 0.45),
+    "case_purple": ((0.36, 0.17, 0.68), 0.0, 0.4),
     "jacket_yellow": ((0.92, 0.70, 0.08), 0.0, 0.55), "jacket_blue": ((0.12, 0.35, 0.80), 0.0, 0.55),
     "tape_red": ((0.75, 0.10, 0.08), 0.0, 0.5), "sticky": ((0.98, 0.85, 0.25), 0.0, 0.85),
     "tarp": ((0.30, 0.36, 0.42), 0.0, 0.7), "leather": ((0.36, 0.17, 0.08), 0.0, 0.45),
@@ -937,6 +938,93 @@ def coffee_machine():
     hazard_edge(8, -3.75)
 
 
+def ai_lab():
+    """AI lab: a clean room where features get AI put in them, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.2, 7.2, 0.06), "paper", bevel=0)
+    # white shell with rounded corner posts, glass at the front and the sides
+    box((0, 3.4, 2.4), (7.0, 0.25, 4.2), "white")
+    for x in (-3.45, 3.45):
+        for y in (-3.3, 3.4):
+            cyl((x, y, 2.4), 0.2, 4.2, "white", seg=20)
+        box((x, 0.05, 0.75), (0.16, 6.5, 0.8), "white", bevel=0.03)
+        box((x, 0.05, 2.7), (0.05, 6.4, 3.1), "glass", bevel=0)
+        box((x, 0.05, 2.7), (0.1, 0.08, 3.1), "steel", bevel=0.01)
+    for x in (-2.45, 2.45):
+        box((x, -3.3, 2.35), (1.8, 0.05, 3.9), "glass", bevel=0)
+        box((x * 0.63, -3.3, 2.35), (0.1, 0.12, 3.9), "steel", bevel=0.02)
+        for z in (1.0, 3.0):
+            box((x, -3.34, z), (1.7, 0.02, 0.12), "case_purple", bevel=0)
+    box((0, 0, 4.65), (7.4, 7.3, 0.35), "white", bevel=0.1)
+    box((0, -3.62, 4.65), (7.1, 0.05, 0.1), "glow_purple", bevel=0)
+    # the sign on the roof edge
+    box((0, -3.2, 5.3), (4.4, 0.25, 0.95), "case_purple", bevel=0.05)
+    text("AI LAB", (0, -3.34, 5.3), 0.75, "white")
+    for x in (-1.6, 1.6):
+        box((x, -3.0, 4.95), (0.12, 0.12, 0.4), "steel", bevel=0)
+    # air handling on the roof, a clean room breathes a lot
+    for x in (-2.0, 2.0):
+        box((x, 1.5, 5.25), (2.2, 2.4, 0.9), "steel")
+        cyl((x, 1.5, 5.71), 0.75, 0.05, "black", seg=28, bevel=0)
+        with part("move_fan_0" if x < 0 else "move_fan_1", (x, 1.5, 5.76)):
+            fan((x, 1.5, 5.76), 0.7, blades=7)
+    # the model itself: a glowing core that hangs in two turning rings, over the bench
+    cyl((0, 0.6, 4.2), 0.5, 0.5, "steel", seg=28, r2=0.8)
+    cyl((0, 0.6, 3.85), 0.14, 0.5, "dark", seg=16, bevel=0)
+    sphere((0, 0.6, 3.0), 0.42, "window", seg=24)
+    with part("move_core", (0, 0.6, 3.0)):
+        sphere((0, 0.6, 3.0), 0.5, "glow_purple", seg=20)
+    with part("move_ring_0", (0, 0.6, 3.0)):
+        torus((0, 0.6, 3.0), 0.95, 0.045, "steel", seg=40)
+        for k in range(6):
+            a = k * math.tau / 6
+            box((0.95 * math.cos(a), 0.6 + 0.95 * math.sin(a), 3.0), (0.14, 0.14, 0.14), "case_purple" if k % 2 else "white", bevel=0.02)
+    with part("move_ring_1", (0, 0.6, 3.0)):
+        torus((0, 0.6, 3.0), 0.75, 0.035, "yellow", axis="Y", seg=36)
+        for sx in (-1, 1):
+            sphere((0.75 * sx, 0.6, 3.0), 0.09, "glow_cyan", seg=10)
+    # the bench: a carton gets a chip put on its lid by the head that comes down from the core
+    box((0, 0.6, 0.75), (2.4, 1.6, 0.8), "white", bevel=0.05)
+    box((0, 0.6, 1.17), (2.2, 1.4, 0.05), "steel", bevel=0.01)
+    box((0, 0.6, 1.45), (0.8, 0.62, 0.52), "cardboard", bevel=0.02)
+    box((0, 0.6, 1.45), (0.1, 0.64, 0.54), "case_purple", bevel=0.005)
+    with part("move_chip", (0, 0.6, 1.74)):
+        box((0, 0.6, 1.74), (0.28, 0.28, 0.05), "glow_purple", bevel=0)
+    with part("move_head_tool", (0, 0.6, 2.5)):
+        cyl((0, 0.6, 2.3), 0.07, 0.5, "steel", seg=12, bevel=0)
+        cyl((0, 0.6, 2.02), 0.16, 0.1, "dark", seg=16, bevel=0.01)
+    for x in (-0.95, 0.95):
+        limb((x, 0.6, 1.2), (x, 0.6, 1.75), 0.03, "steel", seg=8)
+        sphere((x, 0.6, 1.78), 0.07, "glow_cyan", seg=10)
+    # racks along the back wall
+    lights = []
+    for k in range(4):
+        x = -2.55 + k * 1.7
+        box((x, 2.8, 1.55), (1.3, 0.8, 2.4), "black", bevel=0.03)
+        for r in range(6):
+            box((x, 2.39, 0.65 + r * 0.36), (1.1, 0.02, 0.26), "dark", bevel=0)
+            lights.append((x - 0.4, 0.65 + r * 0.36, "glow_purple" if (k + r) % 3 else "glow_cyan"))
+        cable((x, 2.7, 2.75), (0, 0.7, 4.3), sag=0.25, n=6, r=0.035, m="case_purple")
+    for g in range(3):
+        with part(f"move_led_{g}", (0, 2.37, 1.5)):
+            for i, (x, z, glow) in enumerate(lights):
+                if (i * 5 + i // 6) % 3 == g:
+                    for d in range(4):
+                        box((x + d * 0.14, 2.37, z), (0.08, 0.01, 0.05), glow, bevel=0)
+    # a standing desk by the door, for the researcher (`crew` in the client's people.rs)
+    with on_floor(0.36):
+        box((-1.05, -2.2, 0.55), (0.9, 0.5, 1.1), "white", bevel=0.04)
+        box((2.4, -1.4, 0.4), (0.9, 1.6, 0.8), "cardboard", bevel=0.03)
+        box((2.4, -1.4, 0.4), (0.92, 0.12, 0.82), "tape_red", bevel=0)
+    monitor(-1.05, -2.3, 1.42, "purple", w=0.62, h=0.37)
+    box((-1.05, -2.3, 1.2), (0.06, 0.05, 0.1), "dark", bevel=0)
+    for x in (-3.0, 3.0):
+        lamp_wall((x, -3.4, 4.1))
+    for x in (-1.45, 1.45):
+        bollard((x, -3.72))
+    hazard_edge(8, -3.75)
+
+
 # ---------------------------------------------------------------- items on belts (origin at the bottom)
 
 
@@ -989,6 +1077,21 @@ def item_feature():
     box((0, 0, 0.28), (0.82, 0.1, 0.54), "tape_red", bevel=0.005)
     box((-0.25, -0.312, 0.36), (0.18, 0.005, 0.12), "paper", bevel=0)
     box((0, 0, 0.545), (0.6, 0.06, 0.01), "cardboard", bevel=0)
+
+
+def item_ai_feature():
+    """An AI feature: the same carton, with a purple strap, a chip on the lid and a higher price."""
+    box((0, 0, 0.28), (0.8, 0.62, 0.52), "paper", bevel=0.02)
+    box((0, 0, 0.28), (0.12, 0.64, 0.54), "case_purple", bevel=0.005)
+    box((0, 0, 0.28), (0.82, 0.12, 0.54), "case_purple", bevel=0.005)
+    text("AI", (-0.24, -0.312, 0.4), 0.17, "case_purple")
+    text("AI", (0.24, -0.312, 0.4), 0.17, "case_purple")
+    box((0, 0, 0.57), (0.34, 0.34, 0.06), "black", bevel=0.01)
+    box((0, 0, 0.605), (0.2, 0.2, 0.02), "glow_purple", bevel=0)
+    for k in (-0.1, 0.0, 0.1):
+        for d in (-1, 1):
+            box((k, 0.2 * d, 0.56), (0.03, 0.08, 0.02), "steel", bevel=0)
+            box((0.2 * d, k, 0.56), (0.08, 0.03, 0.02), "steel", bevel=0)
 
 
 def item_story():
@@ -1085,6 +1188,7 @@ MODELS = {
     "bug_bash": (bug_bash, True),
     "hackathon": (hackathon, True),
     "coffee_machine": (coffee_machine, True),
+    "ai_lab": (ai_lab, True),
     "belt_0": (lambda: belt(0), False),
     "belt_1": (lambda: belt(1), False),
     "belt_2": (lambda: belt(2), False),
@@ -1093,6 +1197,7 @@ MODELS = {
     "item_code": (lambda: item_code("case_green"), False),
     "item_code_bad": (lambda: item_code("case_red"), False),
     "item_feature": (item_feature, False),
+    "item_ai_feature": (item_ai_feature, False),
     "item_story": (item_story, False),
     "item_coffee": (item_coffee, False),
     "item_bug": (item_bug, False),

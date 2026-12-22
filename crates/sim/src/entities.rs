@@ -207,6 +207,33 @@ pub fn count_kind(items: &[Item], f: impl Fn(ItemKind) -> bool) -> usize {
     items.iter().filter(|i| f(i.kind)).count()
 }
 
+/// What the player calls items of a kind.
+pub fn item_words(k: ItemKind) -> &'static str {
+    match k {
+        ItemKind::Coal => "Coal",
+        ItemKind::Data => "Data",
+        ItemKind::Code => "Code blocks",
+        ItemKind::Feature => "Features",
+        ItemKind::AiFeature => "AI features",
+        ItemKind::Story => "User stories",
+        ItemKind::Coffee => "Coffee",
+        ItemKind::Junior => "Juniors",
+        ItemKind::Intermediate => "Intermediates",
+        ItemKind::Senior => "Seniors",
+        ItemKind::Bug => "Bugs",
+    }
+}
+
+/// The same inside a sentence: "code blocks", "AI features".
+pub fn words_inside(k: ItemKind) -> String {
+    let words = item_words(k);
+    if words.starts_with("AI ") {
+        words.to_string()
+    } else {
+        words.to_lowercase()
+    }
+}
+
 /// Every type the toolbar can place, in toolbar order.
 pub const PLACEABLE: &[EntityType] = &[
     EntityType::Belt,
@@ -226,6 +253,7 @@ pub const PLACEABLE: &[EntityType] = &[
     EntityType::Machine(MachineType::Coder),
     EntityType::Machine(MachineType::Reviewer),
     EntityType::Machine(MachineType::Assembler),
+    EntityType::Machine(MachineType::AiLab),
     EntityType::Machine(MachineType::ShipIt),
     EntityType::Machine(MachineType::Trash),
     EntityType::Machine(MachineType::Splitter),

@@ -266,6 +266,22 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             j("move_scan", Move::Stroke { by: Vec3::new(0.0, 1.5, 0.0), cycles: 4.0 }),
             blink("move_led_0", 0.8, 0.5, 0.0),
         ]],
+        // the core's rings turn, and a head puts a chip on the carton halfway through
+        M::AiLab => &[
+            &[
+                j("move_core", Move::Flicker),
+                j("move_ring_0", Move::Spin { axis: Vec3::Y, hz: 0.22 }),
+                j("move_ring_1", Move::Spin { axis: Vec3::Y, hz: -0.35 }),
+                j("move_head_tool", Move::Stroke { by: Vec3::new(0.0, -0.17, 0.0), cycles: 1.0 }),
+                j("move_chip", Move::During { from: 0.5, to: 1.0 }),
+                j("move_fan_0", Move::Spin { axis: Vec3::Y, hz: 1.2 }),
+                j("move_fan_1", Move::Spin { axis: Vec3::Y, hz: 1.3 }),
+                blink("move_led_0", 3.3, 0.6, 0.0),
+                blink("move_led_1", 2.1, 0.7, 0.3),
+                blink("move_led_2", 4.7, 0.5, 0.6),
+            ],
+            &SCREEN,
+        ],
     };
     parts.concat()
 }

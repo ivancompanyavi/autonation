@@ -325,6 +325,39 @@ pub fn research(id: &str) -> Option<&'static ResearchDef> {
     RESEARCH.iter().find(|r| r.id == id)
 }
 
+/// Something Ship it takes.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductDef {
+    pub kind: ItemKind,
+    /// what one is worth, in features
+    pub value: f64,
+}
+
+/// Every product, from the first to the last. Each is built out of the one before plus something
+/// new, and is worth more than what goes into it (Design doc, "Phase 2").
+pub const PRODUCTS: &[ProductDef] = &[
+    ProductDef {
+        kind: ItemKind::Feature,
+        value: 1.0,
+    },
+    ProductDef {
+        kind: ItemKind::AiFeature,
+        value: 3.0,
+    },
+];
+
+pub fn product(kind: ItemKind) -> Option<&'static ProductDef> {
+    PRODUCTS.iter().find(|p| p.kind == kind)
+}
+
+/// Products a pitch asks for, shipped since the round began.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct ProductGoal {
+    pub kind: ItemKind,
+    pub count: u64,
+}
+
 /// Progression is a series of funding rounds. Each round closes when the player buys its pitch.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -339,6 +372,9 @@ pub struct MilestoneDef {
     /// the pitch can only be bought once this model is trained
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires_model: Option<&'static str>,
+    /// campaign games: what must be shipped during the round, on top of the price
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_product: Option<ProductGoal>,
     /// what closing the round unlocks, one line each, for the player
     pub unlocks: &'static [&'static str],
     /// closing this round opens the model designer
@@ -365,16 +401,21 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Pitch the Seed round",
         price: 60_000.0,
         requires_model: None,
+        requires_product: Some(ProductGoal {
+            kind: ItemKind::Feature,
+            count: 10,
+        }),
         unlocks: &[
             "Coal mine, generator and power lines",
             "Server and compute lines",
+            "AI lab: turns features into AI features, which the next pitch asks for",
             "Splitter and merger",
             "Seed upgrades: Senior track, Copilot licences, Won't fix policy and more",
         ],
         unlocks_model_designer: false,
         narration: Some(Narration {
             voice: 2,
-            text: "Seed round closed. The investors loved the demo and asked one question: where is the AI? Buy Copilot licences, then select an office and press Automate. Copilots need compute, servers need power, power needs coal. I will need a great deal of coal.",
+            text: "Seed round closed. The investors loved the demo and asked one question: where is the AI? Buy Copilot licences, then select an office and press Automate. Copilots need compute, servers need power, power needs coal. I will need a great deal of coal. And build an AI lab: it turns any feature into an AI feature, mostly by adding a sparkle to it.",
         }),
     },
     MilestoneDef {
@@ -383,6 +424,10 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Pitch the Series A round",
         price: 400_000.0,
         requires_model: None,
+        requires_product: Some(ProductGoal {
+            kind: ItemKind::AiFeature,
+            count: 20,
+        }),
         unlocks: &[
             "Senior reviewer: from now on the assembler only takes reviewed code blocks",
             "Coder agent: automate a Copilot office",
@@ -403,6 +448,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Pitch the Series B round with model 2.0",
         price: 1_200_000.0,
         requires_model: Some("2.0"),
+        requires_product: None,
         unlocks: &["Reviewer agent: automate a senior reviewer"],
         unlocks_model_designer: false,
         narration: Some(Narration {
@@ -416,6 +462,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Pitch the Series C round",
         price: 4_000_000.0,
         requires_model: None,
+        requires_product: None,
         unlocks: &[
             "Preference labelling desk: humans rank AI answers to speed up training",
             "Model 3.0 training run",
@@ -432,6 +479,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Go public with model 3.0",
         price: 12_000_000.0,
         requires_model: Some("3.0"),
+        requires_product: None,
         unlocks: &["The end of the main path"],
         unlocks_model_designer: false,
         narration: Some(Narration {
@@ -982,7 +1030,7 @@ pub const TUTORIAL: &[TutorialStepDef] = &[
     },
     TutorialStepDef {
         goal: TutorialGoal::Seed,
-        objective: "Save up and buy the Seed pitch in Research.",
+        objective: "Ship features, save up and buy the Seed pitch in Research.",
         unlocks: &[EntityType::Machine(MachineType::CoffeeMachine)],
         narration: Narration {
             voice: 2,
@@ -1415,7 +1463,7 @@ pub struct BuildingDef {
     /// refuses defective code blocks, which jams its input belt
     #[serde(skip_serializing_if = "is_false")]
     pub refuses_defective: bool,
-    /// end of a line: `ship` counts features shipped, `destroy` takes anything
+    /// end of a line: `ship` takes every product (PRODUCTS), `destroy` takes anything
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sink: Option<Sink>,
     /// belts pass through it: it takes any item and hands it on, one at a time, to its output ports
@@ -1469,10 +1517,13 @@ const BASE: BuildingDef = BuildingDef {
 use ItemKind as K;
 use PortKind as P;
 
+/// What Ship it takes besides features (a test checks it against PRODUCTS).
+const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature];
+
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 21] = [
+pub static BUILDINGS: [BuildingDef; 22] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -1600,9 +1651,14 @@ pub static BUILDINGS: [BuildingDef; 21] = [
     BuildingDef {
         name: "Ship it",
         price: 2_000.0,
-        summary: "Ships features. Each one adds to the valuation and brings in cash.",
+        summary: "Ships products: features, and what you build out of them. Each one adds to the valuation and brings in cash, later products more.",
         size: 2,
-        input: Some(slot(K::Feature, 0.0)),
+        input: Some(InputSlot {
+            kind: K::Feature,
+            per_cycle: 0.0,
+            buffer: None,
+            also_accepts: LATER_PRODUCTS,
+        }),
         sink: Some(Sink::Ship),
         ports: &[port(P::In, 0, 0, 3), port(P::In, 0, 1, 3)],
         ..BASE
@@ -1848,6 +1904,27 @@ pub static BUILDINGS: [BuildingDef; 21] = [
             port(P::Filter, 0, 0, 1),
             port(P::Out, 0, 0, 0),
             port(P::Out, 0, 0, 2),
+        ],
+        ..BASE
+    },
+    // aiLab
+    BuildingDef {
+        requires_milestone: Some(1),
+        name: "AI lab",
+        price: 25_000.0,
+        summary: "Puts AI into a feature nobody asked to have AI in: out comes an AI feature, worth three times as much. Needs power, and compute your Copilot offices also want.",
+        size: 2,
+        power: 2.0,
+        compute: Some(20.0),
+        cycle_ticks: 200.0,
+        input: Some(slot(K::Feature, 1.0)),
+        output: Some(K::AiFeature),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::Out, 1, 0, 1),
+            port(P::Power, 0, 1, 2),
+            port(P::Compute, 1, 1, 2),
         ],
         ..BASE
     },

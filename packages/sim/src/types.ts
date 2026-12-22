@@ -8,6 +8,7 @@ export type ItemKind =
   | 'data'
   | 'code'
   | 'feature'
+  | 'aiFeature'
   | 'story'
   | 'coffee'
   | 'junior'
@@ -51,6 +52,7 @@ export type BuildingType =
   | 'splitter'
   | 'merger'
   | 'filterSplitter'
+  | 'aiLab'
   | 'belt';
 
 export type LineType = 'powerLine' | 'computeLine';
@@ -191,8 +193,11 @@ export interface TrainingRun {
 
 export interface Stats {
   produced: Record<string, number>;
+  /** products shipped, of every kind together */
   shipped: number;
-  /** features shipped since each model was unlocked */
+  /** products shipped, by item kind */
+  products: Partial<Record<ItemKind, number>>;
+  /** products shipped since each model was unlocked */
   shippedSince: Record<ModelId, number>;
   trashed: number;
   rejected: number;
@@ -272,6 +277,8 @@ export interface History {
 export interface RoundStart {
   tick: number;
   shipped: number;
+  /** `stats.products` when the round began */
+  products: Partial<Record<ItemKind, number>>;
   /** MJ */
   energy: number;
   code: number;

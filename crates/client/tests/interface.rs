@@ -5,7 +5,7 @@ use autonation_client::hud::{Hud, Tone, hud, ui_scale};
 use autonation_client::icons::Icon;
 use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
 use autonation_sim::tutorial::all_types;
-use autonation_sim::{EntityType, MachineType};
+use autonation_sim::{EntityType, ItemKind, MachineType};
 
 struct Nowhere;
 
@@ -70,6 +70,38 @@ fn the_top_bar_shows_the_company_and_the_next_pitch() {
     let top = hud(&mut Game::new(Start::Sandbox(1)), false).top;
     assert!(top.stats.iter().all(|s| s.label != "Cash") && top.stats.iter().any(|s| s.label == "Model"));
     assert!(top.goal.is_none_or(|g| g.saved.is_none()));
+}
+
+/// A new company with `features` shipped and `cash` in the bank.
+fn company(features: u64, cash: f64) -> Game {
+    let mut g = Game::new(Start::Tutorial(1));
+    let st = g.sim.state_mut();
+    st.stats.products.insert("feature".into(), features);
+    st.company.cash = cash;
+    g
+}
+
+#[test]
+fn the_top_bar_and_the_research_window_show_what_the_pitch_wants_shipped() {
+    let mut g = company(7, 1e9);
+    let product = hud(&mut g, false).top.goal.unwrap().product.expect("Seed wants features");
+    assert_eq!((product.what.as_str(), product.amount.as_str()), ("Features shipped this round", "7 / 10"));
+    assert_eq!(product.icon, Icon::Item(ItemKind::Feature));
+    assert!(!product.met());
+
+    g.panel = Some(Panel::Research);
+    let sections = hud(&mut g, false).research.unwrap();
+    let pitch = &sections[0].buttons[0];
+    assert!(!pitch.enabled, "cash alone does not close a round");
+    assert_eq!(pitch.needs.iter().map(|n| n.met()).collect::<Vec<_>>(), [true, false], "{:?}", pitch.needs);
+    let products = sections.iter().find(|s| s.title == "Products").unwrap();
+    assert_eq!(products.buttons[0].label, "Features");
+    assert!(products.buttons[0].badge.starts_with("sells for $") && products.buttons[0].detail.starts_with("7 shipped"));
+
+    let mut g = company(10, 1e9);
+    g.panel = Some(Panel::Research);
+    let sections = hud(&mut g, false).research.unwrap();
+    assert!(sections[0].buttons[0].enabled && sections[0].buttons[0].needs.iter().all(|n| n.met()));
 }
 
 #[test]

@@ -10,16 +10,16 @@ use crate::blueprint::{
     model_designer_unlocked, with_blueprint,
 };
 use crate::cash::{charges, money, price_of, research_price};
-use crate::company::{feature_value, hype_multiple};
+use crate::company::{feature_value, hype_multiple, product_value};
 use crate::config::{
     AgentRole, AgentStats, BLUEPRINT_HEIGHT, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
     FUTURE_ROUNDS, HISTORY, HUMANS, LadderStep, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
-    PlacedPiece, PortKind, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
+    PRODUCTS, PlacedPiece, PortKind, ProductGoal, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
     TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, milestone,
     stall_alert_ticks, stall_tip, tiers_of, upgrade_def,
 };
 use crate::entities::{
-    compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, input_capacity,
+    compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, input_capacity, item_words, words_inside,
     input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
     slot_capacity, slot_per_cycle, slot_takes, slots_of,
 };
@@ -35,7 +35,7 @@ use crate::types::{
     MachineEntity, MachineType, StallReason, src,
 };
 use crate::upgrades::{
-    best_tier, bug_storage, next_pitch, owns_upgrade, pitch_model_ready, tier_open,
+    ProductProgress, best_tier, bug_storage, next_pitch, owns_upgrade, pitch_model_ready, pitch_product, tier_open,
     upgrade_available, upgrade_supply,
 };
 use crate::world::{NetworkInfo, World};
@@ -676,27 +676,13 @@ fn port_words(k: PortKind) -> &'static str {
     }
 }
 
-fn item_words(k: ItemKind) -> &'static str {
-    match k {
-        ItemKind::Coal => "Coal",
-        ItemKind::Data => "Data",
-        ItemKind::Code => "Code blocks",
-        ItemKind::Feature => "Features",
-        ItemKind::Story => "User stories",
-        ItemKind::Coffee => "Coffee",
-        ItemKind::Junior => "Juniors",
-        ItemKind::Intermediate => "Intermediates",
-        ItemKind::Senior => "Seniors",
-        ItemKind::Bug => "Bugs",
-    }
-}
-
 fn kind_names(k: ItemKind) -> &'static str {
     match k {
         ItemKind::Coal => "coal",
         ItemKind::Data => "data",
         ItemKind::Code => "code blocks",
         ItemKind::Feature => "features",
+        ItemKind::AiFeature => "AI features",
         ItemKind::Story => "user stories",
         ItemKind::Coffee => "coffee",
         ItemKind::Junior => "developers",
@@ -747,9 +733,13 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             names.extend(
                 slot.also_accepts
                     .iter()
-                    .map(|k| item_words(*k).to_lowercase()),
+                    .map(|k| words_inside(*k)),
             );
-            let name = names.join(" or ");
+            let name = if def.sink == Some(Sink::Ship) {
+                "Any product".to_string()
+            } else {
+                names.join(" or ")
+            };
             let per_min = rates
                 .as_ref()
                 .and_then(|r| r.inp.get(kind.key()).copied())
@@ -838,7 +828,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             text: if reviews {
                 format!(
                     "Checked {}: up to {}/min{}",
-                    item_words(output).to_lowercase(),
+                    words_inside(output),
                     rate(per_min),
                     port(PortKind::Out)
                 )
@@ -907,7 +897,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     if def.sink == Some(Sink::Ship) {
         makes.push(IoLine::new(
             IoWhat::Ship,
-            "Shipped features: valuation, and cash for upgrades and the next pitch",
+            "Shipped products: valuation, and cash for upgrades and the next pitch",
         ));
     }
     if needs.is_empty() {
@@ -1193,6 +1183,8 @@ pub struct FundingRoundView {
     pub price: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires_model: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_product: Option<ProductGoal>,
     pub unlocks: &'static [&'static str],
 }
 
@@ -1209,6 +1201,7 @@ pub fn funding_rounds(w: &World) -> Vec<FundingRoundView> {
         pitch: None,
         price: None,
         requires_model: None,
+        requires_product: None,
         unlocks: &[],
     }];
     for m in MILESTONES {
@@ -1225,6 +1218,7 @@ pub fn funding_rounds(w: &World) -> Vec<FundingRoundView> {
             pitch: Some(m.name),
             price: Some(if charges(st) { m.price } else { 0.0 }),
             requires_model: m.requires_model,
+            requires_product: m.requires_product.filter(|_| st.campaign),
             unlocks: m.unlocks,
         });
     }
@@ -1235,6 +1229,7 @@ pub fn funding_rounds(w: &World) -> Vec<FundingRoundView> {
             pitch: None,
             price: None,
             requires_model: None,
+            requires_product: None,
             unlocks: &[],
         });
     }
@@ -1511,6 +1506,43 @@ pub fn cash_view(w: &World) -> Option<CashView> {
     })
 }
 
+/// One kind of product: what it sells for and how many went out.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ProductView {
+    pub kind: ItemKind,
+    pub name: &'static str,
+    /// $ the next one adds to the valuation
+    pub value: f64,
+    /// $ the next one brings in (None in a sandbox)
+    pub revenue: Option<f64>,
+    pub shipped: u64,
+}
+
+/// Every product the company can make by now, or has shipped.
+pub fn products_view(w: &World) -> Vec<ProductView> {
+    let st = &w.state;
+    let makes = |kind| {
+        unlocked_types(st)
+            .into_iter()
+            .filter_map(EntityType::machine)
+            .any(|m| building(m).output == Some(kind))
+    };
+    PRODUCTS
+        .iter()
+        .map(|p| {
+            let value = product_value(st, p.kind);
+            ProductView {
+                kind: p.kind,
+                name: item_words(p.kind),
+                value,
+                revenue: charges(st).then_some(value * CASH.revenue_share),
+                shipped: st.stats.products_of(p.kind),
+            }
+        })
+        .filter(|p| p.shipped > 0 || makes(p.kind))
+        .collect()
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GrowthPoint {
@@ -1571,6 +1603,10 @@ pub struct PitchView {
     pub price: f64,
     pub requires_model: Option<&'static str>,
     pub model_ready: bool,
+    /// products it still wants shipped (campaign games)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub product: Option<ProductProgress>,
+    /// everything it asks for is there: it can be bought now
     pub affordable: bool,
     pub unlocks: &'static [&'static str],
 }
@@ -1637,7 +1673,10 @@ pub fn research_view(w: &mut World) -> ResearchView {
         price: if paying { next.price } else { 0.0 },
         requires_model: next.requires_model,
         model_ready: pitch_model_ready(st, next),
-        affordable: pitch_model_ready(st, next) && can_pay(if paying { next.price } else { 0.0 }),
+        product: pitch_product(st, next),
+        affordable: pitch_model_ready(st, next)
+            && pitch_product(st, next).is_none_or(|p| p.ready)
+            && can_pay(if paying { next.price } else { 0.0 }),
         unlocks: next.unlocks,
     });
     let mut training = None;

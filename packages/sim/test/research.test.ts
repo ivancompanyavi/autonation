@@ -89,6 +89,11 @@ describe('pitches', () => {
   it('a pitch costs its price and closes the round; the next pitch becomes current', () => {
     const seed = MILESTONES[0]!;
     const sim = campaign(seed.price - 1);
+    // The product it asks for, shipped during the round (crates/sim/tests/products.rs covers that half).
+    const { kind, count } = seed.requiresProduct!;
+    expect(researchView(sim).pitch!.product).toMatchObject({ kind, count, shipped: 0, ready: false });
+    sim.state.stats.products[kind] = count;
+    expect(researchView(sim).pitch!.product).toMatchObject({ shipped: count, ready: true });
     expect(researchView(sim).pitch).toMatchObject({ round: 'Seed', price: seed.price, affordable: false });
     sim.queue({ kind: 'pitch' });
     expect(sim.applyPending().some((e) => /Not enough cash/.test(e.text))).toBe(true);

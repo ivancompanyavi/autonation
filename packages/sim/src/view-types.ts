@@ -176,6 +176,7 @@ export interface FundingRoundView {
   /** $ to buy the pitch, and the model it needs trained first, if any */
   price?: number;
   requiresModel?: ModelId;
+  requiresProduct?: { kind: ItemKind; count: number };
   unlocks: readonly string[];
 }
 
@@ -268,6 +269,15 @@ export interface UpgradeView {
   affordable: boolean;
 }
 
+export interface ProductProgress {
+  kind: ItemKind;
+  name: string;
+  count: number;
+  /** shipped since the round began, never more than `count` */
+  shipped: number;
+  ready: boolean;
+}
+
 export interface PitchView {
   round: string;
   name: string;
@@ -276,7 +286,9 @@ export interface PitchView {
   requiresModel: ModelId | null;
   /** the model it needs is trained (or it needs none) */
   modelReady: boolean;
-  /** model ready and the bank can pay for it */
+  /** products the pitch still wants shipped (campaign games) */
+  product?: ProductProgress;
+  /** model ready, products shipped and the bank can pay for it */
   affordable: boolean;
   unlocks: readonly string[];
 }

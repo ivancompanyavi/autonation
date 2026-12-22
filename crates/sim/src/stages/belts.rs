@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 
+use crate::company::value_shipment;
 use crate::config::{BELT_TIERS, FAKE_GREEN_NARRATION, PortKind, Sink, building};
 use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes};
 use crate::grid::{DX, DY, opposite};
@@ -125,7 +126,7 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return false;
     }
     if def.sink == Some(Sink::Ship) {
-        ship(w);
+        ship(w, item.kind);
         return true;
     }
     if def.refuses_defective && item.defective {
@@ -175,9 +176,12 @@ fn needs_review(w: &World, m: &MachineEntity, item: &Item) -> bool {
         && w.state.milestone_reached(from)
 }
 
-pub fn ship(w: &mut World) {
+/// A product leaves the company: count it and sell it.
+pub fn ship(w: &mut World, kind: ItemKind) {
+    value_shipment(&mut w.state, kind);
     let s = &mut w.state.stats;
     s.shipped += 1;
+    *s.products.entry(kind.key().to_string()).or_insert(0) += 1;
     for v in s.shipped_since.values_mut() {
         *v += 1;
     }

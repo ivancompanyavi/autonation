@@ -196,7 +196,14 @@ pub struct GarageLineOptions {
 pub fn garage_line_actions(opts: &GarageLineOptions) -> Vec<Action> {
     use MachineType as M;
     let g = &GARAGE_LINE;
-    let mut a = vec![place(M::University, g.university, E)];
+    let mut a = vec![];
+    if opts.bug_bash.unwrap_or(true) {
+        // Intermediates drop onto the junior belt into the office. Laid first: of two belts that
+        // meet, the older one goes first. The other way round, juniors would keep the intermediates
+        // out, the bug bash would stop taking bugs and the office would drown in them.
+        a.extend(belts(&[(7, 2, S), (7, 3, S)]));
+    }
+    a.push(place(M::University, g.university, E));
     // Juniors: the university's lower port feeds the office along row 4.
     a.extend(belts(&[
         (2, 4, E),
@@ -240,8 +247,6 @@ pub fn garage_line_actions(opts: &GarageLineOptions) -> Vec<Action> {
             (4, 0, S),
             (4, 1, E),
         ]));
-        // Intermediates drop onto the junior belt into the office.
-        a.extend(belts(&[(7, 2, S), (7, 3, S)]));
     }
     a
 }
@@ -249,6 +254,49 @@ pub fn garage_line_actions(opts: &GarageLineOptions) -> Vec<Action> {
 pub fn garage_line(opts: &GarageLineOptions) -> Sim {
     let mut sim = Sim::create(opts.seed.unwrap_or(42), CreateOptions::default());
     for a in garage_line_actions(opts) {
+        sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
+}
+
+// ------------------------------------------------------------------ Seed: AI features
+
+/// Where the Garage line's AI feature add-on stands.
+pub const AI_LAB: At = at(16, 4);
+const AI_SHIP_IT: At = at(20, 4);
+
+/// What a player adds to the Garage line after the Seed round: an AI lab between the assembler and
+/// Ship it, with a generator and a server of its own.
+pub fn seed_addition_actions() -> Vec<Action> {
+    use MachineType as M;
+    let mut a = vec![
+        Action::new(ActionKind::Remove {
+            x: GARAGE_LINE.ship_it.x,
+            y: GARAGE_LINE.ship_it.y,
+            layer: None,
+        }),
+        place(M::AiLab, AI_LAB, E),
+        place(M::ShipIt, AI_SHIP_IT, E),
+        place(M::CoalMine, at(10, 9), E),
+        place(M::Generator, at(13, 9), E),
+        place(M::Server, at(18, 8), E),
+    ];
+    a.extend(belts(&[(18, 4, E), (19, 4, E), (12, 9, E)]));
+    a.extend(line(LineType::PowerLine, 15, 10, 18, 10));
+    a.extend(line(LineType::PowerLine, 16, 6, 16, 9));
+    a.extend(line(LineType::ComputeLine, 17, 10, 19, 10));
+    a.extend(line(LineType::ComputeLine, 17, 6, 17, 9));
+    a
+}
+
+/// The Garage line with an AI lab: it ships AI features.
+pub fn seed_line(seed: u32) -> Sim {
+    let mut sim = garage_line(&GarageLineOptions {
+        seed: Some(seed),
+        bug_bash: None,
+    });
+    for a in seed_addition_actions() {
         sim.queue(a);
     }
     sim.apply_pending();

@@ -232,6 +232,9 @@ fn spawn_button(w: &mut ChildSpawnerCommands, skin: &Skin, btn: &client_hud::But
         if let Some(p) = btn.progress {
             bar(c, p, 6.0, YELLOW);
         }
+        for n in &btn.needs {
+            theme::need(c, skin, n, ink, primary);
+        }
     });
 }
 
