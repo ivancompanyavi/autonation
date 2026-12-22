@@ -84,10 +84,13 @@ pub enum MachineType {
     CopilotDesk,
     SeniorDesk,
     LabelDesk,
+    Splitter,
+    Merger,
+    FilterSplitter,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 18] = [
+    pub const ALL: [MachineType; 21] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -106,6 +109,9 @@ impl MachineType {
         MachineType::CopilotDesk,
         MachineType::SeniorDesk,
         MachineType::LabelDesk,
+        MachineType::Splitter,
+        MachineType::Merger,
+        MachineType::FilterSplitter,
     ];
 
     pub fn key(self) -> &'static str {
@@ -128,6 +134,9 @@ impl MachineType {
             MachineType::CopilotDesk => "copilotDesk",
             MachineType::SeniorDesk => "seniorDesk",
             MachineType::LabelDesk => "labelDesk",
+            MachineType::Splitter => "splitter",
+            MachineType::Merger => "merger",
+            MachineType::FilterSplitter => "filterSplitter",
         }
     }
 
@@ -433,6 +442,12 @@ pub struct MachineEntity {
     pub approver: bool,
     /// round-robin cursor over output belts
     pub rr: usize,
+    /// mergers: the input port whose turn it is, counted among its input ports
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn: Option<usize>,
+    /// filter splitters: the kind that leaves by the filter port (absent: none chosen)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter: Option<ItemKind>,
     /// true while the assembler refuses a defective block at its input
     pub jammed: bool,
     /// cumulative items taken in and put out, by flow key (for throughput stats)
@@ -476,6 +491,8 @@ impl MachineEntity {
             burn: 0.0,
             approver: false,
             rr: 0,
+            turn: None,
+            filter: None,
             jammed: false,
             flow: None,
             stall: None,
@@ -674,6 +691,13 @@ pub enum ActionKind {
     ClearJam {
         x: i32,
         y: i32,
+    },
+    /// Choose the kind a filter splitter sends to its filter port (absent: none).
+    SetFilter {
+        x: i32,
+        y: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<ItemKind>,
     },
     /// Move everything touching the rectangle (x0,y0)-(x1,y1), inclusive, by (dx, dy).
     Move {

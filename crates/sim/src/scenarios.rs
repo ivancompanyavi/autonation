@@ -1,10 +1,10 @@
 //! Ready-made layouts for tests, the benchmark and the UIs: the design doc's "first hour" line, the
-//! people-only Garage, a Series A line, and a big factory for scale.
+//! people-only Garage, a Series A line, the belt junctions, and a big factory for scale.
 
 use serde::Serialize;
 
 use crate::sim::{CreateOptions, Sim};
-use crate::types::{Action, ActionKind, Dir, EntityType, LineType, MachineType};
+use crate::types::{Action, ActionKind, Dir, EntityType, ItemKind, LineType, MachineType};
 
 pub const N: Dir = 0;
 pub const E: Dir = 1;
@@ -369,6 +369,41 @@ pub fn series_a_line(seed: u32) -> Sim {
     let mut sim = Sim::create(seed, CreateOptions::default());
     for a in series_a_line_actions() {
         sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
+}
+
+/// A merger, a filter splitter and a splitter at work: coal, user stories and juniors share one belt, the
+/// coal is picked off it, and the rest is dealt out.
+pub fn junction_line(seed: u32) -> Sim {
+    use MachineType as M;
+    let mut a = vec![
+        place(M::CoalMine, at(1, 3), E),
+        place(M::ProductOwner, at(1, 6), E),
+        place(M::University, at(1, 9), E),
+        place(M::Merger, at(7, 7), E),
+        place(M::FilterSplitter, at(10, 7), E),
+        Action::new(ActionKind::SetFilter {
+            x: 10,
+            y: 7,
+            item: Some(ItemKind::Coal),
+        }),
+        place(M::Splitter, at(10, 4), N),
+    ];
+    for x in 3..7 {
+        a.extend(belts(&[(x, 4, E), (x, 7, E), (x, 9, E)]));
+    }
+    a.extend(belts(&[(7, 4, S), (7, 5, S), (7, 6, S), (7, 9, N), (7, 8, N)]));
+    a.extend(belts(&[(8, 7, E), (9, 7, E), (11, 7, E)]));
+    a.extend(belts(&[(10, 6, N), (10, 5, N), (10, 8, S), (10, 9, S)]));
+    a.extend(belts(&[(9, 4, W), (10, 3, N), (11, 4, E)]));
+    for (x, y) in [(12, 7), (10, 10), (8, 4), (10, 2), (12, 4)] {
+        a.push(place(M::Trash, at(x, y), N));
+    }
+    let mut sim = Sim::create(seed, CreateOptions::default());
+    for action in a {
+        sim.queue(action);
     }
     sim.apply_pending();
     sim

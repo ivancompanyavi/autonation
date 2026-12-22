@@ -321,9 +321,10 @@ export const DEFAULT_BLUEPRINT: readonly PlacedPiece[] = C.DEFAULT_BLUEPRINT;
  * edge of that cell the port sits on: a belt or line must be on the neighbouring cell outside.
  * - in / out / reject: items, via belts (reject = the reviewer's second output)
  * - bug: an office's by-product output, for bugs
+ * - filter: a filter splitter's output for the chosen kind
  * - power / compute: the cell where a power or compute line plugs in
  */
-export type PortKind = 'in' | 'out' | 'reject' | 'bug' | 'power' | 'compute';
+export type PortKind = 'in' | 'out' | 'reject' | 'bug' | 'filter' | 'power' | 'compute';
 export interface PortDef {
   kind: PortKind;
   x: number;
@@ -360,7 +361,10 @@ export type MachineType =
   | 'coffeeMachine'
   | 'copilotDesk'
   | 'seniorDesk'
-  | 'labelDesk';
+  | 'labelDesk'
+  | 'splitter'
+  | 'merger'
+  | 'filterSplitter';
 type ItemKindName = ItemKind;
 
 /** One kind of input a building takes on its input ports, and how many of it per cycle. */

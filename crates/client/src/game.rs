@@ -6,9 +6,9 @@ use autonation_sim::cash::{charges, money, price_of};
 use autonation_sim::config::{ConnectionType, TICKS_PER_SECOND, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{connection_tiers, dismantle_view, placement_view, unlock_hint};
-use autonation_sim::scenarios::{GarageLineOptions, garage_line, series_a_line};
+use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, series_a_line};
 use autonation_sim::{
-    Action, ActionKind, CreateOptions, Dir, Entity, EntityType, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
+    Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
 };
 use glam::{Vec2, Vec3};
 
@@ -16,6 +16,7 @@ use crate::build_menu::menu_order;
 use crate::models::{CELL, height, solid};
 use crate::player::{Overhead, Player};
 use crate::room;
+use crate::run::{self, Aim, Run};
 use crate::sound::{self, Cue, Marks, Settings, Sound};
 
 /// Things a key or a button asks for (the adapter maps keys and clicks to these).
@@ -41,6 +42,8 @@ pub enum Command {
     Automate,
     Rehire,
     ClearJam,
+    /// what the filter splitter sends to its filter port
+    Filter(Option<ItemKind>),
     Undo,
     ToggleResearch,
     /// close the open window; with none open, put away what is in hand
@@ -75,6 +78,8 @@ pub enum Start {
     SeriesA,
     /// the people-run Garage line, in a sandbox
     Garage,
+    /// splitter, merger and filter splitter at work, in a sandbox
+    Junctions,
 }
 
 impl Start {
@@ -84,6 +89,7 @@ impl Start {
             "sandbox" | "empty" => Start::Sandbox(seed),
             "sample" | "series-a" => Start::SeriesA,
             "garage" => Start::Garage,
+            "junctions" => Start::Junctions,
             _ => return None,
         })
     }
@@ -94,6 +100,7 @@ impl Start {
             Start::Sandbox(seed) => Sim::create(seed, CreateOptions::default()),
             Start::SeriesA => series_a_line(42),
             Start::Garage => garage_line(&GarageLineOptions::default()),
+            Start::Junctions => junction_line(42),
         }
     }
 }
@@ -165,12 +172,17 @@ pub struct Target {
     pub blocked: Option<String>,
     /// with a building in hand: every cell it would cover, and whether that cell is free
     pub cells: Vec<((i32, i32), bool)>,
-    /// with a building or belt in hand: the crosshair is on a building, not on the floor
-    pub on_building: bool,
+    /// with a belt or line in hand: where a run would start or end
+    pub aim: Option<Aim>,
+    /// with a belt or line in hand: what a click would lay (before the first one: where it starts)
+    pub run: Option<Run>,
 }
 
 /// Slots on the hotbar, not counting the empty hand.
 pub const HOTBAR_SLOTS: usize = 10;
+
+/// Seconds the button is held before letting go counts as the end of a drag, not of a click.
+const DRAG_SECONDS: f32 = 0.25;
 
 /// Seconds a notice stays on screen.
 const NOTICE_SECONDS: f32 = 4.0;
@@ -216,11 +228,11 @@ pub struct Game {
     /// what is heard, and how loud
     pub sound: Sound,
     acc: f32,
-    /// last cell a held click built on, to lay runs
-    painted: Option<(i32, i32)>,
+    /// where the run of belts or lines being laid starts, once chosen
+    pub run_from: Option<Aim>,
+    /// the button is still down since that start was chosen: for how many seconds
+    dragging: Option<f32>,
     gesture: u32,
-    /// the last cell the tool queued a piece on, and its direction
-    last_laid: Option<((i32, i32), Dir)>,
     /// dismantle mode: the layer to remove first where a cell holds several things
     layer: Option<Layer>,
     /// dismantle mode: the kind of belt or line a held click is sweeping up
@@ -254,6 +266,11 @@ pub fn bounds_of(sim: &Sim) -> Option<(Vec2, Vec2)> {
     (lo.x <= hi.x).then_some((lo, hi))
 }
 
+/// Belts and lines are laid as runs, from a start to an end.
+pub fn is_run(ty: EntityType) -> bool {
+    ty.machine().is_none()
+}
+
 impl Game {
     pub fn new(start: Start) -> Game {
         Game::with_sim(start.sim())
@@ -283,9 +300,9 @@ impl Game {
             touch: false,
             sound: Sound::default(),
             acc: 0.0,
-            painted: None,
+            run_from: None,
+            dragging: None,
             gesture: 0,
-            last_laid: None,
             layer: None,
             sweeping: None,
             solid: Vec::new(),
@@ -377,6 +394,7 @@ impl Game {
     fn hold(&mut self, ty: Option<EntityType>) {
         self.hand = ty;
         self.dismantling = false;
+        self.run_from = None;
     }
 
     /// The next hotbar slot with something on it (or the empty hand), going `by` (+1 or -1).
@@ -500,7 +518,7 @@ impl Game {
                 if free && input.pointer_locked {
                     self.act(input);
                 } else {
-                    self.painted = None;
+                    self.dragging = None;
                 }
             }
             View::Overhead => {
@@ -508,7 +526,7 @@ impl Game {
                     self.overhead.control(input.dt, input.wish, input.turn, input.wheel, self.bounds());
                 }
                 self.target = Target::default();
-                self.painted = None;
+                self.dragging = None;
             }
         }
         if self.panel != panel {
@@ -598,6 +616,7 @@ impl Game {
             Command::Hover(ty) => self.hovered = Some(ty),
             Command::ToggleDismantle if on_foot => {
                 self.hand = None;
+                self.run_from = None;
                 self.layer = None;
                 self.dismantling = !self.dismantling;
                 self.panel = None;
@@ -641,13 +660,18 @@ impl Game {
                     self.queue(ActionKind::ClearJam { x, y });
                 }
             }
+            Command::Filter(item) => {
+                if let Some((x, y)) = cell {
+                    self.queue(ActionKind::SetFilter { x, y, item });
+                }
+            }
             Command::Undo => self.queue(ActionKind::Undo),
             Command::ToggleResearch => {
                 self.toggle(Panel::Research);
             }
             Command::Close => {
                 if self.panel.take().is_none() {
-                    self.hold(None);
+                    self.put_away();
                 }
             }
             Command::Pause => self.speed = if self.speed == 0 { 1 } else { 0 },
@@ -700,6 +724,7 @@ impl Game {
                     Start::Sandbox(_) => "Sandbox: everything is buildable and free.",
                     Start::SeriesA => "Loaded the Series A sample line in a sandbox.",
                     Start::Garage => "Loaded the Garage line in a sandbox.",
+                    Start::Junctions => "Loaded the belt junctions in a sandbox.",
                 };
                 self.replace(start.sim(), say);
             }
@@ -760,11 +785,11 @@ impl Game {
             let p = origin + dir * t;
             let cell = ((p.x / CELL).floor() as i32, (p.z / CELL).floor() as i32);
             if self.solid_at(cell.0, cell.1).is_some_and(|h| p.y < h) {
-                hit = Some((cell, true));
+                hit = Some((cell, p));
                 break;
             }
             if p.y <= 0.0 {
-                hit = Some((cell, false));
+                hit = Some((cell, p));
                 break;
             }
             if room::hides(p) {
@@ -772,7 +797,7 @@ impl Game {
             }
             t += 0.05;
         }
-        let Some((cell, on_building)) = hit else { return };
+        let Some((cell, point)) = hit else { return };
         let st = self.sim.state();
         if cell.0 < 0 || cell.1 < 0 || cell.0 >= st.width || cell.1 >= st.height {
             return;
@@ -782,7 +807,9 @@ impl Game {
         let preferred = layers.iter().find(|(l, _)| self.dismantling && Some(*l) == self.layer);
         self.target.entity = preferred.or(layers.first()).map(|&(_, id)| id);
         let Some(ty) = self.hand else { return };
-        self.target.on_building = on_building && !ty.is_line();
+        if is_run(ty) {
+            return self.aim_run(ty, Aim { cell, at: Vec2::new(point.x, point.z) });
+        }
         let size = size_of(ty);
         // The aimed cell is the footprint's near edge, centred across the view: a big building
         // goes in front of the player rather than on top of them.
@@ -792,6 +819,26 @@ impl Game {
         let anchor = if f.x.abs() > f.z.abs() { (ahead(cell.0, f.x), centred(cell.1)) } else { (centred(cell.0), ahead(cell.1, f.z)) };
         self.target.anchor = Some(anchor);
         self.target.blocked = self.why_not(ty, anchor);
+    }
+
+    /// With a belt or line in hand: what a click here would start or finish.
+    fn aim_run(&mut self, ty: EntityType, aim: Aim) {
+        let tier = self.lay_tier(ty).unwrap_or(0);
+        let (from, to) = match self.run_from {
+            Some(from) => (from, Some(aim)),
+            None => (aim, None),
+        };
+        let run = run::plan(self.sim.world(), ty, tier, from, to, self.dir);
+        let ok = run.problem.is_none();
+        self.target.cells = run.pieces.iter().map(|&(c, _)| c).chain(run.turned.map(|t| t.0)).map(|c| (c, ok)).collect();
+        if self.target.cells.is_empty() {
+            // nothing to lay yet: it continues what stands here
+            self.target.cells.push((aim.cell, ok));
+        }
+        self.target.anchor = Some(run.pieces.last().map_or(aim.cell, |p| p.0));
+        self.target.blocked = run.problem.clone();
+        self.target.aim = Some(aim);
+        self.target.run = Some(run);
     }
 
     /// What is on a cell, layer by layer: the building or belt first, then the lines.
@@ -858,25 +905,28 @@ impl Game {
         (!view.problems.is_empty()).then(|| view.problems.join(". "))
     }
 
-    fn place(&mut self, ty: EntityType, x: i32, y: i32, dir: Dir) {
+    fn place(&mut self, ty: EntityType, (x, y): (i32, i32), dir: Dir) {
         let model = ty.machine().filter(|&m| building(m).agent.is_some()).map(|_| self.sim.newest_model());
         let tier = self.lay_tier(ty).map(|t| t as i64);
-        self.last_laid = Some(((x, y), dir));
         let kind = ActionKind::Place { ty, x, y, dir: Some(dir), model, tier };
         self.sim.queue(Action::grouped(kind, self.gesture as f64));
     }
 
-    /// Left click builds (held, it lays a run of belts or lines) or, in dismantle mode, removes
+    /// Call off the run being laid; with none, empty the hand.
+    fn put_away(&mut self) {
+        if self.run_from.take().is_none() {
+            self.hold(None);
+        }
+    }
+
+    /// Left click builds (belts and lines: see `lay`) or, in dismantle mode, removes
     /// (held, it sweeps up belts or lines of the same kind). Right click puts the tool away.
     fn act(&mut self, input: &Input) {
         if input.primary_pressed {
             self.gesture += 1;
         }
-        if !input.primary_held {
-            self.painted = None;
-        }
         if input.secondary_pressed {
-            self.hold(None);
+            self.put_away();
         }
         if self.dismantling {
             return self.sweep(input);
@@ -886,58 +936,57 @@ impl Game {
             return self.interact();
         }
         let Some(ty) = self.hand else { return };
+        if is_run(ty) {
+            return self.lay(ty, input);
+        }
         let Some(anchor) = self.target.anchor else { return };
-        if self.target.on_building {
-            // Nothing goes on top of a building, and a run being laid waits until it is off it.
-            if let Some(why) = self.target.blocked.clone().filter(|_| input.primary_pressed) {
-                self.refuse(why);
+        if input.primary_pressed {
+            match self.target.blocked.clone() {
+                Some(why) => self.refuse(why),
+                None => self.place(ty, anchor, self.dir),
             }
+        }
+    }
+
+    /// With a belt or line in hand: one click picks where the run starts, the next where it ends.
+    /// Holding the button from the start to the end does the same in one go.
+    fn lay(&mut self, ty: EntityType, input: &Input) {
+        let Some(aim) = self.target.aim else {
+            self.dragging = self.dragging.filter(|_| input.primary_held);
+            return;
+        };
+        if input.primary_pressed && self.run_from.is_none() {
+            if let Some(why) = self.target.blocked.clone() {
+                return self.refuse(why);
+            }
+            // it sets off the way the port or belt it starts at points
+            if let Some(d) = run::heading(self.sim.world(), ty, aim) {
+                self.dir = d;
+            }
+            self.run_from = Some(aim);
+            self.dragging = Some(0.0);
+            self.sound.play(Cue::Pick, None);
             return;
         }
-        let run = ty == EntityType::Belt || ty.is_line();
-        let dragged = input.primary_held && self.painted.is_some_and(|c| c != anchor);
-        if dragged && run {
-            // Walk from the last laid cell to this one a cell at a time, so a fast sweep still
-            // lays an unbroken run; each piece points the way it was laid.
-            let mut at = self.painted.unwrap();
-            let mut guard = 0;
-            while at != anchor && guard < 64 {
-                guard += 1;
-                let d: Dir = if at.0 != anchor.0 {
-                    if anchor.0 > at.0 { 1 } else { 3 }
-                } else if anchor.1 > at.1 {
-                    2
-                } else {
-                    0
-                };
-                // The cell the run turns on points the new way too.
-                if ty == EntityType::Belt {
-                    let queued = self.last_laid.filter(|(c, _)| *c == at).map(|(_, d)| d);
-                    let laid = queued.or_else(|| {
-                        self.sim.entity_at(at.0, at.1, Layer::Building).filter(|e| e.ty() == EntityType::Belt).map(Entity::dir)
-                    });
-                    if let Some(cur) = laid.filter(|&cur| cur != d) {
-                        for _ in 0..(d + 4 - cur) % 4 {
-                            self.queue(ActionKind::Rotate { x: at.0, y: at.1 });
-                        }
-                    }
-                }
-                at = (at.0 + [0, 1, 0, -1][d as usize], at.1 + [-1, 0, 1, 0][d as usize]);
-                self.dir = d;
-                if self.sim.can_place(ty, at.0, at.1).is_ok() && room::why_not(ty, at.0, at.1, 1).is_none() {
-                    self.place(ty, at.0, at.1, d);
-                }
-            }
-        } else if input.primary_pressed && self.target.blocked.is_none() {
-            self.place(ty, anchor.0, anchor.1, self.dir);
-        } else if input.primary_pressed {
-            if let Some(why) = self.target.blocked.clone() {
-                self.refuse(why);
+        let dragged = self.dragging.is_some_and(|held| held >= DRAG_SECONDS) && self.run_from.is_some_and(|from| from.cell != aim.cell);
+        let released = self.dragging.is_some() && !input.primary_held;
+        self.dragging = self.dragging.filter(|_| input.primary_held).map(|held| held + input.dt);
+        if self.run_from.is_none() || !(input.primary_pressed || released && dragged) {
+            return;
+        }
+        if let Some(why) = self.target.blocked.clone() {
+            return self.refuse(why);
+        }
+        let Some(run) = self.target.run.clone() else { return };
+        if let Some(((x, y), turns)) = run.turned {
+            for _ in 0..turns {
+                self.sim.queue(Action::grouped(ActionKind::Rotate { x, y }, self.gesture as f64));
             }
         }
-        if input.primary_held {
-            self.painted = Some(anchor);
+        for (cell, dir) in run.pieces {
+            self.place(ty, cell, dir);
         }
+        self.run_from = None;
     }
 
     /// Dismantle mode's click: one building, or as many belts or lines of one kind as it sweeps.

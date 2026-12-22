@@ -185,7 +185,7 @@ pub fn broken_belt_links(w: &mut World, ids: &[u32], dx: i32, dy: i32) -> Vec<Be
             continue;
         }
         for p in layout.ports(*mid) {
-            if p.kind != PortKind::Out && p.kind != PortKind::Reject {
+            if !p.kind.gives_items() {
                 continue;
             }
             let id = at(p.ox, p.oy);
@@ -321,7 +321,7 @@ pub fn lay_belt_path(w: &mut World, link: &BeltLink) -> i32 {
     }
     for mid in &layout.machines {
         for p in layout.ports(*mid) {
-            if (p.kind == PortKind::Out || p.kind == PortKind::Reject) && w.in_bounds(p.ox, p.oy) {
+            if p.kind.gives_items() && w.in_bounds(p.ox, p.oy) {
                 forbidden[w.cell(p.ox, p.oy)] = true;
             }
         }

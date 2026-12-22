@@ -476,6 +476,7 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
         MachineType::BugBash => ("sounds/loop_office.ogg", 0.26),
         MachineType::CopilotDesk => ("sounds/loop_robot.ogg", 0.23),
         MachineType::CoffeeMachine => ("sounds/loop_coffee.ogg", 0.29),
+        MachineType::Splitter | MachineType::Merger | MachineType::FilterSplitter => (BELTS, 0.12),
         MachineType::SeniorDesk | MachineType::LabelDesk => ("sounds/loop_desk.ogg", 0.23),
     }
 }

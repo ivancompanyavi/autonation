@@ -28,6 +28,10 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     if def.sink.is_some() {
         return None; // sinks just wait, that is their job
     }
+    if def.routes {
+        // it only passes items on: with none to pass on, nothing is wrong
+        return (!m.output.is_empty()).then_some(StallReason::Blocked);
+    }
     if m.jammed {
         return Some(StallReason::Jammed);
     }

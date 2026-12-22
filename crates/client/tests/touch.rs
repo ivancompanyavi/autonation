@@ -194,8 +194,11 @@ fn a_tap_builds_in_a_new_tutorial_game_from_where_it_starts() {
     frame(&mut g, &mut pad, &[t(3, Phase::End, 420.0, 120.0)]);
     press(&mut g, &mut pad, "Next");
     frame(&mut g, &mut pad, &[]);
-    frame(&mut g, &mut pad, &[t(3, Phase::Start, 520.0, 150.0)]);
-    frame(&mut g, &mut pad, &[t(3, Phase::End, 520.0, 150.0)]);
+    // a belt: one tap for its start, one for its end
+    for _ in 0..2 {
+        frame(&mut g, &mut pad, &[t(3, Phase::Start, 520.0, 150.0)]);
+        frame(&mut g, &mut pad, &[t(3, Phase::End, 520.0, 150.0)]);
+    }
     for _ in 0..5 {
         frame(&mut g, &mut pad, &[]);
     }

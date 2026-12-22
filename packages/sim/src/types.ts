@@ -48,6 +48,9 @@ export type BuildingType =
   | 'copilotDesk'
   | 'seniorDesk'
   | 'labelDesk'
+  | 'splitter'
+  | 'merger'
+  | 'filterSplitter'
   | 'belt';
 
 export type LineType = 'powerLine' | 'computeLine';
@@ -145,6 +148,7 @@ export type Action = (
   /** Buy the next funding round's pitch: it closes the round (MILESTONES). */
   | { kind: 'pitch' }
   | { kind: 'clearJam'; x: number; y: number }
+  | { kind: 'setFilter'; x: number; y: number; item?: ItemKind }
   /** Move everything touching the rectangle (x0,y0)-(x1,y1), inclusive, by (dx, dy). */
   | {
       kind: 'move';

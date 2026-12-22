@@ -127,7 +127,7 @@ fn window(commands: &mut Commands, skin: &Skin, which: Window, title: Option<&st
 
 pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
     let still = |node: Node| Node { flex_shrink: 0.0, ..node };
-    window(&mut commands, &skin, Window::Build, Some(client_hud::BUILD_TITLE), 1180.0, |b| {
+    window(&mut commands, &skin, Window::Build, Some(client_hud::BUILD_TITLE), 1370.0, |b| {
         b.spawn((still(Node { column_gap: px(12), align_items: AlignItems::Start, ..default() }), Part::Columns));
         // a fixed height, so the list above never moves under the pointer
         b.spawn((
@@ -383,6 +383,7 @@ fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
             });
         });
     }
+    draw_sections(w, skin, p.choice.as_slice());
     if !p.facts.is_empty() {
         w.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(28), row_gap: px(6), ..default() }).with_children(|r| {
             for (what, much) in &p.facts {
@@ -395,7 +396,7 @@ fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
     }
 }
 
-fn draw_research(w: &mut ChildSpawnerCommands, skin: &Skin, sections: &[Section]) {
+fn draw_sections(w: &mut ChildSpawnerCommands, skin: &Skin, sections: &[Section]) {
     for s in sections {
         w.spawn(column(9.0)).with_children(|c| {
             c.spawn(skin.label(&s.title, YELLOW));
@@ -508,7 +509,7 @@ pub fn update_panels(
     if let Some(sections) = &h.research
         && shown.research != *sections
     {
-        fill_part(Part::Research, &mut |c| draw_research(c, skin, sections));
+        fill_part(Part::Research, &mut |c| draw_sections(c, skin, sections));
         shown.research = sections.clone();
     }
 }

@@ -7,7 +7,7 @@ use crate::cash::{pay, pay_to_build, price_of, refund};
 use crate::config::{
     ConnectionType, MODELS, PieceType, PortKind, milestone, model_order, piece, research, tiers_of,
 };
-use crate::entities::{is_agent, size_of};
+use crate::entities::{has_filter, is_agent, size_of};
 use crate::grid::{opposite, rotate_cw};
 use crate::humans::{become_step, human_name, ladder_position};
 use crate::moves::do_move;
@@ -107,6 +107,16 @@ pub fn apply_action(w: &mut World, a: &Action) {
         ActionKind::Buy { upgrade } => buy_upgrade(w, upgrade),
         ActionKind::Pitch => buy_pitch(w),
         ActionKind::ClearJam { x, y } => clear_jam(w, *x, *y),
+        ActionKind::SetFilter { x, y, item } => {
+            let id = w.id_at(*x, *y, Layer::Building);
+            let Some(m) = id
+                .and_then(|id| w.state.machine_mut(id))
+                .filter(|m| has_filter(m.ty))
+            else {
+                return w.warn("Only filter splitters choose an item.");
+            };
+            m.filter = *item;
+        }
         ActionKind::Move { .. } => do_move(w, &a.kind),
         ActionKind::BlueprintPlace { model, piece, x, y } => {
             blueprint_place(w, model, *piece, *x, *y)
