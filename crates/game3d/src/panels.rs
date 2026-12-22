@@ -127,7 +127,7 @@ fn window(commands: &mut Commands, skin: &Skin, which: Window, title: Option<&st
 
 pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
     let still = |node: Node| Node { flex_shrink: 0.0, ..node };
-    window(&mut commands, &skin, Window::Build, Some(client_hud::BUILD_TITLE), 1180.0, |b| {
+    window(&mut commands, &skin, Window::Build, Some(client_hud::BUILD_TITLE), 1370.0, |b| {
         b.spawn((still(Node { column_gap: px(12), align_items: AlignItems::Start, ..default() }), Part::Columns));
         // a fixed height, so the list above never moves under the pointer
         b.spawn((

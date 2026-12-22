@@ -1,5 +1,5 @@
 // Plays the web build like a person: starts the tutorial game, captures the mouse, opens the build
-// menu, builds, opens the machine's panel, dismantles it, walks and opens the Research window. Saves a screenshot after each step.
+// menu, builds, opens the machine's panel, dismantles it, lays a belt, walks and opens the Research window. Saves a screenshot after each step.
 // Usage: NODE_PATH=$(npm root -g) node crates/game3d/tools/playtest.cjs <dist dir> <out dir>
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
@@ -37,7 +37,7 @@ const server = http.createServer((req, res) => {
   await key('KeyQ');
   console.log('pointer locked with the build menu open:', await locked());
   // Point at the university (first in the People column) and pick it with a click.
-  await page.mouse.move(430, 160, { steps: 4 });
+  await page.mouse.move(540, 160, { steps: 4 });
   await frames(3);
   await shot('build-menu');
   await click();
@@ -54,6 +54,14 @@ const server = http.createServer((req, res) => {
   await click();
   await shot('dismantled');
   await key('KeyF', 1);
+  // A belt from here to a bit further on: one click for its start, one for its end.
+  await key('Digit1');
+  await click();
+  await page.mouse.move(760, 200, { steps: 4 });
+  await frames(3);
+  await shot('belt-run');
+  await click();
+  await shot('belt-laid');
   // Walk back, then the Research window.
   await page.keyboard.down('KeyS'); await frames(3); await page.keyboard.up('KeyS');
   await key('Tab');

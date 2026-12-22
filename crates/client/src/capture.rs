@@ -104,7 +104,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(m(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
-        "junctions-run" => walk(m(15.5, 13.6), 0.0, -0.3),
+        "junctions-run" => walk(m(15.5, 14.2), 0.25, -0.13),
         "map" => {
             if let Some((lo, hi)) = bounds_of(&g.sim) {
                 g.overhead = Overhead::frame(lo - Vec2::splat(2.0), hi + Vec2::splat(2.0));
@@ -130,11 +130,11 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
         "play" => {}
         "keys" => g.all_keys = true,
         "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),
-        // a belt from three cells to the left of what the player looks at
+        // a belt from four cells to the right of what the player looks at, and one nearer
         "run" => {
             g.hand = Some(EntityType::Belt);
             g.aim();
-            g.run_from = g.target.aim.map(|a| Aim { cell: (a.cell.0 - 3, a.cell.1 + 1), at: a.at - Vec2::new(3.0, -1.0) * CELL });
+            g.run_from = g.target.aim.map(|a| Aim { cell: (a.cell.0 + 4, a.cell.1 + 1), at: a.at + Vec2::new(4.0, 1.0) * CELL });
         }
         "build" => {
             g.panel = Some(Panel::Build);
