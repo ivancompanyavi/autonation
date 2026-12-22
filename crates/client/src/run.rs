@@ -18,6 +18,7 @@ use autonation_sim::{Dir, Entity, EntityType, Layer, MachineEntity};
 use glam::Vec2;
 
 use crate::models::CELL;
+use crate::place::corner;
 
 pub type Cell = (i32, i32);
 
@@ -165,7 +166,10 @@ impl Planner<'_> {
     fn free_ports(&self, m: &MachineEntity, aim: Aim, wanted: impl Fn(PortKind) -> bool) -> (bool, Vec<Port>) {
         let all: Vec<Port> = ports_of(m.ty, m.x, m.y, m.dir).into_iter().filter(|p| wanted(p.kind)).collect();
         let mut free: Vec<Port> = all.iter().copied().filter(|p| self.obstacle((p.ox, p.oy)).is_none()).collect();
-        let edge = |p: &Port| (Vec2::new((p.x + p.ox) as f32, (p.y + p.oy) as f32) / 2.0 + 0.5) * CELL;
+        let edge = |p: &Port| {
+            let mid = (corner(p.x, p.y) + corner(p.ox, p.oy)) / 2.0;
+            Vec2::new(mid.x, mid.z) + CELL / 2.0
+        };
         free.sort_by(|a, b| edge(a).distance_squared(aim.at).total_cmp(&edge(b).distance_squared(aim.at)));
         (!all.is_empty(), free)
     }

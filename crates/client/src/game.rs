@@ -4,12 +4,12 @@
 
 use autonation_sim::areas::{area, area_at};
 use autonation_sim::cash::{charges, money, price_of};
-use autonation_sim::config::{ConnectionType, TICKS_PER_SECOND, building};
+use autonation_sim::config::{AREAS, ConnectionType, TICKS_PER_SECOND, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{connection_tiers, dismantle_view, placement_view, unlock_hint};
 use autonation_sim::scenarios::{
-    GarageLineOptions, company_line, garage_line_actions, junction_line_actions, moved, on_campus, product_line_actions, seed_addition_actions,
-    series_a_line_actions,
+    GarageLineOptions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, junction_line_actions, moved,
+    on_campus, seed_addition_actions, series_a_line_actions, trained_campus,
 };
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
@@ -21,7 +21,8 @@ use crate::frames::{FrameMeter, Screen};
 use crate::models::{CELL, height, solid};
 use crate::people;
 use crate::player::{Overhead, Player};
-use crate::room;
+use crate::place::{cell_at, corner, floor_of, level_at};
+use crate::room::{self, Deeds};
 use crate::run::{self, Aim, Run};
 use crate::sound::{self, Cue, Marks, Settings, Sound};
 
@@ -118,9 +119,8 @@ impl Start {
             Start::SeriesA => on_campus(42, in_the_hall(series_a_line_actions())),
             Start::Garage => on_campus(42, garage_line_actions(&GarageLineOptions::default())),
             Start::Seed => on_campus(42, garage_line_actions(&GarageLineOptions::default()).into_iter().chain(seed_addition_actions()).collect()),
-            Start::Products => product_yard(),
-            // in the yard too, and for the same reason
-            Start::Company => company_line(42, 1, 20),
+            Start::Products => on_campus(42, campus_line()),
+            Start::Company => trained_campus(42, campus_company_actions()),
             Start::Junctions => on_campus(42, in_the_hall(junction_line_actions())),
         }
     }
@@ -134,14 +134,11 @@ fn in_the_hall(actions: Vec<Action>) -> Vec<Action> {
     moved(actions, hall.x + HALL_LINE.0, hall.row() + HALL_LINE.1)
 }
 
-/// The product line outside, south of the Garage: it is too long to fit in it.
-fn product_yard() -> Sim {
-    let mut sim = Sim::create(42, CreateOptions::default());
-    for a in moved(product_line_actions(true), 1, 20) {
-        sim.queue(a);
-    }
-    sim.apply_pending();
-    sim
+/// The company at Series C: the Garage's line, the people and the app line in the hall and over it, and the
+/// platform line in the annex.
+fn campus_line() -> Vec<Action> {
+    let garage = garage_line_actions(&GarageLineOptions::default());
+    garage.into_iter().chain(seed_addition_actions()).chain(campus_apps_actions()).chain(campus_platforms_actions()).collect()
 }
 
 /// One frame of input, already turned into game terms by the adapter.
@@ -285,34 +282,36 @@ pub struct Game {
 }
 
 fn opening_view(sim: &Sim) -> (Player, Overhead) {
-    let h = sim.state().height as f32 * CELL;
-    let floor = Vec2::new(room::COLS as f32, room::ROWS as f32) * CELL;
     // An empty Garage: at home, with the founders, the lounge and the sign.
     let Some((lo, hi)) = bounds_of(sim) else {
         let (feet, yaw, pitch) = room::WELCOME;
+        let floor = corner(AREAS[0].width, AREAS[0].height);
         return (Player::at(feet, yaw, pitch), Overhead::frame(floor * 0.25, floor * 0.75));
     };
     // Stand south of what is built, looking north at it, on the floor of the same area.
     let centre = (lo + hi) / 2.0;
-    let area = area_at((hi.x / CELL) as i32 - 1, (hi.y / CELL) as i32 - 1).filter(|_| sim.state().campus);
-    let end = area.map_or(h, |a| (a.row() + a.height) as f32 * CELL) - 1.0;
-    let feet = Vec3::new(centre.x, 0.0, (hi.y + 3.0 * CELL).min(end));
+    let area = cell_at(hi - Vec3::new(1.0, 0.0, 1.0)).and_then(|(x, y)| area_at(x, y));
+    let end = area.map_or(f32::MAX, |a| corner(a.x, a.row()).z + a.height as f32 * CELL - 1.0);
+    let feet = Vec3::new(centre.x, lo.y, (hi.z + 3.0 * CELL).min(end));
     (Player::at(feet, 0.0, -0.25), Overhead::frame(lo, hi))
 }
 
 /// How close the player gets to a founder, in metres.
 const ELBOW_ROOM: f32 = 0.6;
 
-/// The rectangle (metres) holding everything built, if anything is.
-pub fn bounds_of(sim: &Sim) -> Option<(Vec2, Vec2)> {
-    let mut lo = Vec2::splat(f32::MAX);
-    let mut hi = Vec2::splat(f32::MIN);
+/// The rectangle on the floor (metres) holding everything built in the area with the most in it.
+pub fn bounds_of(sim: &Sim) -> Option<(Vec3, Vec3)> {
+    let mut areas: Vec<(Option<&str>, usize, Vec3, Vec3)> = Vec::new();
     for e in sim.state().entities.values() {
-        let s = size_of(e.ty()) as f32;
-        lo = lo.min(Vec2::new(e.x() as f32, e.y() as f32) * CELL);
-        hi = hi.max(Vec2::new(e.x() as f32 + s, e.y() as f32 + s) * CELL);
+        let id = area_at(e.x(), e.y()).map(|a| a.id);
+        let lo = corner(e.x(), e.y());
+        let hi = lo + Vec3::new(1.0, 0.0, 1.0) * (size_of(e.ty()) as f32 * CELL);
+        match areas.iter_mut().find(|a| a.0 == id) {
+            Some(a) => (a.1, a.2, a.3) = (a.1 + 1, a.2.min(lo), a.3.max(hi)),
+            None => areas.push((id, 1, lo, hi)),
+        }
     }
-    (lo.x <= hi.x).then_some((lo, hi))
+    areas.into_iter().max_by_key(|a| a.1).map(|(_, _, lo, hi)| (lo, hi))
 }
 
 /// Belts and lines are laid as runs, from a start to an end.
@@ -402,8 +401,9 @@ impl Game {
         self.say(why);
     }
 
-    pub fn bounds(&self) -> Vec2 {
-        Vec2::new(self.sim.state().width as f32, self.sim.state().height as f32) * CELL
+    /// Which areas are the company's: what is shut and what is open.
+    pub fn deeds(&self) -> Deeds {
+        Deeds::of(self.sim.state())
     }
 
     /// The hotbar: the empty hand, then its ten slots (None where a slot is free).
@@ -525,9 +525,9 @@ impl Game {
         let now = (self.sim.state().tick as f32 + self.alpha()) / TICKS_PER_SECOND as f32;
         for f in people::founders(now) {
             let away = Vec2::new(p.feet.x - f.pos.x, p.feet.z - f.pos.z);
-            if away.length() < ELBOW_ROOM {
+            if away.length() < ELBOW_ROOM && (p.feet.y - f.pos.y).abs() < 1.0 {
                 let to = Vec2::new(f.pos.x, f.pos.z) + away.normalize_or(Vec2::Y) * ELBOW_ROOM;
-                if !room::blocked(to, p.feet.y, crate::player::RADIUS) {
+                if !room::blocked(to, p.feet.y, crate::player::RADIUS, self.deeds()) {
                     (p.feet.x, p.feet.z) = (to.x, to.y);
                 }
             }
@@ -574,12 +574,11 @@ impl Game {
                 }
                 let wish = if free && input.pointer_locked { input.wish } else { Vec2::ZERO };
                 let jump = free && input.pointer_locked && input.jump;
-                let bounds = (room::inner().0, self.bounds());
                 let solid = |x, y| self.solid_at(x, y);
                 let mut p = self.player;
-                p.walk(input.dt, wish, input.sprint, jump, bounds, solid);
+                p.walk(input.dt, wish, input.sprint, jump, self.deeds(), solid);
                 self.step_aside(&mut p);
-                self.sound.walked(self.player.feet, p.feet, input.sprint);
+                self.sound.walked(self.player.feet, p.feet, (!self.player.grounded(), !p.grounded()), input.sprint);
                 self.player = p;
                 self.aim();
                 if free && input.pointer_locked {
@@ -590,7 +589,7 @@ impl Game {
             }
             View::Overhead => {
                 if free {
-                    self.overhead.control(input.dt, input.wish, input.turn, input.wheel, self.bounds());
+                    self.overhead.control(input.dt, input.wish, input.turn, input.wheel, room::bounds());
                 }
                 self.target = Target::default();
                 self.dragging = None;
@@ -758,13 +757,16 @@ impl Game {
             Command::ToggleView => {
                 self.view = match self.view {
                     View::Walk => {
-                        self.overhead.focus = Vec3::new(self.player.feet.x, 0.0, self.player.feet.z);
+                        self.overhead.focus = self.player.feet.with_y(floor_of(level_at(self.player.feet.y)));
                         self.overhead.yaw = self.player.yaw;
                         View::Overhead
                     }
                     View::Overhead => {
                         let f = self.overhead.focus;
-                        self.player = Player::at(Vec3::new(f.x, 0.0, f.z), self.overhead.yaw, -0.2);
+                        // where there is room to stand; else where they were
+                        if room::open_to(f, self.deeds()) {
+                            self.player = Player::at(f, self.overhead.yaw, -0.2);
+                        }
                         View::Walk
                     }
                 };
@@ -801,8 +803,8 @@ impl Game {
                     Start::Garage => "Loaded the Garage line in a sandbox.",
                     Start::Junctions => "Loaded the belt junctions in a sandbox.",
                     Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
-                    Start::Products => "Loaded the product line, features to platforms, out in the yard. A sandbox.",
-                    Start::Company => "Loaded the company line, from data to a company with nobody in it, out in the yard. A sandbox.",
+                    Start::Products => "Loaded the product line, features to platforms, over the hall, the second floor and the annex. A sandbox.",
+                    Start::Company => "Loaded the company line, from data to a company with nobody in it, over four areas. A sandbox.",
                 };
                 self.replace(start.sim(), say);
             }
@@ -861,20 +863,19 @@ impl Game {
         self.target = Target::default();
         let origin = self.player.eye();
         let dir = self.player.forward();
+        let deeds = self.deeds();
         let mut hit = None;
         let mut t = 0.0;
         while t < REACH {
             let p = origin + dir * t;
-            let cell = ((p.x / CELL).floor() as i32, (p.z / CELL).floor() as i32);
-            if self.solid_at(cell.0, cell.1).is_some_and(|h| p.y < h) {
-                hit = Some((cell, p));
+            let cell = cell_at(p);
+            let over = p.y - floor_of(level_at(p.y));
+            let ground = room::ground_at(Vec2::new(p.x, p.z), p.y + 0.1);
+            if p.y <= ground || cell.and_then(|(x, y)| self.solid_at(x, y)).is_some_and(|h| (0.0..h).contains(&over)) {
+                hit = cell.map(|c| (c, p));
                 break;
             }
-            if p.y <= 0.0 {
-                hit = Some((cell, p));
-                break;
-            }
-            if room::hides(p) {
+            if room::hides(p, deeds) {
                 return;
             }
             t += 0.05;

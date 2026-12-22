@@ -8,7 +8,7 @@ use autonation_client::people::{Carry, crew, hired};
 use autonation_client::scene::footprint_centre;
 use autonation_client::motion::{Fume, Motion, Move, FLUE_TOP, belt_held, rig, vents};
 use autonation_client::{Game, Start};
-use autonation_sim::scenarios::on_campus;
+use autonation_sim::scenarios::{on_campus, series_a_line};
 use autonation_sim::{Action, CreateOptions, Entity, EntityType, LineType, MachineType, Sim};
 use glam::Vec3;
 
@@ -53,7 +53,8 @@ const SPIN: Move = Move::Spin { axis: Vec3::Y, hz: 1.0 };
 
 #[test]
 fn a_working_machine_runs_and_a_stalled_one_comes_to_rest() {
-    let mut sim = Start::SeriesA.sim();
+    // the sample line where it was drawn, clear of the hall and its hoods
+    let mut sim = series_a_line(42);
     let mut m = Motion::default();
     run(&mut sim, &mut m, 1200);
     let gen_ = id_of(&sim, MachineType::Generator);
@@ -185,7 +186,7 @@ fn smoke_leaves_through_the_roof() {
     run(&mut sim, &mut m, 600);
     let id = id_of(&sim, MachineType::Generator);
     let spot = |sim: &Sim, id: u32| sim.state().machine(id).map(|m| footprint_centre(m.x, m.y, 2)).unwrap();
-    assert_eq!(fittings(MachineType::Generator, spot(&sim, id)).len(), 1, "its chimneys go on through the roof");
+    assert_eq!(fittings(MachineType::Generator, spot(&sim, id), 0.0).len(), 1, "its chimneys go on through the roof");
     let smoke = |m: &Motion, sim: &Sim| -> Vec<_> { m.puffs(sim).into_iter().filter(|p| p.fume == Fume::Smoke).collect() };
     let puffs = smoke(&m, &sim);
     assert!(puffs.len() >= vents(MachineType::Generator).len());
@@ -193,15 +194,23 @@ fn smoke_leaves_through_the_roof() {
         assert!(p.pos.y >= FLUE_TOP && (0.0..=1.0).contains(&p.thick) && p.size > 0.0, "{p:?}");
     }
 
+    // Under the second floor a hood takes it away.
+    let mut sim = on_campus(1, coal_to_power(30, 4).to_vec());
+    let mut m = Motion::default();
+    run(&mut sim, &mut m, 900);
+    let id = id_of(&sim, MachineType::Generator);
+    assert_eq!(fittings(MachineType::Generator, spot(&sim, id), 0.0).len(), 1);
+    assert!(smoke(&m, &sim).is_empty());
+
     // Outside, it leaves from the chimneys themselves.
     let mut sim = Sim::create(1, CreateOptions::default());
-    for a in coal_to_power(30, 4) {
+    for a in coal_to_power(30, 28) {
         sim.queue(a);
     }
     let mut m = Motion::default();
     run(&mut sim, &mut m, 900);
     let id = id_of(&sim, MachineType::Generator);
-    assert!(fittings(MachineType::Generator, spot(&sim, id)).is_empty());
+    assert!(fittings(MachineType::Generator, spot(&sim, id), 0.0).is_empty());
     let lowest = smoke(&m, &sim).iter().map(|p| p.pos.y).fold(f32::MAX, f32::min);
     assert!(lowest > 9.0 && lowest < 11.0, "from {lowest} m");
 }

@@ -1,7 +1,10 @@
-//! Draws the Garage that `autonation_client::room` lays out: its models, its lamps, and the bounced light
-//! baked for it by `models/bake.py` (so corners, machines and people far from a lamp are lit as they
+//! Draws the campus that `autonation_client::room` lays out: its models, its lamps, and the bounced light
+//! baked for each room by `models/bake.py` (so corners, machines and people far from a lamp are lit as they
 //! would be in a real room).
 
+use autonation_client::models::Placed;
+use autonation_client::place::level_at;
+use autonation_client::room::{Deeds, When};
 use autonation_client::{View, room};
 use bevy::gltf::GltfMaterialName;
 use bevy::light::{EnvironmentMapLight, NotShadowCaster};
@@ -16,44 +19,55 @@ pub struct RoomPlugin;
 
 impl Plugin for RoomPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(Startup, (spawn_room, spawn_lamps).after(ModelSet))
+        app.add_systems(Startup, (spawn_rooms, spawn_lamps).after(ModelSet))
             // once the camera is there
             .add_systems(PostStartup, spawn_bounced_light)
-            .add_systems(Update, (open_roof, adapt_the_eye, shadows_near_the_eye, let_light_through_glass));
+            .add_systems(Update, (show_what_is_there, adapt_the_eye, light_the_nearest_lamps, fill_the_room, let_light_through_glass));
+        #[cfg(not(target_arch = "wasm32"))]
+        app.add_systems(PostUpdate, reach_the_whole_view.after(bevy::light::SimulationLightSystems::AssignLightsToClusters));
     }
 }
 
-/// Hidden in the view from above.
+/// A part of a building, and when it is on show.
 #[derive(Component)]
-struct Roof;
+pub struct Part {
+    /// left out of the view from above
+    pub roof: bool,
+    /// which floor it belongs to: from above, only what is on the floor looked at or under it shows
+    pub level: i32,
+    pub when: When,
+}
 
-/// A ceiling lamp, by its index in the room's list.
+/// A ceiling lamp, by its index in the campus's list.
 #[derive(Component)]
 struct LampLight(usize);
 
-/// Lamps that cast shadows at a time: the nearest ones (each redraws the scene around it).
+/// Lamps lit at a time, and the ones among them that cast shadows (each of those redraws the scene around
+/// it): the nearest ones.
+const LIT_LAMPS: usize = if WEB { 28 } else { 44 };
 const SHADOW_LAMPS: usize = if WEB { 0 } else { 6 };
 /// The baked files are in thousands of cd/m2.
 const BAKED: f32 = 1000.0;
 
-fn spawn_room(mut commands: Commands, models: Res<Models>) {
-    for p in &room::garage().pieces {
-        let at = Transform::from_translation(p.model.pos).with_rotation(Quat::from_rotation_y(p.model.yaw));
-        let mut e = commands.spawn((WorldAssetRoot(models.get(p.model.file)), at));
-        if p.roof {
-            e.insert(Roof);
-        }
+fn spawn_rooms(mut commands: Commands, models: Res<Models>) {
+    for p in &room::campus().pieces {
+        let Placed { file, pos, yaw } = p.model;
+        commands.spawn((
+            WorldAssetRoot(models.get(file)),
+            Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
+            Part { roof: p.roof, level: level_at(pos.y), when: p.when },
+        ));
     }
 }
 
 fn spawn_lamps(mut commands: Commands) {
     // Every lamp in view costs time per pixel, so the web gets half of them, each twice as bright.
-    let every = if WEB { 2 } else { 1 };
-    for (i, l) in room::garage().lamps.iter().enumerate().filter(|(i, _)| (i + i / room::LAMPS_ACROSS) % every == 0) {
+    let brighter = if WEB { 2.0 } else { 1.0 };
+    for (i, l) in room::campus().lamps.iter().enumerate().filter(|(_, l)| l.even || !WEB) {
         let [r, g, b] = l.rgb;
         commands.spawn((
             SpotLight {
-                intensity: l.lumens * every as f32,
+                intensity: l.lumens * brighter,
                 color: Color::linear_rgb(r, g, b),
                 range: l.reach,
                 radius: 0.4,
@@ -63,46 +77,173 @@ fn spawn_lamps(mut commands: Commands) {
                 ..default()
             },
             Transform::from_translation(l.pos).looking_to(Vec3::NEG_Y, Vec3::Z),
+            Visibility::Hidden,
             LampLight(i),
         ));
     }
 }
 
-/// Natively: what the room reflects and the light in its air, inside its walls only. WebGL 2 can't do
-/// that, so on the web the same reflections cover the whole scene.
-fn spawn_bounced_light(mut commands: Commands, server: Res<AssetServer>, camera: Single<Entity, With<MainCamera>>) {
-    let around = EnvironmentMapLight {
-        diffuse_map: server.load("light/garage_diffuse.ktx2"),
-        specular_map: server.load("light/garage_specular.ktx2"),
-        intensity: BAKED,
-        ..default()
-    };
+/// Reflections and air of each room, in the order of the campus's rooms.
+#[derive(Resource)]
+struct Air {
+    around: Vec<EnvironmentMapLight>,
+}
+
+/// The dust in the air: one cloud of it, in the room the player is in.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Component)]
+struct Dust;
+
+/// Natively: what each room reflects and the light in its air, inside its walls only. WebGL 2 can't do
+/// that, so on the web the reflections of the room the player is in cover the whole scene.
+fn spawn_bounced_light(
+    mut commands: Commands,
+    server: Res<AssetServer>,
+    #[cfg(not(target_arch = "wasm32"))] mut images: ResMut<Assets<Image>>,
+    camera: Single<Entity, With<MainCamera>>,
+) {
+    let rooms = &room::campus().rooms;
+    let around: Vec<EnvironmentMapLight> = rooms
+        .iter()
+        .map(|r| EnvironmentMapLight {
+            diffuse_map: server.load(r.light("diffuse")),
+            specular_map: server.load(r.light("specular")),
+            intensity: BAKED,
+            ..default()
+        })
+        .collect();
     if WEB {
-        commands.entity(*camera).insert(around);
+        commands.entity(*camera).insert(around[0].clone());
+        commands.insert_resource(Air { around });
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let (lo, hi) = room::inner();
-        let size = Vec3::new(hi.x - lo.x, room::ROOF, hi.y - lo.y);
-        // a little bigger than the room, so the walls' own faces are inside
-        let place = Transform::from_xyz((lo.x + hi.x) / 2.0, room::ROOF / 2.0, (lo.y + hi.y) / 2.0).with_scale(size + 0.9);
-        commands.spawn((LightProbe::new(), around, place));
-        commands.spawn((bevy::light::IrradianceVolume { voxels: server.load("light/garage_volume.ktx2"), intensity: BAKED, ..default() }, place));
-        // thin dust that shows the light coming through the skylights
+        for (r, light) in rooms.iter().zip(&around) {
+            // a little bigger than the room, so the walls' own faces are inside
+            let place = Transform::from_translation((r.lo + r.hi) / 2.0).with_scale(r.hi - r.lo + 0.9);
+            commands.spawn((LightProbe::new(), light.clone(), place));
+            commands.spawn((bevy::light::IrradianceVolume { voxels: server.load(r.light("volume")), intensity: BAKED, ..default() }, place));
+        }
+        // the skybridge has the air of the floor it leaves from
+        let (lo, hi) = room::skybridge();
+        let from = rooms.iter().position(|r| r.area.id == "second-floor").unwrap();
+        let place = Transform::from_translation((lo + hi) / 2.0).with_scale(hi - lo + Vec3::new(-0.9, 0.2, 0.2));
+        commands.spawn((LightProbe::new(), around[from].clone(), place));
+        commands.spawn((bevy::light::IrradianceVolume { voxels: server.load(rooms[from].light("volume")), intensity: BAKED, ..default() }, place));
+        // the light of the sky and the ground outdoors. It covers everything, but so faintly (the fall-off)
+        // that inside a room the room's own light drowns it
         commands.spawn((
-            bevy::light::FogVolume { density_factor: 0.012, absorption: 0.05, scattering: 0.35, ..default() },
-            Transform { scale: size, ..place },
+            bevy::light::IrradianceVolume { voxels: images.add(daylight()), intensity: BAKED, ..default() },
+            LightProbe { falloff: Vec3::splat(100.0) },
+            Transform::from_scale(Vec3::splat(3000.0)),
         ));
+        // thin dust that shows the light coming through the skylights
+        commands.spawn((bevy::light::FogVolume { density_factor: 0.012, absorption: 0.05, scattering: 0.35, ..default() }, room_box(0), Dust));
+        commands.insert_resource(Air { around });
     }
 }
 
-fn open_roof(game: Res<GameRes>, mut roof: Query<&mut Visibility, With<Roof>>) {
-    let want = if game.0.view == View::Overhead { Visibility::Hidden } else { Visibility::Inherited };
-    for mut v in &mut roof {
-        if *v != want {
-            *v = want;
+/// One point of light, the same everywhere outdoors: what arrives from the sky above, from the lit ground
+/// below, and half of each from the sides. Laid out as `models/bake.py` does.
+#[cfg(not(target_arch = "wasm32"))]
+fn daylight() -> Image {
+    use bevy::asset::RenderAssetUsages;
+    use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+    let (sky, ground) = (Vec3::new(0.62, 0.86, 1.25), Vec3::new(0.62, 0.66, 0.42));
+    let side = (sky + ground) / 2.0;
+    let size = Extent3d { width: 1, height: 2, depth_or_array_layers: 3 };
+    let mut light = Image::new_fill(size, TextureDimension::D3, &[0; 8], TextureFormat::Rgba16Float, RenderAssetUsages::RENDER_WORLD);
+    for (i, c) in [side, side, sky, ground, side, side].into_iter().enumerate() {
+        light.set_color_at_3d(0, i as u32 % 2, i as u32 / 2, Color::linear_rgb(c.x, c.y, c.z)).expect("half floats can be set");
+    }
+    light
+}
+
+/// Bevy sorts lights into the parts of the view they reach, and for a room whose middle is behind the eye
+/// it misses some: those parts went black. There are few rooms, so each one goes to the whole view.
+#[cfg(not(target_arch = "wasm32"))]
+fn reach_the_whole_view(
+    mut views: Query<&mut bevy::light::cluster::Clusters>,
+    reflections: Query<(Entity, &ViewVisibility), (With<LightProbe>, With<EnvironmentMapLight>)>,
+    airs: Query<(Entity, &ViewVisibility), With<bevy::light::IrradianceVolume>>,
+) {
+    use bevy::light::cluster::{ClusterableObjects, ObjectsInClusterCpu};
+    let reflections: Vec<Entity> = reflections.iter().filter(|(_, v)| v.get()).map(|(e, _)| e).collect();
+    let airs: Vec<Entity> = airs.iter().filter(|(_, v)| v.get()).map(|(e, _)| e).collect();
+    for mut view in &mut views {
+        let ClusterableObjects::Cpu(parts) = &mut view.clusterable_objects else { continue };
+        for part in parts {
+            let n = part.counts;
+            // the list is kept in this order: point lights, spot lights, area lights, reflections, airs, decals
+            let (points, spots, areas) = (n.point_lights as usize, n.spot_lights as usize, n.rect_lights as usize);
+            let probes = (n.reflection_probes + n.irradiance_volumes) as usize;
+            let mut whole = ObjectsInClusterCpu::default();
+            for (i, &e) in part.iter().enumerate() {
+                if i < points {
+                    whole.add_point_light(e);
+                } else if i < points + spots {
+                    whole.add_spot_light(e);
+                } else if i < points + spots + areas {
+                    whole.add_rect_light(e);
+                }
+            }
+            reflections.iter().for_each(|&e| whole.add_reflection_probe(e));
+            airs.iter().for_each(|&e| whole.add_irradiance_volume(e));
+            part.iter().skip(points + spots + areas + probes).for_each(|&e| whole.add_decal(e));
+            *part = whole;
         }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn room_box(i: usize) -> Transform {
+    let r = &room::campus().rooms[i];
+    Transform::from_translation((r.lo + r.hi) / 2.0).with_scale(r.hi - r.lo)
+}
+
+/// The player walked into another room: its air comes with them. Outdoors the last one stays.
+fn fill_the_room(
+    game: Res<GameRes>,
+    air: Option<Res<Air>>,
+    mut now: Local<usize>,
+    mut camera: Query<&mut EnvironmentMapLight, With<MainCamera>>,
+    #[cfg(not(target_arch = "wasm32"))] mut dust: Query<&mut Transform, With<Dust>>,
+) {
+    let Some(air) = air else { return };
+    let Some(i) = room::room_at(looked_from(&game)).filter(|&i| i != *now) else { return };
+    *now = i;
+    if WEB {
+        for mut light in &mut camera {
+            *light = air.around[i].clone();
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    for mut t in &mut dust {
+        *t = room_box(i);
+    }
+}
+
+/// The eye on foot; in the view from above, somebody standing at the spot looked at.
+fn looked_from(game: &GameRes) -> Vec3 {
+    let g = &game.0;
+    if g.view == View::Overhead { g.overhead.focus + Vec3::Y * 2.0 } else { g.camera().0 }
+}
+
+/// Doors open when an area is bought. From above the roofs are off, and so is everything over the floor
+/// looked at.
+fn show_what_is_there(game: Res<GameRes>, mut parts: Query<(&Part, &mut Visibility)>, mut last: Local<Option<(Deeds, Option<i32>)>>, added: Query<(), Added<Part>>) {
+    let g = &game.0;
+    let from_above = (g.view == View::Overhead).then(|| level_at(g.overhead.focus.y));
+    let now = Some((g.deeds(), from_above));
+    if *last == now && added.is_empty() {
+        return;
+    }
+    *last = now;
+    let deeds = g.deeds();
+    for (p, mut v) in &mut parts {
+        let hidden = from_above.is_some_and(|level| p.roof || p.level > level) || !deeds.holds(p.when);
+        *v = if hidden { Visibility::Hidden } else { Visibility::Inherited };
     }
 }
 
@@ -119,12 +260,17 @@ fn adapt_the_eye(game: Res<GameRes>, time: Res<Time>, mut lens: Single<&mut Colo
     *settled = true;
 }
 
-fn shadows_near_the_eye(game: Res<GameRes>, mut lamps: Query<(&LampLight, &mut SpotLight)>) {
-    let near = room::nearest_lamps(game.0.camera().0, SHADOW_LAMPS);
-    for (lamp, mut light) in &mut lamps {
-        let want = near.contains(&lamp.0);
-        if light.shadow_maps_enabled != want {
-            light.shadow_maps_enabled = want;
+fn light_the_nearest_lamps(game: Res<GameRes>, mut lamps: Query<(&LampLight, &mut SpotLight, &mut Visibility)>) {
+    let near = room::nearest_lamps(looked_from(&game), LIT_LAMPS);
+    for (lamp, mut light, mut seen) in &mut lamps {
+        let place = near.iter().position(|&i| i == lamp.0);
+        let want = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        if *seen != want {
+            *seen = want;
+        }
+        let shadows = place.is_some_and(|p| p < SHADOW_LAMPS);
+        if light.shadow_maps_enabled != shadows {
+            light.shadow_maps_enabled = shadows;
         }
     }
 }

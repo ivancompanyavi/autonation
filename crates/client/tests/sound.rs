@@ -1,7 +1,7 @@
 //! What is heard, headless: cues for what happened, loops for the machines at work, volume and mute.
 
 use autonation_client::models::CELL;
-use autonation_client::sound::{Cue, Hum, MAX_VOLUME, Settings, Source, VOICES, files, heard, mix};
+use autonation_client::sound::{Bed, Cue, Hum, MAX_VOLUME, Settings, Source, VOICES, files, heard, mix};
 use autonation_client::{Command, Game, Input, Start, Storage};
 use autonation_sim::{Action, ActionKind, Entity, EntityType, ItemKind, LineType, MachineType};
 use glam::{Vec2, Vec3};
@@ -298,7 +298,10 @@ fn the_room_and_the_yard_have_their_own_air() {
     let inside = mix(&mut g).beds;
     stand(&mut g, 40.5, 30.5);
     let outside = mix(&mut g).beds;
-    assert!(inside[0].gain > inside[1].gain && outside[1].gain > outside[0].gain);
+    stand(&mut g, 40.5, 10.5);
+    let hall = mix(&mut g).beds;
+    let loudest = |beds: &[Bed]| beds.iter().max_by(|a, b| a.gain.total_cmp(&b.gain)).unwrap().file;
+    assert_eq!([loudest(&inside), loudest(&outside), loudest(&hall)], ["sounds/room.ogg", "sounds/yard.ogg", "sounds/office_air.ogg"]);
 }
 
 #[test]

@@ -7,6 +7,7 @@ use autonation_sim::{EntityType, MachineType};
 
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
 use crate::models::CELL;
+use crate::place::LEVEL_HEIGHT;
 use crate::player::{Overhead, Player};
 use crate::room;
 use crate::run::Aim;
@@ -31,7 +32,9 @@ impl Params {
         let scenario = get("scenario").unwrap_or_else(|| match &capture {
             // the garage viewpoints look at the people-run Garage line
             // the empty Garage of a new game
-            Some(view) if view == "garage-start" => "tutorial".into(),
+            Some(view) if view == "garage-start" || view == "campus-shut" => "tutorial".into(),
+            // the company line stands on four areas
+            Some(view) if view.starts_with("campus") => "company".into(),
             Some(view) if view.starts_with("garage") => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("product") => "products".into(),
@@ -53,7 +56,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 26] = [
+pub const VIEWPOINTS: [&str; 34] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -79,12 +82,25 @@ pub const VIEWPOINTS: [&str; 26] = [
     "company-board",
     "junctions",
     "junctions-run",
+    "campus-shut",
+    "campus-hall",
+    "campus-stairs",
+    "campus-floor",
+    "campus-bridge",
+    "campus-annex",
+    "campus-data",
+    "campus-yard",
     "map",
 ];
 
 /// Metres from cell coordinates.
 fn m(x: f32, y: f32) -> Vec3 {
     Vec3::new(x * CELL, 0.0, y * CELL)
+}
+
+/// The same on the upper floor.
+fn up(x: f32, y: f32) -> Vec3 {
+    m(x, y).with_y(LEVEL_HEIGHT)
 }
 
 /// Put the camera at a named viewpoint (made for the Series A sample line, `garage*` for the Garage line, `junctions*` for the belt junctions). False if unknown.
@@ -125,23 +141,34 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "server" => walk(hall(11.4, 10.2), 1.9, 0.08),
         // The AI lab, and the AI features on their way to Ship it.
         "ai-lab" => walk(m(34.3, 7.5), 0.86, 0.04),
-        // The buildings of Series A and B, in the yard: the Integration desk, the App studio, the Eval bench
-        // and the Platform team.
-        "products-desk" => walk(m(26.7, 31.9), 0.94, 0.05),
-        "products-app" => walk(m(35.6, 28.0), 0.89, 0.09),
-        "products-bench" => walk(m(21.6, 28.3), 0.86, 0.06),
-        "products-platform" => walk(m(41.5, 28.7), 0.77, 0.12),
-        // Series C, in the yard: the Summarizer and the docs it lives on, the Fine-tuning rig, the Boardroom.
-        "company-docs" => walk(m(9.7, 21.9), 2.55, 0.06),
-        "company-rig" => walk(m(28.3, 17.0), -2.57, 0.14),
-        "company-board" => walk(m(22.9, 23.5), -1.05, 0.1),
+        // The buildings of Series A and B: the Integration desk and the App studio in the hall, the Eval bench
+        // over it, and the Platform team in the annex.
+        "products-desk" => walk(m(43.7, 14.9), 0.94, 0.05),
+        "products-app" => walk(m(52.6, 11.0), 0.89, 0.09),
+        "products-bench" => walk(up(43.6, 7.3), 0.86, 0.06),
+        "products-platform" => walk(up(72.5, 9.7), 0.77, 0.12),
+        // Series C: the Summarizer and the docs it lives on, over the hall; the Fine-tuning rig and the
+        // Boardroom in the annex.
+        "company-docs" => walk(up(31.7, 3.9), 2.55, 0.06),
+        "company-rig" => walk(up(70.0, 6.5), -0.5, 0.14),
+        "company-board" => walk(up(64.9, 5.5), -1.05, 0.1),
+        // The shutters between the Garage and the hall, before it is bought.
+        "campus-shut" => walk(m(15.0, 7.2), -1.2, 0.05),
+        // Each place from a corner, and the ways between them.
+        "campus-hall" => walk(m(54.5, 20.1), 0.95, 0.05),
+        "campus-stairs" => walk(m(24.5, 2.0), -1.0, 0.14),
+        "campus-floor" => walk(up(54.5, 20.1), 0.95, 0.05),
+        "campus-bridge" => walk(up(53.6, 9.5), -1.5, 0.02),
+        "campus-annex" => walk(up(87.5, 20.1), 0.95, 0.05),
+        "campus-data" => walk(m(54.5, 53.8), 0.95, 0.05),
+        "campus-yard" => walk(m(61.5, 36.0), 0.75, 0.13),
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
         "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),
         "map" => {
             if let Some((lo, hi)) = bounds_of(&g.sim) {
-                g.overhead = Overhead::frame(lo - Vec2::splat(2.0), hi + Vec2::splat(2.0));
+                g.overhead = Overhead::frame(lo - Vec3::splat(2.0).with_y(0.0), hi + Vec3::splat(2.0).with_y(0.0));
             }
             (View::Overhead, None)
         }

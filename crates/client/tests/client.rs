@@ -265,11 +265,13 @@ fn blender_models_match_their_files() {
     }
 }
 
-/// Walls, props and gates of the Garage.
-mod the_garage {
+/// The rooms: walls, props, gates, stairs and the bridge.
+mod the_campus {
     use super::*;
-    use autonation_client::room;
-    use autonation_sim::config::GATES;
+    use autonation_client::place::{LEVEL_HEIGHT, corner};
+    use autonation_client::player::Player;
+    use autonation_client::room::{self, Deeds, When};
+    use autonation_sim::config::{AREAS, GATES, LEVEL_ROWS};
     use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, seed_line, series_a_line};
 
     fn walk(g: &mut Game, yaw: f32, frames: usize) {
@@ -282,40 +284,41 @@ mod the_garage {
 
     #[test]
     fn a_new_game_starts_inside() {
-        for start in [Start::Tutorial(1), Start::Sandbox(1), Start::Garage] {
+        for start in [Start::Tutorial(1), Start::Sandbox(1), Start::Garage, Start::Seed, Start::SeriesA, Start::Junctions, Start::Products, Start::Company] {
             let g = Game::new(start);
             let f = g.player.feet;
             assert!(room::indoors(f + Vec3::Y), "{start:?} starts at {f}");
-            assert!(!room::blocked(Vec2::new(f.x, f.z), 0.0, autonation_client::player::RADIUS), "{start:?} starts in a wall");
+            assert!(!room::blocked(Vec2::new(f.x, f.z), f.y, autonation_client::player::RADIUS, g.deeds()), "{start:?} starts in a wall");
         }
     }
 
     #[test]
     fn walls_keep_the_player_in_and_gates_let_them_out() {
         let mut g = Game::new(Start::Sandbox(1));
-        let (lo, hi) = room::inner();
+        let garage = room::campus().rooms[0];
+        let (lo, hi) = (garage.lo, garage.hi);
         let half_pi = std::f32::consts::FRAC_PI_2;
         for (yaw, x, y) in [(0.0, 10.5, 8.0), (half_pi, 10.5, 9.0), (2.0 * half_pi, 4.5, 8.0), (-half_pi, 10.5, 9.0)] {
             stand(&mut g, x, y);
             walk(&mut g, yaw, 200);
             let f = g.player.feet;
-            assert!(f.x > lo.x && f.x < hi.x && f.z > lo.y && f.z < hi.y, "walked out through a wall to {f}");
+            assert!(f.x > lo.x && f.x < hi.x && f.z > lo.z && f.z < hi.z, "walked out through a wall to {f}");
         }
         stand(&mut g, 16.0, 4.5);
         walk(&mut g, -half_pi, 100);
         assert!(g.player.feet.x > hi.x + 5.0, "the gate to the office hall is shut: {}", g.player.feet);
         stand(&mut g, 11.8, 7.0);
         walk(&mut g, 2.0 * half_pi, 100);
-        assert!(g.player.feet.z > hi.y + 5.0, "the south gate is shut: {}", g.player.feet);
+        assert!(g.player.feet.z > hi.z + 5.0, "the south gate is shut: {}", g.player.feet);
     }
 
     #[test]
     fn the_room_opens_where_the_sim_has_its_gate() {
         // every cell of the gate to the office hall is clear of walls, and the cells beside it are not
         let gate = GATES.iter().find(|g| g.between == ["garage", "office-hall"]).unwrap();
-        let wall = room::inner().1.x + 0.3;
-        let clear = |row: i32| !room::blocked(Vec2::new(wall, (row as f32 + 0.5) * CELL), 0.0, 0.8);
-        let open: Vec<i32> = (0..room::ROWS).filter(|&y| clear(y)).collect();
+        let wall = room::campus().rooms[0].hi.x + 0.3;
+        let clear = |row: i32| !room::blocked(Vec2::new(wall, (row as f32 + 0.5) * CELL), 0.0, 0.8, Deeds::ALL);
+        let open: Vec<i32> = (0..AREAS[0].height).filter(|&y| clear(y)).collect();
         assert_eq!(open, (gate.y..gate.y + gate.height).collect::<Vec<_>>());
     }
 
@@ -355,10 +358,93 @@ mod the_garage {
         for f in room::model_files() {
             assert!(assets.join(f).exists(), "{f}");
         }
-        // blocks never reach into the cells inside the room
-        for b in &room::garage().blocks {
-            let on_floor = b.hi.x > 0.01 && b.hi.y > 0.01 && b.lo.x < room::COLS as f32 * CELL - 0.01 && b.lo.y < room::ROWS as f32 * CELL - 0.01;
-            assert!(!on_floor, "{b:?} stands on a cell");
+        for r in &room::campus().rooms {
+            for what in ["diffuse", "specular", "volume"] {
+                assert!(assets.join(r.light(what)).exists(), "{} has no baked light", r.area.id);
+            }
+        }
+        // blocks never reach into a cell that can be built on, except the hoarding round the yard
+        for a in AREAS {
+            let (lo, hi) = (corner(a.x, a.row()), corner(a.x, a.row()) + Vec3::new(a.width as f32, 1.0, a.height as f32) * CELL);
+            for b in room::campus().blocks.iter().filter(|b| b.when != When::ForSale("campus-yard")) {
+                let clear = b.hi.x < lo.x + 0.01 || b.lo.x > hi.x - 0.01 || b.hi.z < lo.z + 0.01 || b.lo.z > hi.z - 0.01 || b.hi.y <= lo.y || b.lo.y > lo.y + 4.0;
+                assert!(clear, "{b:?} stands on a cell of the {}", a.name);
+            }
+        }
+    }
+
+    /// Walk a way through the campus, from spot to spot (metres).
+    fn follow(g: &mut Game, way: &[(f32, f32)]) {
+        for &(x, z) in way {
+            let to = Vec2::new(x, z);
+            for _ in 0..600 {
+                let at = Vec2::new(g.player.feet.x, g.player.feet.z);
+                if at.distance(to) < 0.6 {
+                    break;
+                }
+                let d = to - at;
+                walk(g, (-d.x).atan2(-d.y), 1);
+            }
+            let f = g.player.feet;
+            assert!(Vec2::new(f.x, f.z).distance(to) < 0.6, "stuck at {f} on the way to {to}");
+        }
+    }
+
+    #[test]
+    fn every_room_can_be_walked_to_and_back() {
+        let mut g = Game::new(Start::Sandbox(1));
+        let room = |g: &Game| room::room_at(g.player.feet + Vec3::Y).map(|i| room::campus().rooms[i].area.id);
+        assert_eq!(room(&g), Some("garage"));
+        let up = [(80.0, 24.0), (95.0, 24.0), (95.0, -3.4), (128.5, -3.4), (130.0, 8.0), (215.0, 39.0)];
+        follow(&mut g, &up[..3]);
+        assert_eq!(room(&g), Some("office-hall"));
+        follow(&mut g, &up[3..]);
+        assert_eq!((room(&g), g.player.feet.y), (Some("second-floor"), LEVEL_HEIGHT));
+        follow(&mut g, &[(260.0, 39.4)]);
+        assert_eq!((room(&g), g.player.feet.y), (Some("annex"), LEVEL_HEIGHT));
+        // and down again, out to the yard, and into the data center
+        let back: Vec<(f32, f32)> = up.iter().rev().copied().collect();
+        follow(&mut g, &back[..4]);
+        assert_eq!((room(&g), g.player.feet.y), (Some("office-hall"), 0.0));
+        follow(&mut g, &[(95.0, 60.0), (156.0, 78.0), (156.0, 120.0), (99.4, 150.0), (99.4, 162.0)]);
+        assert_eq!(room(&g), Some("data-center"));
+    }
+
+    #[test]
+    fn what_is_not_ours_is_shut() {
+        let mut g = Game::new(Start::Tutorial(1));
+        g.player = Player::at(Vec3::new(76.0, 0.0, 20.0), 0.0, 0.0);
+        walk(&mut g, -std::f32::consts::FRAC_PI_2, 200);
+        assert!(g.player.feet.x < room::campus().rooms[0].hi.x, "walked into the hall: {}", g.player.feet);
+        // the south gate leads to the lawn, and the hall's south gate is shut too
+        follow(&mut g, &[(47.0, 30.0), (47.0, 60.0), (156.0, 88.0)]);
+        walk(&mut g, 0.0, 100);
+        assert!(g.player.feet.z > room::campus().rooms[1].hi.z, "walked into the hall: {}", g.player.feet);
+    }
+
+    #[test]
+    fn upstairs_the_build_tool_works_on_the_upper_floor() {
+        let mut g = Game::new(Start::Sandbox(1));
+        g.player = Player::at(corner(40, LEVEL_ROWS + 10) + Vec3::X * 2.0, 0.0, -0.35);
+        pick(&mut g, EntityType::Machine(MachineType::Trash));
+        let cell = g.target.anchor.expect("something is aimed at");
+        assert!(cell.1 >= LEVEL_ROWS && g.target.blocked.is_none(), "{cell:?}: {:?}", g.target.blocked);
+        click(&mut g);
+        assert!(g.sim.entity_at(cell.0, cell.1, Layer::Building).is_some());
+        // what stands there blocks the way there, and not under it
+        let into = corner(cell.0, cell.1) + Vec3::new(2.0, 0.0, 2.0);
+        g.player = Player::at(into.with_y(0.0), 0.0, 0.0);
+        walk(&mut g, 0.0, 20);
+        assert!(g.player.feet.z < into.z - 2.0, "held up downstairs by what is upstairs");
+    }
+
+    #[test]
+    fn the_viewpoints_stand_somewhere_a_player_can() {
+        for name in VIEWPOINTS.iter().filter(|v| **v != "map") {
+            let mut g = Game::new(Start::Sandbox(1));
+            assert!(apply_viewpoint(&mut g, name));
+            let f = g.player.feet;
+            assert!(!room::blocked(Vec2::new(f.x, f.z), f.y, 0.2, Deeds::ALL), "{name} is inside something");
         }
     }
 }

@@ -545,6 +545,8 @@ pub struct Gait {
     last: (f32, f32),
     /// it stands under the Garage's roof
     indoors: bool,
+    /// under another floor, where its hood takes the smoke away
+    hooded: bool,
     puffs: Vec<Born>,
     /// puffs each vent owes (it lets one go when this passes 1)
     owed: [f32; 3],
@@ -625,7 +627,9 @@ impl Motion {
                 g.delivered_at = now;
             }
             g.staffed = staffed;
-            g.indoors = sim.state().machine(id).is_some_and(|m| room::indoors(footprint_centre(m.x, m.y, size_of(ty.into()))));
+            let at = sim.state().machine(id).map(|m| footprint_centre(m.x, m.y, size_of(ty.into()))).unwrap_or_default();
+            g.indoors = room::indoors(at);
+            g.hooded = room::under_a_floor(at);
             g.advance(now, dt, speed, alpha);
         }
         let people: HashMap<u32, bool> =
@@ -692,7 +696,7 @@ impl Motion {
             let Some(m) = sim.state().machine(*id) else { continue };
             let turn = Quat::from_rotation_y(yaw_of(m.dir));
             let centre = footprint_centre(m.x, m.y, size_of(m.ty.into()));
-            out.extend(g.puffs.iter().map(|b| puff(&vents(g.ty)[b.vent], b, g, centre, turn)));
+            out.extend(g.puffs.iter().filter(|b| !(g.hooded && vents(g.ty)[b.vent].fume == Fume::Smoke)).map(|b| puff(&vents(g.ty)[b.vent], b, g, centre, turn)));
         }
         out
     }
@@ -766,6 +770,7 @@ impl Gait {
             delivered_at: f32::MIN,
             last: (cycle, cycle),
             indoors: false,
+            hooded: false,
             puffs: Vec::new(),
             owed: [0.0; 3],
         };

@@ -1,13 +1,13 @@
-"""Bakes the Garage's bounced light with Cycles, for the 3D game (the engine only does direct light).
+"""Bakes the bounced light of the campus's rooms with Cycles, for the 3D game (the engine only does direct light).
 
     cargo run -q -p autonation-client --example room-layout > layout.json
-    python crates/game3d/models/bake.py layout.json [--preview out.png]
+    python crates/game3d/models/bake.py layout.json [room ...] [--preview out.png]
 
-Writes into crates/game3d/assets/light/:
-  - garage_volume.ktx2: light arriving from six sides at a grid of points, for whatever stands there;
-  - garage_specular.ktx2 and garage_diffuse.ktx2: what shiny things reflect, blurrier per mip level.
+Writes into crates/game3d/assets/light/, for each room (all of them if none is named, by its area's id):
+  - <room>_volume.ktx2: light arriving from six sides at a grid of points, for whatever stands there;
+  - <room>_specular.ktx2 and <room>_diffuse.ktx2: what shiny things reflect, blurrier per mip level.
 Values are in thousands of cd/m2. Run it again after changing the room's layout, lamps or sun.
-Needs `bpy` and numpy, like build.py; about a minute on four cores.
+Needs `bpy` and numpy, like build.py; one to three minutes a room on four cores.
 """
 import json
 import math
@@ -25,6 +25,7 @@ OUT = os.path.join(ASSETS, "light")
 SPACING = 4.0  # metres between grid points along x and z
 ROWS_UP = 5  # grid points from floor to ceiling
 SKY = (0.42, 0.62, 1.0)  # colour of the sky seen through the windows...
+AROUND = 45.0  # metres around a room whose walls and lamps count
 SKY_LEVEL = 1.1  # ...and its brightness, thousands of cd/m2
 
 
@@ -33,11 +34,18 @@ def to_blender(v):
     return Vector((v[0], -v[2], v[1]))
 
 
+def near(layout, pos):
+    lo, hi = layout["lo"], layout["hi"]
+    return all(lo[k] - AROUND < pos[k] < hi[k] + AROUND for k in range(3))
+
+
 def scene_from(layout):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     models = {}
     for piece in layout["pieces"]:
+        if not near(layout, piece["pos"]):
+            continue
         f = piece["file"]
         if f not in models:
             before = set(bpy.data.objects)
@@ -60,8 +68,8 @@ def scene_from(layout):
             clear.inputs[0].default_value = (0.85, 0.9, 0.9, 1)
             nt.links.new(clear.outputs[0], out.inputs[0])
     lo, hi = layout["lo"], layout["hi"]
-    ground("floor", ((lo[0] + hi[0]) / 2, -(lo[2] + hi[2]) / 2), (hi[0] - lo[0] + 1, hi[2] - lo[2] + 1), 0.0, (0.30, 0.29, 0.27))
-    ground("yard", (hi[0] / 2, -hi[2] / 2), (400, 400), -0.02, (0.30, 0.29, 0.27))
+    ground("floor", ((lo[0] + hi[0]) / 2, -(lo[2] + hi[2]) / 2), (hi[0] - lo[0] + 1, hi[2] - lo[2] + 1), lo[1] + 0.002, layout["floor"])
+    ground("yard", ((lo[0] + hi[0]) / 2, -(lo[2] + hi[2]) / 2), (400, 400), -0.02, (0.30, 0.29, 0.27))
     ground("grass", (0, 0), (2400, 2400), -0.05, (0.07, 0.13, 0.04))
     world = bpy.data.worlds.new("sky")
     scene.world = world
@@ -76,6 +84,9 @@ def scene_from(layout):
     sun.angle = math.radians(0.5)
     lights.append(light(sun, (0, 0, 50), to_blender(s["toward"])))
     for k in layout["lamps"]:
+        # a floor stops the ones above and below
+        if not near(layout, k["pos"]):
+            continue
         d = bpy.data.lights.new("lamp", "SPOT")
         d.energy = k["lumens"] / 1000
         d.color = k["rgb"]
@@ -192,7 +203,7 @@ def bake_volume(layout, lights):
     for s in range(6):
         axis, plus = s // 2, s % 2
         vol[axis * nz:(axis + 1) * nz, (1 - plus) * ny:(2 - plus) * ny, :] = total[:, :, :, s]
-    write_ktx2(os.path.join(OUT, "garage_volume.ktx2"), [vol[None]], depth=nz * 3)
+    write_ktx2(os.path.join(OUT, f"{layout['name']}_volume.ktx2"), [vol[None]], depth=nz * 3)
 
 
 # ---------------------------------------------------------------- reflections
@@ -205,7 +216,7 @@ def panorama(layout, width=512, samples=96):
     o = bpy.data.objects.new("pano", cam)
     lo, hi = np.array(layout["lo"]), np.array(layout["hi"])
     c = (lo + hi) / 2
-    o.location = to_blender((c[0], 4.5, c[2]))
+    o.location = to_blender((c[0], lo[1] + 4.5, c[2]))
     o.rotation_euler = (math.pi / 2, 0, 0)  # looks along Blender +Y, the game's -Z
     scene.collection.objects.link(o)
     scene.camera = o
@@ -214,7 +225,7 @@ def panorama(layout, width=512, samples=96):
     scene.cycles.samples = samples
     scene.cycles.use_denoising = True
     scene.render.image_settings.file_format = "OPEN_EXR"
-    path = os.path.join("/tmp", f"garage-pano-{os.getpid()}.exr")
+    path = os.path.join("/tmp", f"room-pano-{os.getpid()}.exr")
     scene.render.filepath = path
     bpy.ops.render.render(write_still=True)
     img = bpy.data.images.load(path)
@@ -292,8 +303,8 @@ def bake_reflections(layout):
         rough = k / (count - 1)
         levels.append(look_up(pano, face_dirs(n)) if k == 0 else blur(pano, n, rough, 96))
         n = max(1, n // 2)
-    write_ktx2(os.path.join(OUT, "garage_specular.ktx2"), levels)
-    write_ktx2(os.path.join(OUT, "garage_diffuse.ktx2"), [blur(pano, 16, None, 256)])
+    write_ktx2(os.path.join(OUT, f"{layout['name']}_specular.ktx2"), levels)
+    write_ktx2(os.path.join(OUT, f"{layout['name']}_diffuse.ktx2"), [blur(pano, 16, None, 256)])
 
 
 # ---------------------------------------------------------------- files
@@ -331,13 +342,13 @@ def write_ktx2(path, levels, depth=0):
     print(f"{os.path.basename(path)}: {len(out + dfd + body) // 1024} KB")
 
 
-def preview(path):
+def preview(layout, path):
     scene = bpy.context.scene
     cam = bpy.data.cameras.new("cam")
     cam.angle = math.radians(95)
     cam.clip_end = 1000
     o = bpy.data.objects.new("cam", cam)
-    o.location = to_blender((layout["hi"][0] - 9, 1.7, layout["hi"][2] - 9))
+    o.location = to_blender((layout["hi"][0] - 9, layout["lo"][1] + 1.7, layout["hi"][2] - 9))
     o.rotation_euler = (math.pi / 2 + 0.06, 0, 0.95)
     scene.collection.objects.link(o)
     scene.camera = o
@@ -351,13 +362,21 @@ def preview(path):
 
 
 def main():
-    layout = json.load(open(sys.argv[1]))
-    lights = scene_from(layout)
-    if "--preview" in sys.argv:
-        preview(sys.argv[sys.argv.index("--preview") + 1])
-        return
-    bake_volume(layout, lights)
-    bake_reflections(layout)
+    campus = json.load(open(sys.argv[1]))
+    names, picture = sys.argv[2:], None
+    if "--preview" in names:
+        k = names.index("--preview")
+        picture, names = names[k + 1], names[:k]
+    for room in campus["rooms"]:
+        if names and room["name"] not in names:
+            continue
+        layout = {**campus, **room, "lamps": campus["lamps"]}
+        lights = scene_from(layout)
+        if picture:
+            preview(layout, picture)
+            continue
+        bake_volume(layout, lights)
+        bake_reflections(layout)
 
 
 if __name__ == "__main__":

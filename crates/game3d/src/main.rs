@@ -26,7 +26,19 @@ pub struct GameRes(pub Game);
 #[derive(Resource)]
 pub struct ParamsRes(pub Params);
 
+/// Room for loading models: while one waits for its textures the engine starts the next on top of it, so
+/// with every model of the campus asked for at once the usual 2 MB per thread overflow.
+#[cfg(not(target_arch = "wasm32"))]
+fn deep_loading_threads() {
+    let threads = (bevy::tasks::available_parallelism() / 4).clamp(1, 4);
+    bevy::tasks::IoTaskPool::get_or_init(|| {
+        bevy::tasks::TaskPoolBuilder::new().num_threads(threads).stack_size(32 << 20).thread_name("IO Task Pool".into()).build()
+    });
+}
+
 fn main() {
+    #[cfg(not(target_arch = "wasm32"))]
+    deep_loading_threads();
     let params = Params::read(lookup);
     let game = capture::start(&params);
     let mut app = App::new();
