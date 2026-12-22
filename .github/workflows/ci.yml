@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+concurrency:
+  # a new push to a PR makes the checks of the push before it pointless
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest

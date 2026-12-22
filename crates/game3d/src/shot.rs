@@ -22,7 +22,8 @@ impl Plugin for ShotPlugin {
         if let Some(path) = crate::lookup("shot") {
             let film = crate::lookup("film").and_then(|n| n.parse().ok()).unwrap_or(0);
             let pan = crate::lookup("pan").and_then(|n| n.parse().ok()).unwrap_or(0.0);
-            app.insert_resource(ShotFile { path, film, pan }).add_systems(Update, take);
+            let settle = crate::settle(SETTLE);
+            app.insert_resource(ShotFile { path, film, pan, settle }).add_systems(Update, take);
         }
     }
 }
@@ -33,6 +34,7 @@ struct ShotFile {
     /// frames of film to save; 0 takes one picture
     film: u32,
     pan: f32,
+    settle: u32,
 }
 
 /// Game time between two frames of a film.
@@ -44,7 +46,8 @@ pub fn wanted() -> bool {
     crate::lookup("shot").is_some()
 }
 
-/// Frames after the last texture arrived, for shadows and the sky's light to fill in.
+/// Frames after the last texture arrived, for shadows and the sky's light to fill in. `--settle=<frames>`
+/// waits for fewer: CI does, where a frame takes seconds, for a picture that is a shade less smooth.
 const SETTLE: u32 = 30;
 
 fn take(
@@ -64,7 +67,7 @@ fn take(
     }
     *frames += 1;
     let shots = file.film.max(1);
-    if *frames < SETTLE || *frames >= SETTLE + shots {
+    if *frames < file.settle || *frames >= file.settle + shots {
         return;
     }
     let mut path = file.path.clone();
@@ -72,7 +75,7 @@ fn take(
         game.0.frozen = false;
         game.0.player.yaw += file.pan;
         commands.insert_resource(TimeUpdateStrategy::ManualDuration(FILM_STEP));
-        path = format!("{}-{:03}.png", path.trim_end_matches(".png"), *frames - SETTLE);
+        path = format!("{}-{:03}.png", path.trim_end_matches(".png"), *frames - file.settle);
     }
     let saved = saved.clone();
     commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path)).observe(
