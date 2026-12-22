@@ -748,11 +748,7 @@ fn leaderboard(board: &LeaderboardView) -> Vec<Section> {
         ..Button::new(label, Command::ToggleResearch)
     };
     let standings = board.standings.iter().enumerate().map(|(i, s)| {
-        let detail = match (s.ours, board.bests.first()) {
-            (true, Some(b)) => format!("With model {}", b.0),
-            _ => String::new(),
-        };
-        row(format!("{}. {}", i + 1, s.name), detail, format!("{} points", points(s.points)), if s.ours { Tone::Good } else { Tone::Plain })
+        row(format!("{}. {}", i + 1, s.name), String::new(), format!("{} points", points(s.points)), if s.ours { Tone::Good } else { Tone::Plain })
     });
     let mut bests: Vec<Button> = Vec::new();
     if let Some((model, held, hold)) = &board.trial {

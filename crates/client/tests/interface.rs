@@ -238,7 +238,7 @@ fn after_the_ipo_the_research_window_shows_the_leaderboard_and_the_next_quirk() 
     let bests = section(&mut g, "Personal bests").buttons;
     assert_eq!(bests[0].label, "Model 6.0");
     let board = section(&mut g, "Benchmark leaderboard").buttons;
-    let ours: Vec<_> = board.iter().filter(|b| b.detail == "With model 6.0").collect();
+    let ours: Vec<_> = board.iter().filter(|b| b.label.ends_with("Us, with model 6.0")).collect();
     assert_eq!(ours.len(), 1);
     assert_eq!(ours[0].badge, bests[0].badge);
     // the top bar has room for the newest model and the score, not for every model
