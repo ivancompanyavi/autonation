@@ -279,6 +279,10 @@ pub fn car_at(i: usize, now: f32) -> Placed {
 
 /// The kinds of lawn, one cell each.
 pub const GRASS: [&str; 3] = ["models/yard_grass_0.gltf", "models/yard_grass_1.gltf", "models/yard_grass_2.gltf"];
+/// The same with fewer blades, for where they can't be told apart.
+pub const THIN_GRASS: [&str; 3] = ["models/yard_grass_0_far.gltf", "models/yard_grass_1_far.gltf", "models/yard_grass_2_far.gltf"];
+/// Every blade is drawn up to here (metres).
+pub const GRASS_THINS: f32 = 13.0;
 /// Blades of grass show up to here.
 pub const GRASS_REACH: f32 = 42.0;
 
@@ -336,7 +340,7 @@ mod tests {
     #[test]
     fn its_models_exist() {
         let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets");
-        for f in model_files(Detail::Rich).into_iter().chain(GRASS) {
+        for f in model_files(Detail::Rich).into_iter().chain(GRASS).chain(THIN_GRASS) {
             assert!(assets.join(f).exists(), "{f}");
         }
         assert!(model_files(Detail::All).len() < model_files(Detail::Rich).len());

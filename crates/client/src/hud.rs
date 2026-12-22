@@ -330,7 +330,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     h.note = note(g);
     h.log = log(g, h.note.as_ref());
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
-    h.frames = if g.show_frames { crate::frames::readout(&g.frames, &g.screen) } else { None };
+    h.frames = if g.show_frames { crate::frames::readout(&g.frames, &g.screen, &g.load) } else { None };
     match g.panel {
         Some(Panel::Research) => h.research = Some(research(g)),
         Some(Panel::Build) => h.build_menu = Some(build_menu(g)),

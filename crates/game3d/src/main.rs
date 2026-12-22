@@ -3,6 +3,7 @@
 //! here, so a Bevy upgrade only touches this crate.
 
 mod audio;
+mod gauge;
 mod hud;
 mod input;
 mod look;
@@ -12,6 +13,7 @@ mod panels;
 mod room;
 #[cfg(not(target_arch = "wasm32"))]
 mod shot;
+mod still;
 mod theme;
 mod touch;
 mod world;
@@ -45,7 +47,7 @@ fn main() {
     let mut app = App::new();
     let plugins = DefaultPlugins.build();
     #[cfg(not(target_arch = "wasm32"))]
-    let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: shot::wanted(), ..default() });
+    let plugins = plugins.set(bevy::render::RenderPlugin { synchronous_pipeline_compilation: shot::wanted() || gauge::measuring(), ..default() });
     app.add_plugins(plugins.set(WindowPlugin {
             primary_window: Some(Window {
                 title: "Autonation".into(),
@@ -67,12 +69,14 @@ fn main() {
             look::LookPlugin,
             room::RoomPlugin,
             outdoors::OutdoorsPlugin,
+            still::StillPlugin,
             input::InputPlugin,
             world::WorldPlugin,
             motion::MotionPlugin,
             hud::HudPlugin,
             touch::TouchPlugin,
             audio::AudioPlugin,
+            gauge::GaugePlugin,
         ))
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))

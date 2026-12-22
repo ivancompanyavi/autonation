@@ -56,7 +56,7 @@
 		{
 			"bufferView":0,
 			"componentType":5126,
-			"count":12080,
+			"count":6055,
 			"max":[
 				2.1004979610443115,
 				0.2574446201324463,
@@ -72,52 +72,52 @@
 		{
 			"bufferView":1,
 			"componentType":5126,
-			"count":12080,
+			"count":6055,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":2,
 			"componentType":5123,
-			"count":12080,
+			"count":6055,
 			"normalized":true,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":3,
 			"componentType":5123,
-			"count":21750,
+			"count":10905,
 			"type":"SCALAR"
 		}
 	],
 	"bufferViews":[
 		{
 			"buffer":0,
-			"byteLength":144960,
+			"byteLength":72660,
 			"byteOffset":0,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":144960,
-			"byteOffset":144960,
+			"byteLength":72660,
+			"byteOffset":72660,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":96640,
-			"byteOffset":289920,
+			"byteLength":48440,
+			"byteOffset":145320,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":43500,
-			"byteOffset":386560,
+			"byteLength":21810,
+			"byteOffset":193760,
 			"target":34963
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":430060,
+			"byteLength":215572,
 			"uri":"yard_grass_2.bin"
 		}
 	]

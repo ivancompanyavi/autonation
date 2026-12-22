@@ -190,6 +190,8 @@ def text(body, c, size, m):
     cu.body = body
     cu.size = size
     cu.extrude = 0.02
+    # small letters are read, not studied: fewer corners on their curves
+    cu.resolution_u = 3 if size < 0.6 else 6
     cu.align_x = "CENTER"
     cu.align_y = "CENTER"
     o = bpy.data.objects.new("txt", cu)

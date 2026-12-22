@@ -12,6 +12,7 @@ use bevy::prelude::*;
 use bevy::render::view::ColorGrading;
 
 use crate::look::{EXPOSURE_INDOORS, EXPOSURE_OUTDOORS, WEB};
+use crate::still::Still;
 use crate::world::{DrawSet, ModelSet, Models};
 use crate::{GameRes, MainCamera};
 
@@ -29,7 +30,7 @@ impl Plugin for RoomPlugin {
 }
 
 /// A part of a building, and when it is on show.
-#[derive(Component)]
+#[derive(Component, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Part {
     /// left out of the view from above
     pub roof: bool,
@@ -51,17 +52,24 @@ struct LampLight(usize);
 /// it): the nearest ones.
 const LIT_LAMPS: usize = if WEB { 28 } else { 44 };
 const SHADOW_LAMPS: usize = if WEB { 0 } else { 6 };
+/// A lamp further from the eye than this (metres) casts none: out in the yard that is all of them.
+const SHADOW_REACH: f32 = 40.0;
+/// Pieces of the campus this near each other (metres) are drawn as one: about the size of a room.
+const TOGETHER: f32 = 64.0;
 /// The baked files are in thousands of cd/m2.
 const BAKED: f32 = 1000.0;
 
 fn spawn_rooms(mut commands: Commands, models: Res<Models>) {
     for p in &room::campus().pieces {
         let Placed { file, pos, yaw } = p.model;
-        commands.spawn((
+        let mut e = commands.spawn((
             WorldAssetRoot(models.get(file)),
             Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
             Part { roof: p.roof, level: level_at(pos.y), when: p.when, shutter: p.shutter },
         ));
+        if !p.shutter {
+            e.insert(Still { within: TOGETHER, forever: true, flat: false, indoors: p.indoors });
+        }
     }
 }
 
@@ -180,6 +188,9 @@ fn reach_the_whole_view(
         let ClusterableObjects::Cpu(parts) = &mut view.clusterable_objects else { continue };
         for part in parts {
             let n = part.counts;
+            if n.reflection_probes as usize == reflections.len() && n.irradiance_volumes as usize == airs.len() {
+                continue;
+            }
             // the list is kept in this order: point lights, spot lights, area lights, reflections, airs, decals
             let (points, spots, areas) = (n.point_lights as usize, n.spot_lights as usize, n.rect_lights as usize);
             let probes = (n.reflection_probes + n.irradiance_volumes) as usize;
@@ -282,14 +293,15 @@ fn adapt_the_eye(game: Res<GameRes>, time: Res<Time>, mut lens: Single<&mut Colo
 }
 
 fn light_the_nearest_lamps(game: Res<GameRes>, mut lamps: Query<(&LampLight, &mut SpotLight, &mut Visibility)>) {
-    let near = room::nearest_lamps(looked_from(&game), LIT_LAMPS);
+    let eye = looked_from(&game);
+    let near = room::nearest_lamps(eye, LIT_LAMPS);
     for (lamp, mut light, mut seen) in &mut lamps {
         let place = near.iter().position(|&i| i == lamp.0);
         let want = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
         if *seen != want {
             *seen = want;
         }
-        let shadows = place.is_some_and(|p| p < SHADOW_LAMPS);
+        let shadows = place.is_some_and(|p| p < SHADOW_LAMPS && room::campus().lamps[lamp.0].pos.distance(eye) < SHADOW_REACH);
         if light.shadow_maps_enabled != shadows {
             light.shadow_maps_enabled = shadows;
         }

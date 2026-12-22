@@ -91,6 +91,8 @@ jobs:
           sudo apt-get install -y libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libasound2-dev libudev-dev xvfb mesa-vulkan-drivers
       - name: Build the game
         run: cargo build -p autonation-3d
+      - name: Test the adapter
+        run: cargo test -p autonation-3d
       - name: Take screenshots
         run: BIN=target/debug/autonation-3d SIZE=1280x720 ARGS=--settle=12 crates/game3d/tools/shots.sh native-captures ${{ matrix.views }}
       - uses: actions/upload-artifact@v4

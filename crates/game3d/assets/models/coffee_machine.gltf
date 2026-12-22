@@ -1217,7 +1217,7 @@
 		{
 			"bufferView":64,
 			"componentType":5126,
-			"count":8853,
+			"count":3157,
 			"max":[
 				1.84755277633667,
 				3.299999952316284,
@@ -1233,38 +1233,38 @@
 		{
 			"bufferView":65,
 			"componentType":5126,
-			"count":8853,
+			"count":3157,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":66,
 			"componentType":5126,
-			"count":8853,
+			"count":3157,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":67,
 			"componentType":5126,
-			"count":8853,
+			"count":3157,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":68,
 			"componentType":5126,
-			"count":8853,
+			"count":3157,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":69,
 			"componentType":5123,
-			"count":8853,
+			"count":3157,
 			"normalized":true,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":70,
 			"componentType":5123,
-			"count":20496,
+			"count":7212,
 			"type":"SCALAR"
 		},
 		{
@@ -1695,74 +1695,74 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":106236,
+			"byteLength":37884,
 			"byteOffset":516176,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":106236,
-			"byteOffset":622412,
+			"byteLength":37884,
+			"byteOffset":554060,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":70824,
-			"byteOffset":728648,
+			"byteLength":25256,
+			"byteOffset":591944,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":70824,
-			"byteOffset":799472,
+			"byteLength":25256,
+			"byteOffset":617200,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":141648,
-			"byteOffset":870296,
+			"byteLength":50512,
+			"byteOffset":642456,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":70824,
-			"byteOffset":1011944,
+			"byteLength":25256,
+			"byteOffset":692968,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":40992,
-			"byteOffset":1082768,
+			"byteLength":14424,
+			"byteOffset":718224,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":3168,
-			"byteOffset":1123760,
+			"byteOffset":732648,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":3168,
-			"byteOffset":1126928,
+			"byteOffset":735816,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":2112,
-			"byteOffset":1130096,
+			"byteOffset":738984,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":4224,
-			"byteOffset":1132208,
+			"byteOffset":741096,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":648,
-			"byteOffset":1136432,
+			"byteOffset":745320,
 			"target":34963
 		}
 	],
@@ -1774,7 +1774,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":1137080,
+			"byteLength":745968,
 			"uri":"coffee_machine.bin"
 		}
 	]

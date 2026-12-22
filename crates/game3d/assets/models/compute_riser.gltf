@@ -1287,7 +1287,7 @@
 		{
 			"bufferView":74,
 			"componentType":5126,
-			"count":5872,
+			"count":2248,
 			"max":[
 				0.9000000357627869,
 				2.06646990776062,
@@ -1303,38 +1303,38 @@
 		{
 			"bufferView":75,
 			"componentType":5126,
-			"count":5872,
+			"count":2248,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":76,
 			"componentType":5126,
-			"count":5872,
+			"count":2248,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":77,
 			"componentType":5126,
-			"count":5872,
+			"count":2248,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":78,
 			"componentType":5126,
-			"count":5872,
+			"count":2248,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":79,
 			"componentType":5123,
-			"count":5872,
+			"count":2248,
 			"normalized":true,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":80,
 			"componentType":5123,
-			"count":15504,
+			"count":5136,
 			"type":"SCALAR"
 		}
 	],
@@ -1785,44 +1785,44 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":70464,
+			"byteLength":26976,
 			"byteOffset":737872,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":70464,
-			"byteOffset":808336,
+			"byteLength":26976,
+			"byteOffset":764848,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":46976,
-			"byteOffset":878800,
+			"byteLength":17984,
+			"byteOffset":791824,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":46976,
-			"byteOffset":925776,
+			"byteLength":17984,
+			"byteOffset":809808,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":93952,
-			"byteOffset":972752,
+			"byteLength":35968,
+			"byteOffset":827792,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":46976,
-			"byteOffset":1066704,
+			"byteLength":17984,
+			"byteOffset":863760,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":31008,
-			"byteOffset":1113680,
+			"byteLength":10272,
+			"byteOffset":881744,
 			"target":34963
 		}
 	],
@@ -1834,7 +1834,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":1144688,
+			"byteLength":892016,
 			"uri":"compute_riser.bin"
 		}
 	]
