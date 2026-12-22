@@ -19,7 +19,7 @@ use crate::config::{
     stall_alert_ticks, stall_tip, tiers_of, upgrade_def,
 };
 use crate::entities::{
-    compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, input_capacity, item_words, words_inside,
+    accepts_kind, compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, input_capacity, item_words, words_inside,
     input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
     slot_capacity, slot_per_cycle, slot_takes, slots_of,
 };
@@ -28,6 +28,7 @@ use crate::humans::{approver_catch_chance, human_name, ladder_position};
 use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
 use crate::stages::generation::is_burner;
+use crate::stages::machines::model_ready;
 use crate::stages::routing::out_port;
 use crate::tutorial::{is_unlocked, required_milestone, unlocked_types};
 use crate::types::{
@@ -688,6 +689,9 @@ fn kind_names(k: ItemKind) -> &'static str {
         ItemKind::App => "apps",
         ItemKind::EvalReport => "eval reports",
         ItemKind::Platform => "platforms",
+        ItemKind::AgentSuite => "agent suites",
+        ItemKind::Company => "companies",
+        ItemKind::Docs => "docs",
         ItemKind::Story => "user stories",
         ItemKind::Coffee => "coffee",
         ItemKind::Junior => "developers",
@@ -812,6 +816,9 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             text: format!("Compute: {} tok/s{}", rate(tok), port(PortKind::Compute)),
         });
     }
+    if let Some(model) = def.requires_model {
+        needs.push(IoLine::new(IoWhat::Training, format!("Model {model}, trained")));
+    }
     if def.labels_training.is_some() {
         needs.push(IoLine::new(
             IoWhat::Training,
@@ -916,6 +923,15 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
                 rate(s)
             ),
         ));
+    }
+    if let Some(kind) = def.sells {
+        makes.push(IoLine {
+            what: IoWhat::Ship,
+            kind: Some(kind),
+            amount: rates.as_ref().and_then(|r| r.out.get(kind.key()).copied()),
+            port: None,
+            text: format!("{}: sold on the spot, no belt needed", item_words(kind)),
+        });
     }
     if def.sink == Some(Sink::Ship) {
         makes.push(IoLine::new(
@@ -1103,6 +1119,17 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
     })
 }
 
+/// Docs wait on a belt that delivers to this machine, which has no use for them.
+fn docs_at_the_door(w: &mut World, id: u32) -> bool {
+    let layout = w.layout();
+    let ty = w.state.machine(id).unwrap().ty;
+    !accepts_kind(ty, ItemKind::Docs)
+        && layout.ports(id).iter().filter(|p| p.kind == PortKind::In && w.in_bounds(p.ox, p.oy)).any(|p| {
+            let belt = layout.building[w.cell(p.ox, p.oy)];
+            w.state.belt(belt).is_some_and(|b| b.dir == opposite(p.side) && b.item.as_ref().is_some_and(|i| i.kind == ItemKind::Docs))
+        })
+}
+
 fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
     let m = machine_of(w, id).unwrap().clone();
     let def = building(m.ty);
@@ -1163,8 +1190,15 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
             if def.labels_training.is_some() && w.state.training.is_none() {
                 return "Waiting for a training run: there is nothing to label for.".into();
             }
+            if !model_ready(w, m.ty) {
+                let model = def.requires_model.unwrap();
+                return format!("Waiting for model {model}: start its training run in the Research window.");
+            }
             if def.input.is_none() {
                 return "Waiting for input.".into();
+            }
+            if docs_at_the_door(w, id) {
+                return "Waiting for input: docs are stuck at its input port, and it doesn't take them.".into();
             }
             let short: Vec<&str> = slots_of(m.ty)
                 .into_iter()

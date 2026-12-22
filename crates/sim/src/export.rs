@@ -68,6 +68,7 @@ pub fn config_export() -> Value {
     out.insert("TUTORIAL".into(), v(TUTORIAL));
     out.insert("TUTORIAL_SKIPPED".into(), v(TUTORIAL_SKIPPED));
     out.insert("FAKE_GREEN_NARRATION".into(), v(FAKE_GREEN_NARRATION));
+    out.insert("VERBOSE_NARRATION".into(), v(VERBOSE_NARRATION));
     out.insert("STALL_TIPS".into(), v(tips));
     out.insert("FAKE_GREEN_TIP".into(), v(FAKE_GREEN_TIP));
     out.insert("PIECES".into(), v(pieces));

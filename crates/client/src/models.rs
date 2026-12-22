@@ -185,6 +185,9 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::AppStudio => model("models/app_studio.gltf", 7.38, [-2.0, 0.9, -5.72]),
         M::EvalBench => model("models/eval_bench.gltf", 5.70, [-1.3, 0.9, -3.72]),
         M::PlatformTeam => model("models/platform_team.gltf", 9.43, [-2.0, 0.9, -5.72]),
+        M::FineTuningRig => model("models/fine_tuning_rig.gltf", 8.43, [-2.0, 0.9, -5.72]),
+        M::Boardroom => model("models/boardroom.gltf", 8.72, [-2.0, 0.9, -5.72]),
+        M::Summarizer => model("models/summarizer.gltf", 5.75, [-1.3, 0.9, -3.72]),
     })
 }
 
@@ -420,11 +423,20 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.3, 0.0], [3.4, 2.2, 3.4]).mood());
             sign(&mut o, s, 2.0, Ink::Purple);
         }
-        M::IntegrationDesk | M::AppStudio | M::EvalBench | M::PlatformTeam => {
+        M::IntegrationDesk
+        | M::AppStudio
+        | M::EvalBench
+        | M::PlatformTeam
+        | M::FineTuningRig
+        | M::Boardroom
+        | M::Summarizer => {
             let (height, ink) = match t {
                 M::IntegrationDesk => (2.4, Ink::Yellow),
                 M::AppStudio => (3.0, Ink::Blue),
                 M::EvalBench => (2.0, Ink::Paper),
+                M::FineTuningRig => (3.4, Ink::Purple),
+                M::Boardroom => (3.2, Ink::Brown),
+                M::Summarizer => (2.4, Ink::Blue),
                 _ => (3.6, Ink::Dark),
             };
             base(&mut o, s, Ink::Grey);
@@ -500,6 +512,9 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
         K::App => ("models/item_app.gltf", 0.89),
         K::EvalReport => ("models/item_eval_report.gltf", 0.14),
         K::Platform => ("models/item_platform.gltf", 0.92),
+        K::AgentSuite => ("models/item_agent_suite.gltf", 0.83),
+        K::Company => ("models/item_company.gltf", 1.30),
+        K::Docs => ("models/item_docs.gltf", 0.70),
         K::Story => ("models/item_story.gltf", 0.08),
         K::Coffee => ("models/item_coffee.gltf", 0.63),
         K::Junior => ("models/person_junior.gltf", crate::people::HEIGHT),
@@ -511,7 +526,7 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
 }
 
 /// Every kind of item model (kind, drawn as defective).
-pub const ITEM_MODELS: [(ItemKind, bool); 16] = [
+pub const ITEM_MODELS: [(ItemKind, bool); 19] = [
     (ItemKind::Coal, false),
     (ItemKind::Data, false),
     (ItemKind::Code, false),
@@ -522,6 +537,9 @@ pub const ITEM_MODELS: [(ItemKind, bool); 16] = [
     (ItemKind::App, false),
     (ItemKind::EvalReport, false),
     (ItemKind::Platform, false),
+    (ItemKind::AgentSuite, false),
+    (ItemKind::Company, false),
+    (ItemKind::Docs, false),
     (ItemKind::Story, false),
     (ItemKind::Coffee, false),
     (ItemKind::Junior, false),

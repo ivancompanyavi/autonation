@@ -29,8 +29,10 @@ SIZE = 256
 BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "senior_desk", "label_desk", "coder",
              "reviewer", "coal_mine", "data_mine", "ship_it", "trash", "university", "product_owner", "bug_bash",
              "hackathon", "coffee_machine", "splitter", "merger", "filter_splitter",
-             "ai_lab", "integration_desk", "app_studio", "eval_bench", "platform_team"]
-ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "story", "coffee", "bug"]
+             "ai_lab", "integration_desk", "app_studio", "eval_bench", "platform_team",
+             "summarizer", "fine_tuning_rig", "boardroom"]
+ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "agent_suite", "company", "docs",
+         "story", "coffee", "bug"]
 
 # icon name -> its models, each turned by some quarter turns
 SCENES = {name: [(name, 0)] for name in BUILDINGS}
@@ -51,6 +53,7 @@ PEOPLE |= {"bug_bash": [("intermediate", "type_stool", (0.8, 0.36, -0.05), 0), (
            "app_studio": [("barista", "type_stool", (3.0, 0.36, -1.45), 0), ("junior", "type_stool", (-3.0, 0.36, -1.45), 0)],
            "platform_team": [("manager", "type_stool", (2.9, 4.13, -1.45), 0), ("senior", "type_stool", (0.0, 4.13, -1.45), 0),
                              ("graduate", "type_stool", (-2.9, 4.13, -1.45), 0)],
+           "boardroom": [("manager", "type_stool", (3.4, 0.36, 0.85), 0), ("founder", "type_stool", (-1.4, 0.36, 0.85), 0)],
            "coffee_machine": [("barista", "stand_mug", (1.0, 0.36, 1.75), 0)]}
 SCENES["belt"] = [("belt_0", 0)]
 SCENES |= {f"line_{kind}": [(f"line_{kind}_0_hub", 0), (f"line_{kind}_0_run", 0), (f"line_{kind}_0_run", 2)]

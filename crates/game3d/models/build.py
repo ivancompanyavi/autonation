@@ -1336,6 +1336,241 @@ def platform_team():
     hazard_edge(12, -5.75)
 
 
+def binder(x, y, z, m, rot=0.0):
+    """A thick ring binder lying down: 0.7 x 0.55 m."""
+    box((x, y, z), (0.7, 0.55, 0.13), "paper", bevel=0, rot=(0, 0, rot))
+    for d in (-0.075, 0.075):
+        box((x, y, z + d), (0.74, 0.6, 0.02), m, bevel=0, rot=(0, 0, rot))
+
+
+def summarizer():
+    """Summarizer: a press that squeezes a tower of binders into one line, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "concrete", bevel=0)
+    # the press: four columns, a head on top, and a ram that comes down on the binders
+    for x in (-1.9, 1.9):
+        for y in (-1.9, 0.9):
+            cyl((x, y, 2.4), 0.16, 4.1, "steel", seg=20, bevel=0)
+            cyl((x, y, 0.5), 0.32, 0.3, "dark", seg=20, bevel=0.02)
+    box((0, -0.5, 4.65), (4.7, 3.7, 0.9), "teal", bevel=0.1)
+    box((0, -0.5, 0.75), (4.5, 3.5, 0.75), "teal", bevel=0.08)
+    box((0, -0.5, 1.16), (3.0, 2.4, 0.08), "steel", bevel=0.02)
+    text("TL;DR", (0, -2.37, 4.65), 0.72, "glow_white")
+    box((0, -2.27, 0.75), (4.5, 0.02, 0.16), "hazard", bevel=0)
+    cyl((0, -0.5, 5.4), 0.55, 0.7, "dark", seg=28, bevel=0.03)
+    pipe([(0.5, -0.5, 5.5), (2.0, -0.5, 5.5), (2.0, 2.4, 5.5), (2.0, 2.4, 3.4)], 0.11, "steel", flanges=False)
+    with part("move_ram", (0, -0.5, 3.6)):
+        cyl((0, -0.5, 4.0), 0.32, 2.1, "steel", seg=28, bevel=0)
+        box((0, -0.5, 3.0), (3.0, 2.3, 0.3), "yellow", bevel=0.05)
+        box((0, -0.5, 2.83), (2.8, 2.1, 0.06), "dark", bevel=0.01)
+    colours = ("jacket_blue", "tape_red", "case_green", "line_yellow", "case_purple")
+    for k in range(5):
+        binder(-0.7 + 0.05 * (k % 2), -0.5, 1.29 + k * 0.17, colours[k], 0.12 * (k % 3 - 1))
+        if k < 4:
+            binder(0.55, -0.45, 1.29 + k * 0.17, colours[(k + 2) % 5], -0.1 * (k % 3 - 1))
+    # the backlog, on pallets, higher than it should be
+    for (x, y, n) in ((-2.6, 2.7, 13), (-1.5, 2.8, 9), (-0.4, 2.7, 15)):
+        box((x, y, 0.43), (0.95, 0.85, 0.14), "wood", bevel=0.01)
+        for k in range(n):
+            binder(x + 0.04 * math.sin(k * 2.1), y + 0.04 * math.cos(k * 1.7), 0.6 + k * 0.17, colours[(k * 3 + n) % 5], 0.1 * math.sin(k * 1.3))
+    # what is left of it: one drive, under a lamp
+    box((2.4, 2.4, 1.85), (2.0, 1.7, 3.0), "white", bevel=0.08)
+    box((2.4, 1.53, 2.45), (1.5, 0.04, 1.0), "black", bevel=0.01)
+    with part("move_line", (2.4, 1.5, 2.45)):
+        box((2.3, 1.5, 2.45), (0.9, 0.01, 0.07), "glow_cyan", bevel=0)
+    for k in range(3):
+        with part(f"move_led_{k}", (1.9 + k * 0.5, 1.5, 1.65)):
+            box((1.9 + k * 0.5, 1.5, 1.65), (0.16, 0.03, 0.08), ("glow_green", "glow_amber", "glow_cyan")[k], bevel=0)
+    box((2.4, 1.35, 0.85), (1.2, 0.7, 0.06), "steel", bevel=0.01)
+    with part("move_drive", (2.4, 1.3, 1.0)):
+        box((2.4, 1.3, 1.0), (0.6, 0.4, 0.2), "dark", bevel=0.03)
+        box((2.4, 1.09, 1.0), (0.5, 0.02, 0.08), "glow_cyan", bevel=0)
+    for x in (-1.3, 1.3):
+        bollard((x, -3.72))
+    hazard_edge(8, -3.75)
+
+
+def fine_tuning_rig():
+    """Fine-tuning rig: a gym for a model. It lifts its own weights, round after round, 3x3 cells (12 m)."""
+    pad(12)
+    box((0, 0, 0.33), (11.3, 11.3, 0.06), "rubber", bevel=0)
+    top = 7.0
+    # the frame, like the machine at the gym that nobody knows how to use
+    for x in (-5.0, -1.9, 1.9, 5.0):
+        for y in (-0.6, 2.6):
+            box((x, y, 0.33 + top / 2), (0.34, 0.34, top), "yellow", bevel=0.03)
+            box((x, y, 0.45), (0.8, 0.8, 0.22), "dark", bevel=0.03)
+    for y in (-0.6, 2.6):
+        box((0, y, top + 0.3), (10.5, 0.4, 0.5), "yellow", bevel=0.04)
+    for x in (-5.0, -1.9, 1.9, 5.0):
+        box((x, 1.0, top + 0.3), (0.3, 3.0, 0.36), "dark", bevel=0.02)
+    roof_sign("FINE-TUNING", -0.95, 7.95, 7.4, "case_purple", 0.8)
+    # the model in the middle: a bright core in a cage of rings
+    cyl((0, 1.0, 0.85), 1.5, 1.0, "dark", seg=48, bevel=0.05)
+    cyl((0, 1.0, 1.38), 1.3, 0.06, "glow_purple", seg=48, bevel=0)
+    with part("move_core", (0, 1.0, 3.6)):
+        sphere((0, 1.0, 3.6), 0.85, "glow_purple", seg=28)
+    sphere((0, 1.0, 3.6), 0.74, "black", seg=20)
+    for k, (r, axis) in enumerate(((1.35, "X"), (1.55, "Y"))):
+        with part(f"move_ring_{k}", (0, 1.0, 3.6)):
+            torus((0, 1.0, 3.6), r, 0.07, "steel", axis=axis, seg=44)
+            for a in range(4):
+                v = r * math.cos(a * math.pi / 2 + 0.4), r * math.sin(a * math.pi / 2 + 0.4)
+                at = (0, 1.0 + v[0], 3.6 + v[1]) if axis == "X" else (v[0], 1.0, 3.6 + v[1])
+                box(at, (0.26, 0.26, 0.26), "white", bevel=0.04)
+    for (z, r2) in ((1.75, 0.45), (5.75, 1.0)):
+        cyl((0, 1.0, z), 1.0 if z < 3 else 0.45, 0.7, "steel", seg=32, r2=r2, bevel=0)
+    cyl((0, 1.0, 6.6), 0.3, 1.2, "dark", seg=20, bevel=0)
+    # the weights: two stacks on rods, taking turns; the plates count in billions
+    for side, tag in ((-1, 0), (1, 1)):
+        x = side * 3.45
+        for d in (-0.75, 0.75):
+            cyl((x + d, 1.0, 3.8), 0.06, 6.6, "steel", seg=14, bevel=0)
+        box((x, 1.0, 0.55), (2.5, 1.8, 0.4), "dark", bevel=0.04)
+        for k in range(3):
+            box((x, 1.0, 0.95 + k * 0.36), (2.2, 1.4, 0.32), "dark", bevel=0.05)
+            text(("400B", "200B", "100B")[k], (x, 0.27, 0.95 + k * 0.36), 0.24, "white")
+        with part(f"move_weights_{tag}", (x, 1.0, 2.4)):
+            for k in range(4):
+                box((x, 1.0, 2.03 + k * 0.36), (2.2, 1.4, 0.32), ("tape_red", "jacket_blue", "line_yellow", "case_green")[k], bevel=0.05)
+                text(("70B", "30B", "7B", "1B")[k], (x, 0.27, 2.03 + k * 0.36), 0.24, "white")
+            box((x, 1.0, 3.5), (1.9, 0.5, 0.2), "steel", bevel=0.03)
+            cyl((x, 1.0, 5.2), 0.03, 3.3, "black", seg=8, bevel=0)
+        cyl((x, 1.0, top + 0.1), 0.42, 0.16, "steel", axis="Y", seg=28, bevel=0.02)
+        cable((x - side * 0.35, 1.0, top + 0.35), (side * 0.3, 1.0, 6.9), sag=0.05, n=4, r=0.03)
+    # the desk where it is tuned: sliders nobody dares to touch, and the loss going down
+    with on_floor(0.36):
+        box((0, -2.9, 0.55), (6.0, 1.5, 1.1), "white", bevel=0.06)
+        box((0, -2.95, 1.16), (5.7, 1.2, 0.12), "dark", bevel=0.02, rot=(0.14, 0, 0))
+        for g in range(4):
+            for k in range(3):
+                x = -2.5 + (k * 4 + g) * 0.455
+                box((x, -2.95, 1.235), (0.05, 0.95, 0.01), "black", bevel=0, rot=(0.14, 0, 0))
+            with part(f"move_slider_{g}", (0, -2.95, 1.27)):
+                for k in range(3):
+                    x = -2.5 + (k * 4 + g) * 0.455
+                    y = -3.2 + 0.16 * ((k * 2 + g) % 3)
+                    box((x, y, 1.29 + (y + 2.95) * 0.14), (0.2, 0.12, 0.1), ("glow_cyan", "glow_purple", "glow_amber")[k], bevel=0.01)
+        for x in (-2.0, 2.0):
+            box((x, -1.95, 1.3), (0.12, 0.12, 2.0), "steel", bevel=0)
+        box((0, -2.05, 2.15), (5.2, 0.18, 1.3), "black", bevel=0.04)
+        with part("move_glass", (0, -2.15, 2.15)):
+            box((0, -2.15, 2.15), (5.0, 0.01, 1.12), "screen_purple", bevel=0)
+        heights = (0.95, 0.66, 0.5, 0.4, 0.3, 0.24, 0.2, 0.16)
+        for g in range(4):
+            with part(f"move_loss_{g}", (0, -2.16, 2.15)):
+                for k in (2 * g, 2 * g + 1):
+                    h = heights[k]
+                    box((-2.1 + k * 0.6, -2.165, 1.63 + h / 2), (0.42, 0.01, h), "glow_purple" if k < 6 else "glow_green", bevel=0)
+        # chalk, water, and a towel it will never need
+        cyl((-4.2, -3.6, 0.2), 0.35, 0.4, "steel", seg=24, bevel=0.02)
+        cyl((-4.2, -3.6, 0.41), 0.3, 0.03, "paper", seg=24, bevel=0)
+        for x in (3.9, 4.2, 4.5):
+            cyl((x, -3.6, 0.2), 0.09, 0.4, "jacket_blue", seg=14, bevel=0.02)
+            cyl((x, -3.6, 0.43), 0.05, 0.07, "white", seg=12, bevel=0)
+    # a rack of compute at the back, which it eats
+    for k in range(5):
+        x = -4.0 + k * 2.0
+        box((x, 4.7, 1.9), (1.7, 1.2, 3.1), "dark", bevel=0.05)
+        for r in range(5):
+            box((x, 4.09, 0.8 + r * 0.55), (1.45, 0.02, 0.36), "black", bevel=0)
+        cable((x, 4.6, 3.4), (x * 0.25, 1.3, 6.6), sag=0.5, n=8, r=0.05, m="case_purple")
+    for g in range(3):
+        with part(f"move_led_{g}", (0, 4.07, 1.9)):
+            for k in range(5):
+                for r in range(5):
+                    if (k * 2 + r) % 3 == g:
+                        box((-4.4 + k * 2.0, 4.07, 0.8 + r * 0.55), (0.4, 0.02, 0.07), "glow_purple" if r % 2 else "glow_cyan", bevel=0)
+    for x in (-2.0, 2.0):
+        bollard((x, -5.72))
+    hazard_edge(12, -5.75)
+
+
+def boardroom():
+    """Boardroom: where a factory gets called a company. One of the seats is taken by the product, 3x3 cells (12 m)."""
+    pad(12)
+    box((0, 0, 0.33), (11.4, 11.4, 0.06), "carpet", bevel=0)
+    H = 6.4
+    # stone behind, glass in front, columns that say it has always been here
+    box((0, 5.3, H / 2 + 0.1), (11.2, 0.4, H - 0.3), "wood", bevel=0.03)
+    for x in (-5.45, 5.45):
+        box((x, 3.0, H / 2 + 0.1), (0.3, 4.8, H - 0.3), "wood", bevel=0.03)
+        box((x, -2.3, H / 2 + 0.1), (0.06, 5.6, H - 0.4), "glass", bevel=0)
+        for y in (-5.2, -2.3, 0.6):
+            box((x, y, H / 2 + 0.1), (0.2, 0.2, H - 0.3), "steel", bevel=0.02)
+    for x in (-5.0, -1.8, 1.8, 5.0):
+        cyl((x, -5.2, H / 2 + 0.1), 0.34, H - 0.5, "white", seg=28, bevel=0)
+        for z in (0.5, H - 0.25):
+            box((x, -5.2, z), (0.95, 0.95, 0.28), "white", bevel=0.03)
+    for x in (-3.4, 3.4):
+        box((x, -5.2, H / 2 + 0.1), (2.5, 0.05, H - 0.6), "glass", bevel=0)
+    # the roof has a skylight, so that everybody can look down on it
+    for x in (-4.7, 4.7):
+        box((x, 0, H + 0.15), (2.2, 11.6, 0.5), "white", bevel=0.06)
+    for (y, d) in ((-4.6, 2.4), (4.6, 2.4)):
+        box((0, y, H + 0.15), (7.3, d, 0.5), "white", bevel=0.06)
+    box((0, 0, H + 0.2), (7.3, 6.9, 0.06), "glass", bevel=0)
+    for x in (-1.8, 1.8):
+        box((x, 0, H + 0.2), (0.14, 6.9, 0.24), "line_yellow", bevel=0)
+    box((0, -5.5, H + 0.52), (11.6, 0.6, 0.3), "line_yellow", bevel=0.04)
+    # the name over the door, in gold, on a pediment
+    for (w, z) in ((9.6, 0.0), (7.2, 0.5), (4.6, 0.95)):
+        box((0, -5.45, H + 1.1 + z), (w, 0.4, 0.55), "dark", bevel=0.03)
+    text("THE BOARD", (0, -5.68, H + 1.12), 0.74, "glow_amber")
+    text("$", (0, -5.68, H + 1.85), 0.8, "glow_amber")
+    # the table, and those who decide: a person, the product, a person
+    with on_floor(0.36):
+        box((-1.0, 0.0, 0.7), (7.4, 1.7, 0.1), "wood", bevel=0.03)
+        for x in (-3.6, 1.6):
+            box((x, 0.0, 0.33), (0.5, 1.1, 0.66), "dark", bevel=0.03)
+        for (x, who) in ((-3.4, "_a"), (1.4, "_b")):
+            stool(x, 0.85)
+            box((x, 0.37, 0.765), (0.44, 0.15, 0.02), "dark", bevel=0.004)
+            box((x, 0.0, 0.78), (0.24, 0.18, 0.06), "dark", bevel=0)
+            monitor(x, 0.0, 1.0, "cyan", who, w=0.5, h=0.3)
+        robot(-1.0, 0.85)
+        box((-1.0, 1.4, 0.95), (0.9, 0.14, 1.5), "leather", bevel=0.05)
+        box((-1.0, 1.1, 0.4), (0.8, 0.5, 0.12), "leather", bevel=0.04)
+        box((-1.0, -0.82, 0.84), (0.8, 0.05, 0.18), "line_yellow", bevel=0.01)
+        text("CHAIR", (-1.0, -0.85, 0.84), 0.15, "black")
+        for x in (-2.3, 0.3):
+            cyl((x, -0.4, 0.86), 0.05, 0.2, "glass", seg=12, bevel=0)
+        # the chart behind them only goes one way
+        box((-1.0, 5.02, 3.3), (7.0, 0.14, 3.4), "black", bevel=0.05)
+        with part("move_glass", (-1.0, 4.94, 3.3)):
+            box((-1.0, 4.94, 3.3), (6.7, 0.01, 3.1), "screen_green", bevel=0)
+        for g in range(4):
+            with part(f"move_bars_{g}", (-1.0, 4.92, 3.3)):
+                for k in (2 * g, 2 * g + 1):
+                    h = 0.3 + 0.045 * k * k
+                    box((-3.75 + k * 0.78, 4.92, 1.95 + h / 2), (0.5, 0.01, h), "glow_green", bevel=0)
+        # the company: it goes up floor by floor as the board agrees
+        cyl((3.7, -1.9, 0.35), 1.15, 0.7, "white", seg=40, bevel=0.04)
+        cyl((3.7, -1.9, 0.72), 1.0, 0.04, "glow_amber", seg=40, bevel=0)
+        for k in range(5):
+            w = 1.15 - 0.15 * k
+            with part(f"move_floor_{k}", (3.7, -1.9, 0.75 + k * 0.62)):
+                box((3.7, -1.9, 1.05 + k * 0.62), (w, w, 0.58), "teal" if k % 2 else "white", bevel=0.02)
+                for r in range(2):
+                    box((3.7, -1.9, 0.95 + k * 0.62 + r * 0.22), (w + 0.02, w + 0.02, 0.09), "glow_lamp" if (k + r) % 2 else "window", bevel=0)
+        # the bell that gets rung on the day
+        for x in (-4.6, -3.4):
+            box((x, -2.6, 0.9), (0.12, 0.12, 1.8), "wood", bevel=0.01)
+        box((-4.0, -2.6, 1.85), (1.5, 0.16, 0.14), "wood", bevel=0.01)
+        with part("move_bell", (-4.0, -2.6, 1.78)):
+            cyl((-4.0, -2.6, 1.45), 0.42, 0.55, "line_yellow", seg=28, r2=0.2, bevel=0)
+            cyl((-4.0, -2.6, 1.16), 0.45, 0.06, "line_yellow", seg=28, bevel=0.01)
+            sphere((-4.0, -2.6, 1.1), 0.09, "dark", seg=12)
+    for x in (-3.0, 3.0):
+        cyl((x, -1.0, H - 0.2), 0.5, 0.14, "dark", seg=22)
+        cyl((x, -1.0, H - 0.28), 0.42, 0.02, "glow_white", seg=22, bevel=0)
+    # a red carpet out of the front
+    box((0, -4.7, 0.375), (2.4, 2.0, 0.02), "tape_red", bevel=0)
+    for x in (-2.0, 2.0):
+        bollard((x, -5.72))
+    hazard_edge(12, -5.75)
+
+
 # ---------------------------------------------------------------- items on belts (origin at the bottom)
 
 
@@ -1466,6 +1701,44 @@ def item_platform():
     sphere((0, 0.06, 0.87), 0.05, "glow_amber", seg=10)
 
 
+def item_agent_suite():
+    """An agent suite: three agents in one case, who have already met."""
+    box((0, 0, 0.13), (0.96, 0.56, 0.24), "case_purple", bevel=0.04)
+    box((0, 0, 0.255), (0.88, 0.48, 0.02), "black", bevel=0)
+    box((0, -0.285, 0.16), (0.24, 0.02, 0.06), "steel", bevel=0.005)
+    for (x, z, glow) in ((-0.29, 0.0, "glow_cyan"), (0.0, 0.1, "glow_purple"), (0.29, 0.0, "glow_green")):
+        cyl((x, 0, 0.32 + z / 2), 0.05, 0.12 + z, "steel", seg=12, bevel=0)
+        box((x, 0, 0.5 + z), (0.25, 0.22, 0.23), "white", bevel=0.05)
+        box((x, -0.112, 0.51 + z), (0.19, 0.01, 0.1), "black", bevel=0)
+        for e in (-0.045, 0.045):
+            box((x + e, -0.119, 0.515 + z), (0.04, 0.008, 0.04), glow, bevel=0)
+        cyl((x, 0, 0.65 + z), 0.01, 0.08, "steel", seg=8, bevel=0)
+        sphere((x, 0, 0.7 + z), 0.025, glow, seg=8)
+
+
+def item_company():
+    """A company: a headquarters with a flag on it, small enough to sell."""
+    box((0, 0, 0.03), (0.9, 0.7, 0.06), "concrete", bevel=0.01)
+    for (x, w, h, m) in ((-0.22, 0.34, 0.6, "teal"), (0.16, 0.38, 0.95, "white")):
+        box((x, 0.03, 0.06 + h / 2), (w, 0.4, h), m, bevel=0.01)
+        for k in range(int(h / 0.15) - 1):
+            box((x, 0.03, 0.2 + k * 0.15), (w + 0.01, 0.41, 0.06), "glow_lamp" if (k + (x > 0)) % 3 else "window", bevel=0)
+    box((0.16, -0.2, 0.13), (0.14, 0.02, 0.14), "dark", bevel=0)
+    text("$", (0.16, -0.18, 0.85), 0.16, "line_yellow")
+    cyl((0.16, 0.03, 1.15), 0.012, 0.3, "steel", seg=8, bevel=0)
+    box((0.25, 0.03, 1.24), (0.17, 0.01, 0.1), "tape_red", bevel=0)
+
+
+def item_docs():
+    """Docs: a stack of ring binders with sticky notes, tied up with string. Nobody asked for it."""
+    for k, m in enumerate(("jacket_blue", "paper", "tape_red", "line_yellow")):
+        binder(0.02 * (k % 2), 0.015 * (k % 3), 0.085 + k * 0.17, m, 0.08 * (k % 3 - 1))
+    box((0, 0, 0.35), (0.05, 0.64, 0.71), "cardboard", bevel=0)
+    box((0.12, -0.02, 0.69), (0.34, 0.26, 0.015), "paper", bevel=0, rot=(0, 0, 0.2))
+    for (x, z, m) in ((-0.25, 0.42, "sticky"), (0.2, 0.25, "sticky"), (0.28, 0.6, "case_green")):
+        box((x, -0.31, z), (0.09, 0.03, 0.06), m, bevel=0)
+
+
 def item_story():
     """A story: a clipboard with sticky notes."""
     box((0, 0, 0.03), (0.5, 0.68, 0.03), "wood", bevel=0.01)
@@ -1565,6 +1838,9 @@ MODELS = {
     "app_studio": (app_studio, True),
     "eval_bench": (eval_bench, True),
     "platform_team": (platform_team, True),
+    "summarizer": (summarizer, True),
+    "fine_tuning_rig": (fine_tuning_rig, True),
+    "boardroom": (boardroom, True),
     "belt_0": (lambda: belt(0), False),
     "belt_1": (lambda: belt(1), False),
     "belt_2": (lambda: belt(2), False),
@@ -1578,6 +1854,9 @@ MODELS = {
     "item_app": (item_app, False),
     "item_eval_report": (item_eval_report, False),
     "item_platform": (item_platform, False),
+    "item_agent_suite": (item_agent_suite, False),
+    "item_company": (item_company, False),
+    "item_docs": (item_docs, False),
     "item_story": (item_story, False),
     "item_coffee": (item_coffee, False),
     "item_bug": (item_bug, False),

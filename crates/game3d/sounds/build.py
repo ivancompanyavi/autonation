@@ -844,6 +844,61 @@ def loop_platform():
     return s.room(0.7, 0.3, 4000).x
 
 
+@loop(0.08)
+def loop_weights():
+    # a gym with one member: the plates go up, hang, and come down, over a hum that never gets tired
+    L = 8.0
+    s = circle(L)
+    for k, f in enumerate((65.4, 98, 130.8, 196)):
+        s.add(tone(L, f, (1, 0.5, 0.25, 0.12), 0.6) * drift(L, 0.4 + 0.1 * k, 0.4, 1.0), 0, 0.08)
+    s.add(noise(L, 200, 2600, tilt=-4) * (0.7 + 0.3 * pulses(L, 1.5, 2)), 0, 0.13)
+    for k in range(3):
+        at = 0.2 + k * 8 / 3
+        s.add(servo(1.1, 95, 150), at, 0.5)
+        s.add(servo(0.8, 150, 100), at + 1.25, 0.35)
+        s.add(thump(0.35, 50, 2.0, 0.2), at + 2.1, 0.7)
+        s.add(struck(0.5, 240 + 9 * k, PLATE, 0.25, 0.75), at + 2.1, 0.22)
+        s.add(struck(0.3, 330, PLATE, 0.12, 0.7), at + 2.2, 0.1)
+    return s.room(0.7, 0.3, 5000).x
+
+
+@loop(0.07)
+def loop_board():
+    # a quiet, expensive room: a clock, a pen, somebody agreeing
+    L = 8.0
+    s = circle(L)
+    s.add(noise(L, 100, 900, tilt=-4), 0, 0.12)
+    for k, f in enumerate((130.8, 164.8, 196)):
+        s.add(tone(L, f, (1, 0.25, 0.1), 0.3) * drift(L, 0.25 + 0.1 * k, 0.1, 0.9), 0, 0.04)
+    for k in range(8):
+        s.add(tick(0.03, 1500 if k % 2 else 1150, 4500), float(k) + 0.1, 0.55)
+        s.add(struck(0.08, 520 if k % 2 else 430, PLATE, 0.03, 0.6), float(k) + 0.1, 0.07)
+    for at in (1.4, 4.7):
+        s.add(noise(0.5, 1800, 6000, tilt=-3) * swell(0.5), at, 0.05)  # the pen
+    scatter(s, lambda: tick(0.02, rng.uniform(1300, 2300), 5000), 26, L, (0.02, 0.05), 0.5)
+    s.add(thump(0.14, 170, 1.4, 0.06), 6.35, 0.4)  # the gavel
+    s.add(thump(0.14, 170, 1.4, 0.06), 6.62, 0.3)
+    return s.room(0.8, 0.35, 5000).x
+
+
+@loop(0.075)
+def loop_binders():
+    # a press on paper, once a second: down, a crunch, and a little bell for the summary
+    L = 8.0
+    s = circle(L)
+    s.add(tone(L, 70, (1, 0.6, 0.35, 0.2), 0.4), 0, 0.07)
+    s.add(noise(L, 200, 2000, tilt=-4), 0, 0.06)
+    for k in range(8):
+        at = float(k)
+        s.add(servo(0.3, 210, 150), at + 0.05, 0.4)
+        s.add(thump(0.25, 60, 2.0, 0.14), at + 0.42, 0.65)
+        s.add(noise(0.22, 700, 5200, tilt=-2) * env(0.22, 0.01, 0.12), at + 0.42, 0.22)  # paper
+        s.add(hiss(0.25), at + 0.62, 0.25)
+        if k % 2:
+            s.add(tone(0.18, 1318.5, (1, 0.2)) * swell(0.18), at + 0.75, 0.05)
+    return s.room(0.45, 0.22, 6000).x
+
+
 @loop(0.075)
 def loop_dock():
     # rollers waiting for boxes, a van that never turns its engine off

@@ -6,7 +6,7 @@ use autonation_sim::cash::{charges, money, price_of};
 use autonation_sim::config::{ConnectionType, TICKS_PER_SECOND, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{connection_tiers, dismantle_view, placement_view, unlock_hint};
-use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, moved, product_line_actions, seed_line, series_a_line};
+use autonation_sim::scenarios::{company_line, GarageLineOptions, garage_line, junction_line, moved, product_line_actions, seed_line, series_a_line};
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
 };
@@ -86,6 +86,8 @@ pub enum Start {
     Seed,
     /// the whole product chain, from features to platforms, in a sandbox
     Products,
+    /// a factory with nobody in it that ends in a company, in a sandbox
+    Company,
     /// splitter, merger and filter splitter at work, in a sandbox
     Junctions,
 }
@@ -99,6 +101,7 @@ impl Start {
             "garage" => Start::Garage,
             "seed" => Start::Seed,
             "products" => Start::Products,
+            "company" => Start::Company,
             "junctions" => Start::Junctions,
             _ => return None,
         })
@@ -112,6 +115,8 @@ impl Start {
             Start::Garage => garage_line(&GarageLineOptions::default()),
             Start::Seed => seed_line(42),
             Start::Products => product_yard(),
+            // in the yard too, and for the same reason
+            Start::Company => company_line(42, 1, 20),
             Start::Junctions => junction_line(42),
         }
     }
@@ -782,6 +787,7 @@ impl Game {
                     Start::Junctions => "Loaded the belt junctions in a sandbox.",
                     Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
                     Start::Products => "Loaded the product line, features to platforms, out in the yard. A sandbox.",
+                    Start::Company => "Loaded the company line, from data to a company with nobody in it, out in the yard. A sandbox.",
                 };
                 self.replace(start.sim(), say);
             }

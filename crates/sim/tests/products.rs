@@ -3,14 +3,15 @@
 
 use autonation_sim::cash::price_of;
 use autonation_sim::company::{feature_value, product_value};
-use autonation_sim::config::{BUILDINGS, CASH, MILESTONES, PRODUCTS, building, milestone, product};
+use autonation_sim::config::{BUILDINGS, BuildingDef, CASH, MILESTONES, PRODUCTS, VERBOSE_NARRATION, building, milestone, product};
 use autonation_sim::entities::accepts_kind;
 use autonation_sim::inspect::{machine_status, products_view, research_view};
 use autonation_sim::scenarios::{
-    AI_LAB, At, GarageLineOptions, PRODUCT_LINE, garage_line_actions, moved, product_line,
+    AI_LAB, At, COMPANY_LINE, GarageLineOptions, PRODUCT_LINE, company_line, company_line_actions, garage_line_actions, moved, product_line,
     product_line_actions, seed_addition_actions, seed_line, series_a_line,
 };
 use autonation_sim::stages::belts::ship;
+use autonation_sim::types::RemoveLayer;
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Entity, EntityType, EventLevel, Item, ItemKind, Layer, LineType,
     MachineType, Sim,
@@ -71,14 +72,19 @@ fn affordable(sim: &mut Sim) -> bool {
     research_view(sim.world()).pitch.unwrap().affordable
 }
 
+fn makes(b: &BuildingDef, kind: ItemKind) -> bool {
+    b.output == Some(kind) || b.sells == Some(kind)
+}
+
 #[test]
 fn the_tables_agree() {
     let mut last = 0.0;
     for p in PRODUCTS {
-        assert!(accepts_kind(MachineType::ShipIt, p.kind), "Ship it takes {:?}", p.kind);
         assert!(p.value > last, "{:?} is worth more than the one before", p.kind);
         last = p.value;
-        let maker = BUILDINGS.iter().find(|b| b.output == Some(p.kind)).expect("something makes it");
+        let maker = BUILDINGS.iter().find(|b| makes(b, p.kind)).expect("something makes it");
+        // a building that sells what it makes has no use for Ship it
+        assert_eq!(accepts_kind(MachineType::ShipIt, p.kind), maker.sells.is_none(), "{:?}", p.kind);
         // it sells for more than what goes into it
         let parts: f64 = maker
             .input
@@ -90,12 +96,12 @@ fn the_tables_agree() {
     }
     // Ship it takes nothing else
     for kind in ItemKind::ALL {
-        assert_eq!(accepts_kind(MachineType::ShipIt, kind), product(kind).is_some(), "{kind:?}");
+        assert!(!accepts_kind(MachineType::ShipIt, kind) || product(kind).is_some(), "{kind:?}");
     }
     // what a pitch asks for can be made before that round closes
     for m in MILESTONES {
         let Some(goal) = m.requires_product else { continue };
-        let maker = BUILDINGS.iter().find(|b| b.output == Some(goal.kind)).unwrap();
+        let maker = BUILDINGS.iter().find(|b| makes(b, goal.kind)).unwrap();
         assert!(maker.requires_milestone.unwrap_or(0) < m.index, "{}", m.round);
     }
 }
@@ -316,22 +322,39 @@ fn an_integration_desk_wants_reviewed_code() {
     assert_eq!(status(&mut sim, at), "jammed");
 }
 
-#[test]
-fn the_sample_lines_keep_going() {
-    // two seeds, long enough for a slow pile-up of people or bugs to show
+/// Two seeds, long enough for a slow pile-up of people or bugs to show: `least` are made in the last `window` ticks.
+fn keeps_going(line: impl Fn(u32) -> Sim, kind: ItemKind, least: u64, window: u32) {
     for seed in [3, 42] {
-        for (mut sim, kind, least) in [
-            (series_a_line(seed), ItemKind::Feature, 40),
-            (product_line(seed, false), ItemKind::App, 8),
-            (product_line(seed, true), ItemKind::Platform, 4),
-        ] {
-            sim.run(40_000);
-            let before = sim.state().stats.products_of(kind);
-            sim.run(20_000);
-            let made = sim.state().stats.products_of(kind) - before;
-            assert!(made >= least, "seed {seed}: {made} {kind:?} in the last 20,000 ticks");
-        }
+        let mut sim = line(seed);
+        sim.run(40_000);
+        let before = sim.state().stats.products_of(kind);
+        sim.run(window);
+        let made = sim.state().stats.products_of(kind) - before;
+        assert!(made >= least, "seed {seed}: {made} {kind:?} in the last {window} ticks");
     }
+}
+
+// one test per line, so that they run side by side
+
+#[test]
+fn the_feature_line_keeps_going() {
+    keeps_going(series_a_line, ItemKind::Feature, 40, 20_000);
+}
+
+#[test]
+fn the_app_line_keeps_going() {
+    keeps_going(|seed| product_line(seed, false), ItemKind::App, 8, 20_000);
+}
+
+#[test]
+fn the_platform_line_keeps_going() {
+    keeps_going(|seed| product_line(seed, true), ItemKind::Platform, 4, 20_000);
+}
+
+#[test]
+fn the_company_line_keeps_going() {
+    // a company takes twenty minutes
+    keeps_going(|seed| company_line(seed, 1, 20), ItemKind::Company, 1, 40_000);
 }
 
 /// What building all of it costs.
@@ -366,6 +389,7 @@ fn close_round(sim: &mut Sim, index: u32) {
     assert!(sim.state().stats.products_of(goal.kind) >= goal.count);
     pitch(sim);
     assert_eq!(sim.state().milestones_reached, (1..=index).collect::<Vec<_>>());
+    println!("{} closed after {} minutes", m.round, sim.state().tick / 1200);
 }
 
 /// From an empty map with the starting cash, round after round, buying and building only what the
@@ -410,4 +434,110 @@ fn playthrough() {
     assert!(sim.buildable_types().contains(&MachineType::PlatformTeam.into()));
     save_up_and_build(&mut sim, "the platform line", moved(product_line_actions(true), 0, 34));
     close_round(&mut sim, 4);
+
+    // Series C: model 3.0, then the old lines make room for one with nobody in it, which ends in a company
+    assert!(sim.buildable_types().contains(&MachineType::Boardroom.into()));
+    run_until(&mut sim, 200_000, "the 3.0 training run", |s| s.state().company.cash >= 400_000.0);
+    sim.queue(ActionKind::StartTraining {
+        research: "train-3.0".into(),
+        x: 35,
+        y: 34 + 9,
+    });
+    run_until(&mut sim, 200_000, "model 3.0", |s| s.state().model_unlocked("3.0"));
+    let line = moved(company_line_actions(), 1, 3);
+    let price = cost(&line);
+    run_until(&mut sim, 300_000, "the company line", |s| s.state().company.cash >= price);
+    clear(&mut sim, 34);
+    build(&mut sim, line);
+    close_round(&mut sim, 5);
+}
+
+/// Takes down everything above row `y1`.
+fn clear(sim: &mut Sim, y1: i32) {
+    for layer in [RemoveLayer::Building, RemoveLayer::PowerLine, RemoveLayer::ComputeLine] {
+        for y in 0..y1 {
+            for x in 0..64 {
+                let there = match layer {
+                    RemoveLayer::Building => Layer::Building,
+                    RemoveLayer::PowerLine => Layer::PowerLine,
+                    RemoveLayer::ComputeLine => Layer::ComputeLine,
+                };
+                if sim.entity_at(x, y, there).is_some() {
+                    sim.queue(ActionKind::Remove { x, y, layer: Some(layer) });
+                    sim.apply_pending();
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ Series C
+
+#[test]
+fn a_verbose_model_writes_docs_with_every_block() {
+    let mut sim = company_line(3, 1, 20);
+    sim.run(4000);
+    let made = |sim: &Sim, kind| sim.state().stats.produced_of(kind);
+    let (blocks, docs) = (made(&sim, ItemKind::Code), made(&sim, ItemKind::Docs));
+    assert!(blocks > 100);
+    assert_eq!(docs, blocks);
+    assert_eq!(sim.state().stats.fake_green_produced, 0, "3.0 has a quirk of its own");
+    // the summarizer makes data of them: two mines alone make less than this
+    let id = sim.entity_at(1 + COMPANY_LINE.summarizer.x, 20 + COMPANY_LINE.summarizer.y, Layer::Building).unwrap().id();
+    let flow = sim.state().machine(id).unwrap().flow.clone().unwrap();
+    assert!(flow.out["data"] > 30, "{flow:?}");
+    assert!(flow.out["data"] * 2 <= flow.inp["docs"]);
+    // older models write none
+    let mut sim = product_line(3, true);
+    sim.run(4000);
+    assert_eq!(made(&sim, ItemKind::Docs), 0);
+}
+
+#[test]
+fn docs_jam_a_machine_that_does_not_take_them() {
+    let mut sim = company_line(3, 1, 20);
+    // no filter splitter: a plain belt carries the docs on to the reviewer
+    let at = (1 + COMPANY_LINE.filter_splitter.x, 20 + COMPANY_LINE.filter_splitter.y);
+    sim.queue(ActionKind::Remove { x: at.0, y: at.1, layer: Some(RemoveLayer::Building) });
+    sim.queue(Action::place(EntityType::Belt, at.0, at.1, 1));
+    let said: Vec<String> = sim.run(4000).into_iter().map(|e| e.text).collect();
+    assert_eq!(said.iter().filter(|t| t.as_str() == VERBOSE_NARRATION.text).count(), 1, "{said:?}");
+    let id = sim.entity_at(1 + COMPANY_LINE.reviewer.x, 20 + COMPANY_LINE.reviewer.y, Layer::Building).unwrap().id();
+    let status = machine_status(sim.world(), id).unwrap();
+    assert!(status.message.contains("docs are stuck"), "{}", status.message);
+}
+
+#[test]
+fn a_fine_tuning_rig_waits_for_its_model() {
+    let mut sim = company_line(3, 1, 20);
+    let id = sim.entity_at(1 + COMPANY_LINE.fine_tuning_rig.x, 20 + COMPANY_LINE.fine_tuning_rig.y, Layer::Building).unwrap().id();
+    sim.state_mut().unlocked_models.retain(|m| m != "3.0");
+    let platform = sim.world().new_item(ItemKind::Platform);
+    sim.state_mut().machine_mut(id).unwrap().input.push(platform);
+    sim.run(2000);
+    assert_eq!(sim.state().stats.produced_of(ItemKind::AgentSuite), 0);
+    let status = machine_status(sim.world(), id).unwrap();
+    assert!(status.message.starts_with("Waiting for model 3.0"), "{}", status.message);
+    sim.state_mut().unlocked_models.push("3.0".into());
+    sim.run(2000);
+    assert_eq!(sim.state().stats.produced_of(ItemKind::AgentSuite), 1);
+}
+
+#[test]
+fn a_boardroom_sells_the_company_itself() {
+    let mut sim = company_line(3, 1, 20);
+    let id = sim.entity_at(1 + COMPANY_LINE.boardroom.x, 20 + COMPANY_LINE.boardroom.y, Layer::Building).unwrap().id();
+    let def = building(MachineType::Boardroom);
+    for slot in def.input.iter().chain(def.more_inputs) {
+        for _ in 0..slot.per_cycle as u32 {
+            let item = sim.world().new_item(slot.kind);
+            sim.state_mut().machine_mut(id).unwrap().input.push(item);
+        }
+    }
+    let before = sim.state().company.valuation;
+    let one = feature_value(sim.state());
+    sim.run(def.cycle_ticks as u32 * 2);
+    assert_eq!(sim.state().stats.products_of(ItemKind::Company), 1);
+    assert!(sim.state().machine(id).unwrap().output.is_empty(), "nothing to belt away");
+    assert!(sim.state().company.valuation - before >= one * product(ItemKind::Company).unwrap().value);
 }
