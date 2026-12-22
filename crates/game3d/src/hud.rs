@@ -167,6 +167,9 @@ fn draw_goal(w: &mut ChildSpawnerCommands, skin: &Skin, g: &Goal) {
         if let Some(saved) = g.saved {
             bar(c, saved, 6.0, YELLOW);
         }
+        if let Some(p) = &g.product {
+            theme::need(c, skin, p, LIGHT, false);
+        }
     });
 }
 

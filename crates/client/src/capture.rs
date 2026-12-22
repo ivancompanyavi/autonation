@@ -12,7 +12,7 @@ use crate::run::Aim;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
-    /// how the game starts: tutorial (default), sandbox, sample, garage, junctions
+    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, junctions
     pub start: Start,
     /// ticks to run before the first frame
     pub warmup: u32,
@@ -30,6 +30,7 @@ impl Params {
         let scenario = get("scenario").unwrap_or_else(|| match &capture {
             // the garage viewpoints look at the people-run Garage line
             Some(view) if view.starts_with("garage") => "garage".into(),
+            Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
@@ -47,7 +48,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 16] = [
+pub const VIEWPOINTS: [&str; 17] = [
     "garage",
     "garage-floor",
     "garage-gate",
@@ -61,6 +62,7 @@ pub const VIEWPOINTS: [&str; 16] = [
     "ship",
     "power",
     "server",
+    "ai-lab",
     "junctions",
     "junctions-run",
     "map",
@@ -101,6 +103,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "power" => walk(m(6.75, 11.2), 2.14, 0.22),
         // The front of the server room.
         "server" => walk(m(11.4, 10.2), 1.9, 0.08),
+        // The AI lab, and the AI features on their way to Ship it.
+        "ai-lab" => walk(m(20.2, 8.6), 0.62, 0.02),
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(m(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).

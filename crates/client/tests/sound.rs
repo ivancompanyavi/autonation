@@ -161,6 +161,7 @@ fn shipping_and_closing_a_pitch_are_celebrated() {
 
     let mut g = Game::new(Start::Tutorial(1));
     g.sim.state_mut().company.cash = 1e9;
+    g.sim.state_mut().stats.products.insert("feature".into(), 10);
     let heard = command(&mut g, Command::Pitch);
     assert!(heard.contains(&Cue::PitchClosed), "{heard:?}");
 }

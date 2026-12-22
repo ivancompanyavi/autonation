@@ -180,6 +180,7 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::Splitter => model("models/splitter.gltf", 2.90, JUNCTION_LAMP),
         M::Merger => model("models/merger.gltf", 3.11, JUNCTION_LAMP),
         M::FilterSplitter => model("models/filter_splitter.gltf", 2.82, JUNCTION_LAMP),
+        M::AiLab => model("models/ai_lab.gltf", 5.81, [-1.45, 0.9, -3.72]),
     })
 }
 
@@ -408,6 +409,11 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cylinder, Ink::Brown, [0.0, 1.06, -0.55], [0.3, 0.02, 0.3]).plain());
             o.push(p(Shape::Sphere, Ink::Red, [0.6, 2.0, -0.42], [0.2, 0.2, 0.2]).plain());
         }
+        M::AiLab => {
+            base(&mut o, s, Ink::Grey);
+            o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.3, 0.0], [3.4, 2.2, 3.4]).mood());
+            sign(&mut o, s, 2.0, Ink::Purple);
+        }
         M::Splitter | M::Merger | M::FilterSplitter => {
             let ink = match t {
                 M::Splitter => Ink::Blue,
@@ -459,6 +465,7 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
         K::Code if looks_defective => ("models/item_code_bad.gltf", 0.50),
         K::Code => ("models/item_code.gltf", 0.50),
         K::Feature => ("models/item_feature.gltf", 0.55),
+        K::AiFeature => ("models/item_ai_feature.gltf", 0.62),
         K::Story => ("models/item_story.gltf", 0.08),
         K::Coffee => ("models/item_coffee.gltf", 0.63),
         K::Junior => ("models/item_junior.gltf", 1.86),
@@ -470,12 +477,13 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
 }
 
 /// Every kind of item model (kind, drawn as defective).
-pub const ITEM_MODELS: [(ItemKind, bool); 11] = [
+pub const ITEM_MODELS: [(ItemKind, bool); 12] = [
     (ItemKind::Coal, false),
     (ItemKind::Data, false),
     (ItemKind::Code, false),
     (ItemKind::Code, true),
     (ItemKind::Feature, false),
+    (ItemKind::AiFeature, false),
     (ItemKind::Story, false),
     (ItemKind::Coffee, false),
     (ItemKind::Junior, false),

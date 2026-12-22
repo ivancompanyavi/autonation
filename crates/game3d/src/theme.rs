@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use autonation_client::hud::{KeyHint, Tone};
+use autonation_client::hud::{KeyHint, Need, Tone};
 use autonation_client::icons::Icon;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -170,6 +170,20 @@ pub fn bar(w: &mut ChildSpawnerCommands, share: f32, height: f32, color: Color) 
         BackgroundColor(RAISED_OVER),
     ))
     .with_child((Node { width: percent(share.clamp(0.0, 1.0) * 100.0), height: percent(100), ..default() }, BackgroundColor(color)));
+}
+
+/// One thing a pitch asks for: its picture, how much of it is there, and a bar that turns green when it is met.
+pub fn need(w: &mut ChildSpawnerCommands, skin: &Skin, n: &Need, ink: Color, on_yellow: bool) {
+    w.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|r| {
+        r.spawn(row(6.0)).with_children(|l| {
+            l.spawn(skin.icon(n.icon, 17.0, ink));
+            l.spawn(skin.text(n.what.clone(), 14.0, Face::Body, ink));
+        });
+        r.spawn(skin.text(n.amount.clone(), 14.0, Face::Strong, ink));
+    });
+    if !on_yellow {
+        bar(w, n.share, 6.0, if n.met() { GREEN } else { YELLOW });
+    }
 }
 
 /// A surface that lights up under the pointer.

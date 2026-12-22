@@ -45,7 +45,7 @@ impl Category {
             EntityType::Machine(m) => match m {
                 M::Trash | M::Splitter | M::Merger | M::FilterSplitter => Category::Logistics,
                 M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
-                M::Office | M::CopilotDesk | M::Coder | M::Assembler | M::ShipIt => Category::Production,
+                M::Office | M::CopilotDesk | M::Coder | M::Assembler | M::AiLab | M::ShipIt => Category::Production,
                 M::BugBash | M::SeniorDesk | M::Reviewer => Category::Quality,
                 M::CoalMine | M::Generator | M::DataMine | M::Server | M::LabelDesk => Category::PowerAndCompute,
             },
