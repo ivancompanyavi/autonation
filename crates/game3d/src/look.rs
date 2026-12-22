@@ -7,7 +7,7 @@
 
 use bevy::image::{ImageAddressMode, ImageFilterMode, ImageLoaderSettings, ImageSampler, ImageSamplerDescriptor};
 use bevy::asset::RenderAssetUsages;
-use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap};
+use bevy::light::{CascadeShadowConfigBuilder, DirectionalLightShadowMap, NotShadowCaster};
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
@@ -196,6 +196,7 @@ fn spawn_ground(
         let path = format!("models/textures/{file}");
         if linear { server.load_builder().with_settings(repeat_linear).load(path) } else { server.load_builder().with_settings(repeat).load(path) }
     };
+    // nothing here casts a shadow: it is what shadows fall on
     let flat = |c: Color, rough: f32| StandardMaterial { base_color: c, perceptual_roughness: rough, reflectance: 0.3, ..default() };
     let none = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
     let part = |y: f32| Part { roof: false, level: level_at(y), when: When::Always, shutter: false };
@@ -247,8 +248,9 @@ fn spawn_ground(
                 ..default()
             })),
             part(y),
+            NotShadowCaster,
         ));
-        commands.spawn((Mesh3d(meshes.add(seams.mesh())), MeshMaterial3d(materials.add(flat(look.seam, 1.0))), part(y)));
+        commands.spawn((Mesh3d(meshes.add(seams.mesh())), MeshMaterial3d(materials.add(flat(look.seam, 1.0))), part(y), NotShadowCaster));
     }
     let yellow = materials.add(flat(Color::srgb(0.80, 0.58, 0.10), 0.7));
     for level in [0, 1] {
@@ -256,7 +258,7 @@ fn spawn_ground(
         for (lo, hi, y) in room::painted_lines().into_iter().filter(|l| level_at(l.2) == level) {
             paint.quad(lo, hi, y + 0.006, none, 1.0);
         }
-        commands.spawn((Mesh3d(meshes.add(paint.mesh())), MeshMaterial3d(yellow.clone()), part(floor_of(level))));
+        commands.spawn((Mesh3d(meshes.add(paint.mesh())), MeshMaterial3d(yellow.clone()), part(floor_of(level)), NotShadowCaster));
     }
     // Grass around the site, reaching to the horizon, lighter and darker in broad patches so that it
     // doesn't look like the same few metres over and over.
@@ -295,6 +297,7 @@ fn spawn_ground(
             reflectance: 0.2,
             ..default()
         })),
+        NotShadowCaster,
     ));
     commands.spawn((
         Mesh3d(meshes.add(lawn.mesh())),
@@ -305,6 +308,7 @@ fn spawn_ground(
             reflectance: 0.1,
             ..default()
         })),
+        NotShadowCaster,
     ));
 }
 
@@ -367,7 +371,8 @@ fn spawn_light(mut commands: Commands, #[cfg(not(target_arch = "wasm32"))] mut m
     let mut sun = commands.spawn((
         DirectionalLight { illuminance: room::SUN_LUX, color: Color::linear_rgb(r, g, b), shadow_maps_enabled: true, ..default() },
         Transform::default().looking_to(room::SUN_TOWARD, Vec3::Y),
-        CascadeShadowConfigBuilder { maximum_distance: reach, first_cascade_far_bound: 14.0, ..default() }.build(),
+        // natively in three rings, each as sharp as its distance needs: every one draws the scene again
+        CascadeShadowConfigBuilder { num_cascades: if WEB { 1 } else { 3 }, maximum_distance: reach, first_cascade_far_bound: 14.0, ..default() }.build(),
     ));
     #[cfg(not(target_arch = "wasm32"))]
     {

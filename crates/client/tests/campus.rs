@@ -4,7 +4,7 @@ use autonation_client::campus_guide::storey_name;
 use autonation_client::hud::{Tone, hud};
 use autonation_client::place::corner;
 use autonation_client::player::Player;
-use autonation_client::room::When;
+use autonation_client::room::{self, When};
 use autonation_client::sound::Cue;
 use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
 use autonation_sim::config::{AREAS, LEVEL_ROWS};
@@ -147,5 +147,21 @@ fn a_lift_is_built_from_either_floor() {
         frame(&mut g, vec![]);
         assert!(g.sim.entity_at(x, y, Layer::Building).is_some());
         assert!(g.sim.entity_at(x, y + other - row, Layer::Building).is_some(), "its other end");
+    }
+}
+
+/// What is said to be indoors casts no shadow seen from afar: a wall or a roof among it would let the sun in.
+#[test]
+fn what_is_indoors_stands_in_a_room() {
+    let pieces = &room::campus().pieces;
+    let inside: Vec<_> = pieces.iter().filter(|p| p.indoors).collect();
+    assert!(inside.len() > 100);
+    for p in inside {
+        // signs hang on the wall itself
+        let from_wall = p.model.pos + glam::Quat::from_rotation_y(p.model.yaw) * Vec3::new(0.0, 1.0, -0.5);
+        assert!(room::indoors(from_wall), "{p:?} is not in a room");
+        for shell in ["_wall", "_plain", "_gate", "roof", "deck", "_post", "_corner"] {
+            assert!(!p.model.file.contains(shell), "{p:?} is part of the building");
+        }
     }
 }

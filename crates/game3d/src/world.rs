@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use autonation_client::models::{self, CELL, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
 use autonation_client::people::{crew, hired};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark};
+use autonation_client::room;
 use autonation_client::surroundings::{self, Detail};
 use autonation_sim::config::PortKind;
 use bevy::light::NotShadowCaster;
@@ -17,6 +18,7 @@ use crate::room::OnFloor;
 use crate::GameRes;
 use crate::look::{Palette, WEB};
 use crate::motion::{Belt, Mover, Person};
+use crate::still::Still;
 
 pub struct WorldPlugin;
 
@@ -108,6 +110,9 @@ fn transform_of(p: &Part) -> Transform {
     Transform { translation: p.pos, rotation: p.rot, scale: p.scale }
 }
 
+/// Buildings, belts and lines this near each other (metres) are drawn as one.
+const TOGETHER: f32 = 32.0;
+
 /// Spawn the parts of a model under `parent`.
 fn spawn_parts(parent: &mut ChildSpawnerCommands, kit: &Kit, pal: &Palette, parts: &[Part], machine: Option<u32>) {
     for p in parts {
@@ -157,11 +162,12 @@ fn sync_entities(
             ModelKey::Belt(tier) => (Vec::new(), None, 0.0, whole(belt_model(tier).file)),
             ModelKey::Line(kind, tier, links) => (Vec::new(), None, 0.0, line_models(kind, tier, links)),
         };
+        let still = Still { within: TOGETHER, forever: false, flat: matches!(d.key, ModelKey::Line(..)), indoors: room::indoors(pos + Vec3::Y) };
         let root = commands
             .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)), Visibility::default(), OnFloor))
             .with_children(|p| {
                 for f in &files {
-                    p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw))));
+                    p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)), still));
                 }
                 for (who, w) in workers.iter().enumerate() {
                     let at = Transform::from_translation(w.pos).with_rotation(Quat::from_rotation_y(w.yaw));

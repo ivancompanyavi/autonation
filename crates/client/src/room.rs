@@ -68,7 +68,7 @@ impl Deeds {
 }
 
 /// When something is there: always, once an area is ours, or until then. Areas go by their id.
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum When {
     Always,
     Owned(&'static str),
@@ -107,6 +107,8 @@ pub struct Piece {
     /// goes up when its area is bought
     pub shutter: bool,
     pub when: When,
+    /// stands or hangs in a room, so the sun outside never reaches it
+    pub indoors: bool,
 }
 
 /// A ceiling lamp that lights the floor under it.
@@ -559,7 +561,13 @@ pub fn campus() -> &'static Campus {
 
 impl Campus {
     fn put(&mut self, file: &'static str, pos: Vec3, yaw: f32, roof: bool, when: When) {
-        self.pieces.push(Piece { model: Placed { file, pos, yaw }, roof, shutter: file == SHUTTER, when });
+        self.pieces.push(Piece { model: Placed { file, pos, yaw }, roof, shutter: file == SHUTTER, when, indoors: false });
+    }
+
+    /// Something in a room, rather than a part of its walls, floor or roof.
+    fn furnish(&mut self, file: &'static str, pos: Vec3, yaw: f32, roof: bool) {
+        self.put(file, pos, yaw, roof, When::Always);
+        self.pieces.last_mut().expect("just put there").indoors = true;
     }
 
     fn room(&self, id: &str) -> &Room {
@@ -593,11 +601,11 @@ impl Campus {
             self.put(s.corner, Vec3::new(x, lo.y, z), 0.0, false, When::Always);
         }
         let (side, along, sign) = plan.sign;
-        self.put(sign, plan.at(side, along, 0.0), side.yaw(), false, When::Always);
+        self.furnish(sign, plan.at(side, along, 0.0), side.yaw(), false);
         for &(side, along, prop) in plan.along {
             let (file, half) = PROPS[prop];
             // backs stand clear of the columns and pipes
-            self.put(file, plan.at(side, along, 0.35 + half.y), side.yaw(), false, When::Always);
+            self.furnish(file, plan.at(side, along, 0.35 + half.y), side.yaw(), false);
             self.blocks.push(plan.block(side, (along - half.x, along + half.x), (0.0, 0.35 + 2.0 * half.y), OVERHEAD, When::Always));
         }
         self.cover(plan);
@@ -608,7 +616,7 @@ impl Campus {
         for joint in (1..=last).filter(|j| j % 2 == 1 || *j == last) {
             for k in 0..across {
                 let at = Vec3::new(lo.x + joint as f32 * BAY, lo.y, lo.z + margin + k as f32 * LAMP_GAP);
-                self.put(s.lamp, at, 0.0, true, When::Always);
+                self.furnish(s.lamp, at, 0.0, true);
                 self.lamps.push(Lamp { pos: at + Vec3::Y * 10.45, lumens: s.lumens, reach: 26.0, angle: 1.15, rgb: s.rgb, even: (joint / 2 + k) % 2 == 0 });
             }
         }
@@ -623,7 +631,7 @@ impl Campus {
         let x = |i: i32| lo.x + (i as f32 + 0.5) * BAY;
         if plan.area == "garage" {
             for joint in 1..strips {
-                self.put(TRUSS, Vec3::new(lo.x + joint as f32 * BAY, lo.y, mid.z), 0.0, true, When::Always);
+                self.furnish(TRUSS, Vec3::new(lo.x + joint as f32 * BAY, lo.y, mid.z), 0.0, true);
             }
             for i in 0..strips {
                 for k in 0..plan.bays(Side::West) {
@@ -632,7 +640,7 @@ impl Campus {
                     self.put(file, Vec3::new(x(i), lo.y, lo.z + (k as f32 + 0.5) * BAY), 0.0, true, When::Always);
                 }
                 for z in [lo.z + 2.4, hi.z - 2.4] {
-                    self.put(DUCT, Vec3::new(x(i), lo.y, z), if z < mid.z { 0.0 } else { PI }, true, When::Always);
+                    self.furnish(DUCT, Vec3::new(x(i), lo.y, z), if z < mid.z { 0.0 } else { PI }, true);
                 }
             }
             return;
@@ -681,7 +689,7 @@ impl Campus {
 
         // the stairs, and the railing round the opening they come out of
         let foot = Vec3::new(STAIRS_FOOT, hall.lo.y, hall.lo.z);
-        self.put("models/campus_stairs.gltf", foot, PI, false, When::Always);
+        self.furnish("models/campus_stairs.gltf", foot, PI, false);
         self.put("models/campus_barrier.gltf", foot - Vec3::X * 0.8, PI, false, When::ForSale("second-floor"));
         let well = Vec3::new(STAIRS_TOP - BAY, floor.lo.y, floor.lo.z);
         self.put("models/campus_stairwell.gltf", well, PI, false, When::Always);

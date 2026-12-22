@@ -426,7 +426,7 @@
 		{
 			"bufferView":15,
 			"componentType":5126,
-			"count":728,
+			"count":332,
 			"max":[
 				0.0705600157380104,
 				0.27674001455307007,
@@ -442,31 +442,31 @@
 		{
 			"bufferView":16,
 			"componentType":5126,
-			"count":728,
+			"count":332,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":17,
 			"componentType":5126,
-			"count":728,
+			"count":332,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":18,
 			"componentType":5126,
-			"count":728,
+			"count":332,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":19,
 			"componentType":5126,
-			"count":728,
+			"count":332,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":20,
 			"componentType":5123,
-			"count":1944,
+			"count":756,
 			"type":"SCALAR"
 		},
 		{
@@ -603,68 +603,68 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":8736,
+			"byteLength":3984,
 			"byteOffset":38664,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":8736,
-			"byteOffset":47400,
+			"byteLength":3984,
+			"byteOffset":42648,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":5824,
-			"byteOffset":56136,
+			"byteLength":2656,
+			"byteOffset":46632,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":5824,
-			"byteOffset":61960,
+			"byteLength":2656,
+			"byteOffset":49288,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":11648,
-			"byteOffset":67784,
+			"byteLength":5312,
+			"byteOffset":51944,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":3888,
-			"byteOffset":79432,
+			"byteLength":1512,
+			"byteOffset":57256,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":3168,
-			"byteOffset":83320,
+			"byteOffset":58768,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":3168,
-			"byteOffset":86488,
+			"byteOffset":61936,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":2112,
-			"byteOffset":89656,
+			"byteOffset":65104,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":4224,
-			"byteOffset":91768,
+			"byteOffset":67216,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":648,
-			"byteOffset":95992,
+			"byteOffset":71440,
 			"target":34963
 		}
 	],
@@ -676,7 +676,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":96640,
+			"byteLength":72088,
 			"uri":"line_power_1_hub.bin"
 		}
 	]

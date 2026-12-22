@@ -20,6 +20,19 @@ pub struct Screen {
     pub unlimited: bool,
 }
 
+/// How much there is to draw in one frame.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Load {
+    /// pieces the camera sees (one for each material of a model)
+    pub in_view: usize,
+    /// pieces drawn again for the shadows of the sun and the lamps: once for each light that sees them
+    pub in_shadows: usize,
+    /// triangles of all of those, before the graphics card leaves out what it can
+    pub triangles: usize,
+    /// orders sent to the graphics card; one order draws many pieces
+    pub draw_calls: usize,
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Pace {
     pub fps: f32,
@@ -76,11 +89,20 @@ impl FrameMeter {
 }
 
 /// The readout: the big number first, then the rest.
-pub fn readout(meter: &FrameMeter, screen: &Screen) -> Option<(String, String)> {
+pub fn readout(meter: &FrameMeter, screen: &Screen, load: &Load) -> Option<(String, String)> {
     let p = meter.pace()?;
     let mut rest = format!("{:.1} ms a frame, slowest 1% {:.1} ms\n{} x {}", p.frame, p.slow, screen.width, screen.height);
     if !screen.gpu.is_empty() {
         rest += &format!(", {}", screen.gpu);
+    }
+    if load.in_view > 0 {
+        rest += &format!(
+            "\n{} pieces in view, {} in shadows, {:.1} M triangles, {} draw calls",
+            load.in_view,
+            load.in_shadows,
+            load.triangles as f32 / 1e6,
+            load.draw_calls
+        );
     }
     if screen.unlimited {
         rest += "\nNo frame limit while this shows (F3)";
@@ -104,10 +126,12 @@ mod tests {
         assert!((p.frame - 10.8).abs() < 0.3, "{p:?}");
         assert!((p.slow - 50.0).abs() < 0.1, "{p:?}");
         let screen = Screen { width: 1920, height: 1080, gpu: "Card".into(), unlimited: true };
-        let (big, rest) = readout(&m, &screen).unwrap();
+        let load = Load { in_view: 812, in_shadows: 2310, triangles: 3_440_000, draw_calls: 96 };
+        let (big, rest) = readout(&m, &screen, &load).unwrap();
+        assert!(rest.contains("812 pieces in view, 2310 in shadows, 3.4 M triangles, 96 draw calls"), "{rest}");
         assert!(big.ends_with(" FPS") && rest.contains("slowest 1% 50.0 ms") && rest.contains("1920 x 1080, Card"), "{big} {rest}");
         m.reset();
-        assert_eq!(readout(&m, &screen), None);
+        assert_eq!(readout(&m, &screen, &load), None);
     }
 
     #[test]

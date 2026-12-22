@@ -162,40 +162,48 @@ def shrub():
     leaves.done()
 
 
-def grass(seed):
+def grass(seed, far=False):
     """One cell (4 m) of lawn: tufts of blades, a few of them dry, and small flowers. It is lit like the ground
-    it stands on, so it blends in where it ends."""
+    it stands on, so it blends in where it ends. Blades have one side only: the game draws them from both.
+    `far` is the same lawn with half the blades, each a single triangle and wide enough to cover as much."""
     rnd = random.Random(seed)
     v, f, n, c = [], [], [], []
 
     def leaf(root, lean, tall, wide, dark, light):
         side = Vector((-lean.y, lean.x, 0)).normalized() * wide / 2
         mid, tip = root + Vector((lean.x * 0.35, lean.y * 0.35, tall * 0.6)), root + Vector((lean.x, lean.y, tall))
-        for turned in (False, True):
-            k = len(v)
-            v.extend(tuple(p) for p in (root - side, root + side, mid + side * 0.8, mid - side * 0.8, tip))
-            n.extend([(0, 0, 1)] * 5)
-            half = tuple((a + b) / 2 for a, b in zip(dark, light))
-            c.extend([dark, dark, half, half, light])
-            quad, end = (k, k + 1, k + 2, k + 3), (k + 3, k + 2, k + 4)
-            f.extend([quad, end] if not turned else [quad[::-1], end[::-1]])
+        k = len(v)
+        if far:
+            v.extend(tuple(p) for p in (root - side * 2.6, root + side * 2.6, tip))
+            n.extend([(0, 0, 1)] * 3)
+            c.extend([dark, dark, light])
+            f.append((k, k + 1, k + 2))
+            return
+        v.extend(tuple(p) for p in (root - side, root + side, mid + side * 0.8, mid - side * 0.8, tip))
+        n.extend([(0, 0, 1)] * 5)
+        half = tuple((a + b) / 2 for a, b in zip(dark, light))
+        c.extend([dark, dark, half, half, light])
+        f.extend([(k, k + 1, k + 2, k + 3), (k + 3, k + 2, k + 4)])
 
     for _ in range(300):
         x, y = rnd.uniform(-2, 2), rnd.uniform(-2, 2)
         tuft = rnd.uniform(0.6, 1.3) * (1.5 if rnd.random() < 0.08 else 1.0)
         dry = rnd.random() < 0.10
         green = rnd.uniform(0.85, 1.15)
-        for _ in range(4):
+        for blade in range(4):
             a, tall = rnd.uniform(0, math.tau), 0.11 * tuft * rnd.uniform(0.7, 1.3)
             lean = Vector((math.cos(a), math.sin(a), 0)) * tall * rnd.uniform(0.3, 0.9)
             root = Vector((x + rnd.gauss(0, 0.05), y + rnd.gauss(0, 0.05), -0.01))
             dark = (0.055 * green, 0.100 * green, 0.024)
             light = (0.24, 0.21, 0.10) if dry else (0.125 * green, 0.205 * green, 0.045)
-            leaf(root, lean, tall, rnd.uniform(0.014, 0.024), dark, light)
+            wide = rnd.uniform(0.014, 0.024)
+            if not far or blade % 2:
+                leaf(root, lean, tall, wide, dark, light)
     for _ in range(5 if seed % 2 else 0):
         x, y, tall = rnd.uniform(-2, 2), rnd.uniform(-2, 2), rnd.uniform(0.08, 0.16)
         bloom = (0.80, 0.80, 0.74) if rnd.random() < 0.6 else (0.80, 0.55, 0.05)
-        leaf(Vector((x, y, 0)), Vector((0.01, 0.0, 0)), tall, 0.006, (0.05, 0.10, 0.02), (0.10, 0.18, 0.04))
+        if not far:
+            leaf(Vector((x, y, 0)), Vector((0.01, 0.0, 0)), tall, 0.006, (0.05, 0.10, 0.02), (0.10, 0.18, 0.04))
         k = len(v)
         v.extend([(x + 0.022 * math.cos(i * math.tau / 6), y + 0.022 * math.sin(i * math.tau / 6), tall) for i in range(6)])
         n.extend([(0, 0, 1)] * 6)
@@ -247,4 +255,5 @@ MODELS = {
     "yard_slim_tree": lambda: _slim(False), "yard_slim_tree_far": lambda: _slim(True),
     "yard_hedge": hedge, "yard_shrub": shrub, "land_hills": hills,
     "yard_grass_0": lambda: grass(20), "yard_grass_1": lambda: grass(21), "yard_grass_2": lambda: grass(23),
+    "yard_grass_0_far": lambda: grass(20, True), "yard_grass_1_far": lambda: grass(21, True), "yard_grass_2_far": lambda: grass(23, True),
 }

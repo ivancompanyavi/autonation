@@ -337,7 +337,7 @@
 		{
 			"bufferView":15,
 			"componentType":5126,
-			"count":2838,
+			"count":1299,
 			"max":[
 				0.8243301510810852,
 				0.7864700555801392,
@@ -353,31 +353,31 @@
 		{
 			"bufferView":16,
 			"componentType":5126,
-			"count":2838,
+			"count":1299,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":17,
 			"componentType":5126,
-			"count":2838,
+			"count":1299,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":18,
 			"componentType":5126,
-			"count":2838,
+			"count":1299,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":19,
 			"componentType":5126,
-			"count":2838,
+			"count":1299,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":20,
 			"componentType":5123,
-			"count":6984,
+			"count":2772,
 			"type":"SCALAR"
 		}
 	],
@@ -474,38 +474,38 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":34056,
+			"byteLength":15588,
 			"byteOffset":486144,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":34056,
-			"byteOffset":520200,
+			"byteLength":15588,
+			"byteOffset":501732,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":22704,
-			"byteOffset":554256,
+			"byteLength":10392,
+			"byteOffset":517320,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":22704,
-			"byteOffset":576960,
+			"byteLength":10392,
+			"byteOffset":527712,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":45408,
-			"byteOffset":599664,
+			"byteLength":20784,
+			"byteOffset":538104,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":13968,
-			"byteOffset":645072,
+			"byteLength":5544,
+			"byteOffset":558888,
 			"target":34963
 		}
 	],
@@ -517,7 +517,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":659040,
+			"byteLength":564432,
 			"uri":"yard_monument.bin"
 		}
 	]

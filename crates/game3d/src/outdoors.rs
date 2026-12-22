@@ -14,6 +14,7 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 
 use crate::look::WEB;
+use crate::still::Still;
 use crate::world::{ModelSet, Models};
 use crate::{GameRes, MainCamera};
 
@@ -35,6 +36,9 @@ impl Plugin for OutdoorsPlugin {
 #[derive(Component)]
 struct Within(VisibilityRange);
 
+/// Pieces of the town this near each other (metres) are drawn as one.
+const TOGETHER: f32 = 128.0;
+
 /// Metres over which a near version of something fades into the far one.
 const FADE: f32 = 6.0;
 
@@ -51,6 +55,8 @@ fn spawn_scenery(mut commands: Commands, models: Res<Models>) {
         // a thing, the only one it has, always shows
         if !WEB && (s.from > 0.0 || s.to.is_finite()) {
             e.insert(Within(within(s.from, s.to)));
+        } else {
+            e.insert(Still { within: TOGETHER, forever: true, flat: false, indoors: false });
         }
     }
 }
@@ -67,18 +73,21 @@ fn spawn_lawn(mut commands: Commands, server: Res<AssetServer>, mut materials: R
     if WEB {
         return;
     }
-    let kinds = surroundings::GRASS.map(|f| server.load::<Mesh>(GltfAssetLabel::Primitive { mesh: 0, primitive: 0 }.from_asset(f)));
-    // the blades' colours are in their mesh
-    let blades = materials.add(StandardMaterial { perceptual_roughness: 0.8, reflectance: 0.15, ..default() });
-    let range = within(0.0, surroundings::GRASS_REACH - FADE);
+    let load = |f| server.load::<Mesh>(GltfAssetLabel::Primitive { mesh: 0, primitive: 0 }.from_asset(f));
+    let thick = (surroundings::GRASS.map(load), within(0.0, surroundings::GRASS_THINS));
+    let thin = (surroundings::THIN_GRASS.map(load), within(surroundings::GRASS_THINS, surroundings::GRASS_REACH - FADE));
+    // the blades' colours are in their mesh; they have one side, seen from both
+    let blades = materials.add(StandardMaterial { perceptual_roughness: 0.8, reflectance: 0.15, cull_mode: None, ..default() });
     for (at, kind, turn) in surroundings::lawn() {
-        commands.spawn((
-            Mesh3d(kinds[kind].clone()),
-            MeshMaterial3d(blades.clone()),
-            Transform::from_translation(at).with_rotation(turn),
-            range.clone(),
-            NotShadowCaster,
-        ));
+        for (kinds, range) in [&thick, &thin] {
+            commands.spawn((
+                Mesh3d(kinds[kind].clone()),
+                MeshMaterial3d(blades.clone()),
+                Transform::from_translation(at).with_rotation(turn),
+                range.clone(),
+                NotShadowCaster,
+            ));
+        }
     }
 }
 

@@ -17,7 +17,7 @@ use autonation_sim::{
 use glam::{Vec2, Vec3};
 
 use crate::build_menu::menu_order;
-use crate::frames::{FrameMeter, Screen};
+use crate::frames::{FrameMeter, Load, Screen};
 use crate::campus_guide;
 use crate::models::{CELL, height, solid};
 use crate::people;
@@ -276,6 +276,8 @@ pub struct Game {
     pub show_frames: bool,
     pub frames: FrameMeter,
     pub screen: Screen,
+    /// what there is to draw, counted while the readout shows
+    pub load: Load,
     /// a short message from the client itself (saved, can't build here...)
     pub notice: Option<(String, f32)>,
     /// played by touch: the HUD names the on-screen buttons instead of keys
@@ -365,6 +367,7 @@ impl Game {
             show_frames: false,
             frames: FrameMeter::default(),
             screen: Screen::default(),
+            load: Load::default(),
             notice: None,
             touch: false,
             sound: Sound::default(),

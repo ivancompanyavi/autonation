@@ -1117,7 +1117,7 @@
 		{
 			"bufferView":54,
 			"componentType":5126,
-			"count":1202,
+			"count":866,
 			"max":[
 				4,
 				14.489999771118164,
@@ -1133,31 +1133,31 @@
 		{
 			"bufferView":55,
 			"componentType":5126,
-			"count":1202,
+			"count":866,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":56,
 			"componentType":5126,
-			"count":1202,
+			"count":866,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":57,
 			"componentType":5126,
-			"count":1202,
+			"count":866,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":58,
 			"componentType":5126,
-			"count":1202,
+			"count":866,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":59,
 			"componentType":5123,
-			"count":2736,
+			"count":1728,
 			"type":"SCALAR"
 		},
 		{
@@ -1528,68 +1528,68 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":14424,
+			"byteLength":10392,
 			"byteOffset":274824,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":14424,
-			"byteOffset":289248,
+			"byteLength":10392,
+			"byteOffset":285216,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":9616,
-			"byteOffset":303672,
+			"byteLength":6928,
+			"byteOffset":295608,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":9616,
-			"byteOffset":313288,
+			"byteLength":6928,
+			"byteOffset":302536,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":19232,
-			"byteOffset":322904,
+			"byteLength":13856,
+			"byteOffset":309464,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":5472,
-			"byteOffset":342136,
+			"byteLength":3456,
+			"byteOffset":323320,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":12288,
-			"byteOffset":347608,
+			"byteOffset":326776,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":12288,
-			"byteOffset":359896,
+			"byteOffset":339064,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":8192,
-			"byteOffset":372184,
+			"byteOffset":351352,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":16384,
-			"byteOffset":380376,
+			"byteOffset":359544,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":3552,
-			"byteOffset":396760,
+			"byteOffset":375928,
 			"target":34963
 		}
 	],
@@ -1601,7 +1601,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":400312,
+			"byteLength":379480,
 			"uri":"room_gate.bin"
 		}
 	]

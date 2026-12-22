@@ -233,7 +233,7 @@
 		{
 			"bufferView":5,
 			"componentType":5126,
-			"count":6683,
+			"count":4062,
 			"max":[
 				6.34837532043457,
 				9.792900085449219,
@@ -249,37 +249,37 @@
 		{
 			"bufferView":6,
 			"componentType":5126,
-			"count":6683,
+			"count":4062,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":6683,
+			"count":4062,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":6683,
+			"count":4062,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":9,
 			"componentType":5126,
-			"count":6683,
+			"count":4062,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":10,
 			"componentType":5123,
-			"count":17916,
+			"count":10068,
 			"type":"SCALAR"
 		},
 		{
 			"bufferView":11,
 			"componentType":5126,
-			"count":6684,
+			"count":4062,
 			"max":[
 				6.34837532043457,
 				9.792900085449219,
@@ -295,31 +295,31 @@
 		{
 			"bufferView":12,
 			"componentType":5126,
-			"count":6684,
+			"count":4062,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":13,
 			"componentType":5126,
-			"count":6684,
+			"count":4062,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":14,
 			"componentType":5126,
-			"count":6684,
+			"count":4062,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":15,
 			"componentType":5126,
-			"count":6684,
+			"count":4062,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":16,
 			"componentType":5123,
-			"count":17916,
+			"count":10068,
 			"type":"SCALAR"
 		}
 	],
@@ -356,74 +356,74 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":80196,
+			"byteLength":48744,
 			"byteOffset":9792,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":80196,
-			"byteOffset":89988,
+			"byteLength":48744,
+			"byteOffset":58536,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":53464,
-			"byteOffset":170184,
+			"byteLength":32496,
+			"byteOffset":107280,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":53464,
-			"byteOffset":223648,
+			"byteLength":32496,
+			"byteOffset":139776,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":106928,
-			"byteOffset":277112,
+			"byteLength":64992,
+			"byteOffset":172272,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":35832,
-			"byteOffset":384040,
+			"byteLength":20136,
+			"byteOffset":237264,
 			"target":34963
 		},
 		{
 			"buffer":0,
-			"byteLength":80208,
-			"byteOffset":419872,
+			"byteLength":48744,
+			"byteOffset":257400,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":80208,
-			"byteOffset":500080,
+			"byteLength":48744,
+			"byteOffset":306144,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":53472,
-			"byteOffset":580288,
+			"byteLength":32496,
+			"byteOffset":354888,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":53472,
-			"byteOffset":633760,
+			"byteLength":32496,
+			"byteOffset":387384,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":106944,
-			"byteOffset":687232,
+			"byteLength":64992,
+			"byteOffset":419880,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":35832,
-			"byteOffset":794176,
+			"byteLength":20136,
+			"byteOffset":484872,
 			"target":34963
 		}
 	],
@@ -435,7 +435,7 @@
 	],
 	"buffers":[
 		{
-			"byteLength":830008,
+			"byteLength":505008,
 			"uri":"campus_sign_floor.bin"
 		}
 	]
