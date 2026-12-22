@@ -1,28 +1,17 @@
 //! The build menu, the hologram, dismantle mode and the machine panel, headless.
 
+use autonation_client::menu::Act;
+use autonation_client::saves::{Memory, Place};
 use autonation_client::build_menu::{Category, menu_order};
 use autonation_client::hud::{Hud, Tone, hud};
 use autonation_client::models::CELL;
 use autonation_client::scene::{highlight, hologram};
-use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
+use autonation_client::{Command, Game, Input, Panel, Start, View};
 use autonation_sim::config::{LEVEL_ROWS, LinkRoute, building};
 use autonation_sim::inspect::ladder_view;
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{ActionKind, EntityType, Layer, LineType, MachineType};
 use glam::{Vec2, Vec3};
-
-#[derive(Default)]
-struct Memory(Option<String>);
-
-impl Storage for Memory {
-    fn read(&self) -> Option<String> {
-        self.0.clone()
-    }
-    fn write(&mut self, json: &str) -> bool {
-        self.0 = Some(json.to_string());
-        true
-    }
-}
 
 const TRASH: EntityType = EntityType::Machine(MachineType::Trash);
 const UNIVERSITY: EntityType = EntityType::Machine(MachineType::University);
@@ -169,7 +158,7 @@ fn loading_a_save_keeps_the_hotbar() {
     run(&mut g, Command::Hover(GENERATOR));
     run(&mut g, Command::Slot(1));
     let bar = g.hotbar();
-    g.frame(&Input { dt: 0.05, commands: vec![Command::Save, Command::Load], ..Input::default() }, &mut store);
+    g.frame(&Input { dt: 0.05, commands: vec![Command::Save, Command::Menu(Act::SaveTo(1)), Command::Load, Command::Menu(Act::Load(Place::Slot(1)))], ..Input::default() }, &mut store);
     assert_eq!(g.hotbar(), bar);
     assert_eq!(g.panel, None);
 }

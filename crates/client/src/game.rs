@@ -19,12 +19,14 @@ use glam::{Vec2, Vec3};
 use crate::build_menu::menu_order;
 use crate::frames::{FrameMeter, Load, Screen};
 use crate::campus_guide;
+use crate::menu::{Act, Company, Menu, Page};
 use crate::models::{CELL, height, solid};
 use crate::people;
 use crate::player::{Overhead, Player};
 use crate::place::{cell_at, corner, floor_of, level_at};
 use crate::room::{self, Deeds, When};
 use crate::run::{self, Aim, Run};
+use crate::saves::{Head, Storage, name_for};
 use crate::sound::{self, Cue, Marks, Settings, Sound};
 
 /// Things a key or a button asks for (the adapter maps keys and clicks to these).
@@ -54,8 +56,11 @@ pub enum Command {
     Filter(Option<ItemKind>),
     Undo,
     ToggleResearch,
-    /// close the open window; with none open, put away what is in hand
+    /// close the open window; with none open, put away what is in hand; with an empty hand, pause
     Close,
+    /// the pause menu
+    OpenMenu,
+    Menu(Act),
     Pause,
     Faster,
     Slower,
@@ -66,7 +71,9 @@ pub enum Command {
     ToggleView,
     /// the map: look at the other storey
     OtherStorey,
+    /// save again where this game is kept, or choose where
     Save,
+    /// choose what to load
     Load,
     Start(Start),
     Buy(String),
@@ -119,6 +126,15 @@ impl Start {
             "junctions" => Start::Junctions,
             _ => return None,
         })
+    }
+
+    /// The same start, dealt another hand where chance has a part in it.
+    pub fn seeded(self, seed: u32) -> Start {
+        match self {
+            Start::Tutorial(_) => Start::Tutorial(seed),
+            Start::Sandbox(_) => Start::Sandbox(seed),
+            other => other,
+        }
     }
 
     pub fn sim(self) -> Sim {
@@ -193,19 +209,6 @@ pub enum Panel {
     Machine(u32),
 }
 
-/// Where saves go: the browser's local storage, or a file natively.
-pub trait Storage {
-    fn read(&self) -> Option<String>;
-    fn write(&mut self, json: &str) -> bool;
-    /// The player's preferences, kept apart from the saved game.
-    fn read_settings(&self) -> Option<String> {
-        None
-    }
-    fn write_settings(&mut self, _json: &str) -> bool {
-        false
-    }
-}
-
 /// What the crosshair points at.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Target {
@@ -262,6 +265,14 @@ pub struct Game {
     pub dir: Dir,
     pub target: Target,
     pub panel: Option<Panel>,
+    /// the title screen or the pause menu; the sim stands still behind it
+    pub menu: Option<Menu>,
+    /// whose factory this is, and where it is saved
+    pub company: Company,
+    /// the player wants to leave the program
+    pub quit: bool,
+    /// a program of its own, not a page in a browser: it can be quit
+    pub desktop: bool,
     /// game speed multiplier (0 = paused)
     pub speed: u32,
     /// the world stands still (screenshots)
@@ -341,7 +352,14 @@ pub fn is_run(ty: EntityType) -> bool {
 
 impl Game {
     pub fn new(start: Start) -> Game {
-        Game::with_sim(start.sim())
+        let mut g = Game::with_sim(start.sim());
+        let seed = match start {
+            Start::Tutorial(seed) | Start::Sandbox(seed) => seed,
+            _ => 42,
+        };
+        g.company.name = name_for(seed).into();
+        g.company.saved = g.sim.state().tick;
+        g
     }
 
     pub fn with_sim(sim: Sim) -> Game {
@@ -359,6 +377,10 @@ impl Game {
             dir: 1,
             target: Target::default(),
             panel: None,
+            menu: None,
+            company: Company::default(),
+            quit: false,
+            desktop: false,
             speed: 1,
             frozen: false,
             log: Vec::new(),
@@ -386,19 +408,54 @@ impl Game {
         g
     }
 
-    /// Start over with another game, keeping the view settings.
-    fn replace(&mut self, sim: Sim, say: &str) {
-        let view = self.view;
-        let speed = self.speed.max(1);
-        let touch = self.touch;
-        let mut sound = std::mem::take(&mut self.sound);
-        sound.forget_game();
-        *self = Game::with_sim(sim);
-        self.touch = touch;
-        self.sound = sound;
-        self.view = view;
-        self.speed = speed;
-        self.say(say);
+    /// Go on with another game, keeping what belongs to the player and not to the company.
+    pub(crate) fn replace(&mut self, mut next: Game, say: Option<String>) {
+        next.touch = self.touch;
+        next.desktop = self.desktop;
+        next.sound = std::mem::take(&mut self.sound);
+        next.sound.forget_game();
+        (next.show_frames, next.screen) = (self.show_frames, std::mem::take(&mut self.screen));
+        next.speed = self.speed.max(1);
+        *self = next;
+        if let Some(text) = say {
+            self.say(text);
+        }
+    }
+
+    /// Start a game from the beginning.
+    pub(crate) fn start(&mut self, start: Start) {
+        let say = match start {
+            Start::Tutorial(_) => "New game. A garage and a dream.",
+            Start::Sandbox(_) => "Sandbox: everything is buildable and free.",
+            Start::SeriesA => "Loaded the Series A sample line in a sandbox.",
+            Start::Garage => "Loaded the Garage line in a sandbox.",
+            Start::Halls => "Loaded the halls line in a sandbox: it stands in the campus yard.",
+            Start::AfterIpo => "Loaded a public company on model 6.0 in a sandbox: it stands in the campus yard.",
+            Start::Junctions => "Loaded the belt junctions in a sandbox.",
+            Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
+            Start::Products => "Loaded the product line, features to platforms, over the hall, the second floor and the annex. A sandbox.",
+            Start::Company => "Loaded the company line, from data to a company with nobody in it, over four areas. A sandbox.",
+        };
+        self.replace(Game::new(start), Some(say.into()));
+    }
+
+    /// Stand where the player stood when the game was saved, with the hotbar they had.
+    pub(crate) fn restore(&mut self, head: &Head) {
+        if let Some(p) = head.player() {
+            self.player = p;
+        }
+        let saved = head.hotbar();
+        if saved.iter().any(Option::is_some) {
+            let buildable = self.sim.buildable_types();
+            self.bar = std::array::from_fn(|i| saved.get(i).copied().flatten().filter(|ty| buildable.contains(ty)));
+            self.bar_seen = self.bar.into_iter().flatten().collect();
+            self.fill_bar();
+        }
+    }
+
+    /// A window or a menu is open: the pointer is free, and the player stands still.
+    pub fn covered(&self) -> bool {
+        self.panel.is_some() || self.menu.is_some()
     }
 
     pub fn say(&mut self, text: impl Into<String>) {
@@ -419,7 +476,7 @@ impl Game {
     }
 
     /// The player asked for something that can't be done.
-    fn refuse(&mut self, why: String) {
+    pub(crate) fn refuse(&mut self, why: String) {
         self.sound.play(Cue::Invalid, None);
         self.say(why);
     }
@@ -559,7 +616,8 @@ impl Game {
 
     pub fn frame(&mut self, input: &Input, storage: &mut dyn Storage) {
         self.sound.begin_frame(input.dt);
-        let (panel, tool) = (self.panel, (self.hand, self.dismantling));
+        let (panel, tool, menu) = (self.panel, (self.hand, self.dismantling), self.menu.is_some());
+        self.tend_menu(input.dt, storage);
         if let Some((_, t)) = &mut self.notice {
             *t -= input.dt;
             if *t <= 0.0 {
@@ -576,6 +634,23 @@ impl Game {
         }
         for c in &input.commands {
             self.command(c.clone(), storage);
+        }
+        if self.menu.is_some() {
+            if !menu {
+                self.sound.play(Cue::MenuOpen, None);
+            }
+            self.tend_menu(0.0, storage);
+            self.rebuild_solid();
+            self.target = Target::default();
+            self.dragging = None;
+            return;
+        }
+        if menu {
+            // the game goes on, or another one starts, with the next frame
+            self.sound.play(Cue::MenuClose, None);
+            self.fill_bar();
+            self.rebuild_solid();
+            return;
         }
         self.fill_bar();
         if let Some(Panel::Machine(id)) = self.panel
@@ -624,6 +699,9 @@ impl Game {
             self.sound.play(Cue::Pick, None);
         }
         self.advance(input.dt);
+        if !self.frozen && self.speed > 0 {
+            self.autosave_in_time(input.dt, storage);
+        }
         for tip in campus_guide::answered(self, self.panel == Some(Panel::Research)) {
             self.queue(ActionKind::DismissTip { tip });
         }
@@ -716,6 +794,15 @@ impl Game {
     fn command(&mut self, c: Command, storage: &mut dyn Storage) {
         let cell = self.acting_cell();
         let on_foot = self.view == View::Walk;
+        // a menu is all there is while it is open
+        let c = match c {
+            Command::Close | Command::OpenMenu if self.menu.is_some() => Command::Menu(Act::Back),
+            c => c,
+        };
+        let heard_in_menus = matches!(c, Command::Menu(_) | Command::ToggleFrames | Command::ToggleMute | Command::Louder | Command::Softer | Command::Start(_));
+        if self.menu.is_some() && !heard_in_menus {
+            return;
+        }
         match c {
             Command::Slot(0) => self.hold(None),
             Command::Slot(i) => match (self.panel, self.hovered) {
@@ -797,9 +884,14 @@ impl Game {
             }
             Command::Close => {
                 if self.panel.take().is_none() {
+                    if self.hand.is_none() && !self.dismantling {
+                        return self.pause_at(None);
+                    }
                     self.put_away();
                 }
             }
+            Command::OpenMenu => self.pause_at(None),
+            Command::Menu(a) => self.act_menu(a, storage),
             Command::Pause => self.speed = if self.speed == 0 { 1 } else { 0 },
             Command::Faster => {
                 let i = SPEEDS.iter().position(|&s| s == self.speed).unwrap_or(1);
@@ -835,45 +927,9 @@ impl Game {
                 let f = &mut self.overhead.focus;
                 f.y = floor_of(1 - level_at(f.y));
             }
-            Command::Save => {
-                let ok = storage.write(&self.sim.serialize());
-                self.say(if ok { "Game saved." } else { "Could not save the game." });
-            }
-            Command::Load => match storage.read().map(|json| Sim::deserialize_on_campus(&json)) {
-                Some(Ok((sim, homeless))) => {
-                    // the player's hotbar stays, minus what this save can't build yet
-                    let mut bar = self.bar;
-                    let say = match homeless {
-                        0 => "Game loaded.".to_string(),
-                        n => format!("Game loaded. The company moved to the new campus: {n} pieces had no room there and were refunded."),
-                    };
-                    self.replace(sim, &say);
-                    let buildable = self.sim.buildable_types();
-                    for s in &mut bar {
-                        *s = s.filter(|ty| buildable.contains(ty));
-                    }
-                    self.bar = bar;
-                    self.bar_seen = bar.into_iter().flatten().collect();
-                    self.fill_bar();
-                }
-                Some(Err(e)) => self.say(format!("Could not load the save: {e}")),
-                None => self.say("No saved game yet."),
-            },
-            Command::Start(start) => {
-                let say = match start {
-                    Start::Tutorial(_) => "New game. A garage and a dream.",
-                    Start::Sandbox(_) => "Sandbox: everything is buildable and free.",
-                    Start::SeriesA => "Loaded the Series A sample line in a sandbox.",
-                    Start::Garage => "Loaded the Garage line in a sandbox.",
-                    Start::Halls => "Loaded the halls line in a sandbox: it stands in the campus yard.",
-                    Start::AfterIpo => "Loaded a public company on model 6.0 in a sandbox: it stands in the campus yard.",
-                    Start::Junctions => "Loaded the belt junctions in a sandbox.",
-                    Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
-                    Start::Products => "Loaded the product line, features to platforms, over the hall, the second floor and the annex. A sandbox.",
-                    Start::Company => "Loaded the company line, from data to a company with nobody in it, over four areas. A sandbox.",
-                };
-                self.replace(start.sim(), say);
-            }
+            Command::Save => self.quick_save(storage),
+            Command::Load => self.pause_at(Some(Page::Load)),
+            Command::Start(start) => self.start(start),
             Command::Buy(upgrade) => self.queue(ActionKind::Buy { upgrade }),
             Command::Pitch => self.queue(ActionKind::Pitch),
             Command::Train => self.train(),

@@ -18,7 +18,7 @@ const server = http.createServer((req, res) => {
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.text().includes('panic')) errors.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errors.push(String(e)));
-  await page.goto(`http://localhost:${port}/index.html`);
+  await page.goto(`http://localhost:${port}/index.html?scenario=tutorial`);
   await page.waitForFunction(() => document.querySelector('#bevy').width > 300, null, { timeout: 120000 });
   await page.waitForTimeout(8000);
   let n = 0;

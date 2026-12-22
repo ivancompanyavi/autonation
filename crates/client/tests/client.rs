@@ -1,25 +1,14 @@
 //! The 3D client's logic, headless: walking, aiming, building, the Research window and saves.
 
+use autonation_client::menu::Act;
+use autonation_client::saves::{Memory, Place};
 use autonation_client::capture::{Params, VIEWPOINTS, apply_viewpoint, start};
 use autonation_client::hud::hud;
 use autonation_client::models::{CELL, height, machine_parts};
 use autonation_client::scene::{drawn, items, moods, port_marks};
-use autonation_client::{Command, Game, Input, Start, Storage, View};
+use autonation_client::{Command, Game, Input, Start, View};
 use autonation_sim::{EntityType, Layer, MachineType};
 use glam::{Vec2, Vec3};
-
-#[derive(Default)]
-struct Memory(Option<String>);
-
-impl Storage for Memory {
-    fn read(&self) -> Option<String> {
-        self.0.clone()
-    }
-    fn write(&mut self, json: &str) -> bool {
-        self.0 = Some(json.to_string());
-        true
-    }
-}
 
 fn frame(g: &mut Game, input: Input) {
     g.frame(&Input { dt: 0.05, pointer_locked: true, ..input }, &mut Memory::default());
@@ -150,10 +139,10 @@ fn saves_and_loads() {
     g.sim.run(200);
     let mut store = Memory::default();
     let tick = g.sim.state().tick;
-    g.frame(&Input { dt: 0.0, commands: vec![Command::Save], ..Input::default() }, &mut store);
+    g.frame(&Input { dt: 0.0, commands: vec![Command::Save, Command::Menu(Act::SaveTo(2))], ..Input::default() }, &mut store);
     g.frame(&Input { dt: 0.05, commands: vec![Command::Start(Start::Sandbox(1))], ..Input::default() }, &mut store);
     assert!(g.sim.state().entities.is_empty());
-    g.frame(&Input { dt: 0.0, commands: vec![Command::Load], ..Input::default() }, &mut store);
+    g.frame(&Input { dt: 0.0, commands: vec![Command::Load, Command::Menu(Act::Load(Place::Slot(2)))], ..Input::default() }, &mut store);
     assert_eq!(g.sim.state().tick, tick);
 }
 
