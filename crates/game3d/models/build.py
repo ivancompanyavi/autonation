@@ -27,6 +27,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import campus  # noqa: E402
 import links  # noqa: E402
 import room  # noqa: E402
 import shapes  # noqa: E402
@@ -55,6 +56,7 @@ FLAT = {
     "black": ((0.06, 0.065, 0.07), 0.3, 0.5), "rubber": ((0.13, 0.13, 0.14), 0.0, 0.7),
     "window": ((0.05, 0.09, 0.12), 0.5, 0.1),
     "shoe": ((0.05, 0.04, 0.04), 0.0, 0.5), "cardboard": ((0.62, 0.45, 0.26), 0.0, 0.85),
+    "foliage": ((0.22, 0.38, 0.09), 0.0, 0.6), "foliage_dark": ((0.11, 0.21, 0.05), 0.0, 0.75), "bark": ((0.13, 0.09, 0.06), 0.0, 0.9),
     "leaf": ((0.25, 0.45, 0.18), 0.0, 0.7), "paper": ((0.92, 0.92, 0.9), 0.0, 0.8),
     "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "bug": ((0.70, 0.10, 0.08), 0.0, 0.35),
     "coffee": ((0.25, 0.14, 0.07), 0.0, 0.3), "pizza": ((0.85, 0.55, 0.20), 0.0, 0.8),
@@ -64,6 +66,7 @@ FLAT = {
     "tape_red": ((0.75, 0.10, 0.08), 0.0, 0.5), "sticky": ((0.98, 0.85, 0.25), 0.0, 0.85),
     "tarp": ((0.30, 0.36, 0.42), 0.0, 0.7), "leather": ((0.36, 0.17, 0.08), 0.0, 0.45),
     "pipe_red": ((0.62, 0.08, 0.05), 0.0, 0.4), "line_yellow": ((0.85, 0.62, 0.08), 0.0, 0.7),
+    "plaster": ((0.86, 0.85, 0.82), 0.0, 0.85), "brass": ((0.80, 0.58, 0.22), 1.0, 0.25),
 }
 # see-through surfaces: sRGB colour, roughness, opacity
 CLEAR = {"glass": ((0.62, 0.74, 0.76), 0.08, 0.16)}
@@ -71,12 +74,13 @@ GLOW = {
     "glow_cyan": (0.2, 0.85, 1.0), "glow_green": (0.2, 1.0, 0.4), "glow_amber": (1.0, 0.55, 0.1),
     "glow_white": (1.0, 0.95, 0.85), "glow_red": (1.0, 0.12, 0.08), "glow_purple": (0.6, 0.3, 1.0),
     "glow_lamp": (1.0, 0.86, 0.66), "glow_neon": (0.25, 0.95, 1.0), "glow_fire": (1.0, 0.32, 0.05),
+    "glow_cool": (0.86, 0.94, 1.0),
     # the lit background of a screen, behind what it shows
     "screen_cyan": (0.02, 0.10, 0.16), "screen_green": (0.02, 0.12, 0.05), "screen_red": (0.16, 0.03, 0.02),
     "screen_purple": (0.08, 0.03, 0.16),
 }
 # how strongly they glow (the lamps and the neon outshine a status light)
-GLOW_STRENGTH = {"glow_lamp": 14.0, "glow_neon": 6.0, "glow_fire": 9.0, "screen_cyan": 2.0, "screen_green": 2.0,
+GLOW_STRENGTH = {"glow_lamp": 14.0, "glow_neon": 6.0, "glow_fire": 9.0, "glow_cool": 12.0, "screen_cyan": 2.0, "screen_green": 2.0,
                  "screen_red": 2.0, "screen_purple": 2.0}
 # surfaces that collect grime toward the ground on buildings (baked into vertex colours)
 GRIMY = {"cladding", "teal", "dark", "yellow", "red", "white", "steel"}
@@ -1868,7 +1872,7 @@ for _kind in LINE:
         MODELS[f"line_{_kind}_{_tier}_run"] = ((lambda k, t: lambda: line_run(k, t))(_kind, _tier), False)
 
 MODELS.update({name: (fn, True) for name, fn in links.MODELS.items()})
-MODELS.update({name: (fn, False) for name, fn in room.MODELS.items()})
+MODELS.update({name: (fn, False) for name, fn in {**room.MODELS, **campus.MODELS}.items()})
 
 # ---------------------------------------------------------------- merge, UVs, grime, export
 

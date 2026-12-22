@@ -13,8 +13,10 @@ use bevy::post_process::bloom::Bloom;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Face, TextureFormat};
 use autonation_client::models::{CELL, Ink};
-use autonation_client::room;
-use autonation_sim::config::{CAMPUS_HEIGHT as MAP_HEIGHT, CAMPUS_WIDTH as MAP_WIDTH};
+use autonation_client::place::{floor_of, level_at};
+use autonation_client::room::{self, Finish, When};
+
+use crate::room::Part;
 
 pub struct LookPlugin;
 
@@ -141,71 +143,149 @@ impl Sheet {
     }
 }
 
-/// The ground: one concrete slab per grid cell (each laid its own way, see `room::slab`), the painted
-/// lines of the Garage's floor, and grass beyond the map.
+/// How a kind of floor looks: its texture and the ground its pattern covers in metres, colour, roughness,
+/// and the seams across each cell (how many ways it is cut, and their colour).
+struct Laid {
+    texture: &'static str,
+    normal: &'static str,
+    covers: f32,
+    tint: Color,
+    rough: f32,
+    cuts: u32,
+    seam: Color,
+}
+
+fn laid(finish: Finish) -> Laid {
+    let concrete = Laid {
+        texture: "concrete",
+        normal: "concrete_floor_worn_001",
+        covers: CELL,
+        tint: Color::WHITE,
+        rough: 0.75,
+        cuts: 1,
+        seam: Color::srgb(0.33, 0.32, 0.30),
+    };
+    match finish {
+        Finish::Concrete => concrete,
+        Finish::Polished => Laid { tint: Color::srgb(1.0, 0.97, 0.92), rough: 0.42, ..concrete },
+        Finish::Carpet => Laid {
+            texture: "carpet",
+            normal: "dirty_carpet",
+            covers: CELL / 2.0,
+            // lighter than the carpet inside the machines, or the shade under the windows is black
+            tint: Color::linear_rgb(1.35, 1.75, 1.75),
+            rough: 1.0,
+            cuts: 2,
+            seam: Color::srgb(0.13, 0.15, 0.18),
+        },
+        Finish::Epoxy => Laid { texture: "white", tint: Color::srgb(0.72, 0.82, 0.82), rough: 0.40, seam: Color::srgb(0.45, 0.52, 0.52), ..concrete },
+        Finish::Raised => Laid { texture: "white", tint: Color::srgb(0.70, 0.73, 0.78), rough: 0.55, cuts: 4, seam: Color::srgb(0.16, 0.17, 0.20), ..concrete },
+    }
+}
+
+/// The floors of the campus (`room::tiles`: one slab per grid cell, each laid its own way), the painted
+/// lines round the grids, and grass everywhere else.
 fn spawn_ground(
     mut commands: Commands,
     server: Res<AssetServer>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
-    let w = MAP_WIDTH as f32 * CELL;
-    let d = MAP_HEIGHT as f32 * CELL;
-    let tex = |file: &str, linear: bool| -> Handle<Image> {
+    let tex = |file: String, linear: bool| -> Handle<Image> {
         let path = format!("models/textures/{file}");
         if linear { server.load_builder().with_settings(repeat_linear).load(path) } else { server.load_builder().with_settings(repeat).load(path) }
     };
-    let mut slabs = Sheet::default();
-    // Two rows more to the north and west, under the Garage's aisle and walls.
-    for y in -2..MAP_HEIGHT {
-        for x in -2..MAP_WIDTH {
-            let (turns, shade) = room::slab(x, y);
-            let lo = Vec2::new(x as f32, y as f32) * CELL;
-            let mut uv = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
-            uv.rotate_left(turns as usize);
-            slabs.quad(lo, lo + CELL, 0.0, uv, shade);
+    let flat = |c: Color, rough: f32| StandardMaterial { base_color: c, perceptual_roughness: rough, reflectance: 0.3, ..default() };
+    let none = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
+    let part = |y: f32| Part { roof: false, level: level_at(y), when: When::Always };
+    // one sheet for each kind of floor on each storey
+    let tiles = room::tiles();
+    let mut kinds: Vec<(Finish, i32)> = tiles.iter().map(|t| (t.finish, level_at(t.y))).collect();
+    kinds.sort_by_key(|k| (k.0 as u8, k.1));
+    kinds.dedup();
+    for (finish, level) in kinds {
+        let look = laid(finish);
+        let (mut slabs, mut seams) = (Sheet::default(), Sheet::default());
+        for t in tiles.iter().filter(|t| t.finish == finish && level_at(t.y) == level) {
+            // the pattern goes by the cell, turned; a slab cut short shows part of it
+            let turn = |p: Vec2| {
+                let f = p / look.covers;
+                let q = match t.turns {
+                    0 => f,
+                    1 => Vec2::new(f.y, -f.x),
+                    2 => -f,
+                    _ => Vec2::new(-f.y, f.x),
+                };
+                q.to_array()
+            };
+            let uv = [t.lo, Vec2::new(t.lo.x, t.hi.y), t.hi, Vec2::new(t.hi.x, t.lo.y)].map(turn);
+            slabs.quad(t.lo, t.hi, t.y, uv, t.shade);
+            // thin dark strips along its north and west edges, and across it
+            let e = 0.018;
+            let step = CELL / look.cuts as f32;
+            for k in 0..look.cuts {
+                let cell = (t.lo / CELL + 1e-3).floor() * CELL + k as f32 * step;
+                if cell.x >= t.lo.x - 1e-3 && cell.x < t.hi.x {
+                    seams.quad(Vec2::new(cell.x - e, t.lo.y), Vec2::new(cell.x + e, t.hi.y), t.y + 0.003, none, 1.0);
+                }
+                if cell.y >= t.lo.y - 1e-3 && cell.y < t.hi.y {
+                    seams.quad(Vec2::new(t.lo.x, cell.y - e), Vec2::new(t.hi.x, cell.y + e), t.y + 0.003, none, 1.0);
+                }
+            }
+        }
+        let y = floor_of(level);
+        commands.spawn((
+            Mesh3d(meshes.add(slabs.mesh())),
+            MeshMaterial3d(materials.add(StandardMaterial {
+                base_color: look.tint,
+                base_color_texture: Some(tex(format!("{}_color.jpg", look.texture), false)),
+                metallic_roughness_texture: Some(tex(format!("{}_orm.jpg", look.texture), true)),
+                normal_map_texture: Some(tex(format!("{}_normal.jpg", look.normal), true)),
+                metallic: 1.0,
+                perceptual_roughness: look.rough,
+                ..default()
+            })),
+            part(y),
+        ));
+        commands.spawn((Mesh3d(meshes.add(seams.mesh())), MeshMaterial3d(materials.add(flat(look.seam, 1.0))), part(y)));
+    }
+    let yellow = materials.add(flat(Color::srgb(0.80, 0.58, 0.10), 0.7));
+    for level in [0, 1] {
+        let mut paint = Sheet::default();
+        for (lo, hi, y) in room::painted_lines().into_iter().filter(|l| level_at(l.2) == level) {
+            paint.quad(lo, hi, y + 0.006, none, 1.0);
+        }
+        commands.spawn((Mesh3d(meshes.add(paint.mesh())), MeshMaterial3d(yellow.clone()), part(floor_of(level))));
+    }
+    // Grass around the site, reaching to the horizon, lighter and darker in broad patches so that it
+    // doesn't look like the same few metres over and over.
+    let (lo, hi) = room::bounds();
+    let middle = (lo + hi) / 2.0;
+    let mut lawn = Sheet::default();
+    let patch = 30.0;
+    for i in -40..40 {
+        for k in -40..40 {
+            let at = middle + Vec2::new(i as f32, k as f32) * patch;
+            let end = at + patch;
+            let corners = [at, Vec2::new(at.x, end.y), end, Vec2::new(end.x, at.y)];
+            lawn.quad(at, end, -0.05, corners.map(|p| (p / 5.0).to_array()), 1.0);
+            let n = lawn.color.len();
+            for (c, p) in lawn.color[n - 4..].iter_mut().zip(corners) {
+                let wave = (p.x * 0.031).sin() * (p.y * 0.043).cos() + (p.x * 0.017 - p.y * 0.023).sin();
+                let shade = 0.88 + 0.12 * wave;
+                *c = [shade * (1.0 + 0.05 * wave), shade, shade * 0.95, 1.0];
+            }
         }
     }
     commands.spawn((
-        Mesh3d(meshes.add(slabs.mesh())),
+        Mesh3d(meshes.add(lawn.mesh())),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color_texture: Some(tex("concrete_color.jpg", false)),
-            metallic_roughness_texture: Some(tex("concrete_orm.jpg", true)),
-            normal_map_texture: Some(tex("concrete_floor_worn_001_normal.jpg", true)),
-            metallic: 1.0,
-            perceptual_roughness: 0.75,
-            ..default()
-        })),
-    ));
-    // Seams between the slabs: thin dark strips along every grid line.
-    let mut seams = Sheet::default();
-    let e = 0.018;
-    let none = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
-    for i in -1..=MAP_HEIGHT {
-        let z = i as f32 * CELL;
-        seams.quad(Vec2::new(-2.0 * CELL, z - e), Vec2::new(w, z + e), 0.003, none, 1.0);
-    }
-    for i in -1..=MAP_WIDTH {
-        let x = i as f32 * CELL;
-        seams.quad(Vec2::new(x - e, -2.0 * CELL), Vec2::new(x + e, d), 0.003, none, 1.0);
-    }
-    let flat = |c: Color, rough: f32| StandardMaterial { base_color: c, perceptual_roughness: rough, reflectance: 0.3, ..default() };
-    commands.spawn((Mesh3d(meshes.add(seams.mesh())), MeshMaterial3d(materials.add(flat(Color::srgb(0.33, 0.32, 0.30), 1.0)))));
-    let mut paint = Sheet::default();
-    for (lo, hi) in room::painted_lines() {
-        paint.quad(lo, hi, 0.006, none, 1.0);
-    }
-    commands.spawn((Mesh3d(meshes.add(paint.mesh())), MeshMaterial3d(materials.add(flat(Color::srgb(0.80, 0.58, 0.10), 0.7)))));
-    // Grass around the site, reaching to the horizon.
-    commands.spawn((
-        Mesh3d(meshes.add(Plane3d::new(Vec3::Y, Vec2::splat(1200.0)))),
-        MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: Color::srgb(0.30, 0.40, 0.22),
+            base_color_texture: Some(tex("grass_color.jpg".into(), false)),
+            normal_map_texture: Some(tex("leafy_grass_normal.jpg".into(), true)),
             perceptual_roughness: 1.0,
-            reflectance: 0.0,
+            reflectance: 0.1,
             ..default()
         })),
-        Transform::from_xyz(w / 2.0, -0.05, d / 2.0),
     ));
 }
 

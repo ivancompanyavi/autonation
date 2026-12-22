@@ -14,6 +14,7 @@ use glam::Vec3;
 use crate::game::{Game, View};
 use crate::motion::belt_held;
 use crate::models::{CELL, Placed, belt_model, fittings, height, line_models, machine_model};
+use crate::place::corner;
 use crate::run::Run;
 
 /// Which model an entity uses; a change of key means a new model.
@@ -41,8 +42,7 @@ pub fn yaw_of(dir: Dir) -> f32 {
 
 /// Centre of a size×size footprint whose top-left cell is (x, y), on the ground.
 pub fn footprint_centre(x: i32, y: i32, size: i32) -> Vec3 {
-    let half = size as f32 / 2.0;
-    Vec3::new((x as f32 + half) * CELL, 0.0, (y as f32 + half) * CELL)
+    corner(x, y) + Vec3::new(1.0, 0.0, 1.0) * (size as f32 / 2.0 * CELL)
 }
 
 const DX: [i32; 4] = [0, 1, 0, -1];
@@ -225,7 +225,7 @@ pub fn hologram(g: &mut Game) -> Option<Hologram> {
     let (files, yaw, ports) = match ty {
         EntityType::Machine(m) => {
             let mut files = machine_model(m).map(|m| whole(m.file)).unwrap_or_default();
-            files.extend(fittings(m, centre));
+            files.extend(fittings(m, centre, yaw_of(g.dir)));
             (files, yaw_of(g.dir), ports_at(m, x, y, g.dir))
         }
         EntityType::Belt | EntityType::Line(_) => return None,

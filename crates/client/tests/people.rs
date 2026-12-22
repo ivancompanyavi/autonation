@@ -199,5 +199,5 @@ fn a_new_game_opens_on_the_founders() {
         assert!(f.pos.distance(eye) < 23.0, "near enough to see");
     }
     // the player starts clear of everything
-    assert!(!room::blocked(Vec2::new(eye.x, eye.z), 0.0, 0.35));
+    assert!(!room::blocked(Vec2::new(eye.x, eye.z), 0.0, 0.35, room::Deeds::ALL));
 }

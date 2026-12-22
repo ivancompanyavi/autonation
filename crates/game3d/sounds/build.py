@@ -1045,6 +1045,58 @@ def yard():
     return np.stack(sides, 1)
 
 
+@loop(0.045)
+def office_air():
+    # soft air, the odd phone two desks away, and people who agree about something
+    L = 21.0
+    rings = [(rng.random() * L, rng.uniform(0.3, 0.7)) for _ in range(2)]
+    sides = []
+    for side in (0, 1):
+        s = circle(L)
+        s.add(noise(L, 60, 700, tilt=-4) * drift(L, 0.25, 0.85, 1.0), 0, 0.4)
+        s.add(noise(L, 700, 4000, tilt=-5), 0, 0.06)
+        s.add(murmur(L, 5) * drift(L, 0.3, 0.1, 1.0), 0, 0.05)
+        for at, pan in rings:
+            for k in range(2):
+                s.add(tone(0.35, 880, (1, 0.4)) * swell(0.35, 0.5), at + 0.5 * k, 0.012 * (pan if side else 1 - pan))
+        sides.append(s.room(1.4, 0.6, 2600).x)
+    return np.stack(sides, 1)
+
+
+@loop(0.04)
+def annex_air():
+    # clean air pushed through filters, a freezer that starts and stops, glassware
+    L = 23.0
+    clinks = [(rng.random() * L, rng.uniform(2200, 3900), rng.uniform(0.2, 0.8)) for _ in range(5)]
+    freezer = np.clip(drift(L, 0.12, -0.6, 1.0), 0, 1)
+    sides = []
+    for side in (0, 1):
+        s = circle(L)
+        s.add(noise(L, 120, 1400, tilt=-3) * drift(L, 0.2, 0.9, 1.0), 0, 0.35)
+        s.add(tone(L, 58 + 0.05 * side, (1, 0.5, 0.25)) * freezer, 0, 0.05)
+        for at, f, pan in clinks:
+            s.add(struck(0.4, f, PLATE, 0.25, 0.5), at, 0.012 * (pan if side else 1 - pan))
+        sides.append(s.room(1.6, 0.6, 4500).x)
+    return np.stack(sides, 1)
+
+
+@loop(0.06)
+def data_air():
+    # hundreds of fans: a wall of air with a few pitches in it that beat against each other
+    L = 20.0
+    fans = [(rng.uniform(170, 420), rng.uniform(0.2, 0.8)) for _ in range(7)]
+    sides = []
+    for side in (0, 1):
+        s = circle(L)
+        s.add(noise(L, 80, 2600, tilt=-2.5) * drift(L, 0.2, 0.92, 1.0), 0, 0.5)
+        s.add(noise(L, 30, 120, tilt=-2), 0, 0.2)
+        for f, pan in fans:
+            s.add(tone(L, round(f * L) / L, (1, 0.3, 0.1)), 0, 0.012 * (pan if side else 1 - pan))
+        s.add(tone(L, 100, (1, 0.6, 0.2)), 0, 0.03)  # mains
+        sides.append(s.room(1.0, 0.4, 5000).x)
+    return np.stack(sides, 1)
+
+
 LOOPS["room"] = LOOPS.pop("room_")
 
 # ------------------------------------------------------------------ writing them

@@ -234,9 +234,9 @@ impl Sound {
         self.cues.push(Played { cue, file, at, gain: def.gain, speed });
     }
 
-    /// The player went from `from` to `to` (feet) this frame.
-    pub(crate) fn walked(&mut self, from: Vec3, to: Vec3, sprint: bool) {
-        let (was_up, up) = (from.y > 0.0, to.y > 0.0);
+    /// The player went from `from` to `to` (feet) this frame; `up`: were they in the air before, and after?
+    pub(crate) fn walked(&mut self, from: Vec3, to: Vec3, up: (bool, bool), sprint: bool) {
+        let (was_up, up) = (up.0, up.1);
         if up && !was_up {
             return self.play(Cue::Jump, None);
         }
@@ -435,7 +435,7 @@ pub struct Mix {
     pub ears: Vec3,
     pub yaw: f32,
     pub loops: Vec<Loop>,
-    pub beds: [Bed; 2],
+    pub beds: Vec<Bed>,
 }
 
 /// Metres around a sound where it is at its loudest; from there it falls with the distance squared.
@@ -444,7 +444,7 @@ pub const NEAR: f32 = 7.0;
 pub const VOICES: usize = 12;
 /// Softer than this is not worth a voice.
 const SILENT: f32 = 0.008;
-/// What is left of a sound through the Garage's walls.
+/// What is left of a sound through a wall or a floor.
 const THROUGH_WALL: f32 = 0.35;
 /// Height above the floor machines are heard from.
 const SOURCE_HEIGHT: f32 = 1.5;
@@ -458,6 +458,13 @@ const FAULT: &str = "sounds/loop_fault.ogg";
 const BELTS: &str = "sounds/loop_belt.ogg";
 const ROOM: &str = "sounds/room.ogg";
 const YARD: &str = "sounds/yard.ogg";
+/// The air of the closed places: which areas share it, and how loud it is.
+const AIRS: [(&str, &[&str], f32); 4] = [
+    (ROOM, &["garage"], 0.35),
+    ("sounds/office_air.ogg", &["office-hall", "second-floor"], 0.33),
+    ("sounds/annex_air.ogg", &["annex"], 0.33),
+    ("sounds/data_air.ogg", &["data-center"], 0.45),
+];
 
 /// The working sound of a building, and how loud it is.
 pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
@@ -495,7 +502,8 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
 pub fn files() -> Vec<&'static str> {
     let mut all: Vec<&'static str> = Cue::ALL.iter().flat_map(|c| c.def().files).copied().collect();
     all.extend(MachineType::ALL.map(|t| machine_loop(t).0));
-    all.extend([FAULT, BELTS, ROOM, YARD]);
+    all.extend([FAULT, BELTS, YARD]);
+    all.extend(AIRS.map(|a| a.0));
     all.sort_unstable();
     all.dedup();
     all
@@ -517,18 +525,20 @@ fn ears(g: &Game) -> (Vec3, f32) {
 /// What sounds on and on around the player now.
 pub fn mix(g: &mut Game) -> Mix {
     let (ears, yaw) = ears(g);
-    let inside = room::indoors(ears);
+    let place = room::room_at(ears);
     let still = g.frozen || g.speed == 0;
     let bed = |file, here: bool, near: f32, far: f32| Bed { file, gain: if here { near } else { far } * if still { 0.6 } else { 1.0 } };
-    let beds = [bed(ROOM, inside, 0.35, 0.04), bed(YARD, !inside, 0.4, 0.04)];
-    let loops = if still { Vec::new() } else { loops(g, ears, inside) };
+    let here = place.map(|i| room::campus().rooms[i].area.id);
+    let mut beds: Vec<Bed> = AIRS.iter().map(|(file, areas, gain)| bed(file, here.is_some_and(|h| areas.contains(&h)), *gain, 0.0)).collect();
+    beds.push(bed(YARD, place.is_none(), 0.4, 0.04));
+    let loops = if still { Vec::new() } else { loops(g, ears, place) };
     Mix { master: g.sound.settings.master(), ears, yaw, loops, beds }
 }
 
-fn loops(g: &mut Game, ears: Vec3, inside: bool) -> Vec<Loop> {
+fn loops(g: &mut Game, ears: Vec3, place: Option<usize>) -> Vec<Loop> {
     // at a higher game speed machines work audibly faster, but stay in tune with themselves
     let hurry = 1.0 + 0.07 * (g.speed as f32).log2();
-    let wall = |pos: Vec3| if room::indoors(pos) == inside { 1.0 } else { THROUGH_WALL };
+    let wall = |pos: Vec3| if room::room_at(pos) == place { 1.0 } else { THROUGH_WALL };
     let mut near: Vec<(f32, Loop)> = Vec::new();
     let mut belts: Vec<Vec3> = Vec::new();
     let mut machines: Vec<(u32, MachineType, Vec3)> = Vec::new();

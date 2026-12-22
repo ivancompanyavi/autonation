@@ -148,7 +148,7 @@ fn sync_entities(
         let (parts, machine, top, files) = match d.key {
             ModelKey::Machine(t) => {
                 let mut files = machine_model(t).map(|m| whole(m.file)).unwrap_or_default();
-                files.extend(fittings(t, pos));
+                files.extend(fittings(t, pos, d.yaw));
                 (machine_parts(t), Some(d.id), models::height(t.into()), files)
             }
             ModelKey::Belt(tier) => (Vec::new(), None, 0.0, whole(belt_model(tier).file)),

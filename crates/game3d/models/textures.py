@@ -25,7 +25,8 @@ SIZE = 1024
 QUALITY = 85
 
 # surface: (scan, tint in sRGB or None to keep the scan's colour, how much of the scan's own hue to keep,
-#           roughness = a + b * scan roughness, metalness)
+#           roughness = a + b * scan roughness or None for
+#           no map of it, metalness)
 SURFACES = {
     "cladding": ("corrugated_iron", (0.80, 0.78, 0.72), 0.0, (0.25, 0.5), 0.0),
     "teal": ("blue_metal_plate", (0.04, 0.33, 0.37), 0.0, (0.2, 0.45), 0.0),
@@ -38,6 +39,7 @@ SURFACES = {
     "wood": ("wood_table_001", None, 1.0, (0.05, 0.8), 0.0),
     "carpet": ("dirty_carpet", (0.22, 0.25, 0.30), 0.3, (0.3, 0.7), 0.0),
     "fabric": ("rough_linen", (0.38, 0.42, 0.48), 0.0, (0.5, 0.5), 0.0),
+    "grass": ("leafy_grass", (0.17, 0.285, 0.12), 0.08, None, 0.0),
     "brick": ("red_brick_03", None, 1.0, (0.1, 0.9), 0.0),
     "chair": ("rough_linen", (0.06, 0.06, 0.07), 0.0, (0.4, 0.5), 0.0),
 }
@@ -84,7 +86,7 @@ def save(a, path):
 
 
 def make(name, spec):
-    scan, tint, keep, (ra, rb), metal = spec
+    scan, tint, keep, roughness, metal = spec
     diff = to_lin(load(fetch(scan, "diff")))
     if tint is None:
         color = diff
@@ -94,9 +96,11 @@ def make(name, spec):
         tinted = to_lin(np.array(tint, dtype=np.float32)) * detail
         color = tinted * (1 - keep) + diff * keep
     save(to_srgb(color), os.path.join(OUT, f"{name}_color.jpg"))
-    rough = load(fetch(scan, "rough"), "L")
-    orm = np.stack([np.ones_like(rough), ra + rb * rough, np.full_like(rough, metal)], axis=-1)
-    save(orm, os.path.join(OUT, f"{name}_orm.jpg"))
+    if roughness:
+        ra, rb = roughness
+        rough = load(fetch(scan, "rough"), "L")
+        orm = np.stack([np.ones_like(rough), ra + rb * rough, np.full_like(rough, metal)], axis=-1)
+        save(orm, os.path.join(OUT, f"{name}_orm.jpg"))
     normal = os.path.join(OUT, f"{scan}_normal.jpg")
     if not os.path.exists(normal):
         Image.open(fetch(scan, "nor_gl")).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS).save(normal, quality=QUALITY)

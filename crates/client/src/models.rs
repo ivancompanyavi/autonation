@@ -7,11 +7,13 @@
 //! A model is in local space: metres, the footprint's centre on the ground at the origin, the
 //! front (the building's output side, `dir`) towards -Z.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 use glam::{Quat, Vec3};
+
+use crate::place::LEVEL_HEIGHT;
 
 /// Metres per grid cell. Buildings grow with it; people, desks and belts keep their real size
 /// (Ivan, 2026-12-21: buildings must dwarf a person, as in Satisfactory).
@@ -218,7 +220,7 @@ pub fn model_files() -> Vec<&'static str> {
     files.extend(ITEM_MODELS.iter().map(|&(k, bad)| item_model(k, bad).file));
     files.extend(LINE_FILES.iter().flatten().flat_map(|&(hub, run)| [hub, run]));
     files.extend(crate::people::FILES);
-    files.push(FLUE);
+    files.extend(FITTINGS);
     files.extend(crate::room::model_files());
     files
 }
@@ -501,17 +503,42 @@ pub fn line_offset(kind: LineType) -> f32 {
     }
 }
 
+/// What a generator needs over its chimneys: pipes on through the roof, or a hood under another floor.
 const FLUE: &str = "models/generator_flue.gltf";
+const HOOD: &str = "models/generator_hood.gltf";
+/// What joins the two ends of a link: up through a floor, across to the annex, or into a wall.
+const LIFT_SHAFT: &str = "models/link_lift_shaft.gltf";
+const BRIDGE_TUBE: &str = "models/link_bridge_tube.gltf";
+const POWER: [&str; 3] = ["models/link_power_shaft.gltf", "models/link_power_tube.gltf", "models/link_power_stub.gltf"];
+const COMPUTE: [&str; 3] = ["models/link_compute_shaft.gltf", "models/link_compute_tube.gltf", "models/link_compute_stub.gltf"];
+const FITTINGS: [&str; 10] =
+    [FLUE, HOOD, LIFT_SHAFT, BRIDGE_TUBE, POWER[0], POWER[1], POWER[2], COMPUTE[0], COMPUTE[1], COMPUTE[2]];
 
-/// What a building needs besides its own model where it stands: under the Garage's roof, a generator's
-/// chimneys go on through it. `centre` is the middle of its footprint.
-pub fn fittings(t: MachineType, centre: Vec3) -> Vec<Placed> {
-    if t == MachineType::Generator && crate::room::indoors(centre) {
-        vec![Placed { file: FLUE, pos: Vec3::ZERO, yaw: 0.0 }]
-    } else {
-        Vec::new()
+/// What a building needs besides its own model where it stands. `centre` is the middle of its footprint and
+/// `yaw` the way it faces.
+pub fn fittings(t: MachineType, centre: Vec3, yaw: f32) -> Vec<Placed> {
+    use MachineType as M;
+    let here = |file| vec![Placed { file, pos: Vec3::ZERO, yaw: 0.0 }];
+    let [_, tube, stub] = if matches!(t, M::ComputeRiser | M::ComputeTrunk) { COMPUTE } else { POWER };
+    let lower = centre.y < LEVEL_HEIGHT / 2.0;
+    // only the end west of the bridge draws what crosses it, always towards the east
+    let across = |file| if centre.x < BRIDGE_MIDDLE { vec![Placed { file, pos: Vec3::ZERO, yaw: PI - yaw }] } else { Vec::new() };
+    match t {
+        M::Generator if crate::room::under_a_floor(centre) => here(HOOD),
+        M::Generator if crate::room::indoors(centre) => here(FLUE),
+        M::BeltLift | M::BeltLiftExit if lower => here(LIFT_SHAFT),
+        M::PowerRiser if lower => here(POWER[0]),
+        M::ComputeRiser if lower => here(COMPUTE[0]),
+        M::BeltBridge | M::BeltBridgeExit => across(BRIDGE_TUBE),
+        M::PowerTrunk | M::ComputeTrunk if !lower => across(tube),
+        // through the wall it faces, and under the yard
+        M::PowerTrunk | M::ComputeTrunk => vec![Placed { file: stub, pos: Vec3::NEG_Z * (CELL / 2.0), yaw: 0.0 }],
+        _ => Vec::new(),
     }
 }
+
+/// Somewhere between the second floor and the annex.
+const BRIDGE_MIDDLE: f32 = 237.0;
 
 /// The Blender model of an item on a belt; its origin is at its bottom, on the belt.
 pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {

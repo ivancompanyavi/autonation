@@ -15,6 +15,7 @@ pub mod machine_panel;
 pub mod models;
 pub mod motion;
 pub mod people;
+pub mod place;
 pub mod player;
 pub mod room;
 pub mod run;
