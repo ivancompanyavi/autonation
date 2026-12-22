@@ -6,12 +6,14 @@ use glam::{Vec2, Vec3};
 use autonation_sim::{EntityType, MachineType};
 
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
+use crate::keys::Bind;
 use crate::menu::{Home, Menu, Page};
 use crate::models::CELL;
 use crate::place::LEVEL_HEIGHT;
 use crate::player::{Overhead, Player};
 use crate::room;
 use crate::run::Aim;
+use crate::settings::Tab;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
@@ -228,7 +230,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, and each window.
-pub const INTERFACES: [&str; 14] = ["play", "frames", "keys", "hand", "run", "build", "machine", "research", "title", "pause", "new", "save", "load", "name"];
+pub const INTERFACES: [&str; 18] = ["play", "frames", "keys", "hand", "run", "build", "machine", "research", "title", "pause", "new", "save", "load", "name", "display", "sound", "controls", "conflict"];
 
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
@@ -261,6 +263,14 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
         "save" => g.pause_at(Some(Page::Save)),
         "load" => g.pause_at(Some(Page::Load)),
         "name" => g.pause_at(Some(Page::Name(1))),
+        "display" => g.pause_at(Some(Page::Settings(Tab::Display))),
+        "sound" => g.pause_at(Some(Page::Settings(Tab::Sound))),
+        "controls" => g.pause_at(Some(Page::Settings(Tab::Controls))),
+        // a key with two jobs
+        "conflict" => {
+            g.settings.keys.set(Bind::Dismantle, Some(Bind::Rotate.usual()));
+            g.pause_at(Some(Page::Settings(Tab::Controls)));
+        }
         _ => return false,
     }
     true

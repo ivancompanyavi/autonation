@@ -21,6 +21,10 @@ use crate::{GameRes, MainCamera};
 /// As far as anything is drawn (metres): the hills are nearer, the clouds are painted just before it.
 pub const HORIZON: f32 = 4000.0;
 
+/// Blades of grass: the first to go when the picture has to be drawn faster.
+#[derive(Component)]
+pub struct Grass;
+
 pub struct OutdoorsPlugin;
 
 impl Plugin for OutdoorsPlugin {
@@ -81,6 +85,7 @@ fn spawn_lawn(mut commands: Commands, server: Res<AssetServer>, mut materials: R
     for (at, kind, turn) in surroundings::lawn() {
         for (kinds, range) in [&thick, &thin] {
             commands.spawn((
+                Grass,
                 Mesh3d(kinds[kind].clone()),
                 MeshMaterial3d(blades.clone()),
                 Transform::from_translation(at).with_rotation(turn),

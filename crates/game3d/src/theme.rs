@@ -111,13 +111,11 @@ impl Skin {
     pub fn hint(&self, w: &mut ChildSpawnerCommands, h: &KeyHint) {
         w.spawn(row(8.0)).with_children(|r| {
             r.spawn(row(3.0)).with_children(|k| {
-                for key in &h.keys {
-                    // "1 - 0" is a range, not a key
-                    if *key == "-" && h.keys.first() == Some(&"1") {
+                for (i, key) in h.keys.iter().enumerate() {
+                    if h.range && i > 0 {
                         k.spawn(self.text("to", 13.0, Face::Sign, DIM));
-                    } else {
-                        self.key(k, key);
                     }
+                    self.key(k, key);
                 }
             });
             r.spawn(self.text(h.does.clone(), 14.0, Face::Body, LIGHT));

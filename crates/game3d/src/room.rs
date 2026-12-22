@@ -11,6 +11,7 @@ use bevy::light::{EnvironmentMapLight, NotShadowCaster};
 use bevy::prelude::*;
 use bevy::render::view::ColorGrading;
 
+use crate::display::ShadowLamps;
 use crate::look::{EXPOSURE_INDOORS, EXPOSURE_OUTDOORS, WEB};
 use crate::still::Still;
 use crate::world::{DrawSet, ModelSet, Models};
@@ -48,10 +49,9 @@ pub struct OnFloor;
 #[derive(Component)]
 struct LampLight(usize);
 
-/// Lamps lit at a time, and the ones among them that cast shadows (each of those redraws the scene around
-/// it): the nearest ones.
+/// Lamps lit at a time: the nearest ones. The nearest of those cast shadows (`ShadowLamps`), and each of
+/// them redraws the scene around it.
 const LIT_LAMPS: usize = if WEB { 28 } else { 44 };
-const SHADOW_LAMPS: usize = if WEB { 0 } else { 6 };
 /// A lamp further from the eye than this (metres) casts none: out in the yard that is all of them.
 const SHADOW_REACH: f32 = 40.0;
 /// Pieces of the campus this near each other (metres) are drawn as one: about the size of a room.
@@ -292,7 +292,7 @@ fn adapt_the_eye(game: Res<GameRes>, time: Res<Time>, mut lens: Single<&mut Colo
     *settled = true;
 }
 
-fn light_the_nearest_lamps(game: Res<GameRes>, mut lamps: Query<(&LampLight, &mut SpotLight, &mut Visibility)>) {
+fn light_the_nearest_lamps(game: Res<GameRes>, casting: Res<ShadowLamps>, mut lamps: Query<(&LampLight, &mut SpotLight, &mut Visibility)>) {
     let eye = looked_from(&game);
     let near = room::nearest_lamps(eye, LIT_LAMPS);
     for (lamp, mut light, mut seen) in &mut lamps {
@@ -301,7 +301,7 @@ fn light_the_nearest_lamps(game: Res<GameRes>, mut lamps: Query<(&LampLight, &mu
         if *seen != want {
             *seen = want;
         }
-        let shadows = place.is_some_and(|p| p < SHADOW_LAMPS && room::campus().lamps[lamp.0].pos.distance(eye) < SHADOW_REACH);
+        let shadows = place.is_some_and(|p| !WEB && p < casting.0 && room::campus().lamps[lamp.0].pos.distance(eye) < SHADOW_REACH);
         if light.shadow_maps_enabled != shadows {
             light.shadow_maps_enabled = shadows;
         }
