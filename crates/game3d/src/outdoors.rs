@@ -47,10 +47,10 @@ fn spawn_scenery(mut commands: Commands, models: Res<Models>) {
     for s in surroundings::scenery().iter().filter(|s| !WEB || s.detail == Detail::All) {
         let place = Transform::from_translation(s.model.pos).with_rotation(Quat::from_rotation_y(s.model.yaw)).with_scale(Vec3::splat(s.size));
         let mut e = commands.spawn((WorldAssetRoot(models.get(s.model.file)), place));
-        // without its near version, the far one is there from the start
-        let from = if WEB { 0.0 } else { s.from };
-        if from > 0.0 || s.to.is_finite() {
-            e.insert(Within(within(from, s.to)));
+        // WebGL 2 can't fade things by distance (its shaders don't even compile): there the far version of
+        // a thing, the only one it has, always shows
+        if !WEB && (s.from > 0.0 || s.to.is_finite()) {
+            e.insert(Within(within(s.from, s.to)));
         }
     }
 }
@@ -121,11 +121,10 @@ fn dome() -> Mesh {
 fn spawn_clouds(mut commands: Commands, server: Res<AssetServer>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let toward_sun = -room::SUN_TOWARD;
     let sun = toward_sun.x.atan2(-toward_sun.z);
-    let light = if WEB { Color::WHITE } else { CLOUD_LIGHT };
     commands.spawn((
         Mesh3d(meshes.add(dome())),
         MeshMaterial3d(materials.add(StandardMaterial {
-            base_color: light,
+            base_color: CLOUD_LIGHT,
             base_color_texture: Some(server.load("models/textures/clouds.png")),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
@@ -140,7 +139,7 @@ fn spawn_clouds(mut commands: Commands, server: Res<AssetServer>, mut meshes: Re
     ));
 }
 
-/// Clouds in the sun are brighter than white paper: the native camera takes that in.
+/// Clouds in the sun are brighter than white paper, and the camera closes a little for the daylight.
 const CLOUD_LIGHT: Color = Color::linear_rgb(4.6, 4.6, 4.7);
 
 fn carry_the_sky(camera: Single<&Transform, (With<MainCamera>, Without<Clouds>)>, mut clouds: Query<&mut Transform, With<Clouds>>) {
