@@ -12,7 +12,7 @@ use std::sync::Mutex;
 use std::{env, fs, thread};
 
 use ctt::encoders::Encoder;
-use ctt::{AlphaMode, ColorSpace, Container, ConvertSettings, Format, FormatDesc, ImageRef, MipmapFilter, SurfaceRef, TargetFormat, TextureKind};
+use ctt::{AlphaMode, ColorSpace, Container, ConvertSettings, Format, FormatDesc, ImageRef, SurfaceRef, TargetFormat, TextureKind};
 use serde_json::Value;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
@@ -94,17 +94,29 @@ fn pack(picture: image::RgbaImage, what: Use) -> Result<Vec<u8>> {
         // two numbers for each pixel, each finer than BC7 has them; the shader works out the third
         Use::Normal => (ColorSpace::Linear, Format::R8G8B8A8_UNORM, Format::BC5_UNORM_BLOCK),
     };
-    let surface = SurfaceRef { data: picture.as_raw(), width, height, depth: 1, stride: width * 4, slice_stride: 0 };
+    let levels = smaller(picture);
+    let surfaces = levels.iter().map(|l| SurfaceRef { data: l.as_raw(), width: l.width(), height: l.height(), depth: 1, stride: l.width() * 4, slice_stride: 0 });
     let desc = FormatDesc { format: from, color_space, alpha: AlphaMode::Straight };
     let settings = ConvertSettings {
         format: Some(TargetFormat::Compressed { encoder: Encoder::Auto, format: to }),
         allow_discarding_alpha: what == Use::Normal,
-        mipmap: true,
-        // nearest to what the game does with pictures that aren't packed (`add_mips` in look.rs)
-        mipmap_filter: MipmapFilter::Triangle,
         ..Default::default()
     };
-    Ok(ctt::convert_and_encode(ImageRef { surfaces: vec![vec![surface]], kind: TextureKind::Texture2D, desc }, settings, Container::ktx2_zstd(9))?)
+    Ok(ctt::convert_and_encode(ImageRef { surfaces: vec![surfaces.collect()], kind: TextureKind::Texture2D, desc }, settings, Container::ktx2_zstd(9))?)
+}
+
+/// The picture and its smaller versions, each half the last. Made as the game makes them for pictures that aren't
+/// packed (`add_mips` in look.rs), or grass and leaves would be paler in the download than in every other build.
+fn smaller(picture: image::RgbaImage) -> Vec<image::RgbaImage> {
+    let mut all = vec![picture];
+    while let Some(last) = all.last().filter(|p| p.width() > 1 && p.height() > 1) {
+        let next = image::RgbaImage::from_fn(last.width() / 2, last.height() / 2, |x, y| {
+            let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| last.get_pixel(2 * x + i, 2 * y + j).0);
+            image::Rgba(std::array::from_fn(|c| ((four.iter().map(|p| p[c] as u32).sum::<u32>() + 2) / 4) as u8))
+        });
+        all.push(next);
+    }
+    all
 }
 
 /// The same model with the packed pictures in place of the old ones.

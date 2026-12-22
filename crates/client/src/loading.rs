@@ -1,8 +1,7 @@
 //! What the player sees while the game gets ready: how far it is, and what the company says it is doing.
 
+use crate::menu::TITLE;
 use crate::version;
-
-pub const TITLE: &str = "Autonation";
 
 /// Said in turn, a few seconds each. They are about the company, not about files.
 const LINES: [&str; 12] = [

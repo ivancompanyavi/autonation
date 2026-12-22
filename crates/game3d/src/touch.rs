@@ -108,7 +108,7 @@ fn draw(
     let screen = Vec2::new(window.width(), window.height());
     let s = scale.0;
     let g = &game.0;
-    let layout = TouchPad::layout(screen, g.view, g.panel.is_some());
+    let layout = TouchPad::layout(screen, g.view, g.covered());
     if *shown != layout || scale.is_changed() {
         for b in &buttons {
             commands.entity(b).despawn_related::<Children>();

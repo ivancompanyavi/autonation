@@ -176,7 +176,7 @@ fn badge(w: &mut ChildSpawnerCommands, skin: &Skin, text: &str, t: Tone) {
 }
 
 /// One button, sending its command when clicked. `width` is its share of the row, or its own width.
-fn spawn_button(w: &mut ChildSpawnerCommands, skin: &Skin, btn: &client_hud::Button, width: Val) {
+pub fn spawn_button(w: &mut ChildSpawnerCommands, skin: &Skin, btn: &client_hud::Button, width: Val) {
     let primary = btn.enabled && btn.weight == Weight::Primary;
     let (rest, over, edge) = match (btn.enabled, btn.weight) {
         (false, _) => (FLAT, FLAT, EDGE.with_alpha(0.6)),
@@ -223,7 +223,7 @@ fn spawn_button(w: &mut ChildSpawnerCommands, skin: &Skin, btn: &client_hud::But
         });
         if !btn.detail.is_empty() {
             let color = match (primary, btn.enabled) {
-                (true, _) => ON_YELLOW.with_alpha(0.85),
+                (true, _) => ON_YELLOW,
                 (_, true) => DIM,
                 _ => FAINT.mix(&DIM, 0.5),
             };
@@ -399,10 +399,12 @@ fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
     }
 }
 
-fn draw_sections(w: &mut ChildSpawnerCommands, skin: &Skin, sections: &[Section]) {
+pub fn draw_sections(w: &mut ChildSpawnerCommands, skin: &Skin, sections: &[Section]) {
     for s in sections {
         w.spawn(column(9.0)).with_children(|c| {
-            c.spawn(skin.label(&s.title, YELLOW));
+            if !s.title.is_empty() {
+                c.spawn(skin.label(&s.title, YELLOW));
+            }
             // rows of cards of one height
             for cards in s.buttons.chunks(s.columns) {
                 c.spawn(Node { column_gap: px(9), align_items: AlignItems::Stretch, ..default() }).with_children(|r| {

@@ -4,21 +4,9 @@
 
 use autonation_client::hud::hud;
 use autonation_client::motion::Motion;
+use autonation_client::saves::Memory;
 use autonation_client::soak::{SCENARIOS, Soak};
-use autonation_client::{Game, Start, Storage, scene, sound};
-
-#[derive(Default)]
-struct Memory(Option<String>);
-
-impl Storage for Memory {
-    fn read(&self) -> Option<String> {
-        self.0.clone()
-    }
-    fn write(&mut self, json: &str) -> bool {
-        self.0 = Some(json.to_string());
-        true
-    }
-}
+use autonation_client::{Game, Start, scene, sound};
 
 fn env(name: &str, usual: u64) -> u64 {
     std::env::var(name).ok().and_then(|v| v.parse().ok()).unwrap_or(usual)
@@ -47,6 +35,7 @@ fn play(scenario: &str) {
         assert!(sound.ears.is_finite() && sound.loops.iter().all(|l| l.gain.is_finite() && l.speed > 0.0), "a sound is broken: {}", when());
         assert!(g.sim.state().company.cash.is_finite(), "the money is gone: {}", when());
     }
+    assert!(!g.at_title() && !g.quit, "{scenario}: it left the game");
     let s = g.sim.state();
     println!("{scenario}: {} deeds, {} s of game, {} pieces stand, {} items move", player.deeds, s.tick / 20, s.entities.len(), scene::items(&g.sim, 0.0).len());
     assert!(player.deeds as u64 > seconds / 3, "{scenario}: it hardly did anything");

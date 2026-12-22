@@ -1,11 +1,14 @@
 //! Turns keys, the mouse and HUD clicks into one `Input` per frame and runs the game's frame.
 //! Which key does what lives here; what it does lives in `autonation_client`.
 
+use autonation_client::menu::Act;
 use autonation_client::{Command, Game, Input, Storage, View};
+use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions};
 
+use crate::look::WEB;
 use crate::touch::Pad;
 use crate::{GameRes, ParamsRes};
 
@@ -13,7 +16,7 @@ pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<UiCommands>().init_resource::<Store>().add_systems(Update, run_frame.in_set(FrameSet).run_if(crate::loading::over));
+        app.init_resource::<UiCommands>().init_resource::<Store>().add_systems(Update, run_frame.in_set(FrameSet).run_if(crate::loading::over)).add_systems(Last, save_on_the_way_out);
     }
 }
 
@@ -65,22 +68,26 @@ const MORE_KEYS: [(KeyCode, Command); 14] = [
 #[derive(Resource, Default)]
 pub struct Store;
 
-const SAVE_KEY: &str = "autonation-3d-save";
-const SETTINGS_KEY: &str = "autonation-3d-settings";
-
 impl Storage for Store {
-    fn read(&self) -> Option<String> {
-        read_key(SAVE_KEY)
+    fn read(&self, name: &str) -> Option<String> {
+        read_key(name)
     }
-    fn write(&mut self, json: &str) -> bool {
-        write_key(SAVE_KEY, json)
+    fn write(&mut self, name: &str, text: &str) -> bool {
+        write_key(name, text)
     }
-    fn read_settings(&self) -> Option<String> {
-        read_key(SETTINGS_KEY)
+    fn now(&self) -> u64 {
+        seconds_since_1970()
     }
-    fn write_settings(&mut self, json: &str) -> bool {
-        write_key(SETTINGS_KEY, json)
-    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn seconds_since_1970() -> u64 {
+    (js_sys::Date::now() / 1000.0) as u64
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn seconds_since_1970() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -105,10 +112,31 @@ fn write_key(key: &str, json: &str) -> bool {
     crate::files::write_whole(&crate::files::folder().join(format!("{key}.json")), json).is_ok()
 }
 
+/// The window closes, or the player quits: a company keeps what it did since its last save.
+fn save_on_the_way_out(mut exits: MessageReader<AppExit>, mut game: ResMut<GameRes>, mut store: ResMut<Store>) {
+    if exits.read().next().is_some() {
+        game.0.closing(&mut *store);
+    }
+}
+
+/// What was typed since the last frame, for a name.
+fn typed(strokes: &mut MessageReader<KeyboardInput>) -> Vec<Act> {
+    let mut acts = Vec::new();
+    for k in strokes.read().filter(|k| k.state.is_pressed()) {
+        match &k.logical_key {
+            Key::Backspace => acts.push(Act::Erase),
+            Key::Enter => acts.push(Act::Accept),
+            _ => acts.extend(k.text.iter().flat_map(|t| t.chars()).filter(|c| !c.is_control()).map(Act::Type)),
+        }
+    }
+    acts
+}
+
 #[allow(clippy::too_many_arguments)]
 fn run_frame(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
+    mut strokes: MessageReader<KeyboardInput>,
     mouse: Res<ButtonInput<MouseButton>>,
     motion: Res<AccumulatedMouseMotion>,
     scroll: Res<AccumulatedMouseScroll>,
@@ -120,6 +148,7 @@ fn run_frame(
     mut ui: ResMut<UiCommands>,
     mut store: ResMut<Store>,
     mut game: ResMut<GameRes>,
+    mut exit: MessageWriter<AppExit>,
     #[cfg(not(target_arch = "wasm32"))] soak: Option<ResMut<crate::soak::Soaking>>,
 ) {
     let g: &mut Game = &mut game.0;
@@ -133,7 +162,13 @@ fn run_frame(
     }
     let mut commands: Vec<Command> = ui.0.drain(..).collect();
     let recording = params.0.recording();
-    if !recording {
+    let written = typed(&mut strokes);
+    if g.menu.as_ref().is_some_and(|m| m.typing()) {
+        commands.extend(written.into_iter().map(Command::Menu));
+        if keys.just_pressed(KeyCode::Escape) {
+            commands.push(Command::Close);
+        }
+    } else if !recording {
         for (k, c) in KEYS.iter().chain(MORE_KEYS.iter()) {
             if keys.just_pressed(*k) {
                 commands.push(c.clone());
@@ -151,7 +186,7 @@ fn run_frame(
 
     // Touch: the client decides what each finger does.
     let screen = Vec2::new(window.width(), window.height());
-    let open = g.panel.is_some();
+    let open = g.covered();
     let fingers = if recording { Vec::new() } else { crate::touch::read(&touches) };
     let tf = pad.pad.update(time.delta_secs(), &fingers, screen, g.view, open);
     pad.scroll = tf.scroll;
@@ -160,9 +195,10 @@ fn run_frame(
 
     // The mouse is captured while walking with no window open; a click captures it again.
     // A touch device has no pointer to capture.
-    let wants_lock = g.view == View::Walk && g.panel.is_none() && !recording && !touch;
+    let wants_lock = g.view == View::Walk && !open && !recording && !touch;
     let mut just_grabbed = false;
-    if !wants_lock || keys.just_pressed(KeyCode::Escape) {
+    let let_go = WEB && keys.just_pressed(KeyCode::Escape);
+    if !wants_lock || let_go {
         if cursor.grab_mode != CursorGrabMode::None {
             cursor.grab_mode = CursorGrabMode::None;
             cursor.visible = true;
@@ -204,13 +240,16 @@ fn run_frame(
     };
     pad.pad.apply(&tf, g.view, open, &mut input);
     g.frame(&input, &mut *store);
-    if g.panel.is_some() && cursor.grab_mode != CursorGrabMode::None {
+    if g.quit {
+        exit.write(AppExit::Success);
+    }
+    if g.covered() && cursor.grab_mode != CursorGrabMode::None {
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;
     }
-    // Closing a window hands the mouse back to the game, so the next click builds. Not after Esc:
-    // that key means "let go of the mouse" in a browser.
-    if open && g.panel.is_none() && g.view == View::Walk && !touch && !keys.just_pressed(KeyCode::Escape) {
+    // Closing a window hands the mouse back to the game, so the next click builds. Not after Esc in a
+    // browser: there that key means "let go of the mouse".
+    if open && !g.covered() && g.view == View::Walk && !touch && !let_go {
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
     }

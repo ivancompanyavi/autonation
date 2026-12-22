@@ -6,6 +6,7 @@ use glam::{Vec2, Vec3};
 use autonation_sim::{EntityType, MachineType};
 
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
+use crate::menu::{Home, Menu, Page};
 use crate::models::CELL;
 use crate::place::LEVEL_HEIGHT;
 use crate::player::{Overhead, Player};
@@ -22,6 +23,8 @@ pub struct Params {
     pub capture: Option<String>,
     /// with a viewpoint: the interface to show over it (one of `INTERFACES`); none otherwise
     pub ui: Option<String>,
+    /// nothing in particular was asked for: open on the title screen
+    pub title: bool,
 }
 
 impl Params {
@@ -36,7 +39,7 @@ impl Params {
             // the company line stands on four areas
             Some(view) if view == "campus-lift" => "products".into(),
             Some(view) if view.starts_with("campus") || view.starts_with("map-") => "company".into(),
-            Some(view) if view.starts_with("garage") => "garage".into(),
+            Some(view) if view.starts_with("garage") || view == "title" => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("product") => "products".into(),
             Some(view) if view.starts_with("company") => "company".into(),
@@ -49,7 +52,8 @@ impl Params {
         let start = Start::from_name(&scenario, seed).unwrap_or(Start::Tutorial(seed));
         let warmup = get("ticks").and_then(|s| s.parse().ok()).unwrap_or(if capture.is_some() { 2400 } else { 0 });
         let ui = get("ui").filter(|_| capture.is_some());
-        Params { start, warmup, capture, ui }
+        let title = ["scenario", "capture", "ticks", "seed"].iter().all(|k| get(k).is_none());
+        Params { start, warmup, capture, ui, title }
     }
 
     /// Screenshots of the world: no crosshair, help or hotbar on screen.
@@ -59,7 +63,8 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 47] = [
+pub const VIEWPOINTS: [&str; 48] = [
+    "title",
     "garage",
     "garage-start",
     "garage-floor",
@@ -135,6 +140,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "garage-gate" => walk(m(12.5, 8.6), -1.1, 0.04),
         // Beside the belts, looking at the people, the machines and the sign.
         "garage-sign" => walk(m(4.4, 5.45), -0.72, 0.03),
+        // The same place, turned so that the sign stands clear of the title's column at the left.
+        "title" => walk(m(4.4, 5.45), -0.42, 0.03),
         // Outside, looking back at the building and its east gate.
         "garage-yard" => walk(m(30.0, 8.5), 1.25, 0.08),
         // Over the shoulder of whoever sits in the office, at their screen.
@@ -221,7 +228,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, and each window.
-pub const INTERFACES: [&str; 8] = ["play", "frames", "keys", "hand", "run", "build", "machine", "research"];
+pub const INTERFACES: [&str; 14] = ["play", "frames", "keys", "hand", "run", "build", "machine", "research", "title", "pause", "new", "save", "load", "name"];
 
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
@@ -248,6 +255,12 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             g.panel = g.target.entity.filter(machine).or_else(first).map(Panel::Machine);
         }
         "research" => g.panel = Some(Panel::Research),
+        "title" => g.menu = Some(Menu::new(Home::Title)),
+        "pause" => g.pause_at(None),
+        "new" => g.pause_at(Some(Page::New)),
+        "save" => g.pause_at(Some(Page::Save)),
+        "load" => g.pause_at(Some(Page::Load)),
+        "name" => g.pause_at(Some(Page::Name(1))),
         _ => return false,
     }
     true
@@ -255,9 +268,15 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
 
 /// A game set up from the options: started, warmed up and, for a screenshot, frozen in place.
 pub fn start(params: &Params) -> Game {
-    let mut sim = params.start.sim();
-    let events = sim.run(params.warmup);
-    let mut g = Game::with_sim(sim);
+    if params.title {
+        return Game::title();
+    }
+    let mut g = Game::new(params.start);
+    let events = g.sim.run(params.warmup);
+    // what stands there now decides where the player stands
+    let company = std::mem::take(&mut g.company);
+    g = Game::with_sim(g.sim);
+    g.company = company;
     if let Some(view) = &params.capture {
         apply_viewpoint(&mut g, view);
         g.frozen = true;
