@@ -154,6 +154,11 @@ pub fn lookup(key: &str) -> Option<String> {
     std::env::args().find_map(|a| a.strip_prefix(&prefix).map(str::to_string))
 }
 
+/// Frames to draw before a picture is taken: `settle=<frames>`, or what the caller needs.
+pub fn settle(default: u32) -> u32 {
+    lookup("settle").and_then(|n| n.parse().ok()).unwrap_or(default).max(1)
+}
+
 /// Tells the screenshot script the frame is ready (web: the page title).
 pub fn signal_ready(view: &str) {
     #[cfg(target_arch = "wasm32")]

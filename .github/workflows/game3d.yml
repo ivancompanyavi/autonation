@@ -5,6 +5,15 @@ on:
     paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml']
   pull_request:
     paths: ['crates/**', 'Cargo.toml', 'Cargo.lock', '.github/workflows/game3d.yml']
+# A PR waits for the slowest job here, so each one is kept to a few minutes: pictures are split over
+# machines and drawn with fewer frames, and test builds skip the final optimisation (LTO), which takes
+# longer than everything else together. What players get is built with it: the Windows game by
+# `windows-build` below, on main only, and the web game by pages.yml.
+# Test builds run on main too, because a PR can only start from caches that main has saved.
+concurrency:
+  # a new push to a PR makes the checks of the push before it pointless
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
 jobs:
   logic:
     runs-on: ubuntu-latest
@@ -25,6 +34,13 @@ jobs:
           done
   web-and-screenshots:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        view: [garage, line, map]
+    env:
+      CARGO_PROFILE_WEB_LTO: 'off'
+      CARGO_PROFILE_WEB_CODEGEN_UNITS: '16'
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -47,14 +63,22 @@ jobs:
           npm install -g playwright@1
           npx playwright install --with-deps chromium
       - name: Take screenshots
-        run: NODE_PATH=$(npm root -g) node crates/game3d/tools/capture.mjs crates/game3d/dist captures
+        run: SETTLE=6 NODE_PATH=$(npm root -g) node crates/game3d/tools/capture.mjs crates/game3d/dist captures ${{ matrix.view }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.view }}
           path: captures
   native-screenshots:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: 1
+            views: garage-start garage
+          - part: 2
+            views: garage-gate garage-sign
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -68,13 +92,27 @@ jobs:
       - name: Build the game
         run: cargo build -p autonation-3d
       - name: Take screenshots
-        run: BIN=target/debug/autonation-3d SIZE=1280x720 crates/game3d/tools/shots.sh native-captures
+        run: BIN=target/debug/autonation-3d SIZE=1280x720 ARGS=--settle=12 crates/game3d/tools/shots.sh native-captures ${{ matrix.views }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: native-screenshots
+          name: native-screenshots-${{ matrix.part }}
           path: native-captures/*.png
+  windows-check:
+    runs-on: windows-latest
+    env:
+      CARGO_PROFILE_RELEASE_LTO: 'off'
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows
+      - run: cargo build -p autonation-3d --release
+  # The game to download and play.
   windows-build:
+    if: github.event_name == 'push'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4

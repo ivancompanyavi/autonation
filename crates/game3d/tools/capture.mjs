@@ -1,19 +1,24 @@
 // Takes the progress screenshots: opens the web build at fixed viewpoints and saves PNGs,
-// plus a small gallery page. Usage: node crates/game3d/tools/capture.mjs <dist dir> <out dir>
+// plus a small gallery page. Usage: node crates/game3d/tools/capture.mjs <dist dir> <out dir> [view ...]
+// SETTLE=<frames> changes how many frames each view draws before its picture is taken.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 import { createServer } from 'node:http';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 
-const [dist = 'dist', out = 'captures'] = process.argv.slice(2);
+const [dist = 'dist', out = 'captures', ...only] = process.argv.slice(2);
+const settle = process.env.SETTLE ? `&settle=${process.env.SETTLE}` : '';
 // Few and small: this checks that the web demo still draws, and a runner without a graphics card needs
 // minutes per picture. The pictures that set the bar come from the native build (tools/shots.sh).
-const VIEWS = [
+const ALL = [
   { name: 'garage', query: 'capture=garage', title: 'The Garage from its south-east corner' },
   { name: 'line', query: 'capture=line', title: 'On foot: the Series A line from its south end' },
   { name: 'map', query: 'capture=map', title: 'The whole factory from above' },
 ];
+const unknown = only.filter((n) => !ALL.some((v) => v.name === n));
+if (unknown.length) throw new Error(`no such view: ${unknown.join(', ')}`);
+const VIEWS = only.length ? ALL.filter((v) => only.includes(v.name)) : ALL;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
 
 const root = resolve(dist);
@@ -38,7 +43,7 @@ for (const v of VIEWS) {
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   const started = Date.now();
-  await page.goto(`http://localhost:${port}/index.html?${v.query}`);
+  await page.goto(`http://localhost:${port}/index.html?${v.query}${settle}`);
   try {
     await page.waitForFunction((n) => document.title === `ready:${n}`, v.name, { timeout: 240_000, polling: 500 });
   } catch (e) {
