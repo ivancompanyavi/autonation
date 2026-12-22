@@ -16,6 +16,7 @@ pub mod inspect;
 pub mod layout;
 pub mod links;
 pub mod moves;
+pub mod objectives;
 pub mod ports;
 pub mod rates;
 pub mod rng;

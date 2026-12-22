@@ -1,6 +1,7 @@
 //! What tells the player about the campus: the map by storeys, the hints, the links' panel, the shutters.
 
 use autonation_client::campus_guide::storey_name;
+use autonation_client::guidance::Mark;
 use autonation_client::hud::{Tone, hud};
 use autonation_client::place::corner;
 use autonation_client::player::Player;
@@ -42,14 +43,13 @@ fn stand_in(g: &mut Game, area: &str) {
 }
 
 #[test]
-fn an_area_is_offered_until_research_is_opened_and_shown_the_way_to_once_bought() {
+fn an_area_is_an_objective_and_the_way_there_is_shown_once_bought() {
     let mut g = at_seed();
-    let note = hud(&mut g, false).note.expect("something to say");
-    assert_eq!(note.title, "Room to grow");
-    assert!(note.text.contains("Tab") && note.text.contains('$'), "{}", note.text);
-    frame(&mut g, vec![Command::ToggleResearch]);
-    frame(&mut g, vec![Command::ToggleResearch]);
-    assert!(hud(&mut g, false).note.is_none_or(|n| n.title != "Room to grow"), "it was looked at");
+    frame(&mut g, vec![Command::GotIt]);
+    g.said = None;
+    let o = hud(&mut g, false).objectives.expect("something to do");
+    assert_eq!(o.lines.iter().find(|l| l.mark == Mark::Now).unwrap().text, "Buy the office hall");
+    assert!(o.progress.unwrap().0.contains('$'));
 
     frame(&mut g, vec![Command::Buy("office-hall".into())]);
     frame(&mut g, vec![]);
@@ -57,8 +57,8 @@ fn an_area_is_offered_until_research_is_opened_and_shown_the_way_to_once_bought(
     assert_eq!(hud(&mut g, false).note.map(|n| n.title), Some("New: Office hall".to_string()));
     stand_in(&mut g, "office-hall");
     frame(&mut g, vec![]);
-    frame(&mut g, vec![]);
-    assert!(hud(&mut g, false).note.is_none_or(|n| !n.title.starts_with("New")), "they have been there");
+    frame(&mut g, vec![Command::Pause]);
+    assert!(hud(&mut g, false).note.is_none_or(|n| n.title != "New: Office hall"), "they have been there");
 }
 
 #[test]

@@ -18,7 +18,7 @@ use glam::{Vec2, Vec3};
 
 use crate::build_menu::menu_order;
 use crate::frames::{FrameMeter, Load, Screen};
-use crate::campus_guide;
+use crate::guidance::{self, Guide};
 use crate::models::{CELL, height, solid};
 use crate::people;
 use crate::player::{Overhead, Player};
@@ -74,6 +74,8 @@ pub enum Command {
     Train,
     SkipTutorial,
     DismissTip(String),
+    /// put away the card on screen
+    GotIt,
     ToggleMute,
     Louder,
     Softer,
@@ -282,6 +284,8 @@ pub struct Game {
     pub notice: Option<(String, f32)>,
     /// played by touch: the HUD names the on-screen buttons instead of keys
     pub touch: bool,
+    /// what helps the player along
+    pub guide: Guide,
     /// what is heard, and how loud
     pub sound: Sound,
     /// what was owned a frame ago, and the shutters on their way up: whose, and for how many seconds
@@ -370,6 +374,7 @@ impl Game {
             load: Load::default(),
             notice: None,
             touch: false,
+            guide: Guide::default(),
             sound: Sound::default(),
             owned: Deeds::ALL,
             opened: Vec::new(),
@@ -624,9 +629,7 @@ impl Game {
             self.sound.play(Cue::Pick, None);
         }
         self.advance(input.dt);
-        for tip in campus_guide::answered(self, self.panel == Some(Panel::Research)) {
-            self.queue(ActionKind::DismissTip { tip });
-        }
+        guidance::follow(self, input.dt, !input.commands.is_empty());
         self.open_shutters(input.dt);
         sound::hear_jams(self);
     }
@@ -709,7 +712,7 @@ impl Game {
         }
     }
 
-    fn queue(&mut self, kind: ActionKind) {
+    pub(crate) fn queue(&mut self, kind: ActionKind) {
         self.sim.queue(Action::new(kind));
     }
 
@@ -878,6 +881,7 @@ impl Game {
             Command::Pitch => self.queue(ActionKind::Pitch),
             Command::Train => self.train(),
             Command::SkipTutorial => self.queue(ActionKind::SkipTutorial),
+            Command::GotIt => guidance::got_it(self),
             Command::DismissTip(tip) => self.queue(ActionKind::DismissTip { tip }),
             Command::ToggleMute => self.change_sound(storage, |s| s.muted = !s.muted),
             Command::Louder => self.change_sound(storage, |s| s.turn(1)),

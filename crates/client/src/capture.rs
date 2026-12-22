@@ -3,7 +3,8 @@
 
 use glam::{Vec2, Vec3};
 
-use autonation_sim::{EntityType, MachineType};
+use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND};
+use autonation_sim::{ActionKind, EntityType, MachineType};
 
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
 use crate::models::CELL;
@@ -220,8 +221,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 }
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
-/// with a belt half laid, and each window.
-pub const INTERFACES: [&str; 8] = ["play", "frames", "keys", "hand", "run", "build", "machine", "research"];
+/// with a belt half laid, each window, and two of the guidance's cards.
+pub const INTERFACES: [&str; 10] = ["play", "frames", "keys", "hand", "run", "build", "machine", "research", "quirk", "hint"];
 
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
@@ -248,9 +249,37 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             g.panel = g.target.entity.filter(machine).or_else(first).map(Panel::Machine);
         }
         "research" => g.panel = Some(Panel::Research),
+        // the first fake-green block has just been sold
+        "quirk" => {
+            in_round(g, 4);
+            g.sim.state_mut().tutorial.narrated.push("fake-green".into());
+        }
+        // the power has been gone for half a minute
+        "hint" => {
+            in_round(g, 3);
+            let generators: Vec<(i32, i32)> = g.sim.state().entities.values().filter_map(|e| e.as_machine()).filter(|m| m.ty == MachineType::Generator).map(|m| (m.x, m.y)).collect();
+            for (x, y) in generators {
+                g.sim.queue(ActionKind::Remove { x, y, layer: None });
+            }
+            g.sim.run(30 * TICKS_PER_SECOND);
+            g.said = None;
+        }
         _ => return false,
     }
     true
+}
+
+/// The scenario as a game of a company that has closed so many rounds, with what it has so far explained.
+fn in_round(g: &mut Game, closed: usize) {
+    g.said = None;
+    let st = g.sim.state_mut();
+    st.campaign = true;
+    st.milestones_reached = MILESTONES.iter().take(closed).map(|m| m.index).collect();
+    st.company.rounds_seen = closed;
+    st.company.cash = 250_000.0;
+    let areas = AREAS.iter().map(|a| format!("way:{}", a.id));
+    let products = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
+    st.tutorial.tips_seen.extend(areas.chain(products));
 }
 
 /// A game set up from the options: started, warmed up and, for a screenshot, frozen in place.

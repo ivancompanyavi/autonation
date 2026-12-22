@@ -10,6 +10,7 @@ pub mod campus_guide;
 pub mod capture;
 pub mod frames;
 pub mod game;
+pub mod guidance;
 pub mod hud;
 pub mod icons;
 pub mod machine_panel;
