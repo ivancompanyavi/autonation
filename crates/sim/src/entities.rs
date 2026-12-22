@@ -1,7 +1,7 @@
 //! Lookups over the BUILDINGS table. Agents take their numbers from their model, so the helpers
 //! that need those take the machine instance.
 
-use crate::blueprint::{applied_blueprint, blueprint_effect, with_blueprint};
+use crate::blueprint::{applied_effect, with_blueprint};
 use crate::config::{
     AgentRole, AgentStats, BuildingDef, CrewDef, DEVELOPER_KINDS, DeveloperKind, HUMANS,
     INPUT_BUFFER_CYCLES, InputSlot, PortKind, building, connection, developer, get_model,
@@ -92,7 +92,7 @@ fn agent_stats(m: &MachineEntity, src: BlueprintSource) -> Option<AgentStats> {
     let model = m.model.as_deref().expect("agents run a model");
     Some(with_blueprint(
         get_model(model).role(role),
-        blueprint_effect(&applied_blueprint(src, model)),
+        applied_effect(src, model),
     ))
 }
 

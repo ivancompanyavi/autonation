@@ -4,6 +4,7 @@ use autonation_client::capture::{INTERFACES, Params, start};
 use autonation_client::hud::{Hud, Tone, hud, ui_scale};
 use autonation_client::icons::Icon;
 use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
+use autonation_sim::config::milestone;
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, ItemKind, MachineType};
 
@@ -88,7 +89,7 @@ fn company(features: u64, cash: f64) -> Game {
 fn the_top_bar_and_the_research_window_show_what_the_pitch_wants_shipped() {
     let mut g = company(7, 1e9);
     let product = hud(&mut g, false).top.goal.unwrap().product.expect("Seed wants features");
-    assert_eq!((product.what.as_str(), product.amount.as_str()), ("Features shipped this round", "7 / 10"));
+    assert_eq!((product.what.as_str(), product.amount.as_str()), ("Features shipped this round", format!("7 / {}", milestone(1).unwrap().requires_product.unwrap().count).as_str()));
     assert_eq!(product.icon, Icon::Item(ItemKind::Feature));
     assert!(!product.met());
 
@@ -101,7 +102,7 @@ fn the_top_bar_and_the_research_window_show_what_the_pitch_wants_shipped() {
     assert_eq!(products.buttons[0].label, "Features");
     assert!(products.buttons[0].badge.starts_with("sells for $") && products.buttons[0].detail.starts_with("7 shipped"));
 
-    let mut g = company(10, 1e9);
+    let mut g = company(milestone(1).unwrap().requires_product.unwrap().count, 1e9);
     g.panel = Some(Panel::Research);
     let sections = hud(&mut g, false).research.unwrap();
     assert!(sections[0].buttons[0].enabled && sections[0].buttons[0].needs.iter().all(|n| n.met()));

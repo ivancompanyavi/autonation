@@ -131,7 +131,7 @@
       "computeDemand": 20.0,
       "ticks": 1200.0,
       "requiresMilestone": 2,
-      "price": 100000.0,
+      "price": 500000.0,
       "narration": {
         "voice": 2,
         "text": "Model 2.0 is ready: faster, smarter, the smartest model ever created. I would upgrade every agent right away. What could a smarter model possibly miss?"
@@ -144,7 +144,7 @@
       "computeDemand": 40.0,
       "ticks": 2400.0,
       "requiresMilestone": 4,
-      "price": 400000.0,
+      "price": 5000000.0,
       "narration": {
         "voice": 3,
         "text": "Model 3.0 is ready. It was trained on the preferences of your remaining humans. It has learned exactly what they like to hear. So have I."
@@ -186,7 +186,7 @@
       "price": 60000.0,
       "requiresProduct": {
         "kind": "feature",
-        "count": 10
+        "count": 20
       },
       "unlocks": [
         "Coal mine, generator and power lines",
@@ -204,10 +204,10 @@
       "index": 2,
       "round": "Series A",
       "name": "Pitch the Series A round",
-      "price": 400000.0,
+      "price": 900000.0,
       "requiresProduct": {
         "kind": "aiFeature",
-        "count": 20
+        "count": 100
       },
       "unlocks": [
         "Senior reviewer: from now on the assembler only takes reviewed code blocks",
@@ -228,11 +228,11 @@
       "index": 3,
       "round": "Series B",
       "name": "Pitch the Series B round with model 2.0",
-      "price": 1200000.0,
+      "price": 2800000.0,
       "requiresModel": "2.0",
       "requiresProduct": {
         "kind": "app",
-        "count": 10
+        "count": 60
       },
       "unlocks": [
         "Reviewer agent: automate a senior reviewer",
@@ -248,32 +248,32 @@
       "index": 4,
       "round": "Series C",
       "name": "Pitch the Series C round",
-      "price": 4000000.0,
+      "price": 10000000.0,
       "requiresProduct": {
         "kind": "platform",
-        "count": 6
+        "count": 45
       },
       "unlocks": [
         "Preference labelling desk: humans rank AI answers to speed up training",
         "Model 3.0 training run",
         "Fine-tuning rig: turns platforms into agent suites with model 3.0",
-        "Boardroom: turns the whole factory into a company, which going public asks for",
+        "Boardroom: turns the whole factory into companies, which going public asks for",
         "Summarizer: recycles docs into data. You will know when you need it"
       ],
       "narration": {
         "voice": 3,
-        "text": "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked. After that, all that is left to ship is the company itself. The boardroom has a list."
+        "text": "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked. After that, all that is left to ship is companies. One is a startup. The market wants a group, so make it three. The boardroom has a list."
       }
     },
     {
       "index": 5,
       "round": "IPO",
       "name": "Go public with model 3.0",
-      "price": 12000000.0,
+      "price": 25000000.0,
       "requiresModel": "3.0",
       "requiresProduct": {
         "kind": "company",
-        "count": 1
+        "count": 3
       },
       "unlocks": [
         "The end of the main path"
@@ -335,7 +335,7 @@
       "name": "Senior track",
       "summary": "Unlocks the hackathon: an intermediate and 2 coffees make a senior.",
       "requiresMilestone": 1,
-      "price": 40000.0,
+      "price": 120000.0,
       "effect": {
         "kind": "unlock"
       }
@@ -345,7 +345,7 @@
       "name": "Bigger campus",
       "summary": "Universities graduate juniors 50% faster.",
       "requiresMilestone": 1,
-      "price": 30000.0,
+      "price": 100000.0,
       "effect": {
         "kind": "speed",
         "building": "university",
@@ -357,7 +357,7 @@
       "name": "Better backlog",
       "summary": "Product owners write user stories 50% faster.",
       "requiresMilestone": 1,
-      "price": 25000.0,
+      "price": 80000.0,
       "effect": {
         "kind": "speed",
         "building": "productOwner",
@@ -369,7 +369,7 @@
       "name": "Copilot licences",
       "summary": "Unlocks automating an office into a Copilot office.",
       "requiresMilestone": 1,
-      "price": 60000.0,
+      "price": 150000.0,
       "effect": {
         "kind": "unlock"
       }
@@ -379,7 +379,7 @@
       "name": "Won't fix policy",
       "summary": "Trashes accept bugs.",
       "requiresMilestone": 1,
-      "price": 10000.0,
+      "price": 30000.0,
       "effect": {
         "kind": "trashBugs"
       }
@@ -389,7 +389,7 @@
       "name": "Fast belts",
       "summary": "Opens fast belts: 10 items/s, twice the plain belt. Lay new ones, or raise old ones with the Upgrade tool.",
       "requiresMilestone": 2,
-      "price": 120000.0,
+      "price": 500000.0,
       "effect": {
         "kind": "tier",
         "line": "belt",
@@ -401,7 +401,7 @@
       "name": "Heavy power lines",
       "summary": "Opens heavy power lines: 300 MW per network instead of 100.",
       "requiresMilestone": 2,
-      "price": 100000.0,
+      "price": 400000.0,
       "effect": {
         "kind": "tier",
         "line": "powerLine",
@@ -413,7 +413,7 @@
       "name": "Data pipeline",
       "summary": "Data mines dig 50% faster. Check that their belts keep up.",
       "requiresMilestone": 2,
-      "price": 80000.0,
+      "price": 350000.0,
       "effect": {
         "kind": "speed",
         "building": "dataMine",
@@ -425,7 +425,7 @@
       "name": "Prompt library",
       "summary": "Coder agents write 25% faster, and eat 25% more data.",
       "requiresMilestone": 2,
-      "price": 150000.0,
+      "price": 600000.0,
       "effect": {
         "kind": "speed",
         "building": "coder",
@@ -437,7 +437,7 @@
       "name": "Overclocked servers",
       "summary": "Servers supply 50% more compute from the same power.",
       "requiresMilestone": 2,
-      "price": 200000.0,
+      "price": 900000.0,
       "effect": {
         "kind": "supply",
         "building": "server",
@@ -449,7 +449,7 @@
       "name": "Fibre compute lines",
       "summary": "Opens fibre compute lines: 600 tok/s per network instead of 200.",
       "requiresMilestone": 3,
-      "price": 400000.0,
+      "price": 2400000.0,
       "effect": {
         "kind": "tier",
         "line": "computeLine",
@@ -461,7 +461,7 @@
       "name": "Review rubrics",
       "summary": "Reviewer agents check code 25% faster.",
       "requiresMilestone": 3,
-      "price": 450000.0,
+      "price": 3000000.0,
       "effect": {
         "kind": "speed",
         "building": "reviewer",
@@ -473,7 +473,7 @@
       "name": "CI pipeline",
       "summary": "Assemblers build features 50% faster. Feed them more code.",
       "requiresMilestone": 3,
-      "price": 350000.0,
+      "price": 2000000.0,
       "effect": {
         "kind": "speed",
         "building": "assembler",
@@ -485,7 +485,7 @@
       "name": "Turbo generators",
       "summary": "Generators supply 50% more power from the same coal.",
       "requiresMilestone": 3,
-      "price": 300000.0,
+      "price": 1800000.0,
       "effect": {
         "kind": "supply",
         "building": "generator",
@@ -497,7 +497,7 @@
       "name": "Express belts",
       "summary": "Opens express belts: 20 items/s, four times the plain belt.",
       "requiresMilestone": 4,
-      "price": 1500000.0,
+      "price": 4500000.0,
       "effect": {
         "kind": "tier",
         "line": "belt",
@@ -509,7 +509,7 @@
       "name": "Superconducting lines",
       "summary": "Opens superconducting power lines: 1,000 MW per network.",
       "requiresMilestone": 4,
-      "price": 1200000.0,
+      "price": 3500000.0,
       "effect": {
         "kind": "tier",
         "line": "powerLine",
@@ -521,7 +521,7 @@
       "name": "InfiniBand",
       "summary": "Opens InfiniBand compute lines: 2,000 tok/s per network.",
       "requiresMilestone": 4,
-      "price": 2000000.0,
+      "price": 5500000.0,
       "effect": {
         "kind": "tier",
         "line": "computeLine",
@@ -533,7 +533,7 @@
       "name": "GPU cluster",
       "summary": "Servers supply twice the compute from the same power.",
       "requiresMilestone": 4,
-      "price": 2500000.0,
+      "price": 6500000.0,
       "effect": {
         "kind": "supply",
         "building": "server",
@@ -629,13 +629,13 @@
         "type": "reviewer",
         "approver": true,
         "title": "Approver",
-        "price": 60000.0,
+        "price": 250000.0,
         "arrive": "{name} now clicks Approve on what the reviewer agent passes."
       },
       {
         "type": "reviewer",
         "title": "Reviewer agent",
-        "price": 30000.0,
+        "price": 95000.0,
         "arrive": "{name} has been thanked for their years of service."
       }
     ]
@@ -998,7 +998,7 @@
       "output": "code",
       "agent": "reviewer",
       "requiresMilestone": 3,
-      "price": 95000.0,
+      "price": 350000.0,
       "ports": [
         {
           "kind": "in",
@@ -1485,7 +1485,7 @@
         "cycles": 10
       },
       "requiresMilestone": 4,
-      "price": 25000.0,
+      "price": 200000.0,
       "labelsTraining": 60.0,
       "ports": [
         {
@@ -1677,7 +1677,7 @@
       "output": "integration",
       "refusesDefective": true,
       "requiresMilestone": 2,
-      "price": 60000.0,
+      "price": 250000.0,
       "ports": [
         {
           "kind": "in",
@@ -1723,7 +1723,7 @@
       ],
       "output": "app",
       "requiresMilestone": 2,
-      "price": 150000.0,
+      "price": 600000.0,
       "ports": [
         {
           "kind": "in",
@@ -1773,7 +1773,7 @@
       "output": "evalReport",
       "compute": 20.0,
       "requiresMilestone": 3,
-      "price": 250000.0,
+      "price": 1200000.0,
       "ports": [
         {
           "kind": "in",
@@ -1831,7 +1831,7 @@
       ],
       "output": "platform",
       "requiresMilestone": 3,
-      "price": 600000.0,
+      "price": 3000000.0,
       "ports": [
         {
           "kind": "in",
@@ -1878,7 +1878,7 @@
       "output": "agentSuite",
       "compute": 60.0,
       "requiresMilestone": 4,
-      "price": 1500000.0,
+      "price": 6000000.0,
       "requiresModel": "3.0",
       "ports": [
         {
@@ -1943,7 +1943,7 @@
         }
       ],
       "requiresMilestone": 4,
-      "price": 3000000.0,
+      "price": 12000000.0,
       "sells": "company",
       "ports": [
         {
@@ -1985,7 +1985,7 @@
       "output": "data",
       "compute": 10.0,
       "requiresMilestone": 4,
-      "price": 120000.0,
+      "price": 600000.0,
       "ports": [
         {
           "kind": "in",
@@ -2050,7 +2050,7 @@
   "CASH": {
     "start": 40000.0,
     "revenueShare": 0.04,
-    "raiseShare": 0.2
+    "raiseShare": 0.05
   },
   "HISTORY": {
     "sampleTicks": 300,

@@ -179,7 +179,7 @@ describe('the job ladder', () => {
     expect(sim.canPlace('powerLine', 10, 10).ok).toBe(true);
     expect(sim.canPlace('coder', 10, 10).ok).toBe(false);
     expect(sim.canPlace('copilotDesk', 10, 10).ok).toBe(false);
-    sim.state.company.cash = 100_000;
+    sim.state.company.cash = 1_000_000;
     sim.queue({ kind: 'buy', upgrade: 'copilot-licences' });
     sim.queue({ kind: 'automate', x: 5, y: 5 });
     sim.applyPending();

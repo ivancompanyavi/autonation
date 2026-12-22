@@ -1,6 +1,6 @@
 //! The company grows through the campus: every area bought, every link used.
 
-use autonation_sim::cash::price_of;
+use autonation_sim::cash::{price_of, research_price};
 use autonation_sim::config::{AREAS, building, milestone};
 use autonation_sim::inspect::{machine_status, research_view};
 use autonation_sim::links::link_of;
@@ -89,25 +89,26 @@ fn save_up_and_build(sim: &mut Sim, what: &str, actions: Vec<Action>) {
         .iter()
         .map(|a| if let ActionKind::Place { ty, tier, .. } = &a.kind { price_of(*ty, tier.unwrap_or(0) as usize) } else { 0.0 })
         .sum();
-    run_until(sim, 300_000, what, |s| s.state().company.cash >= cost);
+    run_until(sim, 400_000, what, |s| s.state().company.cash >= cost);
     build(sim, what, actions);
 }
 
 fn buy(sim: &mut Sim, upgrade: &str) {
     let price = research_view(sim.world()).upgrades.iter().find(|u| u.id == upgrade).unwrap_or_else(|| panic!("{upgrade} is for sale")).price;
-    run_until(sim, 200_000, upgrade, |s| s.state().company.cash >= price);
+    run_until(sim, 400_000, upgrade, |s| s.state().company.cash >= price);
     build(sim, upgrade, vec![Action::new(ActionKind::Buy { upgrade: upgrade.into() })]);
 }
 
 fn train(sim: &mut Sim, model: &str, (x, y): (i32, i32)) {
-    run_until(sim, 200_000, model, |s| s.state().company.cash >= 400_000.0);
-    build(sim, model, vec![Action::new(ActionKind::StartTraining { research: format!("train-{model}"), x, y })]);
-    run_until(sim, 200_000, model, |s| s.state().model_unlocked(model));
+    let research = format!("train-{model}");
+    run_until(sim, 400_000, model, |s| s.state().company.cash >= research_price(&research));
+    build(sim, model, vec![Action::new(ActionKind::StartTraining { research, x, y })]);
+    run_until(sim, 400_000, model, |s| s.state().model_unlocked(model));
 }
 
 fn close_round(sim: &mut Sim, index: u32) {
     let m = milestone(index).unwrap();
-    run_until(sim, 200_000, m.round, |s| research_view(s.world()).pitch.unwrap().affordable);
+    run_until(sim, 400_000, m.round, |s| research_view(s.world()).pitch.unwrap().affordable);
     sim.queue(ActionKind::Pitch);
     sim.step();
     assert_eq!(sim.state().milestones_reached, (1..=index).collect::<Vec<_>>());
@@ -177,7 +178,7 @@ fn playthrough() {
     train(&mut sim, "3.0", (53, 12));
     let line = campus_company_actions();
     let cost: f64 = line.iter().map(|a| if let ActionKind::Place { ty, tier, .. } = &a.kind { price_of(*ty, tier.unwrap_or(0) as usize) } else { 0.0 }).sum();
-    run_until(&mut sim, 300_000, "the company line", |s| s.state().company.cash >= cost);
+    run_until(&mut sim, 400_000, "the company line", |s| s.state().company.cash >= cost);
     for area in ["office-hall", "second-floor", "annex"] {
         clear(&mut sim, area);
     }
