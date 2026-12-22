@@ -4,6 +4,8 @@ use autonation_client::guidance::{Mark, Objectives};
 use autonation_client::hud::{Note, hud};
 use autonation_client::{Command, Game, Input, Panel, Start};
 use autonation_client::keys::{Bind, Key};
+use autonation_client::place::corner;
+use autonation_client::player::Player;
 use autonation_client::saves::Memory;
 use autonation_sim::config::{MILESTONES, MODELS, PRODUCTS, building};
 use autonation_sim::{ActionKind, EntityType, MachineType};
@@ -278,4 +280,23 @@ fn the_cards_name_the_keys_the_player_chose() {
     g.settings.keys.set(Bind::GotIt, Key::named("KeyV"));
     frame(&mut g, 0.05, vec![]);
     assert_eq!(card(&mut g).unwrap().keys.last().unwrap().keys, ["V"]);
+}
+
+#[test]
+fn a_phone_shows_the_objectives_unless_two_other_cards_take_the_room() {
+    let mut g = Game::new(Start::Tutorial(1));
+    frame(&mut g, 0.05, vec![]);
+    g.touch = true;
+    let h = hud(&mut g, false);
+    assert!(h.objectives.is_some() && h.note.is_some() && h.inspector.is_none());
+    // look at a building from ten metres to its south
+    put(&mut g, MachineType::University, 4, 3);
+    g.player = Player::at(corner(5, 9), 0.0, 0.0);
+    frame(&mut g, 0.05, vec![]);
+    let h = hud(&mut g, false);
+    assert!(h.inspector.is_some() && h.note.is_some() && h.objectives.is_none());
+    frame(&mut g, 0.05, vec![Command::GotIt]);
+    frame(&mut g, 0.05, vec![]);
+    let h = hud(&mut g, false);
+    assert!(h.inspector.is_some() && h.note.is_none() && h.objectives.is_some());
 }

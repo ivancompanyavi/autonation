@@ -350,6 +350,10 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     target(g, &mut h);
     h.objectives = guidance::objectives(g);
     h.note = guidance::card(g);
+    // a phone has no room for all three on its left side
+    if g.touch && h.inspector.is_some() && h.note.is_some() {
+        h.objectives = None;
+    }
     h.log = log(g, h.note.as_ref());
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
     h.frames = frames(g);
