@@ -16,6 +16,7 @@ use crate::build_menu::menu_order;
 use crate::models::{CELL, height, solid};
 use crate::player::{Overhead, Player};
 use crate::room;
+use crate::sound::{self, Cue, Marks, Settings, Sound};
 
 /// Things a key or a button asks for (the adapter maps keys and clicks to these).
 #[derive(Clone, Debug, PartialEq)]
@@ -56,6 +57,9 @@ pub enum Command {
     Train,
     SkipTutorial,
     DismissTip(String),
+    ToggleMute,
+    Louder,
+    Softer,
 }
 
 /// How a game starts.
@@ -137,6 +141,13 @@ pub enum Panel {
 pub trait Storage {
     fn read(&self) -> Option<String>;
     fn write(&mut self, json: &str) -> bool;
+    /// The player's preferences, kept apart from the saved game.
+    fn read_settings(&self) -> Option<String> {
+        None
+    }
+    fn write_settings(&mut self, _json: &str) -> bool {
+        false
+    }
 }
 
 /// What the crosshair points at.
@@ -194,6 +205,8 @@ pub struct Game {
     pub notice: Option<(String, f32)>,
     /// played by touch: the HUD names the on-screen buttons instead of keys
     pub touch: bool,
+    /// what is heard, and how loud
+    pub sound: Sound,
     acc: f32,
     /// last cell a held click built on, to lay runs
     painted: Option<(i32, i32)>,
@@ -258,6 +271,7 @@ impl Game {
             log: Vec::new(),
             notice: None,
             touch: false,
+            sound: Sound::default(),
             acc: 0.0,
             painted: None,
             gesture: 0,
@@ -276,8 +290,11 @@ impl Game {
         let view = self.view;
         let speed = self.speed.max(1);
         let touch = self.touch;
+        let mut sound = std::mem::take(&mut self.sound);
+        sound.forget_game();
         *self = Game::with_sim(sim);
         self.touch = touch;
+        self.sound = sound;
         self.view = view;
         self.speed = speed;
         self.say(say);
@@ -285,6 +302,25 @@ impl Game {
 
     pub fn say(&mut self, text: impl Into<String>) {
         self.notice = Some((text.into(), NOTICE_SECONDS));
+    }
+
+    /// Take up the volume the player chose last time.
+    pub fn load_settings(&mut self, storage: &dyn Storage) {
+        self.sound.settings = Settings::read(storage);
+    }
+
+    fn change_sound(&mut self, storage: &mut dyn Storage, change: impl FnOnce(&mut Settings)) {
+        change(&mut self.sound.settings);
+        self.sound.settings.write(storage);
+        self.say(self.sound.settings.words());
+        // a sound to judge the new volume by
+        self.sound.play(Cue::Pick, None);
+    }
+
+    /// The player asked for something that can't be done.
+    fn refuse(&mut self, why: String) {
+        self.sound.play(Cue::Invalid, None);
+        self.say(why);
     }
 
     pub fn bounds(&self) -> Vec2 {
@@ -405,6 +441,8 @@ impl Game {
 
     /// Run one frame.
     pub fn frame(&mut self, input: &Input, storage: &mut dyn Storage) {
+        self.sound.begin_frame(input.dt);
+        let (panel, tool) = (self.panel, (self.hand, self.dismantling));
         if let Some((_, t)) = &mut self.notice {
             *t -= input.dt;
             if *t <= 0.0 {
@@ -438,6 +476,7 @@ impl Game {
                 let solid = |x, y| self.solid_at(x, y);
                 let mut p = self.player;
                 p.walk(input.dt, wish, input.sprint, jump, bounds, solid);
+                self.sound.walked(self.player.feet, p.feet, input.sprint);
                 self.player = p;
                 self.aim();
                 if free && input.pointer_locked {
@@ -454,7 +493,13 @@ impl Game {
                 self.painted = None;
             }
         }
+        if self.panel != panel {
+            self.sound.play(if self.panel.is_some() { Cue::MenuOpen } else { Cue::MenuClose }, None);
+        } else if (self.hand, self.dismantling) != tool {
+            self.sound.play(Cue::Pick, None);
+        }
         self.advance(input.dt);
+        sound::hear_jams(self);
     }
 
     /// Advance the sim by real time at the chosen speed.
@@ -464,8 +509,7 @@ impl Game {
         }
         if self.speed == 0 {
             if !self.sim.state().pending.is_empty() {
-                let ev = self.sim.apply_pending();
-                self.record(ev);
+                self.run_sim(Sim::apply_pending);
             }
             return;
         }
@@ -476,14 +520,20 @@ impl Game {
         let mut ran = false;
         while self.acc >= tick {
             self.acc -= tick;
-            let ev = self.sim.step();
-            self.record(ev);
+            self.run_sim(Sim::step);
             ran = true;
         }
         if !ran && !self.sim.state().pending.is_empty() {
-            let ev = self.sim.apply_pending();
-            self.record(ev);
+            self.run_sim(Sim::apply_pending);
         }
+    }
+
+    /// Let the sim move on, and note what happened.
+    fn run_sim(&mut self, run: impl FnOnce(&mut Sim) -> Vec<SimEvent>) {
+        let before = Marks::before(self.sim.state());
+        let events = run(&mut self.sim);
+        self.sound.compare(&before, self.sim.state(), &events);
+        self.record(events);
     }
 
     fn record(&mut self, events: Vec<SimEvent>) {
@@ -506,7 +556,7 @@ impl Game {
             Command::Slot(i) => match (self.panel, self.hovered) {
                 (Some(Panel::Build), Some(ty)) if i <= HOTBAR_SLOTS => match unlock_hint(self.sim.world(), ty) {
                     None => self.assign(i - 1, ty),
-                    Some(why) => self.say(why),
+                    Some(why) => self.refuse(why),
                 },
                 _ => {
                     if let Some(&Some(ty)) = self.bar.get(i - 1) {
@@ -521,7 +571,7 @@ impl Game {
                     self.hold(Some(ty));
                     self.panel = None;
                 }
-                Some(why) => self.say(why),
+                Some(why) => self.refuse(why),
             },
             Command::ToggleBuildMenu if on_foot => self.toggle(Panel::Build),
             Command::Hover(ty) => self.hovered = Some(ty),
@@ -545,7 +595,10 @@ impl Game {
                 Some((x, y)) if self.hand.is_none() || matches!(self.panel, Some(Panel::Machine(_))) => {
                     self.queue(ActionKind::Rotate { x, y })
                 }
-                _ => self.dir = (self.dir + 1) % 4,
+                _ => {
+                    self.dir = (self.dir + 1) % 4;
+                    self.sound.play(Cue::Rotate, None);
+                }
             },
             Command::Upgrade => {
                 if let Some((x, y)) = cell {
@@ -633,6 +686,9 @@ impl Game {
             Command::Train => self.train(),
             Command::SkipTutorial => self.queue(ActionKind::SkipTutorial),
             Command::DismissTip(tip) => self.queue(ActionKind::DismissTip { tip }),
+            Command::ToggleMute => self.change_sound(storage, |s| s.muted = !s.muted),
+            Command::Louder => self.change_sound(storage, |s| s.turn(1)),
+            Command::Softer => self.change_sound(storage, |s| s.turn(-1)),
         }
     }
 
@@ -812,7 +868,7 @@ impl Game {
         if self.target.on_building {
             // Nothing goes on top of a building, and a run being laid waits until it is off it.
             if let Some(why) = self.target.blocked.clone().filter(|_| input.primary_pressed) {
-                self.say(why);
+                self.refuse(why);
             }
             return;
         }
@@ -854,7 +910,7 @@ impl Game {
             self.place(ty, anchor.0, anchor.1, self.dir);
         } else if input.primary_pressed {
             if let Some(why) = self.target.blocked.clone() {
-                self.say(why);
+                self.refuse(why);
             }
         }
         if input.primary_held {
