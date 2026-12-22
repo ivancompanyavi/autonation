@@ -300,11 +300,14 @@ fn light_the_nearest_lamps(game: Res<GameRes>, casting: Res<ShadowLamps>, mut la
     let near = room::nearest_lamps(eye, LIT_LAMPS);
     for (lamp, mut light, mut seen) in &mut lamps {
         let place = near.iter().position(|&i| i == lamp.0);
-        let want = if place.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        let shadows = place.is_some_and(|p| !WEB && p < casting.0 && room::campus().lamps[lamp.0].pos.distance(eye) < SHADOW_REACH);
+        // The engine lets go of a lamp's shadows only while the lamp is lit. Hidden in the same frame, it would
+        // keep the picture they were in for good, up to 600 MB: so it goes dark one frame after its shadows.
+        let lit = place.is_some() || (light.shadow_maps_enabled && !shadows);
+        let want = if lit { Visibility::Inherited } else { Visibility::Hidden };
         if *seen != want {
             *seen = want;
         }
-        let shadows = place.is_some_and(|p| !WEB && p < casting.0 && room::campus().lamps[lamp.0].pos.distance(eye) < SHADOW_REACH);
         if light.shadow_maps_enabled != shadows {
             light.shadow_maps_enabled = shadows;
         }

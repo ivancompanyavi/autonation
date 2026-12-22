@@ -61,7 +61,7 @@ fn drawn() -> u32 {
 }
 
 /// Growth that isn't a leak: what the player builds takes room too.
-const MORE_MEMORY: usize = 600;
+const MORE_MEMORY: usize = 450;
 const MORE_ENTITIES: usize = 60;
 
 fn memory() -> usize {
