@@ -284,7 +284,7 @@ fn spawn_markers(mut commands: Commands, kit: Res<Kit>, pal: Res<Palette>) {
 fn port_ink(kind: PortKind) -> Ink {
     match kind {
         PortKind::In => Ink::Paper,
-        PortKind::Out => Ink::Green,
+        PortKind::Out | PortKind::Pass => Ink::Green,
         PortKind::Reject | PortKind::Bug => Ink::Red,
         PortKind::Power => Ink::Yellow,
         PortKind::Compute => Ink::Blue,

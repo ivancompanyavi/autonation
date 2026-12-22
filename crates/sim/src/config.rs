@@ -345,6 +345,14 @@ pub const PRODUCTS: &[ProductDef] = &[
         kind: ItemKind::AiFeature,
         value: 3.0,
     },
+    ProductDef {
+        kind: ItemKind::App,
+        value: 12.0,
+    },
+    ProductDef {
+        kind: ItemKind::Platform,
+        value: 30.0,
+    },
 ];
 
 pub fn product(kind: ItemKind) -> Option<&'static ProductDef> {
@@ -432,6 +440,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
             "Senior reviewer: from now on the assembler only takes reviewed code blocks",
             "Coder agent: automate a Copilot office",
             "Data mine",
+            "Integration desk and App studio: turn AI features into apps, which the next pitch asks for",
             "Filter splitter",
             "Model 2.0 training run",
             "Model designer: open a model and rebuild how it runs",
@@ -439,7 +448,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks_model_designer: true,
         narration: Some(Narration {
             voice: 2,
-            text: "Series A closed. The investors want quality now: every code block must be reviewed before it reaches an assembler. Seniors are good at that. Coder agents are available too: automate a Copilot office and a human signs off what it writes. The faster the agent, the less closely they look.",
+            text: "Series A closed. The investors want quality now: every code block must be reviewed before it reaches an assembler. Seniors are good at that. Coder agents are available too: automate a Copilot office and a human signs off what it writes. The faster the agent, the less closely they look. The board also wants apps. An app is three AI features, one integration and an icon with rounded corners.",
         }),
     },
     MilestoneDef {
@@ -448,12 +457,19 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Pitch the Series B round with model 2.0",
         price: 1_200_000.0,
         requires_model: Some("2.0"),
-        requires_product: None,
-        unlocks: &["Reviewer agent: automate a senior reviewer"],
+        requires_product: Some(ProductGoal {
+            kind: ItemKind::App,
+            count: 10,
+        }),
+        unlocks: &[
+            "Reviewer agent: automate a senior reviewer",
+            "Eval bench: tests code blocks, exposes fake-green ones and writes eval reports",
+            "Platform team: turns apps and eval reports into platforms, which the next pitch asks for",
+        ],
         unlocks_model_designer: false,
         narration: Some(Narration {
             voice: 2,
-            text: "Series B closed. Reviewer agents are here, and they review faster than any senior. I would let the newest model review everything, its own work included. What could a smarter reviewer possibly miss?",
+            text: "Series B closed. Reviewer agents are here, and they review faster than any senior. I would let the newest model review everything, its own work included. What could a smarter reviewer possibly miss? If you must know, an eval bench will tell you. And stop selling apps one by one: two apps with one login are a platform.",
         }),
     },
     MilestoneDef {
@@ -462,7 +478,10 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Pitch the Series C round",
         price: 4_000_000.0,
         requires_model: None,
-        requires_product: None,
+        requires_product: Some(ProductGoal {
+            kind: ItemKind::Platform,
+            count: 6,
+        }),
         unlocks: &[
             "Preference labelling desk: humans rank AI answers to speed up training",
             "Model 3.0 training run",
@@ -1288,6 +1307,8 @@ pub enum PortKind {
     Out,
     Reject,
     Bug,
+    /// eval benches: code blocks that passed the test go on from here
+    Pass,
     /// filter splitters: only the chosen kind leaves here
     Filter,
     Power,
@@ -1295,11 +1316,12 @@ pub enum PortKind {
 }
 
 impl PortKind {
-    pub const ALL: [PortKind; 7] = [
+    pub const ALL: [PortKind; 8] = [
         PortKind::In,
         PortKind::Out,
         PortKind::Reject,
         PortKind::Bug,
+        PortKind::Pass,
         PortKind::Filter,
         PortKind::Power,
         PortKind::Compute,
@@ -1310,6 +1332,7 @@ impl PortKind {
             PortKind::Out => "out",
             PortKind::Reject => "reject",
             PortKind::Bug => "bug",
+            PortKind::Pass => "pass",
             PortKind::Filter => "filter",
             PortKind::Power => "power",
             PortKind::Compute => "compute",
@@ -1319,7 +1342,7 @@ impl PortKind {
     pub fn gives_items(self) -> bool {
         matches!(
             self,
-            PortKind::Out | PortKind::Reject | PortKind::Bug | PortKind::Filter
+            PortKind::Out | PortKind::Reject | PortKind::Bug | PortKind::Pass | PortKind::Filter
         )
     }
 }
@@ -1440,6 +1463,9 @@ pub struct BuildingDef {
     /// offices: a developer and a user story make code blocks and bugs, by the developer's level
     #[serde(skip_serializing_if = "Option::is_none")]
     pub writes_code: Option<WritesCode>,
+    /// eval benches: it tests every code block, and writes its output once per this many blocks
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tests_code: Option<f64>,
     /// a human job: developers belted in work here `cycles` cycles each, then are used up
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crew: Option<CrewDef>,
@@ -1496,6 +1522,7 @@ const BASE: BuildingDef = BuildingDef {
     input: None,
     more_inputs: &[],
     writes_code: None,
+    tests_code: None,
     crew: None,
     storage: None,
     requires_review_from: None,
@@ -1518,12 +1545,12 @@ use ItemKind as K;
 use PortKind as P;
 
 /// What Ship it takes besides features (a test checks it against PRODUCTS).
-const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature];
+const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform];
 
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 22] = [
+pub static BUILDINGS: [BuildingDef; 26] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -1928,8 +1955,102 @@ pub static BUILDINGS: [BuildingDef; 22] = [
         ],
         ..BASE
     },
+    // integrationDesk
+    BuildingDef {
+        requires_milestone: Some(2),
+        name: "Integration desk",
+        price: 60_000.0,
+        summary: "Wires reviewed code blocks and data into an integration, so an app can talk to the tools people already pay for. A block nobody reviewed jams it, like the assembler.",
+        size: 2,
+        power: 1.0,
+        cycle_ticks: 200.0,
+        input: Some(slot(K::Code, INTEGRATION_BLOCKS)),
+        more_inputs: &[slot(K::Data, 10.0)],
+        output: Some(K::Integration),
+        refuses_defective: true,
+        requires_review_from: Some(2),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::Out, 1, 0, 1),
+            port(P::Power, 0, 1, 2),
+        ],
+        ..BASE
+    },
+    // appStudio
+    BuildingDef {
+        requires_milestone: Some(2),
+        name: "App studio",
+        price: 150_000.0,
+        summary: "Wraps 3 AI features and an integration into an app with its own logo and a waiting list. An app is worth twelve features.",
+        size: 3,
+        power: 2.0,
+        cycle_ticks: 300.0,
+        input: Some(slot(K::AiFeature, 3.0)),
+        more_inputs: &[slot(K::Integration, 1.0)],
+        output: Some(K::App),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::In, 0, 2, 3),
+            port(P::Out, 2, 1, 1),
+            port(P::Power, 1, 2, 2),
+        ],
+        ..BASE
+    },
+    // evalBench
+    BuildingDef {
+        requires_milestone: Some(3),
+        name: "Eval bench",
+        price: 250_000.0,
+        summary: "Runs every code block through a test it hasn't seen before. Good blocks go on by the pass port; defective ones leave by the reject port, fake-green ones too, now plainly red. Writes an eval report every 20 blocks.",
+        size: 2,
+        power: 2.0,
+        compute: Some(20.0),
+        cycle_ticks: 10.0,
+        input: Some(InputSlot {
+            kind: K::Code,
+            per_cycle: 1.0,
+            buffer: Some(4.0),
+            also_accepts: &[],
+        }),
+        output: Some(K::EvalReport),
+        tests_code: Some(20.0),
+        storage: Some(4),
+        ports: &[
+            port(P::In, 0, 1, 3),
+            port(P::Out, 0, 0, 0),
+            port(P::Pass, 1, 1, 1),
+            port(P::Reject, 0, 1, 2),
+            port(P::Power, 1, 0, 0),
+            port(P::Compute, 1, 1, 2),
+        ],
+        ..BASE
+    },
+    // platformTeam
+    BuildingDef {
+        requires_milestone: Some(3),
+        name: "Platform team",
+        price: 600_000.0,
+        summary: "Puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
+        size: 3,
+        power: 3.0,
+        cycle_ticks: 600.0,
+        input: Some(slot(K::App, 2.0)),
+        more_inputs: &[slot(K::EvalReport, 1.0)],
+        output: Some(K::Platform),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::In, 0, 2, 3),
+            port(P::Out, 2, 1, 1),
+            port(P::Power, 1, 2, 2),
+        ],
+        ..BASE
+    },
 ];
 
+const INTEGRATION_BLOCKS: f64 = 5.0;
 const FEATURE_BLOCKS: f64 = 5.0;
 
 pub fn building(t: MachineType) -> &'static BuildingDef {

@@ -536,6 +536,11 @@ const fn on_stool(file: &'static str, x: f32, z: f32, seed: f32) -> Worker {
     Worker { file, pos: Vec3::new(x, 0.36, z), yaw: 0.0, job: Job::Desk(STOOL), seed }
 }
 
+/// At the desks on top of the platform.
+const fn on_deck(file: &'static str, x: f32, seed: f32) -> Worker {
+    Worker { file, pos: Vec3::new(x, 4.13, -1.45), yaw: 0.0, job: Job::Desk(STOOL), seed }
+}
+
 const fn on_foot(file: &'static str, pos: [f32; 3], yaw: f32, job: Job, seed: f32) -> [Worker; 1] {
     [Worker { file, pos: Vec3::new(pos[0], pos[1], pos[2]), yaw, job, seed }]
 }
@@ -553,6 +558,9 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
     const CAMPUS: [Worker; 1] = on_foot(GRADUATE, [-2.6, 0.3, -3.2], 0.0, Job::Stand(Carry::Laptop), 2.3);
     const BAR: [Worker; 1] = on_foot(BARISTA, [1.0, 0.36, 1.75], 0.0, Job::Stand(Carry::Mug), 0.8);
     const RESEARCH: [Worker; 1] = on_foot(SENIOR, [1.05, 0.36, -1.6], 0.0, Job::Stand(Carry::Mug), 1.3);
+    const WIRING: [Worker; 2] = [on_stool(GRADUATE, 1.0, -0.05, 2.9), on_stool(INTERMEDIATE, -1.0, -0.05, 4.4)];
+    const DESIGN: [Worker; 2] = [on_stool(BARISTA, 3.0, -1.45, 0.6), on_stool(JUNIOR, -3.0, -1.45, 3.7)];
+    const PLATFORM: [Worker; 3] = [on_deck(MANAGER, 2.9, 1.2), on_deck(SENIOR, 0.0, 5.1), on_deck(GRADUATE, -2.9, 3.3)];
     match t {
         M::Office => &OFFICE,
         M::CopilotDesk => &COPILOT,
@@ -564,6 +572,9 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
         M::University => &CAMPUS,
         M::CoffeeMachine => &BAR,
         M::AiLab => &RESEARCH,
+        M::IntegrationDesk => &WIRING,
+        M::AppStudio => &DESIGN,
+        M::PlatformTeam => &PLATFORM,
         _ => &[],
     }
 }

@@ -53,6 +53,7 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
             w.state.stats.labelled = Some(w.state.stats.labelled.unwrap_or(0) + 1);
             vec![]
         }
+        MachineType::EvalBench => test_code(w, m, consumed),
         MachineType::Office | MachineType::CopilotDesk => write_code(w, m, consumed),
         // A senior reviewer reads every line: every defective block is rejected, fake-green ones included.
         MachineType::SeniorDesk => {
@@ -102,6 +103,28 @@ fn write_code(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<It
     blocks
 }
 
+/// An eval bench tests each block with tests its author never saw: a defective one is rejected, and a
+/// fake-green one stops looking good. It writes a report when it has tested enough blocks; with nowhere
+/// to put it, it keeps testing and the report waits.
+fn test_code(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
+    let def = building(m.ty);
+    let per_report = def.tests_code.expect("eval benches test code");
+    let mut block = consumed[0].clone();
+    if block.defective {
+        block.fake_green = false;
+        reject(w, m, block);
+    } else {
+        m.passed.get_or_insert_with(Vec::new).push(block);
+    }
+    let tested = m.tested.unwrap_or(0.0) + 1.0;
+    if tested >= per_report && m.output.len() < def.storage.unwrap_or(1) {
+        m.tested = Some(0.0);
+        return vec![w.new_item(def.output.expect("eval benches write reports"))];
+    }
+    m.tested = Some(tested.min(per_report));
+    vec![]
+}
+
 pub fn stage_machines(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
         let ty = w.state.machine(id).unwrap().ty;
@@ -126,6 +149,11 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
             let mut rejects = std::mem::take(&mut m.rejects);
             push_out(w, m, &mut rejects, PortKind::Reject, layout, Some("reject"));
             m.rejects = rejects;
+            if m.passed.as_ref().is_some_and(|p| !p.is_empty()) {
+                let mut passed = m.passed.take().unwrap();
+                push_out(w, m, &mut passed, PortKind::Pass, layout, None);
+                m.passed = Some(passed);
+            }
             if m.bugs.as_ref().is_some_and(|b| !b.is_empty()) {
                 let mut bugs = m.bugs.take().unwrap();
                 push_out(w, m, &mut bugs, PortKind::Bug, layout, Some("bug"));
@@ -168,6 +196,10 @@ pub fn reviewer_rejects(reviewer_model: &str, block: &Item) -> bool {
 
 /// Whether a machine has room to store what its next cycle makes (Satisfactory-style output storage).
 pub fn has_room(w: &World, m: &MachineEntity) -> bool {
+    if building(m.ty).tests_code.is_some() {
+        // reports never hold up the code
+        return m.rejects.is_empty() && m.passed.as_ref().is_none_or(Vec::is_empty);
+    }
     if m.output.len() >= building(m.ty).storage.unwrap_or(1) || !m.rejects.is_empty() {
         return false;
     }

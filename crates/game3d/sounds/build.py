@@ -779,6 +779,71 @@ def loop_lab():
     return s.room(0.5, 0.25, 6000).x
 
 
+@loop(0.07)
+def loop_patch():
+    # a telephone exchange with opinions: relays, plugs going in, a mains hum behind the board
+    L = 8.0
+    s = circle(L)
+    s.add(tone(L, 100, (1, 0.5, 0.35, 0.2, 0.1), 0.4), 0, 0.06)
+    s.add(noise(L, 200, 1800, tilt=-4), 0, 0.06)
+    scatter(s, lambda: tick(0.02, rng.uniform(900, 2200), 6000), 70, L, (0.02, 0.09), 0.7)
+    scatter(s, lambda: tone(0.07, rng.choice([660, 880, 990, 1320]), (1, 0.2)) * swell(0.07), 14, L, (0.02, 0.05), 0.6)
+    for at in (1.1, 3.4, 5.2, 7.1):
+        s.add(tick(0.04, 500, 3500), at, 0.6)
+        s.add(thump(0.12, 150, 1.6, 0.05), at + 0.03, 0.35)
+    return s.room(0.4, 0.2, 6000).x
+
+
+@loop(0.07)
+def loop_studio():
+    # a print head that runs down the glass and back, over the quiet of people choosing a blue
+    L = 8.0
+    s = circle(L)
+    s.add(noise(L, 200, 1600, tilt=-4) * drift(L, 0.4, 0.8, 1.0), 0, 0.12)
+    for k, f in enumerate((174.6, 220, 261.6, 349.2)):
+        s.add(tone(L, f, (1, 0.2, 0.1), 0.4) * drift(L, 0.3 + 0.1 * k, 0.2, 1.0), 0, 0.035)
+    for at, a, b in ((0.3, 280, 360), (2.3, 360, 290), (4.3, 280, 360), (6.3, 360, 290)):
+        s.add(servo(1.5, a, b), at, 0.42)
+        s.add(tick(0.03, 1000, 4500), at + 1.55, 0.4)
+        s.add(tone(0.25, 1046.5, (1, 0.3)) * swell(0.25), at + 1.6, 0.05)
+    scatter(s, lambda: tick(0.02, rng.uniform(1500, 2600), 6000), 34, L, (0.02, 0.05), 0.6)
+    return s.room(0.6, 0.3, 6000).x
+
+
+@loop(0.075)
+def loop_tests():
+    # tape reels, a sweep over every block, and a verdict: two notes up, or one down
+    L = 8.0
+    s = circle(L)
+    s.add(noise(L, 300, 2200, tilt=-4) * (0.6 + 0.4 * pulses(L, 3, 1)), 0, 0.14)
+    s.add(tone(L, 75, (1, 0.6, 0.4, 0.2), 0.5), 0, 0.07)
+    for k in range(8):
+        at = float(k)
+        s.add(servo(0.45, 420, 640), at + 0.05, 0.35)
+        s.add(tick(0.03, 1200, 5000), at + 0.52, 0.35)
+        if k == 5:
+            s.add(tone(0.22, 233, (1, 0.5, 0.3)) * swell(0.22), at + 0.6, 0.14)
+        else:
+            s.add(tone(0.08, 784, (1, 0.2)) * swell(0.08), at + 0.6, 0.09)
+            s.add(tone(0.1, 1174.7, (1, 0.2)) * swell(0.1), at + 0.7, 0.09)
+    return s.room(0.4, 0.2, 6000).x
+
+
+@loop(0.08)
+def loop_platform():
+    # steel that carries a lot: a low hum with a slow pulse, keys above, a dish that turns
+    L = 8.0
+    s = circle(L)
+    for k, f in enumerate((55, 82.4, 110, 164.8)):
+        s.add(tone(L, f, (1, 0.4, 0.2, 0.1), 0.5) * drift(L, 0.3 + 0.1 * k, 0.4, 1.0), 0, 0.09)
+    s.add(noise(L, 120, 1400, tilt=-4) * (0.6 + 0.4 * pulses(L, 0.75, 2)), 0, 0.16)
+    scatter(s, lambda: tick(0.02, rng.uniform(1300, 2400), 5500), 60, L, (0.02, 0.05), 0.7)
+    for at in (1.0, 5.0):
+        s.add(servo(1.2, 150, 175), at, 0.3)
+        s.add(struck(0.4, 196, PLATE, 0.2, 0.7), at + 1.25, 0.1)
+    return s.room(0.7, 0.3, 4000).x
+
+
 @loop(0.075)
 def loop_dock():
     # rollers waiting for boxes, a van that never turns its engine off

@@ -6,7 +6,7 @@ use autonation_sim::cash::{charges, money, price_of};
 use autonation_sim::config::{ConnectionType, TICKS_PER_SECOND, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{connection_tiers, dismantle_view, placement_view, unlock_hint};
-use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, seed_line, series_a_line};
+use autonation_sim::scenarios::{GarageLineOptions, garage_line, junction_line, moved, product_line_actions, seed_line, series_a_line};
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, MachineType, RemoveLayer, Sim, SimEvent,
 };
@@ -84,6 +84,8 @@ pub enum Start {
     Garage,
     /// the Garage line making AI features, as at Seed, in a sandbox
     Seed,
+    /// the whole product chain, from features to platforms, in a sandbox
+    Products,
     /// splitter, merger and filter splitter at work, in a sandbox
     Junctions,
 }
@@ -96,6 +98,7 @@ impl Start {
             "sample" | "series-a" => Start::SeriesA,
             "garage" => Start::Garage,
             "seed" => Start::Seed,
+            "products" => Start::Products,
             "junctions" => Start::Junctions,
             _ => return None,
         })
@@ -108,9 +111,20 @@ impl Start {
             Start::SeriesA => series_a_line(42),
             Start::Garage => garage_line(&GarageLineOptions::default()),
             Start::Seed => seed_line(42),
+            Start::Products => product_yard(),
             Start::Junctions => junction_line(42),
         }
     }
+}
+
+/// The product line outside, south of the Garage: it is too long to fit in it.
+fn product_yard() -> Sim {
+    let mut sim = Sim::create(42, CreateOptions::default());
+    for a in moved(product_line_actions(true), 1, 20) {
+        sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
 }
 
 /// One frame of input, already turned into game terms by the adapter.
@@ -767,6 +781,7 @@ impl Game {
                     Start::Garage => "Loaded the Garage line in a sandbox.",
                     Start::Junctions => "Loaded the belt junctions in a sandbox.",
                     Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
+                    Start::Products => "Loaded the product line, features to platforms, out in the yard. A sandbox.",
                 };
                 self.replace(start.sim(), say);
             }

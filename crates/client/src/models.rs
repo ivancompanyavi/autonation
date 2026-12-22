@@ -181,6 +181,10 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::Merger => model("models/merger.gltf", 3.11, JUNCTION_LAMP),
         M::FilterSplitter => model("models/filter_splitter.gltf", 2.82, JUNCTION_LAMP),
         M::AiLab => model("models/ai_lab.gltf", 5.81, [-1.45, 0.9, -3.72]),
+        M::IntegrationDesk => model("models/integration_desk.gltf", 6.07, [-2.6, 0.9, -3.72]),
+        M::AppStudio => model("models/app_studio.gltf", 7.38, [-2.0, 0.9, -5.72]),
+        M::EvalBench => model("models/eval_bench.gltf", 5.70, [-1.3, 0.9, -3.72]),
+        M::PlatformTeam => model("models/platform_team.gltf", 9.43, [-2.0, 0.9, -5.72]),
     })
 }
 
@@ -416,6 +420,18 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.3, 0.0], [3.4, 2.2, 3.4]).mood());
             sign(&mut o, s, 2.0, Ink::Purple);
         }
+        M::IntegrationDesk | M::AppStudio | M::EvalBench | M::PlatformTeam => {
+            let (height, ink) = match t {
+                M::IntegrationDesk => (2.4, Ink::Yellow),
+                M::AppStudio => (3.0, Ink::Blue),
+                M::EvalBench => (2.0, Ink::Paper),
+                _ => (3.6, Ink::Dark),
+            };
+            base(&mut o, s, Ink::Grey);
+            let wide = s - 0.6;
+            o.push(p(Shape::Cube, ink, [0.0, 0.2 + height / 2.0, 0.0], [wide, height, wide]).mood());
+            sign(&mut o, s, height, Ink::Paper);
+        }
         M::Splitter | M::Merger | M::FilterSplitter => {
             let ink = match t {
                 M::Splitter => Ink::Blue,
@@ -480,6 +496,10 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
         K::Code => ("models/item_code.gltf", 0.50),
         K::Feature => ("models/item_feature.gltf", 0.55),
         K::AiFeature => ("models/item_ai_feature.gltf", 0.62),
+        K::Integration => ("models/item_integration.gltf", 0.34),
+        K::App => ("models/item_app.gltf", 0.89),
+        K::EvalReport => ("models/item_eval_report.gltf", 0.14),
+        K::Platform => ("models/item_platform.gltf", 0.92),
         K::Story => ("models/item_story.gltf", 0.08),
         K::Coffee => ("models/item_coffee.gltf", 0.63),
         K::Junior => ("models/person_junior.gltf", crate::people::HEIGHT),
@@ -491,13 +511,17 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
 }
 
 /// Every kind of item model (kind, drawn as defective).
-pub const ITEM_MODELS: [(ItemKind, bool); 12] = [
+pub const ITEM_MODELS: [(ItemKind, bool); 16] = [
     (ItemKind::Coal, false),
     (ItemKind::Data, false),
     (ItemKind::Code, false),
     (ItemKind::Code, true),
     (ItemKind::Feature, false),
     (ItemKind::AiFeature, false),
+    (ItemKind::Integration, false),
+    (ItemKind::App, false),
+    (ItemKind::EvalReport, false),
+    (ItemKind::Platform, false),
     (ItemKind::Story, false),
     (ItemKind::Coffee, false),
     (ItemKind::Junior, false),

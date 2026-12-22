@@ -326,7 +326,7 @@ export const DEFAULT_BLUEPRINT: readonly PlacedPiece[] = C.DEFAULT_BLUEPRINT;
  * - filter: a filter splitter's output for the chosen kind
  * - power / compute: the cell where a power or compute line plugs in
  */
-export type PortKind = 'in' | 'out' | 'reject' | 'bug' | 'filter' | 'power' | 'compute';
+export type PortKind = 'in' | 'out' | 'reject' | 'bug' | 'pass' | 'filter' | 'power' | 'compute';
 export interface PortDef {
   kind: PortKind;
   x: number;
@@ -409,6 +409,8 @@ export interface BuildingDef {
   storage?: number;
   /** campaign games: from this milestone on it only takes code blocks a reviewer validated (assemblers) */
   requiresReviewFrom?: number;
+  /** eval benches: code blocks tested per report */
+  testsCode?: number;
   /** campaign games: the upgrade (UPGRADES) that unlocks it */
   requiresUpgrade?: string;
   /** what one cycle makes */

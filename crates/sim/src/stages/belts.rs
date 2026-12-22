@@ -130,15 +130,16 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return true;
     }
     if def.refuses_defective && item.defective {
-        // An assembler refuses defective blocks, fake-green ones included: the line jams.
+        // An assembler or an integration desk refuses defective blocks, fake-green ones included: the line jams.
         m.jammed = true;
         if !item.refused {
             item.refused = true;
-            w.warn(if item.fake_green {
-                "Assembler jammed on a block that passed review. Its tests seem to be... missing."
+            let what = if item.fake_green {
+                "a block that passed review. Its tests seem to be... missing."
             } else {
-                "Assembler jammed on a defective code block. Clear the jam."
-            });
+                "a defective code block. Clear the jam."
+            };
+            w.warn(format!("{} jammed on {what}", def.name));
             if item.fake_green {
                 narrate_once(w, "fake-green", |w| {
                     w.narrate(FAKE_GREEN_NARRATION, EventLevel::Info)
@@ -148,11 +149,11 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return false;
     }
     if needs_review(w, m, item) {
-        // From Series A on, an assembler only takes reviewed code: an unreviewed block jams it too.
+        // From Series A on, they only take reviewed code: an unreviewed block jams it too.
         m.jammed = true;
         if !item.refused {
             item.refused = true;
-            w.warn("Assembler jammed on a code block nobody reviewed. From Series A on, review every block first.");
+            w.warn(format!("{} jammed on a code block nobody reviewed. From Series A on, review every block first.", def.name));
         }
         return false;
     }

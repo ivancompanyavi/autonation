@@ -343,6 +343,18 @@ pub const SERIES_A_LINE: SeriesALine = SeriesALine {
 pub fn series_a_line_actions() -> Vec<Action> {
     use MachineType as M;
     let l = &SERIES_A_LINE;
+    let mut a = reviewed_code_actions();
+    a.push(place(M::Assembler, l.assembler, E));
+    a.extend(belts(&[(20, 6, E), (21, 6, E)]));
+    a.push(place(M::ShipIt, l.ship_it, E));
+    a.extend(copilot_supply_actions());
+    a
+}
+
+/// People, a Copilot office and a senior reviewer: reviewed code blocks leave east on the belt at (16, 6).
+fn reviewed_code_actions() -> Vec<Action> {
+    use MachineType as M;
+    let l = &SERIES_A_LINE;
     let mut a = vec![];
     // Juniors: the university's lower port into the Copilot office's west port.
     a.push(place(M::University, l.university, E));
@@ -377,26 +389,44 @@ pub fn series_a_line_actions() -> Vec<Action> {
     a.push(place(M::CoffeeMachine, l.coffee_machine, E));
     a.extend(belts(&[(11, 4, N), (11, 3, E)]));
     a.push(place(M::Hackathon, l.hackathon, E));
-    // Seniors down into the senior reviewer's crew port (north).
-    a.extend(belts(&[(14, 3, S), (14, 4, S), (14, 5, E), (15, 5, S)]));
-    // Code east into the senior reviewer; rejects south to a trash; reviewed code to the assembler and Ship it.
+    // Seniors down into the senior reviewer's crew port (north). There are more than it needs, and with
+    // nowhere to go they would hold up the hackathon, that the bug bash, and the office would drown in
+    // bugs. So two splitters let one in five retire early, or all of them while the reviewer has enough.
+    a.extend(belts(&[(14, 3, S), (14, 5, E), (15, 5, S)]));
+    a.push(place(M::Splitter, at(14, 4), S));
+    a.extend(belts(&[(15, 4, N)]));
+    a.push(place(M::Splitter, at(15, 3), N));
+    a.extend(belts(&[(16, 3, S), (16, 4, S), (16, 5, W)]));
+    a.extend(belts(&[(15, 2, N)]));
+    a.push(place(M::Trash, at(15, 1), N));
+    // Code east into the senior reviewer; rejects south to a trash; reviewed code goes on. Two splitters
+    // give up one block in five, or all of them while nobody reviews: a stopped office makes no bugs, so
+    // no intermediates, no seniors, and the review would never start again.
+    a.extend(belts(&[(7, 6, E), (8, 6, E)]));
+    a.push(place(M::Splitter, at(9, 6), E));
     a.extend(belts(&[
-        (7, 6, E),
-        (8, 6, E),
-        (9, 6, E),
         (10, 6, E),
         (11, 6, E),
         (12, 6, E),
         (13, 6, E),
         (14, 6, E),
     ]));
+    a.extend(belts(&[(9, 7, S), (9, 8, E)]));
+    a.push(place(M::Splitter, at(10, 8), E));
+    a.extend(belts(&[(10, 7, N), (11, 8, N), (11, 7, N), (10, 9, S)]));
+    a.push(place(M::Trash, at(10, 10), S));
     a.push(place(M::SeniorDesk, l.senior_desk, E));
     a.extend(belts(&[(15, 7, S), (15, 8, S)]));
     a.push(place(M::Trash, l.trash, S));
     a.extend(belts(&[(16, 6, E)]));
-    a.push(place(M::Assembler, l.assembler, E));
-    a.extend(belts(&[(20, 6, E), (21, 6, E)]));
-    a.push(place(M::ShipIt, l.ship_it, E));
+    a
+}
+
+/// A generator and a server for the Copilot office.
+fn copilot_supply_actions() -> Vec<Action> {
+    use MachineType as M;
+    let l = &SERIES_A_LINE;
+    let mut a = vec![];
     // Coal into the generator; its power to the server and the Copilot office, the server's compute to the office.
     a.push(place(M::CoalMine, l.coal_mine, E));
     a.extend(belts(&[(2, 12, E)]));
@@ -420,6 +450,140 @@ pub fn series_a_line(seed: u32) -> Sim {
     }
     sim.apply_pending();
     sim
+}
+
+// ------------------------------------------------------------------ Series A and B: apps and platforms
+
+/// Where the machines that make apps and platforms stand.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductLine {
+    /// platforms only
+    pub eval_bench: At,
+    pub assembler: At,
+    pub ai_lab: At,
+    pub integration_desk: At,
+    pub app_studio: At,
+    /// platforms only
+    pub platform_team: At,
+}
+
+pub const PRODUCT_LINE: ProductLine = ProductLine {
+    eval_bench: at(17, 5),
+    assembler: at(22, 5),
+    ai_lab: at(26, 5),
+    integration_desk: at(22, 9),
+    app_studio: at(30, 4),
+    platform_team: at(36, 4),
+};
+
+/// The whole chain from people to a round's product. Reviewed code is split between features, which get
+/// AI in them, and integrations; an app studio joins the two. With `platforms`, an eval bench tests the
+/// code first, and its reports go to a platform team along with the apps.
+pub fn product_line_actions(platforms: bool) -> Vec<Action> {
+    use MachineType as M;
+    let l = &PRODUCT_LINE;
+    let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
+    let power = |x0, y0, x1, y1| line(LineType::PowerLine, x0, y0, x1, y1);
+    let compute = |x0, y0, x1, y1| line(LineType::ComputeLine, x0, y0, x1, y1);
+    let mut a = reviewed_code_actions();
+    a.extend(copilot_supply_actions());
+    if platforms {
+        a.push(place(M::EvalBench, l.eval_bench, E));
+        a.extend(belts(&[(17, 7, S)]));
+        a.push(place(M::Trash, at(17, 8), S));
+        a.extend(row(6, 19, 19));
+        // reports go over the top to the platform team
+        a.extend(belts(&[(17, 4, N)]));
+        a.extend(row(3, 17, 34));
+        a.extend(belts(&[(35, 3, S), (35, 4, E)]));
+        a.extend(power(18, 4, 21, 4));
+        a.extend(power(21, 5, 21, 9));
+        a.extend(compute(18, 7, 18, 7));
+        a.extend(compute(18, 8, 26, 8));
+    } else {
+        a.extend(row(6, 17, 19));
+    }
+    a.push(place(M::Splitter, at(20, 6), E));
+    // features, then AI features
+    a.extend(row(6, 21, 21));
+    a.push(place(M::Assembler, l.assembler, E));
+    a.extend(row(6, 25, 25));
+    a.push(place(M::AiLab, l.ai_lab, E));
+    a.extend(row(5, 28, 29));
+    // code and data into integrations
+    a.extend(belts(&[(20, 7, S), (20, 8, S)]));
+    a.extend(row(9, 20, 21));
+    a.push(place(M::DataMine, at(18, 11), E));
+    a.extend(belts(&[(20, 11, N)]));
+    a.extend(row(10, 20, 21));
+    a.push(place(M::IntegrationDesk, l.integration_desk, E));
+    a.extend(row(9, 24, 28));
+    a.extend(belts(&[(29, 9, N), (29, 8, N), (29, 7, N), (29, 6, E)]));
+    a.push(place(M::AppStudio, l.app_studio, E));
+    if platforms {
+        a.extend(row(5, 33, 35));
+        a.push(place(M::PlatformTeam, l.platform_team, E));
+        a.extend(row(5, 39, 40));
+        a.push(place(M::ShipIt, at(41, 5), E));
+        a.extend(power(37, 7, 37, 11));
+        a.extend(power(32, 11, 36, 11));
+    } else {
+        a.extend(row(5, 33, 34));
+        a.push(place(M::ShipIt, at(35, 5), E));
+    }
+    // coal, two or three generators and two servers
+    a.push(place(M::CoalMine, at(24, 12), E));
+    a.extend(belts(&[(26, 12, E), (26, 13, S), (26, 14, S), (26, 15, E)]));
+    a.push(place(M::Generator, at(27, 12), E));
+    a.push(place(M::Generator, at(27, 15), E));
+    if platforms {
+        a.push(place(M::CoalMine, at(24, 18), E));
+        a.extend(row(18, 26, 26));
+        a.push(place(M::Generator, at(27, 18), E));
+        a.push(place(M::Server, at(33, 16), E));
+        a.extend(power(29, 17, 29, 19));
+        a.extend(power(30, 18, 33, 18));
+        a.extend(compute(34, 18, 35, 18));
+        a.extend(compute(35, 15, 35, 17));
+    }
+    a.push(place(M::Server, at(33, 12), E));
+    a.extend(power(29, 12, 29, 16));
+    a.extend(power(30, 14, 33, 14));
+    a.extend(power(21, 11, 31, 11));
+    a.extend(power(18, 10, 21, 10));
+    a.extend(power(26, 7, 26, 10));
+    a.extend(power(31, 7, 31, 10));
+    a.extend(compute(34, 14, 35, 14));
+    a.extend(compute(35, 9, 35, 13));
+    a.extend(compute(27, 8, 35, 8));
+    a.extend(compute(27, 7, 27, 7));
+    a
+}
+
+/// The line of Series A that makes apps, or of Series B that makes platforms.
+pub fn product_line(seed: u32, platforms: bool) -> Sim {
+    let mut sim = Sim::create(seed, CreateOptions::default());
+    for a in product_line_actions(platforms) {
+        sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
+}
+
+/// The same actions somewhere else on the map.
+pub fn moved(actions: Vec<Action>, dx: i32, dy: i32) -> Vec<Action> {
+    let shift = |mut a: Action| {
+        match &mut a.kind {
+            ActionKind::Place { x, y, .. } | ActionKind::Remove { x, y, .. } | ActionKind::SetFilter { x, y, .. } => {
+                *x += dx;
+                *y += dy;
+            }
+            other => panic!("a layout is built with place, remove and filter actions, not {other:?}"),
+        }
+        a
+    };
+    actions.into_iter().map(shift).collect()
 }
 
 /// A merger, a filter splitter and a splitter at work: coal, user stories and juniors share one belt, the
