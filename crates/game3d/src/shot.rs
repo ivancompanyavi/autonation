@@ -1,10 +1,17 @@
 //! Screenshots from the native build: `--capture=<viewpoint> --shot=<file.png>` opens the game at that
 //! viewpoint, waits until it has loaded and settled, saves the picture and quits. `tools/shots.sh`
-//! takes the whole set.
+//! takes the whole set. `--film=<frames>` lets the world run from there and saves that many frames
+//! instead, 1/24 of a second of game time apart however long they take to draw: `<file>-000.png`...
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::Duration;
 
 use bevy::prelude::*;
+use bevy::time::TimeUpdateStrategy;
 use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
 
+use crate::GameRes;
 use crate::world::Models;
 
 pub struct ShotPlugin;
@@ -12,13 +19,21 @@ pub struct ShotPlugin;
 impl Plugin for ShotPlugin {
     fn build(&self, app: &mut App) {
         if let Some(path) = crate::lookup("shot") {
-            app.insert_resource(ShotFile(path)).add_systems(Update, take);
+            let film = crate::lookup("film").and_then(|n| n.parse().ok()).unwrap_or(0);
+            app.insert_resource(ShotFile { path, film }).add_systems(Update, take);
         }
     }
 }
 
 #[derive(Resource)]
-struct ShotFile(String);
+struct ShotFile {
+    path: String,
+    /// frames of film to save; 0 takes one picture
+    film: u32,
+}
+
+/// Game time between two frames of a film.
+const FILM_STEP: Duration = Duration::from_nanos(1_000_000_000 / 24);
 
 /// Taking a picture: shaders then compile before they are first used (`main` asks for it), or whatever
 /// is still waiting for its shader would be missing from the picture.
@@ -35,6 +50,8 @@ fn take(
     models: Res<Models>,
     server: Res<AssetServer>,
     mut images: MessageReader<AssetEvent<Image>>,
+    mut game: ResMut<GameRes>,
+    saved: Local<Arc<AtomicU32>>,
     mut frames: Local<u32>,
 ) {
     let arrived = images.read().any(|e| matches!(e, AssetEvent::LoadedWithDependencies { .. }));
@@ -43,12 +60,22 @@ fn take(
         return;
     }
     *frames += 1;
-    if *frames == SETTLE {
-        commands
-            .spawn(Screenshot::primary_window())
-            .observe(save_to_disk(file.0.clone()))
-            .observe(|_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
-                exit.write(AppExit::Success);
-            });
+    let shots = file.film.max(1);
+    if *frames < SETTLE || *frames >= SETTLE + shots {
+        return;
     }
+    let mut path = file.path.clone();
+    if file.film > 0 {
+        game.0.frozen = false;
+        commands.insert_resource(TimeUpdateStrategy::ManualDuration(FILM_STEP));
+        path = format!("{}-{:03}.png", path.trim_end_matches(".png"), *frames - SETTLE);
+    }
+    let saved = saved.clone();
+    commands.spawn(Screenshot::primary_window()).observe(save_to_disk(path)).observe(
+        move |_: On<ScreenshotCaptured>, mut exit: MessageWriter<AppExit>| {
+            if saved.fetch_add(1, Ordering::Relaxed) + 1 == shots {
+                exit.write(AppExit::Success);
+            }
+        },
+    );
 }

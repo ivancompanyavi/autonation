@@ -11,6 +11,7 @@ pub mod game;
 pub mod hud;
 pub mod machine_panel;
 pub mod models;
+pub mod motion;
 pub mod player;
 pub mod room;
 pub mod scene;
