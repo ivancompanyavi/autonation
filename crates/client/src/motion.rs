@@ -127,23 +127,36 @@ const SCREEN_2: [Joint; 7] = screen!("_2");
 const SCREEN_A: [Joint; 7] = screen!("_a");
 const SCREEN_B: [Joint; 7] = screen!("_b");
 const SCREEN_C: [Joint; 7] = screen!("_c");
-/// The robot at an agent's desk.
-const AGENT: [Joint; 9] = [
-    j("move_body", Move::Body { seed: 0.0 }),
-    j("move_head", Move::Head { seed: 0.0 }),
-    j("move_arm_l", Move::Hand { seed: 0.0 }),
-    j("move_arm_r", Move::Hand { seed: 0.5 }),
-    j("move_eyes", Move::Lit),
-    blink("move_beacon", 0.8, 0.5, 0.0),
-    blink("move_led_0", 2.3, 0.6, 0.1),
-    blink("move_led_1", 3.1, 0.5, 0.4),
-    blink("move_led_2", 1.7, 0.7, 0.8),
-];
+const SCREEN_D: [Joint; 7] = screen!("_d");
+
+/// A robot at a keyboard. Two at one table have a `seed` each, or they would nod together.
+macro_rules! robot {
+    ($who:literal, $seed:literal) => {
+        [
+            j(concat!("move_body", $who), Move::Body { seed: $seed }),
+            j(concat!("move_head", $who), Move::Head { seed: $seed }),
+            j(concat!("move_arm_l", $who), Move::Hand { seed: $seed }),
+            j(concat!("move_arm_r", $who), Move::Hand { seed: $seed + 0.5 }),
+            j(concat!("move_eyes", $who), Move::Lit),
+            blink(concat!("move_beacon", $who), 0.8, 0.5, $seed),
+        ]
+    };
+}
+
+const ROBOT: [Joint; 6] = robot!("", 0.0);
+const ROBOT_A: [Joint; 6] = robot!("_a", 0.1);
+const ROBOT_B: [Joint; 6] = robot!("_b", 0.37);
+const ROBOT_C: [Joint; 6] = robot!("_c", 0.62);
+const ROBOT_D: [Joint; 6] = robot!("_d", 0.85);
+const LEDS: [Joint; 3] =
+    [blink("move_led_0", 2.3, 0.6, 0.1), blink("move_led_1", 3.1, 0.5, 0.4), blink("move_led_2", 1.7, 0.7, 0.8)];
 
 /// The coal on the generator's conveyor and on the mine's chute lies 0.12 of its length apart
 /// (metres, in the model's space).
 const CONVEYOR_GAP: Vec3 = Vec3::new(0.0, 0.48, 0.504);
 const CHUTE_GAP: Vec3 = Vec3::new(0.0, -0.252, -0.384);
+/// And on the turbine hall's steep ones, 0.14 of it.
+const HOIST_GAP: Vec3 = Vec3::new(0.0, 0.532, -0.098);
 
 /// The trays of a belt lift hang this far apart.
 const TRAY_GAP: Vec3 = Vec3::new(0.0, 1.2, 0.0);
@@ -208,7 +221,7 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
         M::Office | M::LabelDesk => &[&SCREEN],
         M::SeniorDesk => &[&SCREEN, &SCREEN_2],
         M::CopilotDesk => &[&SCREEN, &[j("move_bot", Move::Head { seed: 3.1 })]],
-        M::Coder | M::Reviewer => &[&AGENT, &SCREEN],
+        M::Coder | M::Reviewer => &[&ROBOT, &LEDS, &SCREEN],
         M::Assembler => &[&[
             j("move_shutter", Move::Shutter),
             j("move_arm", Move::Swing { axis: Vec3::Y, angle: 0.2, hz: 0.23 }),
@@ -272,6 +285,54 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             j("move_ring", Move::Lit),
             j("move_scan", Move::Stroke { by: Vec3::new(0.0, 1.5, 0.0), cycles: 4.0 }),
             blink("move_led_0", 0.8, 0.5, 0.0),
+        ]],
+        // the basin fills and empties; the green light is the way straight on
+        M::OverflowSplitter => &[&[
+            j("move_level", Move::Stroke { by: Vec3::new(0.0, 0.07, 0.0), cycles: 6.0 }),
+            blink("move_led_0", 0.6, 0.7, 0.0),
+            blink("move_led_1", 0.6, 0.3, 0.0),
+            blink("move_led_2", 0.6, 0.3, 0.5),
+        ]],
+        // it types, reports pile up on the wall, and its rings go out to everybody around
+        M::Manager => &[&ROBOT, &SCREEN, &RINGS, &[
+            j("move_report_0", Move::During { from: 0.05, to: 1.0 }),
+            j("move_report_1", Move::During { from: 0.2, to: 1.0 }),
+            j("move_report_2", Move::During { from: 0.35, to: 1.0 }),
+            j("move_report_3", Move::During { from: 0.5, to: 1.0 }),
+            j("move_report_4", Move::During { from: 0.65, to: 1.0 }),
+            j("move_report_5", Move::During { from: 0.8, to: 1.0 }),
+            j("move_clock_long", Move::Spin { axis: Vec3::Z, hz: -0.1 }),
+            j("move_clock_short", Move::Spin { axis: Vec3::Z, hz: -0.008 }),
+        ]],
+        M::Swarm => &[
+            &ROBOT_A, &ROBOT_B, &ROBOT_C, &ROBOT_D, &SCREEN_A, &SCREEN_B, &SCREEN_C, &SCREEN_D, &LEDS,
+            &[j("move_core", Move::Lit), j("move_ring_0", Move::Spin { axis: Vec3::Y, hz: 0.25 })],
+        ],
+        M::TurbineHall => &[&SCREEN, &[
+            j("move_rotor", Move::Spin { axis: Vec3::X, hz: 1.1 }),
+            j("move_coal_0", Move::Row { gap: HOIST_GAP, hz: 1.4 }),
+            j("move_coal_1", Move::Row { gap: HOIST_GAP, hz: 1.6 }),
+            j("move_fire_0", Move::Flicker),
+            j("move_fire_1", Move::Flicker),
+            j("move_fire_2", Move::Flicker),
+            j("move_fire_3", Move::Flicker),
+            blink("move_led_0", 0.5, 0.9, 0.0),
+            blink("move_led_1", 1.3, 0.5, 0.3),
+            blink("move_led_2", 0.35, 0.7, 0.6),
+        ]],
+        M::GpuHall => &[&SCREEN, &[
+            j("move_fan_0", Move::Spin { axis: Vec3::Y, hz: 1.2 }),
+            j("move_fan_1", Move::Spin { axis: Vec3::Y, hz: 1.3 }),
+            j("move_fan_2", Move::Spin { axis: Vec3::Y, hz: 1.1 }),
+            j("move_fan_3", Move::Spin { axis: Vec3::Y, hz: 1.25 }),
+            j("move_fan_4", Move::Spin { axis: Vec3::Y, hz: 1.15 }),
+            j("move_fan_5", Move::Spin { axis: Vec3::Y, hz: 1.35 }),
+            blink("move_leds_0", 3.7, 0.6, 0.0),
+            blink("move_leds_1", 2.9, 0.7, 0.2),
+            blink("move_leds_2", 5.3, 0.5, 0.5),
+            blink("move_leds_3", 1.9, 0.8, 0.7),
+            blink("move_leds_4", 0.9, 0.9, 0.4),
+            blink("move_leds_5", 4.3, 0.6, 0.9),
         ]],
         M::BeltLift | M::BeltLiftExit => &[&[
             j("move_trays", Move::Row { gap: TRAY_GAP, hz: 0.7 }),
@@ -478,6 +539,7 @@ const fn stack(x: f32) -> Vent {
     Vent { grow: 4.2, ..vent(Fume::Smoke, [x, 10.0, 1.9], 1.1, 9.0, 8.0, 3.5) }
 }
 const STACKS: [Vent; 2] = [stack(-1.5), stack(1.5)];
+const FOUR_STACKS: [Vent; 4] = [stack(-4.5), stack(-1.5), stack(1.5), stack(4.5)];
 const ESPRESSO: [Vent; 2] = [vent(Fume::Steam, [-0.6, 1.55, 0.5], 0.14, 0.7, 1.4, 5.0), vent(Fume::Steam, [1.4, 1.55, 0.5], 0.14, 0.7, 1.4, 4.0)];
 const EXHAUST: [Vent; 3] = [
     exhaust(-0.4, 0.0, Vec3::new(0.0, 0.0, -2.4)),
@@ -488,6 +550,7 @@ const EXHAUST: [Vent; 3] = [
 pub fn vents(t: MachineType) -> &'static [Vent] {
     match t {
         MachineType::Generator => &STACKS,
+        MachineType::TurbineHall => &FOUR_STACKS,
         MachineType::CoffeeMachine => &ESPRESSO,
         MachineType::ShipIt => &EXHAUST,
         _ => &[],
@@ -549,7 +612,7 @@ pub struct Gait {
     hooded: bool,
     puffs: Vec<Born>,
     /// puffs each vent owes (it lets one go when this passes 1)
-    owed: [f32; 3],
+    owed: [f32; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -715,7 +778,7 @@ fn pace_of(sim: &mut Sim, id: u32) -> f32 {
 fn staffed(sim: &Sim, id: u32) -> bool {
     sim.state()
         .machine(id)
-        .is_some_and(|m| m.stall != Some(StallReason::NoStaff) || matches!(m.ty, MachineType::Coder | MachineType::Reviewer))
+        .is_some_and(|m| m.stall != Some(StallReason::NoStaff) || matches!(m.ty, MachineType::Coder | MachineType::Reviewer | MachineType::Swarm))
 }
 
 /// Is the belt standing still under something that can't move on?
@@ -772,7 +835,7 @@ impl Gait {
             indoors: false,
             hooded: false,
             puffs: Vec::new(),
-            owed: [0.0; 3],
+            owed: [0.0; 4],
         };
         // the smoke already in the air
         let life = vents(ty).iter().map(|v| v.life).fold(0.0, f32::max);

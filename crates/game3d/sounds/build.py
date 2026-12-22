@@ -1015,6 +1015,69 @@ def loop_fault():
     return s.room(0.5, 0.2).x
 
 
+@loop(0.075)
+def loop_manager():
+    # keys struck with authority, a phone nobody picks up, a room that nods
+    L = 8.0
+    s = circle(L)
+    s.add(murmur(L, 3) * drift(L, 0.4, 0.05, 0.9), 0, 0.07)
+    s.add(noise(L, 100, 1200, tilt=-4), 0, 0.09)
+    for at in (0.2, 0.42, 0.61, 0.95, 2.3, 2.48, 2.8, 5.1, 5.27, 5.6, 5.74, 6.9):
+        s.add(key(low=True), at, 0.7)
+    for k in range(2):  # another meeting begins
+        s.add(tone(0.5, (659.3, 523.3)[k], (1, 0.3, 0.1)) * env(0.5, 0.004, 0.18), 3.6 + 0.22 * k, 0.09)
+    s.add(thump(0.14, 150, 1.4, 0.06), 7.3, 0.35)  # a stamp
+    s.add(tick(0.03, 900, 4000), 7.3, 0.4)
+    return s.room(0.7, 0.3, 5000).x
+
+
+@loop(0.09)
+def loop_swarm():
+    # four keyboards out of step, and a hum they all agree on
+    L = 8.0
+    s = circle(L)
+    for beats, late in ((96, 0.0), (104, 0.031), (112, 0.057), (120, 0.013)):
+        for k in range(beats):
+            if (k + beats) % 14 != 13:
+                s.add(key(low=k % 9 == 0), (k * L / beats + late) % L, 0.24)
+    for f, g in ((98, 0.05), (98.5, 0.05), (147, 0.03), (196.25, 0.02)):
+        s.add(tone(L, f, (1, 0.4, 0.3, 0.1), 0.3) * drift(L, 0.5, 0.6, 1.0), 0, g)
+    s.add(noise(L, 250, 4000, tilt=-4), 0, 0.05)
+    for k in range(4):
+        s.add(servo(0.12, 380 + 40 * k, 520 + 40 * k, 0.2), 1.7 + 1.9 * k, 0.5)
+    return s.room(0.4, 0.18, 5000).x
+
+
+@loop(0.1)
+def loop_turbine():
+    # the generator's big sister: a deeper hum, more fire, and a whistle that never drops
+    L = 8.0
+    s = circle(L)
+    s.add(tone(L, 50, (1, 1.0, 0.5, 0.6, 0.25, 0.3, 0.12, 0.15), 0.2), 0, 0.3)
+    s.add(tone(L, 37.5, (1, 0.5, 0.2), 0.5), 0, 0.22)
+    s.add(noise(L, 40, 500, tilt=-3) * drift(L, 2.5, 0.7, 1.0), 0, 0.5)
+    s.add(noise(L, 900, 5500, tilt=-3.5) * drift(L, 0.5, 0.8, 1.0), 0, 0.1)
+    s.add(tone(L, 1480, (1, 0.35, 0.1), 0.8) * drift(L, 0.6, 0.6, 1.0), 0, 0.02)
+    s.add(tone(L, 985, (1, 0.2), 0.8), 0, 0.015)
+    scatter(s, lambda: thump(0.18, rng.uniform(70, 110), 1.6, 0.06) + 0.3 * struck(0.18, rng.uniform(220, 500), BOX, 0.06, 0.7), 14, L, (0.05, 0.16))  # coal
+    return s.room(0.7, 0.25).x
+
+
+@loop(0.09)
+def loop_gpus():
+    # chillers over a wall of fans: the sound of money turning into heat
+    L = 8.0
+    s = circle(L)
+    s.add(noise(L, 120, 4200, tilt=-3.2) * drift(L, 0.5, 0.92, 1.0), 0, 0.5)
+    chop = 0.7 + 0.3 * pulses(L, 11, 1)
+    s.add(noise(L, 60, 500, tilt=-3) * chop, 0, 0.4)  # the big blades on the roof
+    for f, g in ((174, 0.07), (177, 0.06), (261, 0.04), (524, 0.02), (786, 0.01)):
+        s.add(tone(L, f, (1, 0.3, 0.1), 0.4), 0, g)
+    s.add(tone(L, 60, (1, 0.6, 0.3, 0.2)), 0, 0.09)
+    scatter(s, lambda: tick(0.02, 1500, 5200, 0.008), 30, L, (0.03, 0.15))
+    return s.room(0.5, 0.18).x
+
+
 # ------------------------------------------------------------------ backgrounds (stereo)
 
 

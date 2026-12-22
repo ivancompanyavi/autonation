@@ -157,7 +157,7 @@ describe('narrator remarks', () => {
   it('remarks once when a threshold is passed, in the current voice', () => {
     const sim = basicLine();
     const remark = REMARKS.find((r) => r.trigger.kind === 'valuation' && r.trigger.atLeast === 1_000_000)!;
-    sim.state.company.valuation = remark.trigger.atLeast;
+    sim.state.company.valuation = 1_000_000;
     const events = sim.run(3);
     const said = events.filter((e) => e.text === remark.text);
     expect(said).toHaveLength(1);

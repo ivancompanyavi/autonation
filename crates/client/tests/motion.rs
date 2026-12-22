@@ -194,6 +194,11 @@ fn smoke_leaves_through_the_roof() {
         assert!(p.pos.y >= FLUE_TOP && (0.0..=1.0).contains(&p.thick) && p.size > 0.0, "{p:?}");
     }
 
+    // The turbine hall has twice the chimneys, and so twice the flues.
+    let twice = fittings(MachineType::TurbineHall, spot(&sim, id), 0.0);
+    assert_eq!(twice.iter().map(|f| f.pos.x).collect::<Vec<_>>(), [-3.0, 3.0]);
+    assert_eq!(vents(MachineType::TurbineHall).len(), 2 * vents(MachineType::Generator).len());
+
     // Under the second floor a hood takes it away.
     let mut sim = on_campus(1, coal_to_power(30, 4).to_vec());
     let mut m = Motion::default();

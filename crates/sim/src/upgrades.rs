@@ -26,6 +26,11 @@ fn owned(state: &GameState) -> impl Iterator<Item = &'static UpgradeDef> + '_ {
     UPGRADES.iter().filter(move |u| owns_upgrade(state, u.id))
 }
 
+/// Whether an upgrade for `building` also works on `ty`: a GPU hall is a bigger server.
+fn counts_as(ty: MachineType, building: MachineType) -> bool {
+    ty == building || crate::config::building(ty).upgrades_as == Some(building)
+}
+
 /// How much faster bought upgrades make every building of `ty` (1 = no boost).
 pub fn upgrade_speed(state: &GameState, ty: MachineType) -> f64 {
     let mut factor = 1.0;
@@ -35,7 +40,7 @@ pub fn upgrade_speed(state: &GameState, ty: MachineType) -> f64 {
             factor: f,
         } = u.effect
         {
-            if building == ty {
+            if counts_as(ty, building) {
                 factor *= f;
             }
         }
@@ -52,7 +57,7 @@ pub fn upgrade_supply(state: &GameState, ty: MachineType) -> f64 {
             factor: f,
         } = u.effect
         {
-            if building == ty {
+            if counts_as(ty, building) {
                 factor *= f;
             }
         }

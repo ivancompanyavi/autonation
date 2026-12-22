@@ -5,7 +5,7 @@ use autonation_sim::config::{AREAS, building, milestone};
 use autonation_sim::inspect::{machine_status, research_view};
 use autonation_sim::links::link_of;
 use autonation_sim::scenarios::{
-    GarageLineOptions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, on_campus, seed_addition_actions,
+    GarageLineOptions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, on_campus, seed_addition_actions,
     trained_campus,
 };
 use autonation_sim::types::RemoveLayer;
@@ -48,6 +48,7 @@ fn keeps_going(line: impl Fn(u32) -> Sim, kind: ItemKind, least: u64, window: u3
 fn every_layout_can_be_built() {
     build(&mut on_campus(1, vec![]), "platforms", up_to_platforms());
     build(&mut trained_campus(1, vec![]), "company", campus_company_actions());
+    build(&mut on_campus(1, vec![]), "halls", halls_line_actions());
 }
 
 #[test]
@@ -64,6 +65,18 @@ fn the_app_line_keeps_going() {
 #[test]
 fn the_platform_line_keeps_going() {
     keeps_going(|seed| on_campus(seed, up_to_platforms()), ItemKind::Platform, 4, 20_000);
+}
+
+#[test]
+fn the_halls_line_keeps_going() {
+    keeps_going(|seed| on_campus(seed, halls_line_actions()), ItemKind::Feature, 40, 20_000);
+    let mut sim = on_campus(42, halls_line_actions());
+    sim.run(4000);
+    let ids: Vec<_> = sim.state().entities.values().filter_map(|e| e.as_machine().map(|m| (m.id, m.ty))).collect();
+    for ty in [MachineType::TurbineHall, MachineType::GpuHall, MachineType::Swarm, MachineType::Manager] {
+        let (id, _) = *ids.iter().find(|(_, t)| *t == ty).expect("built");
+        assert!(sim.world().speed_of(id) >= 1.0, "{ty:?} is short of something");
+    }
 }
 
 #[test]

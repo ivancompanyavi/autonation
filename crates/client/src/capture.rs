@@ -14,7 +14,7 @@ use crate::run::Aim;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
-    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, junctions
+    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, junctions
     pub start: Start,
     /// ticks to run before the first frame
     pub warmup: u32,
@@ -40,6 +40,7 @@ impl Params {
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("product") => "products".into(),
             Some(view) if view.starts_with("company") => "company".into(),
+            Some(view) if view.starts_with("halls") => "halls".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
@@ -57,7 +58,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 41] = [
+pub const VIEWPOINTS: [&str; 45] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -81,6 +82,10 @@ pub const VIEWPOINTS: [&str; 41] = [
     "company-docs",
     "company-rig",
     "company-board",
+    "halls",
+    "halls-power",
+    "halls-gpus",
+    "halls-swarm",
     "junctions",
     "junctions-run",
     "campus-shut",
@@ -172,6 +177,12 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "campus-annex" => walk(up(87.5, 20.1), 0.95, 0.05),
         "campus-data" => walk(m(54.5, 53.8), 0.95, 0.05),
         "campus-yard" => walk(m(61.5, 36.0), 0.75, 0.13),
+        // The last rounds' buildings in the yard, from its south-east corner; the turbine hall; the GPU hall;
+        // the swarm, its manager and the overflow splitter that feeds the reviewers.
+        "halls" => walk(m(56.5, 37.5), 0.95, 0.06),
+        "halls-power" => walk(m(33.3, 28.4), 0.8, 0.2),
+        "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
+        "halls-swarm" => walk(m(45.6, 36.2), 0.42, 0.06),
         // What lies outside: the street behind the Garage, the lawn and its trees, the town from a window
         // upstairs, and over the yard towards the towers in the east.
         "campus-street" => walk(m(20.6, -3.3), 0.95, 0.12),

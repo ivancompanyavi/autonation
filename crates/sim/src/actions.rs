@@ -5,7 +5,7 @@ use crate::blueprint::{
 };
 use crate::cash::{pay, pay_to_build, price_of, refund};
 use crate::config::{
-    ConnectionType, LinkDef, LinkRoute, MODELS, PieceType, PortKind, building, milestone, model_order, piece, research, tiers_of,
+    ConnectionType, FAREWELLS, LADDERS, LinkDef, LinkRoute, MODELS, PieceType, PortKind, building, milestone, model_order, piece, research, tiers_of,
 };
 use crate::entities::{has_filter, is_agent, size_of};
 use crate::grid::{opposite, rotate_cw};
@@ -267,10 +267,16 @@ fn climb(w: &mut World, x: i32, y: i32, by: i32) {
         }
     }
     become_step(w, id, step);
-    w.emit(
-        EventLevel::Info,
-        step.arrive.replace("{name}", human_name(id)),
-    );
+    // the last person out of a job gets a farewell, and not the same one every time
+    let mut line = step.arrive;
+    if by > 0 && !step.approver && building(step.ty).agent.is_some() {
+        let gone = w.state.stats.laid_off.unwrap_or(0) as usize;
+        w.state.stats.laid_off = Some(gone as u64 + 1);
+        if gone >= LADDERS.len() {
+            line = FAREWELLS[(gone - LADDERS.len()) % FAREWELLS.len()];
+        }
+    }
+    w.emit(EventLevel::Info, line.replace("{name}", human_name(id)));
 }
 
 pub fn next_model(w: &World, current: &str) -> Option<&'static str> {

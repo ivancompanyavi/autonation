@@ -19,13 +19,14 @@ use crate::config::{
     stall_alert_ticks, stall_tip, tiers_of, upgrade_def,
 };
 use crate::entities::{
-    accepts_kind, compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, input_capacity, item_words, words_inside,
+    accepts_kind, compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, has_overflow, input_capacity, item_words, words_inside,
     input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
     slot_capacity, slot_per_cycle, slot_takes, slots_of,
 };
 use crate::grid::{js_round, opposite};
 use crate::humans::{approver_catch_chance, human_name, ladder_position};
 use crate::areas::{area_at, compute_factor};
+use crate::layout::in_reach;
 use crate::links::{interval, link_of, link_tier, partner, peer_of};
 use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
@@ -111,6 +112,18 @@ pub struct MachineView {
     /// offices: the developer level at work now (or next), and the bugs in storage
     #[serde(skip_serializing_if = "Option::is_none")]
     pub office: Option<OfficeView>,
+    /// managers: how many agents they speed up, and by how much right now, as a share
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manages: Option<ManagesView>,
+    /// agents with a manager in reach: how much faster it makes them, as a share
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub managed: Option<f64>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct ManagesView {
+    pub agents: usize,
+    pub boost: f64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -186,6 +199,11 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
             bugs: m.bugs.as_ref().map_or(0, Vec::len),
             bug_storage: bug_storage(&w.state),
         }),
+        manages: def.manages.map(|d| ManagesView {
+            agents: w.layout().managers.values().filter(|bosses| bosses.contains(&id)).count(),
+            boost: d.boost * w.speed_of(id),
+        }),
+        managed: Some(w.management(id) - 1.0).filter(|boost| *boost > 0.0),
     })
 }
 
@@ -681,6 +699,7 @@ fn port_words(k: PortKind) -> &'static str {
         PortKind::Bug => "bug port",
         PortKind::Pass => "pass port",
         PortKind::Filter => "filter port",
+        PortKind::Overflow => "overflow port",
         PortKind::Power => "power port",
         PortKind::Compute => "compute port",
     }
@@ -948,6 +967,12 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             text: format!("{word}: {} {}{}", rate(s.amount), s.unit.key(), port(pk)),
         });
     }
+    if let Some(manages) = def.manages {
+        makes.push(IoLine::new(
+            IoWhat::Nothing,
+            format!("Agents within {} cells: {}% faster", manages.reach, js_num(manages.boost * 100.0)),
+        ));
+    }
     if let Some(labels) = def.labels_training {
         let s = labels / TICKS_PER_SECOND as f64;
         let per = def.input.map(|i| i.per_cycle).unwrap_or(1.0);
@@ -1014,6 +1039,12 @@ fn routed(m: &MachineEntity) -> Vec<IoLine> {
     } else {
         "The same items"
     };
+    if has_overflow(m.ty) {
+        let on = |port, text: &str| IoLine { port: Some(port), ..IoLine::new(IoWhat::Item, text) };
+        lines.push(on(PortKind::Out, "The same items, straight on"));
+        lines.push(on(PortKind::Overflow, "What the belt ahead has no room for, by the sides"));
+        return lines;
+    }
     let mut l = IoLine::new(
         IoWhat::Item,
         if sides > 1 {
@@ -1052,7 +1083,7 @@ fn nowhere_to_go(w: &mut World, id: u32) -> bool {
     let port = out_port(&m, &m.output);
     !describe_ports(w, &m)
         .iter()
-        .any(|p| p.port.kind == port && p.connected)
+        .any(|p| (p.port.kind == port || p.port.kind == PortKind::Overflow) && p.connected)
 }
 
 /// What a building type needs and makes, before it is placed.
@@ -1908,6 +1939,16 @@ pub struct PlacementView {
     pub cells: Vec<PlacementCell>,
     /// every reason it can't be built there now, in words; empty when it can
     pub problems: Vec<String>,
+}
+
+/// How many agents a manager built with its top-left cell at (x, y) would have around it. None for
+/// a building that manages nobody.
+pub fn agents_in_reach(w: &World, ty: EntityType, x: i32, y: i32) -> Option<usize> {
+    let boss = ty.machine()?;
+    let reach = building(boss).manages?.reach;
+    let at = (x, y, building(boss).size);
+    let agents = w.state.entities.values().filter_map(Entity::as_machine).filter(|m| building(m.ty).agent.is_some());
+    Some(agents.filter(|m| in_reach(at, (m.x, m.y, building(m.ty).size), reach)).count())
 }
 
 /// Whether `ty` can be built with its top-left cell at (x, y), cell by cell, and why not.

@@ -5,12 +5,12 @@
 
 use autonation_sim::cash::price_of;
 use autonation_sim::config::{AREAS, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, milestone};
-use autonation_sim::inspect::research_view;
+use autonation_sim::inspect::{agents_in_reach, research_view};
 use autonation_sim::scenarios::{
     GarageLineOptions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, seed_addition_actions,
 };
 use autonation_sim::types::RemoveLayer;
-use autonation_sim::{Action, ActionKind, CreateOptions, EntityType, EventLevel, Layer, Sim};
+use autonation_sim::{Action, ActionKind, CreateOptions, EntityType, EventLevel, Layer, MachineType, Sim};
 
 /// Things a first-time player places a minute. One machine, or one straight stretch of belt or line, is
 /// one action: aiming, walking there and working out where it goes take longer than the click.
@@ -233,6 +233,9 @@ fn every_round_takes_the_time_it_should() {
         p.clear(area);
     }
     p.build("the company line", line);
+    // a manager for the first two coders, on the lines they already have
+    p.build("the manager", vec![Action::place(MachineType::Manager, 32, 69, 1)]);
+    assert_eq!(agents_in_reach(p.sim.world(), MachineType::Manager.into(), 32, 69), Some(2));
     p.buy_the_rest();
     p.close_round(5);
 

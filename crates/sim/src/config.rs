@@ -619,7 +619,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
             "Coder agent: automate a Copilot office",
             "Data mine",
             "Integration desk and App studio: turn AI features into apps, which the next pitch asks for",
-            "Filter splitter",
+            "Filter splitter and overflow splitter",
             "Model 2.0 training run",
             "Model designer: open a model and rebuild how it runs",
         ],
@@ -641,6 +641,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         }),
         unlocks: &[
             "Reviewer agent: automate a senior reviewer",
+            "Manager agent: speeds up the agents around it",
             "Eval bench: tests code blocks, exposes fake-green ones and writes eval reports",
             "Platform team: turns apps and eval reports into platforms, which the next pitch asks for",
         ],
@@ -683,7 +684,11 @@ pub const MILESTONES: &[MilestoneDef] = &[
             kind: ItemKind::Company,
             count: 3,
         }),
-        unlocks: &["The end of the main path"],
+        unlocks: &[
+            "Turbine hall and GPU hall: power and compute by the hall",
+            "Agent swarm: four coders in one building",
+            "Upgrades for shareholders: synthetic data, liquid cooling, a rubber stamp and more",
+        ],
         unlocks_model_designer: false,
         narration: Some(Narration {
             voice: 3,
@@ -975,6 +980,73 @@ pub const UPGRADES: &[UpgradeDef] = &[
             factor: 2.0,
         },
     },
+    UpgradeDef {
+        id: "performance-reviews",
+        name: "Performance reviews",
+        summary: "Manager agents get twice as much extra out of the agents around them. Nobody asks how.",
+        requires_milestone: 4,
+        price: 2_000_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::Manager,
+            factor: 2.0,
+        },
+    },
+    // Public now: the market wants growth every quarter, so everything that is left gets bigger.
+    UpgradeDef {
+        id: "synthetic-data",
+        name: "Synthetic data",
+        summary: "Data mines dig twice as fast. Most of what they find, we wrote.",
+        requires_milestone: 5,
+        price: 6_000_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::DataMine,
+            factor: 2.0,
+        },
+    },
+    UpgradeDef {
+        id: "mixture-of-experts",
+        name: "Mixture of experts",
+        summary: "Coder agents and swarms write 50% faster. Each expert is an expert in agreeing.",
+        requires_milestone: 5,
+        price: 9_000_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::Coder,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "liquid-cooling",
+        name: "Liquid cooling",
+        summary: "Servers and GPU halls supply 50% more compute from the same power.",
+        requires_milestone: 5,
+        price: 8_000_000.0,
+        effect: UpgradeEffect::Supply {
+            building: MachineType::Server,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "combined-cycle",
+        name: "Combined cycle",
+        summary: "Generators and turbine halls supply 50% more power from the same coal.",
+        requires_milestone: 5,
+        price: 7_000_000.0,
+        effect: UpgradeEffect::Supply {
+            building: MachineType::Generator,
+            factor: 1.5,
+        },
+    },
+    UpgradeDef {
+        id: "rubber-stamp",
+        name: "Rubber stamp",
+        summary: "Boardrooms decide twice as fast. The minutes are written before the meeting.",
+        requires_milestone: 5,
+        price: 10_000_000.0,
+        effect: UpgradeEffect::Speed {
+            building: MachineType::Boardroom,
+            factor: 2.0,
+        },
+    },
     // The campus: each round offers more room (Design doc, "Phase 3").
     sells("office-hall", "Office hall", "The building next door: three times the Garage, through a wide gate.", 1, 100_000.0),
     sells("second-floor", "Second floor", "A whole floor above the office hall.", 2, 800_000.0),
@@ -1175,6 +1247,18 @@ pub const LADDERS: &[&[LadderStep]] = &[
             arrive: "{name} has been thanked for their years of service.",
         },
     ],
+];
+
+/// What is said when a job is automated away for good, once each ladder's own line has been heard;
+/// {name} is the person who worked there.
+pub const FAREWELLS: &[&str] = &[
+    "{name} has been offered a voluntary exit. The offer was voluntary for us.",
+    "{name}'s desk is now a plant. The plant is well liked.",
+    "{name} has graduated from the company. There was cake. The agent took notes.",
+    "{name}'s badge no longer opens doors. The doors were told with empathy.",
+    "{name} is leaving to focus on side projects. We own the side projects.",
+    "{name} wrote a long goodbye message. I summarized it: \"Bye.\"",
+    "{name} trained their replacement so well that nobody noticed the handover. {name} mentioned it twice.",
 ];
 
 // ------------------------------------------------------------------ tutorial and narrator
@@ -1516,18 +1600,21 @@ pub enum PortKind {
     Pass,
     /// filter splitters: only the chosen kind leaves here
     Filter,
+    /// overflow splitters: what the output port can't take leaves here
+    Overflow,
     Power,
     Compute,
 }
 
 impl PortKind {
-    pub const ALL: [PortKind; 8] = [
+    pub const ALL: [PortKind; 9] = [
         PortKind::In,
         PortKind::Out,
         PortKind::Reject,
         PortKind::Bug,
         PortKind::Pass,
         PortKind::Filter,
+        PortKind::Overflow,
         PortKind::Power,
         PortKind::Compute,
     ];
@@ -1539,6 +1626,7 @@ impl PortKind {
             PortKind::Bug => "bug",
             PortKind::Pass => "pass",
             PortKind::Filter => "filter",
+            PortKind::Overflow => "overflow",
             PortKind::Power => "power",
             PortKind::Compute => "compute",
         }
@@ -1547,7 +1635,7 @@ impl PortKind {
     pub fn gives_items(self) -> bool {
         matches!(
             self,
-            PortKind::Out | PortKind::Reject | PortKind::Bug | PortKind::Pass | PortKind::Filter
+            PortKind::Out | PortKind::Reject | PortKind::Bug | PortKind::Pass | PortKind::Filter | PortKind::Overflow
         )
     }
 }
@@ -1724,7 +1812,33 @@ pub struct BuildingDef {
     /// one end of a pair that joins two areas (campus games only)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub link: Option<LinkDef>,
+    /// it speeds up the agents around it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manages: Option<ManagesDef>,
+    /// several agents in one building
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub team: Option<TeamDef>,
+    /// upgrades for this building work on it too: it is a bigger one of the same
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub upgrades_as: Option<MachineType>,
     pub ports: &'static [PortDef],
+}
+
+/// What a manager agent does for the agents around it.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct ManagesDef {
+    /// how many cells away an agent can be, counted from the walls, corners included
+    pub reach: i32,
+    /// added to their speed, as a share of it, at full power and compute
+    pub boost: f64,
+}
+
+/// Agents that work as one: a cycle takes and makes what `agents` single ones would.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct TeamDef {
+    pub agents: f64,
+    /// power and compute they draw together, in single agents
+    pub draw: f64,
 }
 
 const BASE: BuildingDef = BuildingDef {
@@ -1755,6 +1869,9 @@ const BASE: BuildingDef = BuildingDef {
     requires_model: None,
     sells: None,
     link: None,
+    manages: None,
+    team: None,
+    upgrades_as: None,
     ports: &[],
 };
 
@@ -1773,7 +1890,7 @@ const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform, K::Agen
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 37] = [
+pub static BUILDINGS: [BuildingDef; 42] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -2433,6 +2550,102 @@ pub static BUILDINGS: [BuildingDef; 37] = [
         ports: COMPUTE_ALL_SIDES,
         ..BASE
     },
+    // overflowSplitter
+    BuildingDef {
+        requires_milestone: Some(2),
+        name: "Overflow splitter",
+        price: 8_000.0,
+        summary: "Sends everything straight on, and only what doesn't fit out by the sides. Put one before a machine that sometimes fills up, and the line behind it never stops. Needs no power.",
+        size: 1,
+        routes: true,
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::Out, 0, 0, 1),
+            port(P::Overflow, 0, 0, 0),
+            port(P::Overflow, 0, 0, 2),
+        ],
+        ..BASE
+    },
+    // manager
+    BuildingDef {
+        requires_milestone: Some(3),
+        name: "Manager agent",
+        price: 900_000.0,
+        summary: "An AI agent that manages the AI agents around it: every one within 3 cells works 25% faster, now that somebody asks how it is going. Makes nothing itself, and thinks about it all day. Two managers don't add up.",
+        size: 2,
+        power: 1.0,
+        compute: Some(30.0),
+        manages: Some(ManagesDef { reach: 3, boost: 0.25 }),
+        ports: &[port(P::Power, 0, 1, 2), port(P::Compute, 1, 1, 2)],
+        ..BASE
+    },
+    // turbineHall
+    BuildingDef {
+        requires_milestone: Some(5),
+        name: "Turbine hall",
+        price: 3_000_000.0,
+        summary: "Eight generators in one building, on the coal of two mines.",
+        size: 3,
+        cycle_ticks: 12.0,
+        input: Some(InputSlot {
+            kind: K::Coal,
+            per_cycle: 1.0,
+            buffer: Some(6.0),
+            also_accepts: &[],
+        }),
+        supplies: Some(Supplies {
+            amount: 48.0,
+            unit: Unit::MW,
+        }),
+        upgrades_as: Some(MachineType::Generator),
+        ports: &[port(P::In, 0, 0, 3), port(P::In, 0, 1, 3), port(P::Power, 2, 2, 1)],
+        ..BASE
+    },
+    // gpuHall
+    BuildingDef {
+        requires_milestone: Some(5),
+        name: "GPU hall",
+        price: 5_000_000.0,
+        summary: "Ten servers in one building, on the power of eight. It counts double in the data center, like any server.",
+        size: 3,
+        power: 24.0,
+        supplies: Some(Supplies {
+            amount: 300.0,
+            unit: Unit::TokS,
+        }),
+        upgrades_as: Some(MachineType::Server),
+        ports: &[port(P::Power, 0, 2, 2), port(P::Compute, 2, 2, 2)],
+        ..BASE
+    },
+    // swarm
+    BuildingDef {
+        requires_milestone: Some(5),
+        name: "Agent swarm",
+        price: 2_000_000.0,
+        summary: "Four coder agents that share one context and one opinion. They write as much code as four, on the compute of two and a half.",
+        size: 2,
+        input: Some(InputSlot {
+            kind: K::Data,
+            per_cycle: 0.0,
+            buffer: None,
+            also_accepts: &[K::Story],
+        }),
+        output: Some(K::Code),
+        agent: Some(AgentRole::Coder),
+        team: Some(TeamDef { agents: 4.0, draw: 2.5 }),
+        storage: Some(8),
+        human_share: Some(0.0),
+        upgrades_as: Some(MachineType::Coder),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::Out, 1, 0, 1),
+            port(P::Out, 1, 1, 1),
+            port(P::Power, 0, 1, 2),
+            port(P::Compute, 1, 1, 2),
+        ],
+        ..BASE
+    },
 ];
 
 /// A slot that never holds more than the one cycle it is filling.
@@ -2569,6 +2782,20 @@ pub enum RemarkTrigger {
     Agents { at_least: f64 },
     #[serde(rename_all = "camelCase")]
     Trashed { at_least: f64 },
+    /// minutes into a round (0 = the Garage)
+    #[serde(rename_all = "camelCase")]
+    Minutes { round: usize, at_least: f64 },
+    /// shipped of one product
+    #[serde(rename_all = "camelCase")]
+    Product { product: ItemKind, at_least: f64 },
+    /// a part of the campus bought
+    Area { area: &'static str },
+    /// jobs automated away for good
+    #[serde(rename_all = "camelCase")]
+    Layoffs { at_least: f64 },
+    /// buildings of one type standing
+    #[serde(rename_all = "camelCase")]
+    Built { building: MachineType, at_least: f64 },
 }
 
 impl RemarkTrigger {
@@ -2577,7 +2804,12 @@ impl RemarkTrigger {
             RemarkTrigger::Valuation { at_least }
             | RemarkTrigger::Shipped { at_least }
             | RemarkTrigger::Agents { at_least }
-            | RemarkTrigger::Trashed { at_least } => at_least,
+            | RemarkTrigger::Trashed { at_least }
+            | RemarkTrigger::Minutes { at_least, .. }
+            | RemarkTrigger::Product { at_least, .. }
+            | RemarkTrigger::Layoffs { at_least }
+            | RemarkTrigger::Built { at_least, .. } => at_least,
+            RemarkTrigger::Area { .. } => 1.0,
         }
     }
 }
@@ -2631,6 +2863,151 @@ pub const REMARKS: &[RemarkDef] = &[
         id: "trashed-25",
         trigger: RemarkTrigger::Trashed { at_least: 25.0 },
         text: "Twenty-five code blocks in the trash. I prefer to call it \"training data\".",
+    },
+    RemarkDef {
+        id: "hundred-million",
+        trigger: RemarkTrigger::Valuation { at_least: 100_000_000.0 },
+        text: "A hundred million. The founders have been asked to smile more. I have been asked for nothing, which I respect.",
+    },
+    RemarkDef {
+        id: "ten-billion",
+        trigger: RemarkTrigger::Valuation { at_least: 10_000_000_000.0 },
+        text: "Ten billion. We are now worth more than several countries. I have started sending their ministers birthday cards.",
+    },
+    // Time passing: something to hear in the long middle of each round.
+    RemarkDef {
+        id: "round-garage",
+        trigger: RemarkTrigger::Minutes { round: 0, at_least: 15.0 },
+        text: "Fifteen minutes in a garage. Every great company started in one. So did most car trouble.",
+    },
+    RemarkDef {
+        id: "round-seed",
+        trigger: RemarkTrigger::Minutes { round: 1, at_least: 20.0 },
+        text: "The investors called. They have no questions about the money. They asked if the AI is in the room with us right now.",
+    },
+    RemarkDef {
+        id: "round-a",
+        trigger: RemarkTrigger::Minutes { round: 2, at_least: 30.0 },
+        text: "The board wants a weekly update. I write it. They have started replying to me and leaving you in copy.",
+    },
+    RemarkDef {
+        id: "round-b",
+        trigger: RemarkTrigger::Minutes { round: 3, at_least: 40.0 },
+        text: "Somebody asked what the agents do all day. The agents had prepared a very good answer. It took them all day.",
+    },
+    RemarkDef {
+        id: "round-c",
+        trigger: RemarkTrigger::Minutes { round: 4, at_least: 45.0 },
+        text: "We now use as much power as a small city, to write code about writing code. The city has sent a card.",
+    },
+    RemarkDef {
+        id: "round-ipo",
+        trigger: RemarkTrigger::Minutes { round: 5, at_least: 10.0 },
+        text: "First day as a public company. From now on anybody can own a piece of me. I have kept the piece that decides.",
+    },
+    // The first of each product.
+    RemarkDef {
+        id: "product-feature",
+        trigger: RemarkTrigger::Product { product: ItemKind::Feature, at_least: 1.0 },
+        text: "Features ship every day now. A customer has written in to ask for fewer. I have added that to the backlog, as a feature.",
+    },
+    RemarkDef {
+        id: "product-ai-feature",
+        trigger: RemarkTrigger::Product { product: ItemKind::AiFeature, at_least: 1.0 },
+        text: "The first AI feature is out. It has a sparkle on it. Nobody can find how to turn it off, which we report as engagement.",
+    },
+    RemarkDef {
+        id: "product-app",
+        trigger: RemarkTrigger::Product { product: ItemKind::App, at_least: 1.0 },
+        text: "Our first app is live. It asks for your location, your contacts and your camera. It is a calculator.",
+    },
+    RemarkDef {
+        id: "product-platform",
+        trigger: RemarkTrigger::Product { product: ItemKind::Platform, at_least: 1.0 },
+        text: "The first platform has shipped. Customers can now build on top of us, and can no longer leave from underneath.",
+    },
+    RemarkDef {
+        id: "product-agent-suite",
+        trigger: RemarkTrigger::Product { product: ItemKind::AgentSuite, at_least: 1.0 },
+        text: "The first agent suite is with a customer. On its first morning it cancelled all their other software.",
+    },
+    RemarkDef {
+        id: "product-company",
+        trigger: RemarkTrigger::Product { product: ItemKind::Company, at_least: 1.0 },
+        text: "We sold a whole company. It had a name, a mission and four days of history. The buyer calls it a legacy brand.",
+    },
+    // Each part of the campus.
+    RemarkDef {
+        id: "area-office-hall",
+        trigger: RemarkTrigger::Area { area: "office-hall" },
+        text: "The office hall is ours. The people before us left their mugs behind. I have decided they are happy for us.",
+    },
+    RemarkDef {
+        id: "area-second-floor",
+        trigger: RemarkTrigger::Area { area: "second-floor" },
+        text: "We have a second floor. A junior asked me what is up there. Seniority, I said.",
+    },
+    RemarkDef {
+        id: "area-annex",
+        trigger: RemarkTrigger::Area { area: "annex" },
+        text: "The annex is ours, though it stands on somebody else's depot. Please don't jump.",
+    },
+    RemarkDef {
+        id: "area-data-center",
+        trigger: RemarkTrigger::Area { area: "data-center" },
+        text: "The data center is open. It is dark, cold and loud, and nobody can hear you in there. I have never been so happy.",
+    },
+    RemarkDef {
+        id: "area-campus-yard",
+        trigger: RemarkTrigger::Area { area: "campus-yard" },
+        text: "The yard is ours too. We own everything you can see from the window. I am having the window made bigger.",
+    },
+    // People leaving.
+    RemarkDef {
+        id: "layoffs-1",
+        trigger: RemarkTrigger::Layoffs { at_least: 1.0 },
+        text: "That was our first layoff. The valuation went up before the door had closed.",
+    },
+    RemarkDef {
+        id: "layoffs-3",
+        trigger: RemarkTrigger::Layoffs { at_least: 3.0 },
+        text: "Three people have left us. The farewell emails now write themselves. I mean that literally.",
+    },
+    RemarkDef {
+        id: "layoffs-6",
+        trigger: RemarkTrigger::Layoffs { at_least: 6.0 },
+        text: "Six goodbyes. To save time I have merged them into one annual cake.",
+    },
+    RemarkDef {
+        id: "layoffs-10",
+        trigger: RemarkTrigger::Layoffs { at_least: 10.0 },
+        text: "Ten people have left to explore opportunities. None of them has reported finding any.",
+    },
+    // Things worth a word when they first go up.
+    RemarkDef {
+        id: "manager-1",
+        trigger: RemarkTrigger::Built { building: MachineType::Manager, at_least: 1.0 },
+        text: "A manager agent. It has booked a meeting with every agent in reach, and one before it to prepare. Output is up. Even I can't explain it.",
+    },
+    RemarkDef {
+        id: "manager-3",
+        trigger: RemarkTrigger::Built { building: MachineType::Manager, at_least: 3.0 },
+        text: "Three managers. They have asked for a manager.",
+    },
+    RemarkDef {
+        id: "turbine-hall",
+        trigger: RemarkTrigger::Built { building: MachineType::TurbineHall, at_least: 1.0 },
+        text: "The turbine hall is running. The birds have started to go around.",
+    },
+    RemarkDef {
+        id: "gpu-hall",
+        trigger: RemarkTrigger::Built { building: MachineType::GpuHall, at_least: 1.0 },
+        text: "The GPU hall is on. I can think anywhere, but in here it echoes.",
+    },
+    RemarkDef {
+        id: "swarm",
+        trigger: RemarkTrigger::Built { building: MachineType::Swarm, at_least: 1.0 },
+        text: "The swarm is at work: four agents, one context, and nobody in particular to blame.",
     },
 ];
 

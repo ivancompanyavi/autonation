@@ -132,6 +132,13 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     if let Some(f) = v.failure_rate {
         fact("Failure rate on the spec sheet", pct(f));
     }
+    if let Some(m) = &v.manages {
+        fact("Agents within its reach", m.agents.to_string());
+        fact("Makes them faster by", pct(m.boost));
+    }
+    if let Some(boost) = v.managed {
+        fact("Managed", format!("+{}", pct(boost)));
+    }
     if let Some(s) = v.supplies {
         fact("Supplying now", format!("{} {}", rate(s.amount), s.unit.key()));
     }
