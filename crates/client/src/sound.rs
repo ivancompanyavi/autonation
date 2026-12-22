@@ -42,7 +42,7 @@ pub enum Cue {
     Buy,
     /// an area bought: its shutters go up
     Shutter,
-    /// an onboarding step done
+    /// an objective done (`guidance` plays it)
     StepDone,
     ModelReady,
     Ship,
@@ -301,7 +301,6 @@ impl Sound {
             (Cue::PitchClosed, before.rounds, now.rounds),
             (Cue::ModelReady, before.models, now.models),
             (Cue::Buy, before.upgrades, now.upgrades),
-            (Cue::StepDone, before.step, now.step),
         ] {
             if is > was {
                 self.play(cue, None);
@@ -347,7 +346,6 @@ pub(crate) struct Marks {
     rounds: u64,
     models: u64,
     upgrades: u64,
-    step: u64,
 }
 
 impl Marks {
@@ -365,7 +363,6 @@ impl Marks {
             rounds: st.milestones_reached.len() as u64,
             models: st.unlocked_models.len() as u64,
             upgrades: st.upgrades.len() as u64,
-            step: st.tutorial.step as u64,
         }
     }
 }

@@ -371,6 +371,7 @@ pub fn place(
             item: None,
             progress: 0,
             passed: None,
+            last_in: None,
         }),
         EntityType::Line(kind) => Entity::Line(LineEntity {
             id,

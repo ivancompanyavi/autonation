@@ -170,8 +170,7 @@ impl Tab {
     /// What is on it. A browser decides about the window itself, and draws its own plain version.
     pub fn dials(self, desktop: bool) -> Vec<Dial> {
         match self {
-            // the guidance itself is not in the game yet: `Dial::Guidance` goes here with it
-            Tab::Game => vec![],
+            Tab::Game => vec![Dial::Guidance],
             Tab::Display if desktop => vec![Dial::FullScreen, Dial::Resolution, Dial::Vsync, Dial::Quality, Dial::Fov],
             Tab::Display => vec![Dial::Fov],
             Tab::Sound => vec![Dial::Muted, Dial::Volume, Dial::Effects, Dial::Machines, Dial::Ambience],

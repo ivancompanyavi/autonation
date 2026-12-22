@@ -440,6 +440,9 @@ pub struct BeltEntity {
     /// cumulative items that left this belt cell (for throughput stats)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passed: Option<u64>,
+    /// where several belts run into this one: the direction of the one it let in last
+    #[serde(default, rename = "lastIn", skip_serializing_if = "Option::is_none")]
+    pub last_in: Option<Dir>,
 }
 
 /// The `type` of a belt: always "belt".
