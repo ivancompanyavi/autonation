@@ -34,7 +34,8 @@ impl Params {
             // the empty Garage of a new game
             Some(view) if view == "garage-start" || view == "campus-shut" => "tutorial".into(),
             // the company line stands on four areas
-            Some(view) if view.starts_with("campus") => "company".into(),
+            Some(view) if view == "campus-lift" => "products".into(),
+            Some(view) if view.starts_with("campus") || view.starts_with("map-") => "company".into(),
             Some(view) if view.starts_with("garage") => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("product") => "products".into(),
@@ -56,7 +57,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 34] = [
+pub const VIEWPOINTS: [&str; 37] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -90,7 +91,10 @@ pub const VIEWPOINTS: [&str; 34] = [
     "campus-annex",
     "campus-data",
     "campus-yard",
+    "campus-lift",
     "map",
+    "map-ground",
+    "map-upper",
 ];
 
 /// Metres from cell coordinates.
@@ -155,6 +159,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         // The shutters between the Garage and the hall, before it is bought.
         "campus-shut" => walk(m(15.0, 7.2), -1.2, 0.05),
         // Each place from a corner, and the ways between them.
+        // In front of the lift that brings the code down to the hall.
+        "campus-lift" => walk(m(36.6, 12.6), 0.75, 0.0),
         "campus-hall" => walk(m(54.5, 20.1), 0.95, 0.05),
         "campus-stairs" => walk(m(24.5, 2.0), -1.0, 0.14),
         "campus-floor" => walk(up(54.5, 20.1), 0.95, 0.05),
@@ -166,6 +172,11 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
         "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),
+        "map-ground" | "map-upper" => {
+            let y = if name == "map-upper" { LEVEL_HEIGHT } else { 0.0 };
+            g.overhead = Overhead::frame(Vec3::new(20.0, y, 0.0), Vec3::new(330.0, y, 210.0));
+            (View::Overhead, None)
+        }
         "map" => {
             if let Some((lo, hi)) = bounds_of(&g.sim) {
                 g.overhead = Overhead::frame(lo - Vec3::splat(2.0).with_y(0.0), hi + Vec3::splat(2.0).with_y(0.0));

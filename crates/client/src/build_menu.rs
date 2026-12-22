@@ -2,6 +2,8 @@
 //! the locked ones open.
 
 use autonation_sim::cash::{charges, money};
+use autonation_sim::areas::area;
+use autonation_sim::config::{ROUTES, building};
 use autonation_sim::entities::entity_name;
 use autonation_sim::inspect::{describe_building_type, js_num, unlock_hint};
 use autonation_sim::tutorial::all_types;
@@ -161,10 +163,20 @@ fn card(g: &mut Game, ty: EntityType) -> BuildCard {
     let v = describe_building_type(ty, Some(&model), src(g.sim.state()), tier);
     let mut facts = Vec::new();
     if charges(g.sim.state()) {
-        facts.push(("Cost".into(), format!("{}{}", money(v.price), if ty.machine().is_some() { "" } else { " a cell" })));
+        facts.push(("Cost".into(), format!("{}{}", money(v.price), match ty.machine() {
+            Some(m) if building(m).link.is_some() => " a pair",
+            Some(_) => "",
+            None => " a cell",
+        })));
     }
     if let Some(c) = v.carries {
         facts.push(("Carries".into(), format!("{} {}", js_num(c.amount), c.unit.key())));
+    }
+    if let Some(l) = ty.machine().and_then(|m| building(m).link.as_ref()) {
+        let name = |id: &str| area(id).map_or("", |a| a.name);
+        for r in ROUTES.iter().filter(|r| l.routes.contains(&r.route)) {
+            facts.push(("Joins".into(), format!("{} and {}", name(r.between[0]), name(r.between[1]).to_lowercase())));
+        }
     }
     facts.push(("Size".into(), format!("{0} x {0}", v.size)));
     let (needs, makes) = v.io.as_ref().map(|io| (io.needs.iter().map(row).collect(), io.makes.iter().map(row).collect())).unwrap_or_default();

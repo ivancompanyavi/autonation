@@ -3,6 +3,7 @@
 //! are made here. Each part is rebuilt when what it shows changes.
 
 use autonation_client::frames::Screen;
+use autonation_client::campus_guide::AreaLabel;
 use autonation_client::hud::{self, Goal, Hud, Inspector, KeyGroup, LogLine, Note, Slot, Stat, Tone, TopBar};
 use autonation_client::icons::{Icon, Sign};
 use autonation_client::{Panel, View};
@@ -15,7 +16,7 @@ use crate::look::WEB;
 use crate::panels;
 use crate::theme::{self, DIM, EDGE, FAINT, Face, LIGHT, ON_YELLOW, PANEL, RAISED, RED, Skin, TEAL, WELL, YELLOW, bar, card, card_node, column, row};
 use crate::touch::Pad;
-use crate::{GameRes, ParamsRes};
+use crate::{GameRes, MainCamera, ParamsRes};
 
 pub struct HudPlugin;
 
@@ -29,7 +30,7 @@ impl Plugin for HudPlugin {
                 (
                     fit_ui,
                     time_frames,
-                    (update_hud, panels::update_panels, panels::hover_entries, theme::light_up).chain(),
+                    (update_hud, panels::update_panels, panels::hover_entries, theme::light_up, place_areas).chain(),
                     scroll_window,
                     capture_ready,
                 ),
@@ -51,7 +52,12 @@ enum Part {
     Frames,
     Hotbar,
     ClickToPlay,
+    Areas,
 }
+
+/// The name of one area on the map, by its place in the list.
+#[derive(Component)]
+struct AreaName(usize);
 
 /// A window's body, scrolled by the wheel or a dragged finger.
 #[derive(Component)]
@@ -78,6 +84,7 @@ fn spawn_hud(mut commands: Commands, params: Res<ParamsRes>) {
     if params.0.recording() {
         return;
     }
+    commands.spawn((place(Node { width: percent(100), height: percent(100), ..default() }), Part::Areas));
     commands.spawn((centred(Node { top: percent(56), ..default() }), Part::Target));
     commands.spawn((place(Node { top: px(BELOW_TOP), left: px(MARGIN), width: px(330), ..default() }), Part::Inspector));
     commands.spawn((place(Node { top: px(BELOW_TOP), right: px(MARGIN), width: px(350), ..default() }), Part::Note));
@@ -358,6 +365,36 @@ fn draw_slot(w: &mut ChildSpawnerCommands, skin: &Skin, s: &Slot) {
     });
 }
 
+/// Centred on a point that `place_areas` moves to where the area is on screen.
+fn draw_area(w: &mut ChildSpawnerCommands, skin: &Skin, i: usize, a: &AreaLabel) {
+    let point = Node { position_type: PositionType::Absolute, width: px(0), justify_content: JustifyContent::Center, ..default() };
+    w.spawn((point, Visibility::Hidden, AreaName(i))).with_children(|p| {
+        p.spawn((card_node(Node { flex_shrink: 0.0, align_items: AlignItems::Center, ..column(1.0) }), card(theme::tone(a.tone)))).with_children(|c| {
+            c.spawn(skin.text(a.name.clone(), 20.0, Face::Sign, LIGHT));
+            if !a.detail.is_empty() {
+                c.spawn(skin.text(a.detail.clone(), 14.0, Face::Strong, theme::tone(a.tone)));
+            }
+        });
+    });
+}
+
+/// The names stay over their areas as the map moves.
+fn place_areas(
+    latest: Res<panels::Latest>,
+    camera: Single<(&Camera, &GlobalTransform), With<MainCamera>>,
+    scale: Res<UiScale>,
+    mut names: Query<(&AreaName, &mut Node, &mut Visibility)>,
+) {
+    let (camera, eye) = *camera;
+    for (n, mut node, mut v) in &mut names {
+        let spot = latest.0.areas.get(n.0).and_then(|a| camera.world_to_viewport(eye, a.at).ok());
+        *v = if spot.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+        if let Some(p) = spot {
+            (node.left, node.top) = (px(p.x / scale.0), px(p.y / scale.0));
+        }
+    }
+}
+
 fn draw_notice(w: &mut ChildSpawnerCommands, skin: &Skin, text: &str) {
     w.spawn((card_node(Node { max_width: px(560), ..default() }), card(YELLOW))).with_child(skin.text(text, 17.0, Face::Strong, LIGHT));
 }
@@ -442,6 +479,10 @@ fn update_hud(
     if let Some(n) = h.notice.as_ref().filter(|_| was.notice != h.notice) {
         parts.fill(Part::Notice, |w| draw_notice(w, skin, n));
     }
+    let words = |l: &[AreaLabel]| l.iter().map(|a| (a.name.clone(), a.detail.clone())).collect::<Vec<_>>();
+    if words(&was.areas) != words(&h.areas) {
+        parts.fill(Part::Areas, |w| h.areas.iter().enumerate().for_each(|(i, a)| draw_area(w, skin, i, a)));
+    }
     if first {
         parts.fill(Part::ClickToPlay, |w| draw_click_to_play(w, skin));
     }
@@ -456,6 +497,7 @@ fn update_hud(
     parts.show(Part::Log, !g.touch && !window && !h.log.is_empty());
     // a window shows its keys itself
     parts.show(Part::Keys, !window && !h.keys.is_empty());
+    parts.show(Part::Areas, !window && !h.areas.is_empty());
     parts.show(Part::Notice, h.notice.is_some());
     parts.show(Part::Frames, h.frames.is_some());
     parts.show(Part::ClickToPlay, !locked && g.view == View::Walk && !window && params.0.capture.is_none());

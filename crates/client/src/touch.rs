@@ -159,7 +159,7 @@ impl TouchPad {
                 ]));
                 out
             }
-            View::Overhead => top(vec![(cmd(Command::ToggleResearch), "Research"), (cmd(Command::ToggleView), "Walk")]),
+            View::Overhead => top(vec![(cmd(Command::ToggleResearch), "Research"), (cmd(Command::ToggleView), "Walk"), (cmd(Command::OtherStorey), "Floor")]),
         }
     }
 

@@ -188,7 +188,7 @@ fn capture_viewpoints_freeze_the_world() {
             _ => None,
         });
         let mut g = start(&p);
-        assert_eq!(g.view == View::Overhead, v == "map");
+        assert_eq!(g.view == View::Overhead, v.starts_with("map"));
         let t = g.sim.state().tick;
         idle(&mut g, 5);
         assert_eq!(g.sim.state().tick, t, "{v}");
@@ -440,7 +440,7 @@ mod the_campus {
 
     #[test]
     fn the_viewpoints_stand_somewhere_a_player_can() {
-        for name in VIEWPOINTS.iter().filter(|v| **v != "map") {
+        for name in VIEWPOINTS.iter().filter(|v| !v.starts_with("map")) {
             let mut g = Game::new(Start::Sandbox(1));
             assert!(apply_viewpoint(&mut g, name));
             let f = g.player.feet;
