@@ -282,24 +282,27 @@ def hazard_edge(s, y):
 
 # ---------------------------------------------------------------- people and robots
 
-def robot(x, y):
+def robot(x, y, who="", wear=None):
     """A robot sitting at (x, y) facing -Y, hands on a desk 0.75 m high. The body, the head and the forearms
-    move. (People are models of their own: `people.py`.)"""
+    move. `who` tells robots in one model apart, `wear` dresses its body. (People are models of their own:
+    `people.py`.)"""
     for sx in (-0.1, 0.1):
         taper((x + sx, y, 0.55), (x + sx, y - 0.45, 0.55), 0.085, 0.062, "dark")
         taper((x + sx, y - 0.45, 0.55), (x + sx, y - 0.48, 0.1), 0.06, 0.045, "dark")
         box((x + sx, y - 0.53, 0.05), (0.1, 0.26, 0.09), "dark", bevel=0.03)
     box((x, y, 0.55), (0.32, 0.24, 0.17), "dark", bevel=0.06)
-    with part("move_body", (x, y, 0.55)):
+    with part(f"move_body{who}", (x, y, 0.55)):
         box((x, y + 0.02, 0.9), (0.38, 0.24, 0.46), "white", bevel=0.06)
         box((x, y - 0.105, 0.95), (0.22, 0.02, 0.16), "black", bevel=0.01)
-        with part("move_beacon", (x, y, 0.95)):
+        if wear:
+            wear(x, y)
+        with part(f"move_beacon{who}", (x, y, 0.95)):
             box((x, y - 0.117, 0.95), (0.06, 0.01, 0.06), "glow_cyan", bevel=0)
-        with part("move_head", (x, y, 1.18)):
+        with part(f"move_head{who}", (x, y, 1.18)):
             limb((x, y + 0.02, 1.12), (x, y, 1.24), 0.04, "dark")
             box((x, y, 1.33), (0.24, 0.22, 0.2), "white", bevel=0.05)
             box((x, y - 0.108, 1.34), (0.2, 0.012, 0.09), "black", bevel=0.004)
-            with part("move_eyes", (x, y - 0.112, 1.34)):
+            with part(f"move_eyes{who}", (x, y - 0.112, 1.34)):
                 for sx in (-0.05, 0.05):
                     box((x + sx, y - 0.116, 1.34), (0.05, 0.008, 0.05), "glow_cyan", bevel=0)
             limb((x + 0.07, y + 0.02, 1.43), (x + 0.07, y + 0.02, 1.62), 0.008, "dark", seg=6, joint=False)
@@ -309,7 +312,7 @@ def robot(x, y):
             el = (x + 0.25 * sx, y - 0.1, 0.83)
             ha = (x + 0.11 * sx, y - 0.39, 0.805)
             taper(sh, el, 0.045, 0.045, "white")
-            with part(f"move_arm_{side}", el):
+            with part(f"move_arm_{side}{who}", el):
                 taper(el, ha, 0.04, 0.03, "dark")
                 sphere((ha[0], ha[1] - 0.03, ha[2]), 0.042, "steel", scale=(0.85, 1.25, 0.6), seg=10)
 

@@ -570,7 +570,10 @@ fn target(g: &mut Game, h: &mut Hud) {
         (h.target, h.target_tone) = match (&g.target.blocked, &g.target.run) {
             (_, Some(run)) => run_text(ty, run, g.run_from.is_some()),
             (Some(why), _) => (format!("Can't build {} here. {why}", a(entity_name(ty))), Tone::Bad),
-            (None, _) => (format!("Build {}{price}", a(entity_name(ty))), Tone::Good),
+            (None, _) => match g.target.manages {
+                Some(n) => (format!("Build {}{price}: {n} {} within its reach", a(entity_name(ty)), if n == 1 { "agent" } else { "agents" }), if n > 0 { Tone::Good } else { Tone::Warn }),
+                None => (format!("Build {}{price}", a(entity_name(ty))), Tone::Good),
+            },
         };
     }
     if g.dismantling {
@@ -624,6 +627,12 @@ fn target(g: &mut Game, h: &mut Hud) {
                 }
                 if let Some(b) = v.buffer {
                     fact("Input", format!("{} / {}", b.count, js_num(b.capacity)));
+                }
+                if let Some(m) = &v.manages {
+                    fact("Manages", format!("{} {}, +{}", m.agents, if m.agents == 1 { "agent" } else { "agents" }, pct(m.boost)));
+                }
+                if let Some(boost) = v.managed {
+                    fact("Managed", format!("+{}", pct(boost)));
                 }
                 if let Some(s) = v.supplies {
                     fact("Supplies", format!("{} {}", rate(s.amount), s.unit.key()));
@@ -828,6 +837,7 @@ fn research(g: &mut Game) -> Vec<Section> {
         b("Seed line", "", "The Garage line with an AI lab at its end, in a sandbox", Command::Start(Start::Seed)),
         b("Product line", "", "Everything a round has asked for so far, made in one line, in a sandbox", Command::Start(Start::Products)),
         b("Company line", "", "Agents only: model 3.0, its docs, agent suites and a Boardroom, in a sandbox", Command::Start(Start::Company)),
+        b("Halls line", "", "A swarm, its manager, a turbine hall and a GPU hall in the yard, in a sandbox", Command::Start(Start::Halls)),
         b("Sandbox", "", "An empty map where everything is free", Command::Start(Start::Sandbox(seed))),
     ];
     if tutorial_on {

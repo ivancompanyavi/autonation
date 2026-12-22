@@ -10,7 +10,7 @@ use crate::config::{
     AgentRole, BELT_TIERS, BUILDINGS, TICKS_PER_MINUTE, TICKS_PER_SECOND, building, developer, get_model,
 };
 use crate::entities::{
-    crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of,
+    crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of, team_size,
 };
 use crate::types::{BlueprintSource, Entity, GameState, ItemKind, LineType, MachineEntity, MachineType};
 use crate::world::World;
@@ -186,10 +186,10 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
         makes.insert(out.key().to_string(), per(cycle, 1.0 / blocks));
         makes.insert(ItemKind::Code.key().to_string(), per(cycle, 1.0));
     } else if let Some(out) = def.output.or(def.sells) {
-        makes.insert(out.key().to_string(), per(cycle, 1.0));
+        makes.insert(out.key().to_string(), per(cycle, team_size(m.ty)));
         let docs = m.model.as_deref().filter(|_| def.agent == Some(AgentRole::Coder)).map_or(0.0, |id| get_model(id).docs_per_block);
         if docs > 0.0 {
-            makes.insert(ItemKind::Docs.key().to_string(), per(cycle, docs));
+            makes.insert(ItemKind::Docs.key().to_string(), per(cycle, docs * team_size(m.ty)));
         }
     }
     Some(MaxRates {

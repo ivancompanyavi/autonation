@@ -1,8 +1,8 @@
 //! Stage 4: agents, data mines and assemblers run their cycles and push items out of their ports.
 
-use crate::config::{DeveloperKind, PortKind, building, developer, get_model};
+use crate::config::{AgentRole, DeveloperKind, PortKind, building, developer, get_model};
 use crate::entities::{
-    cycle_ticks, has_inputs, is_extractor, slot_per_cycle, slot_takes, slots_of,
+    cycle_ticks, has_inputs, has_overflow, is_extractor, slot_per_cycle, slot_takes, slots_of, team_size,
 };
 use crate::grid::opposite;
 use crate::humans::{approver_catch_chance, end_shift, human_share_of, record_work, staff_cycle};
@@ -14,12 +14,21 @@ use crate::upgrades::bug_storage;
 use crate::world::{FlowDir, World};
 
 use super::belts::ship;
-use super::routing::out_port;
+use super::routing::{out_is_stuck, out_port};
 use super::status::track_stalls;
 
 /// What a cycle makes. Buildings with no special producer make one item of their output kind.
 fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
     match m.ty {
+        _ if building(m.ty).team.is_some() && building(m.ty).agent == Some(AgentRole::Coder) => {
+            let mut made = vec![];
+            for _ in 0..team_size(m.ty) as usize {
+                let block = code_block(w, m.model.as_deref().expect("coders run a model"));
+                record_work(&mut w.state, human_share_of(m));
+                made.extend(with_docs(w, m, block));
+            }
+            made
+        }
         MachineType::Coder => {
             let block = code_block(w, m.model.as_deref().expect("coders run a model"));
             record_work(&mut w.state, human_share_of(m));
@@ -173,6 +182,9 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
             let mut out = std::mem::take(&mut m.output);
             let port = out_port(m, &out);
             push_out(w, m, &mut out, port, layout, None);
+            if has_overflow(m.ty) && !out.is_empty() && out_is_stuck(w, m, layout) {
+                push_out(w, m, &mut out, PortKind::Overflow, layout, None);
+            }
             m.output = out;
             let mut rejects = std::mem::take(&mut m.rejects);
             push_out(w, m, &mut rejects, PortKind::Reject, layout, Some("reject"));

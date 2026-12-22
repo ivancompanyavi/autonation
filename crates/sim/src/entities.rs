@@ -80,6 +80,11 @@ pub fn has_filter(t: MachineType) -> bool {
     building(t).ports.iter().any(|p| p.kind == PortKind::Filter)
 }
 
+/// It has a port for what its main output can't take.
+pub fn has_overflow(t: MachineType) -> bool {
+    building(t).ports.iter().any(|p| p.kind == PortKind::Overflow)
+}
+
 /// Produces its output with no input and no power: runs in stage 1.
 pub fn is_extractor(t: MachineType) -> bool {
     let def = building(t);
@@ -90,10 +95,17 @@ pub fn is_extractor(t: MachineType) -> bool {
 fn agent_stats(m: &MachineEntity, src: BlueprintSource) -> Option<AgentStats> {
     let role: AgentRole = building(m.ty).agent?;
     let model = m.model.as_deref().expect("agents run a model");
-    Some(with_blueprint(
-        get_model(model).role(role),
-        applied_effect(src, model),
-    ))
+    let mut stats = with_blueprint(get_model(model).role(role), applied_effect(src, model));
+    if let Some(team) = building(m.ty).team {
+        stats.compute *= team.draw;
+        stats.power *= team.draw;
+    }
+    Some(stats)
+}
+
+/// How many agents work in it: what one cycle takes and makes, in single agents (1 for most buildings).
+pub fn team_size(t: MachineType) -> f64 {
+    building(t).team.map_or(1.0, |team| team.agents)
 }
 
 pub fn power_demand(m: &MachineEntity, src: BlueprintSource) -> f64 {
@@ -158,7 +170,8 @@ pub fn slot_per_cycle(m: &MachineEntity, slot: &InputSlot) -> f64 {
     if building(m.ty).agent == Some(AgentRole::Coder) && is_first_slot(m.ty, slot) {
         return get_model(m.model.as_deref().expect("agents run a model"))
             .coder
-            .data_per_block;
+            .data_per_block
+            * team_size(m.ty);
     }
     slot.per_cycle
 }
@@ -257,8 +270,12 @@ pub const PLACEABLE: &[EntityType] = &[
     EntityType::Machine(MachineType::Generator),
     EntityType::Machine(MachineType::DataMine),
     EntityType::Machine(MachineType::Server),
+    EntityType::Machine(MachineType::TurbineHall),
+    EntityType::Machine(MachineType::GpuHall),
     EntityType::Machine(MachineType::Coder),
+    EntityType::Machine(MachineType::Swarm),
     EntityType::Machine(MachineType::Reviewer),
+    EntityType::Machine(MachineType::Manager),
     EntityType::Machine(MachineType::Assembler),
     EntityType::Machine(MachineType::AiLab),
     EntityType::Machine(MachineType::IntegrationDesk),
@@ -273,6 +290,7 @@ pub const PLACEABLE: &[EntityType] = &[
     EntityType::Machine(MachineType::Splitter),
     EntityType::Machine(MachineType::Merger),
     EntityType::Machine(MachineType::FilterSplitter),
+    EntityType::Machine(MachineType::OverflowSplitter),
     EntityType::Line(LineType::PowerLine),
     EntityType::Line(LineType::ComputeLine),
     EntityType::Machine(MachineType::BeltLift),

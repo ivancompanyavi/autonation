@@ -293,6 +293,14 @@ mod the_campus {
     }
 
     #[test]
+    fn the_halls_line_starts_in_the_yard() {
+        let g = Game::new(Start::Halls);
+        let f = g.player.feet;
+        assert_eq!(autonation_sim::areas::area_at((f.x / CELL) as i32, (f.z / CELL) as i32).map(|a| a.id), Some("campus-yard"));
+        assert!(!room::indoors(f + Vec3::Y) && !room::blocked(Vec2::new(f.x, f.z), f.y, autonation_client::player::RADIUS, g.deeds()));
+    }
+
+    #[test]
     fn walls_keep_the_player_in_and_gates_let_them_out() {
         let mut g = Game::new(Start::Sandbox(1));
         let garage = room::campus().rooms[0];

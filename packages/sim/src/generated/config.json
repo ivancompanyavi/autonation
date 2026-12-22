@@ -214,7 +214,7 @@
         "Coder agent: automate a Copilot office",
         "Data mine",
         "Integration desk and App studio: turn AI features into apps, which the next pitch asks for",
-        "Filter splitter",
+        "Filter splitter and overflow splitter",
         "Model 2.0 training run",
         "Model designer: open a model and rebuild how it runs"
       ],
@@ -236,6 +236,7 @@
       },
       "unlocks": [
         "Reviewer agent: automate a senior reviewer",
+        "Manager agent: speeds up the agents around it",
         "Eval bench: tests code blocks, exposes fake-green ones and writes eval reports",
         "Platform team: turns apps and eval reports into platforms, which the next pitch asks for"
       ],
@@ -276,7 +277,9 @@
         "count": 3
       },
       "unlocks": [
-        "The end of the main path"
+        "Turbine hall and GPU hall: power and compute by the hall",
+        "Agent swarm: four coders in one building",
+        "Upgrades for shareholders: synthetic data, liquid cooling, a rubber stamp and more"
       ],
       "narration": {
         "voice": 3,
@@ -537,6 +540,78 @@
       "effect": {
         "kind": "supply",
         "building": "server",
+        "factor": 2.0
+      }
+    },
+    {
+      "id": "performance-reviews",
+      "name": "Performance reviews",
+      "summary": "Manager agents get twice as much extra out of the agents around them. Nobody asks how.",
+      "requiresMilestone": 4,
+      "price": 2000000.0,
+      "effect": {
+        "kind": "speed",
+        "building": "manager",
+        "factor": 2.0
+      }
+    },
+    {
+      "id": "synthetic-data",
+      "name": "Synthetic data",
+      "summary": "Data mines dig twice as fast. Most of what they find, we wrote.",
+      "requiresMilestone": 5,
+      "price": 6000000.0,
+      "effect": {
+        "kind": "speed",
+        "building": "dataMine",
+        "factor": 2.0
+      }
+    },
+    {
+      "id": "mixture-of-experts",
+      "name": "Mixture of experts",
+      "summary": "Coder agents and swarms write 50% faster. Each expert is an expert in agreeing.",
+      "requiresMilestone": 5,
+      "price": 9000000.0,
+      "effect": {
+        "kind": "speed",
+        "building": "coder",
+        "factor": 1.5
+      }
+    },
+    {
+      "id": "liquid-cooling",
+      "name": "Liquid cooling",
+      "summary": "Servers and GPU halls supply 50% more compute from the same power.",
+      "requiresMilestone": 5,
+      "price": 8000000.0,
+      "effect": {
+        "kind": "supply",
+        "building": "server",
+        "factor": 1.5
+      }
+    },
+    {
+      "id": "combined-cycle",
+      "name": "Combined cycle",
+      "summary": "Generators and turbine halls supply 50% more power from the same coal.",
+      "requiresMilestone": 5,
+      "price": 7000000.0,
+      "effect": {
+        "kind": "supply",
+        "building": "generator",
+        "factor": 1.5
+      }
+    },
+    {
+      "id": "rubber-stamp",
+      "name": "Rubber stamp",
+      "summary": "Boardrooms decide twice as fast. The minutes are written before the meeting.",
+      "requiresMilestone": 5,
+      "price": 10000000.0,
+      "effect": {
+        "kind": "speed",
+        "building": "boardroom",
         "factor": 2.0
       }
     }
@@ -2113,6 +2188,247 @@
         "atLeast": 25.0
       },
       "text": "Twenty-five code blocks in the trash. I prefer to call it \"training data\"."
+    },
+    {
+      "id": "hundred-million",
+      "trigger": {
+        "kind": "valuation",
+        "atLeast": 100000000.0
+      },
+      "text": "A hundred million. The founders have been asked to smile more. I have been asked for nothing, which I respect."
+    },
+    {
+      "id": "ten-billion",
+      "trigger": {
+        "kind": "valuation",
+        "atLeast": 10000000000.0
+      },
+      "text": "Ten billion. We are now worth more than several countries. I have started sending their ministers birthday cards."
+    },
+    {
+      "id": "round-garage",
+      "trigger": {
+        "kind": "minutes",
+        "round": 0,
+        "atLeast": 15.0
+      },
+      "text": "Fifteen minutes in a garage. Every great company started in one. So did most car trouble."
+    },
+    {
+      "id": "round-seed",
+      "trigger": {
+        "kind": "minutes",
+        "round": 1,
+        "atLeast": 20.0
+      },
+      "text": "The investors called. They have no questions about the money. They asked if the AI is in the room with us right now."
+    },
+    {
+      "id": "round-a",
+      "trigger": {
+        "kind": "minutes",
+        "round": 2,
+        "atLeast": 30.0
+      },
+      "text": "The board wants a weekly update. I write it. They have started replying to me and leaving you in copy."
+    },
+    {
+      "id": "round-b",
+      "trigger": {
+        "kind": "minutes",
+        "round": 3,
+        "atLeast": 40.0
+      },
+      "text": "Somebody asked what the agents do all day. The agents had prepared a very good answer. It took them all day."
+    },
+    {
+      "id": "round-c",
+      "trigger": {
+        "kind": "minutes",
+        "round": 4,
+        "atLeast": 45.0
+      },
+      "text": "We now use as much power as a small city, to write code about writing code. The city has sent a card."
+    },
+    {
+      "id": "round-ipo",
+      "trigger": {
+        "kind": "minutes",
+        "round": 5,
+        "atLeast": 10.0
+      },
+      "text": "First day as a public company. From now on anybody can own a piece of me. I have kept the piece that decides."
+    },
+    {
+      "id": "product-feature",
+      "trigger": {
+        "kind": "product",
+        "product": "feature",
+        "atLeast": 1.0
+      },
+      "text": "Features ship every day now. A customer has written in to ask for fewer. I have added that to the backlog, as a feature."
+    },
+    {
+      "id": "product-ai-feature",
+      "trigger": {
+        "kind": "product",
+        "product": "aiFeature",
+        "atLeast": 1.0
+      },
+      "text": "The first AI feature is out. It has a sparkle on it. Nobody can find how to turn it off, which we report as engagement."
+    },
+    {
+      "id": "product-app",
+      "trigger": {
+        "kind": "product",
+        "product": "app",
+        "atLeast": 1.0
+      },
+      "text": "Our first app is live. It asks for your location, your contacts and your camera. It is a calculator."
+    },
+    {
+      "id": "product-platform",
+      "trigger": {
+        "kind": "product",
+        "product": "platform",
+        "atLeast": 1.0
+      },
+      "text": "The first platform has shipped. Customers can now build on top of us, and can no longer leave from underneath."
+    },
+    {
+      "id": "product-agent-suite",
+      "trigger": {
+        "kind": "product",
+        "product": "agentSuite",
+        "atLeast": 1.0
+      },
+      "text": "The first agent suite is with a customer. On its first morning it cancelled all their other software."
+    },
+    {
+      "id": "product-company",
+      "trigger": {
+        "kind": "product",
+        "product": "company",
+        "atLeast": 1.0
+      },
+      "text": "We sold a whole company. It had a name, a mission and four days of history. The buyer calls it a legacy brand."
+    },
+    {
+      "id": "area-office-hall",
+      "trigger": {
+        "kind": "area",
+        "area": "office-hall"
+      },
+      "text": "The office hall is ours. The people before us left their mugs behind. I have decided they are happy for us."
+    },
+    {
+      "id": "area-second-floor",
+      "trigger": {
+        "kind": "area",
+        "area": "second-floor"
+      },
+      "text": "We have a second floor. A junior asked me what is up there. Seniority, I said."
+    },
+    {
+      "id": "area-annex",
+      "trigger": {
+        "kind": "area",
+        "area": "annex"
+      },
+      "text": "The annex is ours, though it stands on somebody else's depot. Please don't jump."
+    },
+    {
+      "id": "area-data-center",
+      "trigger": {
+        "kind": "area",
+        "area": "data-center"
+      },
+      "text": "The data center is open. It is dark, cold and loud, and nobody can hear you in there. I have never been so happy."
+    },
+    {
+      "id": "area-campus-yard",
+      "trigger": {
+        "kind": "area",
+        "area": "campus-yard"
+      },
+      "text": "The yard is ours too. We own everything you can see from the window. I am having the window made bigger."
+    },
+    {
+      "id": "layoffs-1",
+      "trigger": {
+        "kind": "layoffs",
+        "atLeast": 1.0
+      },
+      "text": "That was our first layoff. The valuation went up before the door had closed."
+    },
+    {
+      "id": "layoffs-3",
+      "trigger": {
+        "kind": "layoffs",
+        "atLeast": 3.0
+      },
+      "text": "Three people have left us. The farewell emails now write themselves. I mean that literally."
+    },
+    {
+      "id": "layoffs-6",
+      "trigger": {
+        "kind": "layoffs",
+        "atLeast": 6.0
+      },
+      "text": "Six goodbyes. To save time I have merged them into one annual cake."
+    },
+    {
+      "id": "layoffs-10",
+      "trigger": {
+        "kind": "layoffs",
+        "atLeast": 10.0
+      },
+      "text": "Ten people have left to explore opportunities. None of them has reported finding any."
+    },
+    {
+      "id": "manager-1",
+      "trigger": {
+        "kind": "built",
+        "building": "manager",
+        "atLeast": 1.0
+      },
+      "text": "A manager agent. It has booked a meeting with every agent in reach, and one before it to prepare. Output is up. Even I can't explain it."
+    },
+    {
+      "id": "manager-3",
+      "trigger": {
+        "kind": "built",
+        "building": "manager",
+        "atLeast": 3.0
+      },
+      "text": "Three managers. They have asked for a manager."
+    },
+    {
+      "id": "turbine-hall",
+      "trigger": {
+        "kind": "built",
+        "building": "turbineHall",
+        "atLeast": 1.0
+      },
+      "text": "The turbine hall is running. The birds have started to go around."
+    },
+    {
+      "id": "gpu-hall",
+      "trigger": {
+        "kind": "built",
+        "building": "gpuHall",
+        "atLeast": 1.0
+      },
+      "text": "The GPU hall is on. I can think anywhere, but in here it echoes."
+    },
+    {
+      "id": "swarm",
+      "trigger": {
+        "kind": "built",
+        "building": "swarm",
+        "atLeast": 1.0
+      },
+      "text": "The swarm is at work: four agents, one context, and nobody in particular to blame."
     }
   ],
   "BASIC_LINE": {

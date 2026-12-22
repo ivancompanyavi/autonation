@@ -185,6 +185,11 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::Splitter => model("models/splitter.gltf", 2.90, JUNCTION_LAMP),
         M::Merger => model("models/merger.gltf", 3.11, JUNCTION_LAMP),
         M::FilterSplitter => model("models/filter_splitter.gltf", 2.82, JUNCTION_LAMP),
+        M::OverflowSplitter => model("models/overflow_splitter.gltf", 3.20, JUNCTION_LAMP),
+        M::Manager => model("models/manager.gltf", 6.19, [-1.3, 0.9, -3.72]),
+        M::Swarm => model("models/swarm.gltf", 5.82, [-1.3, 0.9, -3.72]),
+        M::TurbineHall => model("models/turbine_hall.gltf", 10.02, [-2.0, 0.9, -5.72]),
+        M::GpuHall => model("models/gpu_hall.gltf", 7.37, [-1.5, 0.9, -5.72]),
         M::AiLab => model("models/ai_lab.gltf", 5.81, [-1.45, 0.9, -3.72]),
         M::IntegrationDesk => model("models/integration_desk.gltf", 6.07, [-2.6, 0.9, -3.72]),
         M::AppStudio => model("models/app_studio.gltf", 7.38, [-2.0, 0.9, -5.72]),
@@ -442,6 +447,10 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
         | M::PlatformTeam
         | M::FineTuningRig
         | M::Boardroom
+        | M::Manager
+        | M::Swarm
+        | M::TurbineHall
+        | M::GpuHall
         | M::Summarizer => {
             let (height, ink) = match t {
                 M::IntegrationDesk => (2.4, Ink::Yellow),
@@ -450,6 +459,9 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
                 M::FineTuningRig => (3.4, Ink::Purple),
                 M::Boardroom => (3.2, Ink::Brown),
                 M::Summarizer => (2.4, Ink::Blue),
+                M::Manager => (2.6, Ink::Green),
+                M::TurbineHall => (4.0, Ink::Red),
+                M::GpuHall => (3.4, Ink::Paper),
                 _ => (3.6, Ink::Dark),
             };
             base(&mut o, s, Ink::Grey);
@@ -457,10 +469,11 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cube, ink, [0.0, 0.2 + height / 2.0, 0.0], [wide, height, wide]).mood());
             sign(&mut o, s, height, Ink::Paper);
         }
-        M::Splitter | M::Merger | M::FilterSplitter => {
+        M::Splitter | M::Merger | M::FilterSplitter | M::OverflowSplitter => {
             let ink = match t {
                 M::Splitter => Ink::Blue,
                 M::Merger => Ink::Yellow,
+                M::OverflowSplitter => Ink::Red,
                 _ => Ink::Paper,
             };
             for (x, z) in [(-1.5, -1.5), (1.5, -1.5), (-1.5, 1.5), (1.5, 1.5)] {
@@ -519,6 +532,7 @@ const FITTINGS: [&str; 10] =
 pub fn fittings(t: MachineType, centre: Vec3, yaw: f32) -> Vec<Placed> {
     use MachineType as M;
     let here = |file| vec![Placed { file, pos: Vec3::ZERO, yaw: 0.0 }];
+    let twice = |file| [-3.0, 3.0].map(|x| Placed { file, pos: Vec3::X * x, yaw: 0.0 }).to_vec();
     let [_, tube, stub] = if matches!(t, M::ComputeRiser | M::ComputeTrunk) { COMPUTE } else { POWER };
     let lower = centre.y < LEVEL_HEIGHT / 2.0;
     // only the end west of the bridge draws what crosses it, always towards the east
@@ -526,6 +540,9 @@ pub fn fittings(t: MachineType, centre: Vec3, yaw: f32) -> Vec<Placed> {
     match t {
         M::Generator if crate::room::under_a_floor(centre) => here(HOOD),
         M::Generator if crate::room::indoors(centre) => here(FLUE),
+        // its four chimneys are the generator's two, twice
+        M::TurbineHall if crate::room::under_a_floor(centre) => twice(HOOD),
+        M::TurbineHall if crate::room::indoors(centre) => twice(FLUE),
         M::BeltLift | M::BeltLiftExit if lower => here(LIFT_SHAFT),
         M::PowerRiser if lower => here(POWER[0]),
         M::ComputeRiser if lower => here(COMPUTE[0]),

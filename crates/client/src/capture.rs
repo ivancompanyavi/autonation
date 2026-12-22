@@ -14,7 +14,7 @@ use crate::run::Aim;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
-    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, junctions
+    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, junctions
     pub start: Start,
     /// ticks to run before the first frame
     pub warmup: u32,
@@ -40,6 +40,7 @@ impl Params {
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("product") => "products".into(),
             Some(view) if view.starts_with("company") => "company".into(),
+            Some(view) if view.starts_with("halls") => "halls".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
@@ -57,7 +58,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 37] = [
+pub const VIEWPOINTS: [&str; 41] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -81,6 +82,10 @@ pub const VIEWPOINTS: [&str; 37] = [
     "company-docs",
     "company-rig",
     "company-board",
+    "halls",
+    "halls-power",
+    "halls-gpus",
+    "halls-swarm",
     "junctions",
     "junctions-run",
     "campus-shut",
@@ -168,6 +173,12 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "campus-annex" => walk(up(87.5, 20.1), 0.95, 0.05),
         "campus-data" => walk(m(54.5, 53.8), 0.95, 0.05),
         "campus-yard" => walk(m(61.5, 36.0), 0.75, 0.13),
+        // The last rounds' buildings in the yard, from its south-east corner; the turbine hall; the GPU hall;
+        // the swarm, its manager and the overflow splitter that feeds the reviewers.
+        "halls" => walk(m(56.5, 37.5), 0.95, 0.06),
+        "halls-power" => walk(m(34.5, 29.5), 0.85, 0.14),
+        "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
+        "halls-swarm" => walk(m(50.0, 35.5), 0.85, 0.02),
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).

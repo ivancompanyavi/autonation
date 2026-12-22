@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use crate::areas::{Ground, ground, refusal};
-use crate::config::{ConnectionType, line_tiers};
+use crate::config::{ConnectionType, LEVEL_ROWS, building, line_tiers};
 use crate::entities::size_of;
 use crate::grid::{DX, DY};
 use crate::links::joined_cells;
@@ -40,6 +40,8 @@ pub struct Layout {
     pub net_of_machine: [HashMap<u32, usize>; 2],
     /// machine id -> its ports in world coordinates
     pub ports: HashMap<u32, Vec<Port>>,
+    /// agent id -> the managers it is in reach of
+    pub managers: HashMap<u32, Vec<u32>>,
 }
 
 impl Layout {
@@ -99,6 +101,7 @@ pub fn build_layout(state: &GameState) -> Layout {
         net_of_cell: [vec![-1; n], vec![-1; n]],
         net_of_machine: [HashMap::new(), HashMap::new()],
         ports: HashMap::new(),
+        managers: HashMap::new(),
     };
     for (&id, e) in &state.entities {
         let size = size_of(e.ty());
@@ -124,7 +127,26 @@ pub fn build_layout(state: &GameState) -> Layout {
     for kind in LineType::ALL {
         build_networks(state, &mut layout, kind);
     }
+    find_managers(state, &mut layout);
     layout
+}
+
+/// Whether two footprints on the same floor are at most `reach` cells apart, corners included.
+pub fn in_reach((ax, ay, asize): (i32, i32, i32), (bx, by, bsize): (i32, i32, i32), reach: i32) -> bool {
+    let gap = |a: i32, asize: i32, b: i32, bsize: i32| (b - (a + asize)).max(a - (b + bsize)) + 1;
+    ay.div_euclid(LEVEL_ROWS) == by.div_euclid(LEVEL_ROWS) && gap(ax, asize, bx, bsize) <= reach && gap(ay, asize, by, bsize) <= reach
+}
+
+fn find_managers(state: &GameState, layout: &mut Layout) {
+    let machines: Vec<_> = layout.machines.iter().map(|id| state.machine(*id).unwrap()).collect();
+    for boss in &machines {
+        let Some(manages) = building(boss.ty).manages else { continue };
+        for m in machines.iter().filter(|m| building(m.ty).agent.is_some()) {
+            if in_reach((boss.x, boss.y, size_of(boss.ty.into())), (m.x, m.y, size_of(m.ty.into())), manages.reach) {
+                layout.managers.entry(m.id).or_default().push(boss.id);
+            }
+        }
+    }
 }
 
 fn build_networks(state: &GameState, layout: &mut Layout, kind: LineType) {

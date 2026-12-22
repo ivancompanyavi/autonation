@@ -127,10 +127,15 @@ pub enum MachineType {
     ComputeRiser,
     PowerTrunk,
     ComputeTrunk,
+    OverflowSplitter,
+    Manager,
+    TurbineHall,
+    GpuHall,
+    Swarm,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 37] = [
+    pub const ALL: [MachineType; 42] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -168,6 +173,11 @@ impl MachineType {
         MachineType::ComputeRiser,
         MachineType::PowerTrunk,
         MachineType::ComputeTrunk,
+        MachineType::OverflowSplitter,
+        MachineType::Manager,
+        MachineType::TurbineHall,
+        MachineType::GpuHall,
+        MachineType::Swarm,
     ];
 
     pub fn key(self) -> &'static str {
@@ -209,6 +219,11 @@ impl MachineType {
             MachineType::ComputeRiser => "computeRiser",
             MachineType::PowerTrunk => "powerTrunk",
             MachineType::ComputeTrunk => "computeTrunk",
+            MachineType::OverflowSplitter => "overflowSplitter",
+            MachineType::Manager => "manager",
+            MachineType::TurbineHall => "turbineHall",
+            MachineType::GpuHall => "gpuHall",
+            MachineType::Swarm => "swarm",
         }
     }
 
@@ -916,6 +931,9 @@ pub struct Stats {
     /// pairs of answers ranked at labelling desks
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labelled: Option<u64>,
+    /// jobs automated away for good
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub laid_off: Option<u64>,
 }
 
 impl Stats {

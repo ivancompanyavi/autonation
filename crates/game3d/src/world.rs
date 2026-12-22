@@ -290,6 +290,7 @@ fn port_ink(kind: PortKind) -> Ink {
         PortKind::Power => Ink::Yellow,
         PortKind::Compute => Ink::Blue,
         PortKind::Filter => Ink::Screen,
+        PortKind::Overflow => Ink::Orange,
     }
 }
 

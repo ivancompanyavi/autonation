@@ -134,8 +134,9 @@ fn a_pitch_waits_for_its_product() {
     let want = p.product.unwrap();
     assert_eq!((want.shipped, want.count, want.ready, want.name), (goal.count - 1, goal.count, false, "Features"));
     let cash = sim.state().company.cash;
+    // the narrator may have something to say about the features as well
     let said = pitch(&mut sim);
-    assert_eq!(said, [format!("Pitch the Seed round: ship {} features during this round first, {} so far.", goal.count, goal.count - 1)]);
+    assert_eq!(said[0], format!("Pitch the Seed round: ship {} features during this round first, {} so far.", goal.count, goal.count - 1));
     assert_eq!(sim.state().company.cash, cash, "a refused pitch costs nothing");
     ship_n(&mut sim, goal.kind, 1);
     assert!(affordable(&mut sim));

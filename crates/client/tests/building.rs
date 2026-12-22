@@ -390,13 +390,17 @@ fn the_panel_shows_status_progress_needs_makes_and_stock() {
 #[test]
 fn every_building_has_a_panel_and_an_idle_one_says_what_is_missing() {
     let mut g = Game::new(Start::Sandbox(1));
+    let mut spots = (0..5).flat_map(|row| (0..8).map(move |col| (23 + col * 4, row * 4)));
     for (i, m) in MachineType::ALL.into_iter().enumerate() {
         let id = match building(m).link {
-            None => put(&mut g, m.into(), 23 + (i as i32 % 8) * 4, (i as i32 / 8) * 4),
+            None => {
+                let (x, y) = spots.next().expect("room in the hall");
+                put(&mut g, m.into(), x, y)
+            }
             // an exit comes with its entrance, which was placed just before it
             Some(link) if !link.entrance => g.sim.state().next_id - 1,
             // lifts and risers in the hall, bridges and trunk lines at the second floor's east wall
-            Some(link) if link.routes.contains(&LinkRoute::Floors) => put(&mut g, m.into(), 24 + i as i32 % 8, 18),
+            Some(link) if link.routes.contains(&LinkRoute::Floors) => put(&mut g, m.into(), 24 + i as i32 % 8, 19),
             Some(_) => put(&mut g, m.into(), 54, LEVEL_ROWS + i as i32 % 8),
         };
         assert_eq!(g.sim.entity(id).unwrap().ty(), m.into());
@@ -447,4 +451,31 @@ fn the_panel_closes_when_its_machine_goes() {
     run(&mut g, Command::Undo);
     frame(&mut g, Input::default());
     assert_eq!(g.panel, None);
+}
+
+// ---- the manager ----
+
+#[test]
+fn a_manager_in_hand_counts_who_it_would_manage() {
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 8.5, 6.5);
+    g.hand = Some(MachineType::Manager.into());
+    frame(&mut g, Input::default());
+    let said = look(&mut g);
+    assert!(said.target.contains("0 agents within its reach"), "{}", said.target);
+    assert_eq!(said.target_tone, Tone::Warn);
+    let (x, y) = g.target.anchor.unwrap();
+    let coder = put(&mut g, MachineType::Coder.into(), x + 3, y);
+    frame(&mut g, Input::default());
+    assert!(look(&mut g).target.ends_with(": 1 agent within its reach"), "{}", look(&mut g).target);
+    // built, both panels say it
+    let boss = put(&mut g, MachineType::Manager.into(), x, y);
+    g.hand = None;
+    for (id, fact) in [(boss, ("Agents within its reach", "1")), (coder, ("Managed", "+0%"))] {
+        g.panel = Some(Panel::Machine(id));
+        let facts = look(&mut g).machine.unwrap().facts;
+        let found = facts.iter().any(|(what, much)| (what.as_str(), much.as_str()) == fact);
+        // without compute it manages nobody any faster, and the coder's panel leaves it out
+        assert_eq!(found, id == boss, "{facts:?}");
+    }
 }

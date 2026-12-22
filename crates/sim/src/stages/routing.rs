@@ -1,4 +1,4 @@
-//! Splitters, mergers and filter splitters (`routes` in the BUILDINGS table). They hold one item at
+//! Splitters, mergers, filter and overflow splitters (`routes` in the BUILDINGS table). They hold one item at
 //! a time: stage 3 takes it from a belt, stage 4 puts it on the next free one, so they keep up with
 //! the fastest belt.
 
@@ -62,4 +62,17 @@ pub fn out_port(m: &MachineEntity, output: &[Item]) -> PortKind {
     } else {
         PortKind::Out
     }
+}
+
+/// Every belt at an output port is backed up (or there is none): its item reached the end and can't go
+/// on. An item merely on its way over that belt doesn't count, or a full belt would leak.
+pub fn out_is_stuck(w: &World, m: &MachineEntity, layout: &Layout) -> bool {
+    layout.ports(m.id).iter().filter(|p| p.kind == PortKind::Out && w.in_bounds(p.ox, p.oy)).all(|p| {
+        match w.state.entities.get(&layout.building[w.cell(p.ox, p.oy)]) {
+            Some(Entity::Belt(b)) if b.dir != opposite(p.side) => {
+                b.item.is_some() && b.progress >= BELT_TIERS[b.tier].ticks_per_cell.unwrap()
+            }
+            _ => true,
+        }
+    })
 }

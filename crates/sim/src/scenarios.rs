@@ -3,6 +3,7 @@
 
 use serde::Serialize;
 
+use crate::areas::area;
 use crate::config::{LEVEL_ROWS, MODELS};
 use crate::sim::{CreateOptions, Sim};
 use crate::types::{Action, ActionKind, Dir, EntityType, ItemKind, LineType, MachineType, RemoveLayer};
@@ -913,6 +914,60 @@ pub fn campus_company_actions() -> Vec<Action> {
         a.push(place(M::Server, at(x, 42), E));
     }
     a
+}
+
+/// What the last two rounds sell, at work in the campus yard: a turbine hall and a GPU hall feed an agent
+/// swarm, and a manager agent hurries it and the reviewers next to it. The swarm writes more than one reviewer
+/// reads, so an overflow splitter calls in two more.
+pub fn halls_line_actions() -> Vec<Action> {
+    use MachineType as M;
+    let run = |x: i32, y0: i32, y1: i32, dir: Dir| belts(&(y0..=y1).map(|y| (x, y, dir)).collect::<Vec<_>>());
+    let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
+    let mut a = vec![
+        place(M::CoalMine, at(1, 1), E),
+        place(M::CoalMine, at(1, 3), E),
+        place(M::TurbineHall, at(5, 1), E),
+        place(M::GpuHall, at(5, 8), E),
+        place(M::DataMine, at(12, 8), E),
+        place(M::Swarm, at(17, 8), E),
+        place(M::Manager, at(20, 5), E),
+        place(M::OverflowSplitter, at(22, 8), E),
+        place(M::Assembler, at(27, 7), E),
+        place(M::ShipIt, at(30, 11), S),
+    ];
+    for y in [4, 8, 11] {
+        a.push(place(M::Reviewer, at(24, y), E));
+        a.extend(row(y + 1, 24, 24));
+        a.push(place(M::Trash, at(25, y + 1), E));
+    }
+    // coal, from two mines on two belts
+    a.extend(row(1, 3, 4));
+    a.extend(row(2, 3, 4));
+    a.extend(run(3, 3, 3, N));
+    // data in, code out, and past the first reviewer when there is too much of it
+    a.extend(row(8, 14, 16));
+    a.extend(row(9, 14, 16));
+    a.extend(row(8, 19, 21));
+    a.extend(row(8, 23, 23));
+    a.extend(run(22, 5, 7, N));
+    a.extend(row(4, 22, 23));
+    a.extend(run(22, 9, 10, S));
+    a.extend(row(11, 22, 23));
+    // what was approved, to the assembler
+    a.extend(row(8, 25, 26));
+    a.extend(row(4, 25, 25));
+    a.extend(run(26, 4, 7, S));
+    a.extend(row(11, 25, 25));
+    a.extend(run(26, 9, 11, N));
+    a.extend(run(30, 8, 10, S));
+    for (x0, y0, x1, y1) in [(8, 3, 8, 7), (4, 7, 7, 7), (4, 8, 4, 11), (5, 11, 5, 11), (9, 7, 24, 7), (15, 8, 15, 10), (16, 10, 17, 10), (23, 3, 23, 6), (24, 3, 24, 3), (23, 8, 23, 10), (24, 10, 24, 10)] {
+        a.extend(line(LineType::PowerLine, x0, y0, x1, y1));
+    }
+    for (x0, y0, x1, y1) in [(7, 11, 18, 11), (18, 10, 19, 10), (19, 7, 19, 9), (20, 7, 24, 7), (23, 3, 23, 6), (24, 3, 24, 3), (23, 8, 23, 10), (24, 10, 24, 10)] {
+        a.extend(line(LineType::ComputeLine, x0, y0, x1, y1));
+    }
+    let yard = area("campus-yard").expect("the campus has a yard");
+    moved(a, yard.x, yard.row())
 }
 
 /// A sandbox campus with every model trained and `actions` built.

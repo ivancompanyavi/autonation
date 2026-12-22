@@ -184,7 +184,7 @@ impl World {
     }
 
     /// Speed multiplier: the lowest supply ratio (0..1) among the networks the machine needs,
-    /// times what bought upgrades add for its type.
+    /// times what bought upgrades add for its type and what a manager nearby gets out of it.
     pub fn speed_of(&mut self, id: u32) -> f64 {
         let Some(ty) = self.state.machine(id).map(|m| m.ty) else {
             return 1.0;
@@ -196,7 +196,19 @@ impl World {
         if needs_compute(ty.into()) {
             speed = speed.min(self.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0));
         }
-        speed * upgrade_speed(&self.state, ty)
+        speed * upgrade_speed(&self.state, ty) * self.management(id)
+    }
+
+    /// How much faster the managers around an agent make it (1 = nobody manages it). Two managers don't
+    /// add up: the better one counts. A manager short of power or compute manages less.
+    pub fn management(&mut self, id: u32) -> f64 {
+        let layout = self.layout();
+        let mut best: f64 = 1.0;
+        for &boss in layout.managers.get(&id).map(Vec::as_slice).unwrap_or(&[]) {
+            let Some(manages) = self.state.machine(boss).and_then(|m| building(m.ty).manages) else { continue };
+            best = best.max(1.0 + manages.boost * self.speed_of(boss));
+        }
+        best
     }
 
     pub fn is_machine(e: Option<&Entity>) -> bool {

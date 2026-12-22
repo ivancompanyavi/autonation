@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import campus  # noqa: E402
 import links  # noqa: E402
 import room  # noqa: E402
+import rounds  # noqa: E402
 import shapes  # noqa: E402
 from shapes import (Ctx, bollard, box, cable, cyl, desk, drum, flange, gauge, hazard_edge, lamp_wall, lattice,  # noqa: E402
                     limb, monitor, on_floor, pad, part, pipe, railing, robot, sphere, text, torus, tree, valve)
@@ -1846,6 +1847,11 @@ MODELS = {
     "summarizer": (summarizer, True),
     "fine_tuning_rig": (fine_tuning_rig, True),
     "boardroom": (boardroom, True),
+    "overflow_splitter": (lambda: rounds.overflow(junction, gate_light), True),
+    "manager": (rounds.manager, True),
+    "turbine_hall": (rounds.turbine_hall, True),
+    "gpu_hall": (rounds.gpu_hall, True),
+    "swarm": (rounds.swarm, True),
     "belt_0": (lambda: belt(0), False),
     "belt_1": (lambda: belt(1), False),
     "belt_2": (lambda: belt(2), False),

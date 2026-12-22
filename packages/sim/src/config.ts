@@ -489,7 +489,12 @@ export type RemarkTrigger =
   | { kind: 'valuation'; atLeast: number }
   | { kind: 'shipped'; atLeast: number }
   | { kind: 'agents'; atLeast: number }
-  | { kind: 'trashed'; atLeast: number };
+  | { kind: 'trashed'; atLeast: number }
+  | { kind: 'minutes'; round: number; atLeast: number }
+  | { kind: 'product'; product: string; atLeast: number }
+  | { kind: 'area'; area: string }
+  | { kind: 'layoffs'; atLeast: number }
+  | { kind: 'built'; building: string; atLeast: number };
 
 export interface RemarkDef {
   id: string;

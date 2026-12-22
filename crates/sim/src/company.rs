@@ -6,13 +6,14 @@ use indexmap::IndexMap;
 
 use crate::cash::charges;
 use crate::config::{
-    CASH, HISTORY, Narration, REMARKS, RemarkTrigger, TICKS_PER_SECOND, VALUATION, milestone,
+    CASH, HISTORY, Narration, REMARKS, RemarkTrigger, TICKS_PER_MINUTE, TICKS_PER_SECOND, VALUATION, milestone,
     product, remark_voice,
 };
 use crate::entities::is_agent;
 use crate::tutorial::narrate_once;
+use crate::upgrades::owns_upgrade;
 use crate::types::{
-    Benchmark, CompanyState, GameState, History, ItemKind, LineType, RoundStart,
+    Benchmark, CompanyState, GameState, History, ItemKind, LineType, MachineType, RoundStart,
 };
 use crate::world::{EventLevel, World};
 
@@ -179,30 +180,36 @@ fn measure(w: &mut World, t: &RemarkTrigger) -> f64 {
         RemarkTrigger::Valuation { .. } => st.company.valuation,
         RemarkTrigger::Shipped { .. } => st.stats.shipped as f64,
         RemarkTrigger::Trashed { .. } => st.stats.trashed as f64,
-        RemarkTrigger::Agents { .. } => {
-            let layout = w.layout();
-            layout
-                .machines
-                .iter()
-                .filter(|id| is_agent(w.state.machine(**id).unwrap().ty.into()))
-                .count() as f64
+        RemarkTrigger::Agents { .. } => count_machines(w, |ty| is_agent(ty.into())),
+        RemarkTrigger::Built { building, .. } => count_machines(w, |ty| ty == *building),
+        RemarkTrigger::Product { product, .. } => st.stats.products_of(*product) as f64,
+        RemarkTrigger::Area { area } => owns_upgrade(st, area) as u32 as f64,
+        RemarkTrigger::Layoffs { .. } => st.stats.laid_off.unwrap_or(0) as f64,
+        RemarkTrigger::Minutes { round, .. } if st.company.rounds_seen == *round => {
+            (st.tick - st.company.round_start.tick) as f64 / TICKS_PER_MINUTE as f64
         }
+        RemarkTrigger::Minutes { .. } => 0.0,
     }
 }
 
-/// One-off remarks once the player is past onboarding, in the narrator's current voice.
+fn count_machines(w: &mut World, of: impl Fn(MachineType) -> bool) -> f64 {
+    let layout = w.layout();
+    layout.machines.iter().filter(|id| of(w.state.machine(**id).unwrap().ty)).count() as f64
+}
+
+/// One-off remarks in the narrator's current voice. During onboarding only the ones about time passing.
 fn check_remarks(w: &mut World) {
-    if !w.state.tutorial.done {
-        return;
-    }
+    let onboarding = !w.state.tutorial.done;
     let voice = remark_voice(w.state.milestones_reached.len());
     for r in REMARKS {
-        let key = format!("remark:{}", r.id);
-        if w.state.tutorial.narrated.contains(&key) {
+        if onboarding && !matches!(r.trigger, RemarkTrigger::Minutes { .. }) {
+            continue;
+        }
+        if w.state.tutorial.narrated.iter().any(|n| n.strip_prefix("remark:") == Some(r.id)) {
             continue;
         }
         if measure(w, &r.trigger) >= r.trigger.at_least() {
-            narrate_once(w, &key, |w| {
+            narrate_once(w, &format!("remark:{}", r.id), |w| {
                 w.narrate(
                     Narration {
                         voice,
