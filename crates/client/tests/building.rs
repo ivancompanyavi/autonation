@@ -479,3 +479,15 @@ fn a_manager_in_hand_counts_who_it_would_manage() {
         assert_eq!(found, id == boss, "{facts:?}");
     }
 }
+
+#[test]
+fn a_training_run_starts_on_a_gpu_hall_too() {
+    let mut g = Game::new(Start::Sandbox(1));
+    g.sim.state_mut().milestones_reached = vec![1, 2];
+    run(&mut g, Command::Train);
+    assert!(g.sim.state().training.is_none(), "nothing to train on yet");
+    put(&mut g, MachineType::GpuHall.into(), 25, 5);
+    put(&mut g, EntityType::Line(LineType::ComputeLine), 27, 8);
+    run(&mut g, Command::Train);
+    assert!(g.sim.state().training.is_some());
+}

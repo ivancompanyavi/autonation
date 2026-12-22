@@ -4,7 +4,7 @@
 
 use autonation_sim::areas::{area, area_at};
 use autonation_sim::cash::{charges, money, price_of};
-use autonation_sim::config::{AREAS, ConnectionType, TICKS_PER_SECOND, building};
+use autonation_sim::config::{AREAS, ConnectionType, TICKS_PER_SECOND, Unit, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{agents_in_reach, connection_tiers, dismantle_view, placement_view, unlock_hint};
 use autonation_sim::scenarios::{
@@ -888,7 +888,7 @@ impl Game {
                 .state()
                 .entities
                 .values()
-                .find(|e| e.ty() == EntityType::Machine(MachineType::Server))
+                .find(|e| e.ty().machine().and_then(|m| building(m).supplies).is_some_and(|s| s.unit == Unit::TokS))
                 .map(|e| (e.x(), e.y()))
         };
         match aimed.or_else(server) {
