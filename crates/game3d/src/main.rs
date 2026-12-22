@@ -2,6 +2,7 @@
 //! `autonation_client::Game` and draws what it reports. No game rule, number or wording lives
 //! here, so a Bevy upgrade only touches this crate.
 
+mod audio;
 mod hud;
 mod input;
 mod look;
@@ -48,7 +49,16 @@ fn main() {
         }))
         .insert_resource(GameRes(game))
         .insert_resource(ParamsRes(params))
-        .add_plugins((look::LookPlugin, room::RoomPlugin, input::InputPlugin, world::WorldPlugin, motion::MotionPlugin, hud::HudPlugin, touch::TouchPlugin))
+        .add_plugins((
+            look::LookPlugin,
+            room::RoomPlugin,
+            input::InputPlugin,
+            world::WorldPlugin,
+            motion::MotionPlugin,
+            hud::HudPlugin,
+            touch::TouchPlugin,
+            audio::AudioPlugin,
+        ))
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))
         .configure_sets(Update, world::DrawSet.after(input::FrameSet));
