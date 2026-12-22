@@ -195,6 +195,25 @@ fn capture_viewpoints_freeze_the_world() {
     }
 }
 
+/// Every mesh of a model and where its node puts it (a moving part's node sits at its pivot).
+fn placed_meshes(gltf: &serde_json::Value) -> Vec<(usize, glam::Mat4)> {
+    fn walk(gltf: &serde_json::Value, node: &serde_json::Value, outer: glam::Mat4, out: &mut Vec<(usize, glam::Mat4)>) {
+        let node = &gltf["nodes"][node.as_u64().unwrap() as usize];
+        let num = |key: &str, i: usize, or: f32| node[key][i].as_f64().map_or(or, |v| v as f32);
+        let turn = glam::Quat::from_xyzw(num("rotation", 0, 0.0), num("rotation", 1, 0.0), num("rotation", 2, 0.0), num("rotation", 3, 1.0));
+        let at = outer * glam::Mat4::from_rotation_translation(turn, Vec3::from_array(std::array::from_fn(|i| num("translation", i, 0.0))));
+        out.extend(node["mesh"].as_u64().map(|m| (m as usize, at)));
+        for child in node["children"].as_array().into_iter().flatten() {
+            walk(gltf, child, at, out);
+        }
+    }
+    let mut out = Vec::new();
+    for root in gltf["scenes"][0]["nodes"].as_array().unwrap() {
+        walk(gltf, root, glam::Mat4::IDENTITY, &mut out);
+    }
+    out
+}
+
 /// The Blender models exist, and the heights and lamps in `models.rs` match the files.
 #[test]
 fn blender_models_match_their_files() {
@@ -206,16 +225,17 @@ fn blender_models_match_their_files() {
         let gltf: serde_json::Value = serde_json::from_str(&text).unwrap();
         let mut top = f64::MIN;
         let mut half = 0.0f64;
-        for mesh in gltf["meshes"].as_array().unwrap() {
-            for prim in mesh["primitives"].as_array().unwrap() {
+        for (mesh, at) in placed_meshes(&gltf) {
+            for prim in gltf["meshes"][mesh]["primitives"].as_array().unwrap() {
                 let acc = &gltf["accessors"][prim["attributes"]["POSITION"].as_u64().unwrap() as usize];
-                top = top.max(acc["max"][1].as_f64().unwrap());
-                for i in [0, 2] {
-                    half = half.max(acc["max"][i].as_f64().unwrap()).max(-acc["min"][i].as_f64().unwrap());
+                let corner = |end: &str| at.transform_point3(Vec3::from_array(std::array::from_fn(|i| acc[end][i].as_f64().unwrap() as f32)));
+                for c in [corner("min"), corner("max")] {
+                    top = top.max(c.y as f64);
+                    half = half.max(c.x.abs() as f64).max(c.z.abs() as f64);
                 }
             }
-            // every image it uses is there too
         }
+        // every image it uses is there too
         for img in gltf["images"].as_array().into_iter().flatten() {
             let uri = img["uri"].as_str().unwrap();
             assert!(path.parent().unwrap().join(uri).exists(), "{file}: missing {uri}");

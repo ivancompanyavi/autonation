@@ -1,4 +1,4 @@
-//! Mirrors the game into the scene: the Blender models (glTF) that `models` names for each entity
+//! Mirrors the game into the scene (`motion` moves it): the Blender models (glTF) that `models` names for each entity
 //! and each item on a belt (shapes where a building has none), mood colours and alert signs, the build ghost,
 //! the highlight and port markers. Everything it draws comes from `autonation_client::scene` and
 //! `models`.
@@ -13,6 +13,7 @@ use bevy::prelude::*;
 
 use crate::GameRes;
 use crate::look::Palette;
+use crate::motion::{Belt, Mover};
 
 pub struct WorldPlugin;
 
@@ -20,12 +21,16 @@ impl Plugin for WorldPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Spawned>()
             .add_systems(Startup, (setup_kit, load_models.in_set(ModelSet), spawn_markers).chain())
-            .add_systems(Update, (sync_entities, sync_items, sync_moods, draw_tool, tint_ghost).chain().in_set(DrawSet));
+            .add_systems(Update, ((sync_entities, sync_items).chain().in_set(EntitySync), sync_moods, draw_tool, tint_ghost).chain().in_set(DrawSet));
     }
 }
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DrawSet;
+
+/// After this set, everything the sim has is spawned and in its place.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct EntitySync;
 
 /// After this set, `Models` is there to draw with.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
@@ -79,7 +84,8 @@ pub struct Spawned {
     items: HashMap<u32, Entity>,
 }
 
-/// A part that shows how the machine is doing: its own ink when working.
+/// A part that shows how the machine is doing: its own ink when working, yellow when it waits or is slow,
+/// red when it needs the player.
 #[derive(Component)]
 struct MoodPart {
     machine: u32,
@@ -161,6 +167,15 @@ fn sync_entities(
                 }
             })
             .id();
+        match d.key {
+            ModelKey::Machine(t) => {
+                commands.entity(root).insert(Mover::Machine(d.id, t));
+            }
+            ModelKey::Belt(tier) => {
+                commands.entity(root).insert(Belt { id: d.id, tier });
+            }
+            ModelKey::Line(..) => {}
+        }
         spawned.entities.insert(d.id, (root, d.key, pos, d.yaw));
     }
 }
@@ -170,7 +185,7 @@ fn sync_items(
     game: Res<GameRes>,
     models: Res<Models>,
     mut spawned: ResMut<Spawned>,
-    mut transforms: Query<&mut Transform, With<ItemModel>>,
+    mut placed: Query<(&mut Transform, &mut Mover), With<ItemModel>>,
 ) {
     let views = scene::items(&game.0.sim, game.0.alpha());
     let live: HashMap<u32, ()> = views.iter().map(|v| (v.id, ())).collect();
@@ -184,13 +199,14 @@ fn sync_items(
     for v in views {
         let place = Transform::from_translation(v.pos).with_rotation(Quat::from_rotation_y(v.yaw));
         if let Some(&e) = spawned.items.get(&v.id) {
-            if let Ok(mut t) = transforms.get_mut(e) {
+            if let Ok((mut t, mut mover)) = placed.get_mut(e) {
                 *t = place;
+                *mover = Mover::rider(&v);
             }
             continue;
         }
         let file = item_model(v.kind, v.looks_defective).file;
-        let root = commands.spawn((place, Visibility::default(), ItemModel, WorldAssetRoot(models.get(file)))).id();
+        let root = commands.spawn((place, Visibility::default(), ItemModel, Mover::rider(&v), WorldAssetRoot(models.get(file)))).id();
         spawned.items.insert(v.id, root);
     }
 }
@@ -211,6 +227,7 @@ fn sync_moods(
     for (part, mut mat) in &mut parts {
         let ink = match moods.get(&part.machine) {
             Some(Mood::Alert) => Ink::Red,
+            Some(Mood::Idle) => Ink::Yellow,
             _ => part.ink,
         };
         let want = pal.ink(ink);

@@ -12,6 +12,7 @@ pub mod hud;
 pub mod icons;
 pub mod machine_panel;
 pub mod models;
+pub mod motion;
 pub mod player;
 pub mod room;
 pub mod scene;

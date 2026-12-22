@@ -12,6 +12,7 @@ use autonation_sim::{Dir, Entity, EntityType, ItemKind, LineType, MachineType, S
 use glam::Vec3;
 
 use crate::game::{Game, View};
+use crate::motion::belt_held;
 use crate::models::{CELL, Placed, belt_model, height, line_models, machine_model};
 
 /// Which model an entity uses; a change of key means a new model.
@@ -105,6 +106,8 @@ pub struct ItemDrawn {
     pub pos: Vec3,
     /// faces the way the belt runs
     pub yaw: f32,
+    /// on its way across the belt, not waiting at its end
+    pub moving: bool,
 }
 
 /// Height of a belt's surface, where items ride.
@@ -122,7 +125,7 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         let c = footprint_centre(b.x, b.y, 1);
         let d = b.dir as usize;
         let pos = c + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * (p - 0.5) * CELL + Vec3::Y * ITEM_HEIGHT;
-        out.push(ItemDrawn { id: item.id, kind: item.kind, looks_defective: item.defective && !item.fake_green, pos, yaw: yaw_of(b.dir) });
+        out.push(ItemDrawn { id: item.id, kind: item.kind, looks_defective: item.defective && !item.fake_green, pos, yaw: yaw_of(b.dir), moving: !belt_held(e) });
     }
     out
 }

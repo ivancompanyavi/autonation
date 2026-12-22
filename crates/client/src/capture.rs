@@ -45,7 +45,22 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 10] = ["garage", "garage-floor", "garage-gate", "garage-sign", "garage-yard", "line", "copilot", "people", "ship", "map"];
+pub const VIEWPOINTS: [&str; 14] = [
+    "garage",
+    "garage-floor",
+    "garage-gate",
+    "garage-sign",
+    "garage-yard",
+    "garage-desk",
+    "garage-riders",
+    "line",
+    "copilot",
+    "people",
+    "ship",
+    "power",
+    "server",
+    "map",
+];
 
 /// Metres from cell coordinates.
 fn m(x: f32, y: f32) -> Vec3 {
@@ -66,6 +81,10 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "garage-sign" => walk(m(4.4, 5.45), -0.72, 0.03),
         // Outside, looking back at the building and its east gate.
         "garage-yard" => walk(m(34.0, 8.5), 1.25, 0.08),
+        // Over the shoulder of whoever sits in the office, at their screen.
+        "garage-desk" => walk(m(8.17, 4.13), -2.22, -0.33),
+        // Juniors on the belt to the bug bash.
+        "garage-riders" => walk(m(4.4, 3.35), 0.95, -0.1),
         // From the south end, looking north over the whole line.
         "line" => walk(m(12.0, 14.0), 0.0, -0.08),
         // At the Copilot office: a person and a robot helper at one desk.
@@ -74,6 +93,10 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "people" => walk(m(11.0, 7.6), 0.0, -0.06),
         // Assembler and Ship it.
         "ship" => walk(m(20.0, 10.6), 0.0, -0.05),
+        // The generator, its coal and its smoke.
+        "power" => walk(m(6.75, 11.2), 2.14, 0.22),
+        // The front of the server room.
+        "server" => walk(m(11.4, 10.2), 1.9, 0.08),
         "map" => {
             if let Some((lo, hi)) = bounds_of(&g.sim) {
                 g.overhead = Overhead::frame(lo - Vec2::splat(2.0), hi + Vec2::splat(2.0));

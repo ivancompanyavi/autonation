@@ -6,6 +6,7 @@ mod audio;
 mod hud;
 mod input;
 mod look;
+mod motion;
 mod panels;
 mod room;
 #[cfg(not(target_arch = "wasm32"))]
@@ -49,7 +50,16 @@ fn main() {
         }))
         .insert_resource(GameRes(game))
         .insert_resource(ParamsRes(params))
-        .add_plugins((look::LookPlugin, room::RoomPlugin, input::InputPlugin, world::WorldPlugin, hud::HudPlugin, touch::TouchPlugin, audio::AudioPlugin))
+        .add_plugins((
+            look::LookPlugin,
+            room::RoomPlugin,
+            input::InputPlugin,
+            world::WorldPlugin,
+            motion::MotionPlugin,
+            hud::HudPlugin,
+            touch::TouchPlugin,
+            audio::AudioPlugin,
+        ))
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))
         .configure_sets(Update, world::DrawSet.after(input::FrameSet));
