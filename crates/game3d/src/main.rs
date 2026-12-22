@@ -7,6 +7,7 @@ mod hud;
 mod input;
 mod look;
 mod motion;
+mod outdoors;
 mod panels;
 mod room;
 #[cfg(not(target_arch = "wasm32"))]
@@ -65,6 +66,7 @@ fn main() {
         .add_plugins((
             look::LookPlugin,
             room::RoomPlugin,
+            outdoors::OutdoorsPlugin,
             input::InputPlugin,
             world::WorldPlugin,
             motion::MotionPlugin,
@@ -121,7 +123,7 @@ pub struct MainCamera;
 fn spawn_camera(mut commands: Commands) {
     commands.spawn((
         Camera3d::default(),
-        Projection::from(PerspectiveProjection { fov: 70f32.to_radians(), ..default() }),
+        Projection::from(PerspectiveProjection { fov: 70f32.to_radians(), far: outdoors::HORIZON, ..default() }),
         MainCamera,
         Transform::default(),
         look::lens(),

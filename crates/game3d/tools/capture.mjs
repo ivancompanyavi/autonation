@@ -14,6 +14,7 @@ const settle = process.env.SETTLE ? `&settle=${process.env.SETTLE}` : '';
 const ALL = [
   { name: 'garage', query: 'capture=garage', title: 'The Garage from its south-east corner' },
   { name: 'line', query: 'capture=line', title: 'On foot: the Series A line from its south end' },
+  { name: 'campus-yard', query: 'capture=campus-yard', title: 'The yard and the town around it' },
   { name: 'map', query: 'capture=map', title: 'The whole factory from above' },
 ];
 const unknown = only.filter((n) => !ALL.some((v) => v.name === n));

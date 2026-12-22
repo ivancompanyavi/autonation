@@ -10,11 +10,8 @@ that a big room is a few dozen pieces.
 import math
 import random
 
-import bmesh
-from mathutils import Vector
-
 from room import BAY, ROOF
-from shapes import _link, _obj, box, cable, cyl, flange, limb, sphere, text, torus
+from shapes import box, cable, cyl, flange, limb, sphere, text, torus
 
 STOREY = 16.0
 GATE_H, GATE_W = 6.2, 7.0  # clear height and width of a gate
@@ -785,48 +782,6 @@ def hoarding():
                 o.rotation_euler = (math.pi / 2, 0, math.pi)
 
 
-def leaves(blobs, count, m, rnd):
-    """Leaves over the outside of some round clumps, each a bent card seen from both sides."""
-    bm = bmesh.new()
-    for _ in range(count):
-        c, r = rnd.choice(blobs)
-        out = Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0.25, 1))).normalized()
-        at = Vector(c) + Vector((out.x * r, out.y * r, out.z * r * 0.75)) * rnd.uniform(0.78, 1.12)
-        face = (out + Vector((rnd.gauss(0, 0.45), rnd.gauss(0, 0.45), rnd.gauss(0.3, 0.4)))).normalized()
-        along = face.cross(Vector((rnd.gauss(0, 1), rnd.gauss(0, 1), rnd.gauss(0, 1)))).normalized()
-        across = face.cross(along)
-        long, wide = rnd.uniform(0.15, 0.25), rnd.uniform(0.07, 0.11)
-        tip, foot, bend = at + along * long, at - along * long, at + face * 0.035
-        for side in (1, -1):
-            v = [bm.verts.new(p) for p in (foot, bend - across * wide * side, tip, bend + across * wide * side)]
-            bm.faces.new(v)
-    return _link(_obj(bm, "leaves"), m, 0)
-
-
-def big_tree():
-    """A tree, in a square of earth: clumps of leaves at the ends of its boughs."""
-    rnd = random.Random(6)
-    box((0, 0, 0.1), (2.2, 2.2, 0.2), "concrete", bevel=0.03)
-    box((0, 0, 0.16), (1.9, 1.9, 0.14), "cardboard", bevel=0)
-    trunk = [(0, 0, 0.2), (0.05, 0.02, 1.4), (0.0, 0.1, 2.6), (0.08, 0.05, 3.6), (0.02, 0.0, 5.0), (0.1, -0.1, 6.3)]
-    for k, (a, b) in enumerate(zip(trunk, trunk[1:])):
-        limb(a, b, 0.17 - k * 0.026, "bark", seg=10)
-    blobs = [((0.1, -0.1, 6.7), 0.95), ((0.0, 0.0, 5.6), 1.1)]
-    for k in range(9):
-        a, low = k * 2.4 + rnd.uniform(-0.3, 0.3), k / 8
-        z = 2.9 + low * 2.2
-        reach = 1.9 - low * 0.7 + rnd.uniform(-0.25, 0.25)
-        end = (reach * math.cos(a), reach * math.sin(a), z + 1.1 + rnd.uniform(-0.2, 0.3))
-        mid = (end[0] * 0.5, end[1] * 0.5, z + 0.35)
-        limb((0.04, 0.03, z), mid, 0.06, "bark", seg=6)
-        limb(mid, end, 0.04, "bark", seg=6, joint=False)
-        blobs.append((end, rnd.uniform(0.75, 1.0)))
-    for c, r in blobs:
-        sphere(c, r * 0.72, "foliage_dark", scale=(1, 1, 0.75), seg=10)
-    leaves(blobs, 1300, "foliage", rnd)
-    leaves(blobs, 700, "foliage_dark", rnd)
-
-
 def monument():
     """A paperclip eight metres tall. The board voted for it, once."""
     box((0, 0, 0.3), (4.2, 4.2, 0.6), "concrete", bevel=0.04)
@@ -884,7 +839,7 @@ MODELS = {
     "campus_sign_hall": sign_hall, "campus_sign_floor": sign_floor, "campus_sign_annex": sign_annex, "campus_sign_data": sign_data,
     "prop_reception": reception, "prop_meeting": meeting, "prop_shelves": shelves, "prop_lab": lab_bench,
     "prop_cooler": cooler, "prop_tapes": tapes, "prop_table": table,
-    "yard_fence": fence, "yard_hoarding": hoarding, "yard_tree": big_tree, "yard_monument": monument, "yard_bench": bench,
+    "yard_fence": fence, "yard_hoarding": hoarding, "yard_monument": monument, "yard_bench": bench,
     "yard_lamp": street_lamp,
 }
 for _k in ("power", "compute"):
