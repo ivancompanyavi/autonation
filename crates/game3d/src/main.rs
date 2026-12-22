@@ -10,6 +10,7 @@ mod crash;
 #[cfg(not(target_arch = "wasm32"))]
 mod files;
 mod gauge;
+mod display;
 mod hud;
 #[cfg(not(target_arch = "wasm32"))]
 mod icon;
@@ -31,7 +32,8 @@ mod touch;
 mod world;
 
 use autonation_client::capture::{self, Params};
-use autonation_client::{Game, View};
+use autonation_client::Game;
+use autonation_client::settings::Quality;
 use bevy::prelude::*;
 use bevy::window::WindowResolution;
 
@@ -93,6 +95,7 @@ fn main() -> AppExit {
             outdoors::OutdoorsPlugin,
             still::StillPlugin,
             input::InputPlugin,
+            display::DisplayPlugin,
             world::WorldPlugin,
             motion::MotionPlugin,
             hud::HudPlugin,
@@ -151,13 +154,14 @@ pub fn on_a_phone() -> bool {
 pub struct MainCamera;
 
 fn spawn_camera(mut commands: Commands) {
-    commands.spawn((
+    let mut camera = commands.spawn((
         Camera3d::default(),
         Projection::from(PerspectiveProjection { fov: 70f32.to_radians(), far: outdoors::HORIZON, ..default() }),
         MainCamera,
         Transform::default(),
         look::lens(),
     ));
+    look::air_and_corners(&mut camera, &Quality::High.look());
 }
 
 /// Metres in one frame that nobody walks: the view has changed.
@@ -178,7 +182,7 @@ fn place_camera(
     }
     t.translation = eye;
     t.rotation = rot;
-    let fov = if game.0.view == View::Walk { 70f32 } else { 50f32 }.to_radians();
+    let fov = game.0.fov().to_radians();
     if let Projection::Perspective(p) = &mut **proj
         && (p.fov - fov).abs() > 1e-3
     {

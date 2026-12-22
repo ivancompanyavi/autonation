@@ -9,9 +9,10 @@ use autonation_sim::inspect::{describe_building_type, js_num, unlock_hint};
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, MachineType, src};
 
-use crate::game::{Command, Game, HOTBAR_SLOTS};
+use crate::game::{Command, Game};
 use crate::hud::{Row, row};
 use crate::icons::Icon;
+use crate::keys::Bind;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
@@ -137,7 +138,7 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
             name: entity_name(ty).to_string(),
             unlocked: locked.is_none(),
             note: locked.unwrap_or_else(|| if paying { money(price) } else { String::new() }),
-            key: bar.iter().position(|s| *s == Some(ty)).map(|i| (i % HOTBAR_SLOTS).to_string()).unwrap_or_default(),
+            key: bar.iter().position(|s| *s == Some(ty)).and_then(Bind::slot).map(|b| g.settings.keys.cap(b)).unwrap_or_default(),
             affordable: !paying || cash >= price,
             command: Command::Hold(ty),
         });

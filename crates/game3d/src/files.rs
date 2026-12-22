@@ -16,6 +16,8 @@ pub fn folder() -> &'static Path {
         } else {
             var("XDG_DATA_HOME").or_else(|| var("HOME").map(|p| p.join(".local/share"))).map(|p| p.join("autonation"))
         };
+        // what a soak test does to its saves and settings is not the player's business
+        let folder = if crate::lookup("soak").is_some() { folder.map(|f| f.join("soak")) } else { folder };
         folder.filter(|f| std::fs::create_dir_all(f).is_ok()).unwrap_or_else(|| PathBuf::from("."))
     })
 }

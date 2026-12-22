@@ -51,7 +51,9 @@ struct Size {
 
 /// One frame in so many is drawn; the others are only prepared, or a machine without a graphics card would
 /// hardly get anywhere.
-fn drawn() -> u32 { crate::lookup("drawn").and_then(|n| n.parse().ok()).unwrap_or(40) }
+fn drawn() -> u32 {
+    crate::lookup("drawn").and_then(|n| n.parse().ok()).unwrap_or(40)
+}
 
 /// Growth that isn't a leak: what the player builds takes room too.
 const MORE_MEMORY: usize = 600;
