@@ -505,7 +505,7 @@ fn capture_ready(params: Res<ParamsRes>, models: Res<crate::world::Models>, serv
     }
     *frames += 1;
     // (software rendering in CI takes seconds a frame, so no more than it needs)
-    if *frames == 15 {
+    if *frames == crate::settle(15) {
         crate::signal_ready(view);
     }
 }
