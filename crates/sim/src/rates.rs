@@ -12,7 +12,7 @@ use crate::config::{
 use crate::entities::{
     crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of,
 };
-use crate::types::{BlueprintSource, Entity, GameState, LineType, MachineEntity, MachineType};
+use crate::types::{BlueprintSource, Entity, GameState, ItemKind, LineType, MachineEntity, MachineType};
 use crate::world::World;
 
 /// Items per minute, by flow key.
@@ -182,6 +182,9 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
         let blocks = level.blocks * writes.blocks_factor;
         makes.insert(def.output.unwrap().key().to_string(), per(cycle, blocks));
         makes.insert("bug".into(), per(cycle, blocks * level.bug_rate));
+    } else if let (Some(out), Some(blocks)) = (def.output, def.tests_code) {
+        makes.insert(out.key().to_string(), per(cycle, 1.0 / blocks));
+        makes.insert(ItemKind::Code.key().to_string(), per(cycle, 1.0));
     } else if let Some(out) = def.output {
         makes.insert(out.key().to_string(), per(cycle, 1.0));
     }

@@ -9,6 +9,10 @@ export type ItemKind =
   | 'code'
   | 'feature'
   | 'aiFeature'
+  | 'integration'
+  | 'app'
+  | 'evalReport'
+  | 'platform'
   | 'story'
   | 'coffee'
   | 'junior'
@@ -53,6 +57,10 @@ export type BuildingType =
   | 'merger'
   | 'filterSplitter'
   | 'aiLab'
+  | 'integrationDesk'
+  | 'appStudio'
+  | 'evalBench'
+  | 'platformTeam'
   | 'belt';
 
 export type LineType = 'powerLine' | 'computeLine';

@@ -1,15 +1,20 @@
 //! A product per round (Design doc: "Phase 2"): each is built out of the one before, sells for more,
 //! and is what the round's pitch asks for on top of its price.
 
+use autonation_sim::cash::price_of;
 use autonation_sim::company::{feature_value, product_value};
 use autonation_sim::config::{BUILDINGS, CASH, MILESTONES, PRODUCTS, building, milestone, product};
 use autonation_sim::entities::accepts_kind;
 use autonation_sim::inspect::{machine_status, products_view, research_view};
 use autonation_sim::scenarios::{
-    AI_LAB, GarageLineOptions, garage_line_actions, seed_addition_actions, seed_line,
+    AI_LAB, At, GarageLineOptions, PRODUCT_LINE, garage_line_actions, moved, product_line,
+    product_line_actions, seed_addition_actions, seed_line, series_a_line,
 };
 use autonation_sim::stages::belts::ship;
-use autonation_sim::{Action, ActionKind, CreateOptions, ItemKind, Layer, MachineType, Sim};
+use autonation_sim::{
+    Action, ActionKind, CreateOptions, Entity, EntityType, EventLevel, Item, ItemKind, Layer, LineType,
+    MachineType, Sim,
+};
 
 fn campaign() -> Sim {
     let mut sim = Sim::create(
@@ -201,10 +206,172 @@ fn an_ai_lab_needs_compute() {
     assert_eq!(sim.state().stats.produced_of(ItemKind::AiFeature), made);
 }
 
-/// From an empty map with the starting cash to a closed Series A, buying and building only what the
+fn status(sim: &mut Sim, at: At) -> String {
+    let id = sim.entity_at(at.x, at.y, Layer::Building).unwrap().id();
+    machine_status(sim.world(), id).unwrap().state.key().to_string()
+}
+
+fn code(sim: &mut Sim, defective: bool, fake_green: bool) -> Item {
+    let mut item = sim.world().new_item(ItemKind::Code);
+    item.defective = defective;
+    item.fake_green = fake_green;
+    item
+}
+
+/// A powered eval bench at (10, 10) with a belt on each port, fed by hand.
+fn bench(report_belt: bool) -> (Sim, u32) {
+    let mut sim = Sim::create(1, CreateOptions::default());
+    let mut a = vec![
+        Action::place(MachineType::EvalBench, 10, 10, 1),
+        Action::place(MachineType::CoalMine, 2, 2, 1),
+        Action::place(MachineType::Generator, 5, 2, 1),
+        Action::place(MachineType::Server, 10, 14, 1),
+        // the code goes on to a trash, the rejects to another
+        Action::place(EntityType::Belt, 12, 11, 1),
+        Action::place(MachineType::Trash, 13, 11, 1),
+        Action::place(EntityType::Belt, 10, 12, 3),
+        Action::place(MachineType::Trash, 9, 12, 3),
+        Action::place(EntityType::Belt, 4, 2, 1),
+    ];
+    if report_belt {
+        a.push(Action::place(EntityType::Belt, 10, 9, 0));
+        a.push(Action::place(MachineType::Trash, 10, 8, 0));
+    }
+    let mut lines = |ty: LineType, cells: Vec<(i32, i32)>| {
+        a.extend(cells.into_iter().map(|(x, y)| Action::place(EntityType::from(ty), x, y, 1)));
+    };
+    lines(LineType::PowerLine, (7..=14).map(|x| (x, 3)).collect());
+    lines(LineType::PowerLine, (4..=16).map(|y| (14, y)).collect());
+    lines(LineType::PowerLine, vec![(11, 9), (12, 9), (13, 9), (10, 16), (11, 16), (12, 16), (13, 16)]);
+    lines(LineType::ComputeLine, vec![(11, 12), (11, 13), (12, 13), (12, 14), (12, 15), (12, 16), (11, 16)]);
+    build(&mut sim, a);
+    sim.run(100);
+    let id = sim.entity_at(10, 10, Layer::Building).unwrap().id();
+    assert_eq!(machine_status(sim.world(), id).unwrap().state.key(), "starved");
+    (sim, id)
+}
+
+fn test_blocks(sim: &mut Sim, id: u32, blocks: Vec<Item>) {
+    for b in blocks {
+        sim.state_mut().machine_mut(id).unwrap().input.push(b);
+        sim.run(30);
+    }
+}
+
+#[test]
+fn an_eval_bench_exposes_fake_green_blocks_and_writes_reports() {
+    let (mut sim, id) = bench(true);
+    let fake = code(&mut sim, true, true);
+    sim.state_mut().machine_mut(id).unwrap().input.push(fake);
+    let reject = loop {
+        sim.step();
+        let belt = sim.entity_at(10, 12, Layer::Building).unwrap();
+        if let Entity::Belt(b) = belt
+            && let Some(item) = &b.item
+        {
+            break item.clone();
+        }
+        assert!(sim.state().tick < 1000, "the fake-green block is rejected");
+    };
+    assert!(reject.defective && !reject.fake_green, "it no longer looks good");
+    let bad = code(&mut sim, true, false);
+    let good: Vec<Item> = (0..17).map(|_| code(&mut sim, false, false)).collect();
+    test_blocks(&mut sim, id, vec![bad]);
+    test_blocks(&mut sim, id, good);
+    let stats = |sim: &Sim| (sim.state().stats.rejected, sim.state().stats.produced_of(ItemKind::EvalReport));
+    assert_eq!(stats(&sim), (2, 0));
+    let last = code(&mut sim, false, false);
+    test_blocks(&mut sim, id, vec![last]);
+    assert_eq!(stats(&sim), (2, 1), "one report for 20 blocks");
+    assert_eq!(sim.state().machine(id).unwrap().flow.as_ref().unwrap().out["code"], 18);
+}
+
+#[test]
+fn reports_nobody_wants_never_hold_up_the_code() {
+    let (mut sim, id) = bench(false);
+    let blocks = (0..130).map(|_| code(&mut sim, false, false)).collect();
+    test_blocks(&mut sim, id, blocks);
+    let m = sim.state().machine(id).unwrap();
+    assert_eq!(m.output.len(), building(MachineType::EvalBench).storage.unwrap());
+    assert_eq!(m.flow.as_ref().unwrap().out["code"], 130);
+}
+
+#[test]
+fn an_integration_desk_wants_reviewed_code() {
+    let mut sim = campaign();
+    sim.state_mut().milestones_reached = vec![1, 2];
+    let at = PRODUCT_LINE.integration_desk;
+    build(
+        &mut sim,
+        vec![
+            Action::place(MachineType::IntegrationDesk, at.x, at.y, 1),
+            Action::place(EntityType::Belt, at.x - 1, at.y, 1),
+        ],
+    );
+    let block = code(&mut sim, false, false);
+    let belt = sim.entity_at(at.x - 1, at.y, Layer::Building).unwrap().id();
+    sim.state_mut().belt_mut(belt).unwrap().item = Some(block);
+    let said: Vec<String> = sim.run(20).into_iter().map(|e| e.text).collect();
+    assert!(said.iter().any(|t| t.starts_with("Integration desk jammed on a code block nobody reviewed")), "{said:?}");
+    assert_eq!(status(&mut sim, at), "jammed");
+}
+
+#[test]
+fn the_sample_lines_keep_going() {
+    // two seeds, long enough for a slow pile-up of people or bugs to show
+    for seed in [3, 42] {
+        for (mut sim, kind, least) in [
+            (series_a_line(seed), ItemKind::Feature, 40),
+            (product_line(seed, false), ItemKind::App, 8),
+            (product_line(seed, true), ItemKind::Platform, 4),
+        ] {
+            sim.run(40_000);
+            let before = sim.state().stats.products_of(kind);
+            sim.run(20_000);
+            let made = sim.state().stats.products_of(kind) - before;
+            assert!(made >= least, "seed {seed}: {made} {kind:?} in the last 20,000 ticks");
+        }
+    }
+}
+
+/// What building all of it costs.
+fn cost(actions: &[Action]) -> f64 {
+    actions
+        .iter()
+        .map(|a| match &a.kind {
+            ActionKind::Place { ty, tier, .. } => price_of(*ty, tier.unwrap_or(0) as usize),
+            _ => 0.0,
+        })
+        .sum()
+}
+
+/// Wait until the bank holds what `actions` cost, then build them.
+fn save_up_and_build(sim: &mut Sim, what: &str, actions: Vec<Action>) {
+    let cost = cost(&actions);
+    run_until(sim, 200_000, what, |s| s.state().company.cash >= cost);
+    build(sim, actions);
+}
+
+fn buy(sim: &mut Sim, upgrade: &str) {
+    sim.queue(ActionKind::Buy { upgrade: upgrade.into() });
+    let said: Vec<String> = sim.step().into_iter().filter(|e| e.level == EventLevel::Warn).map(|e| e.text).collect();
+    assert!(said.is_empty(), "{said:?}");
+}
+
+/// Waits for what the pitch wants, checks that its product was made in this round, and closes it.
+fn close_round(sim: &mut Sim, index: u32) {
+    let m = milestone(index).unwrap();
+    run_until(sim, 200_000, m.round, affordable);
+    let goal = m.requires_product.unwrap();
+    assert!(sim.state().stats.products_of(goal.kind) >= goal.count);
+    pitch(sim);
+    assert_eq!(sim.state().milestones_reached, (1..=index).collect::<Vec<_>>());
+}
+
+/// From an empty map with the starting cash, round after round, buying and building only what the
 /// factory paid for.
 #[test]
-fn playthrough_garage_to_series_a() {
+fn playthrough() {
     let mut sim = Sim::create(
         11,
         CreateOptions {
@@ -212,26 +379,35 @@ fn playthrough_garage_to_series_a() {
             campaign: true,
         },
     );
+    // Garage: people make features
     assert!(!sim.buildable_types().contains(&MachineType::AiLab.into()));
-    sim.queue(ActionKind::Buy {
-        upgrade: "mentoring".into(),
-    });
+    buy(&mut sim, "mentoring");
     build(&mut sim, garage_line_actions(&GarageLineOptions::default()));
-    run_until(&mut sim, 60_000, "Seed", affordable);
-    pitch(&mut sim);
-    assert_eq!(sim.state().milestones_reached, [1]);
+    close_round(&mut sim, 1);
 
-    // features alone never close Series A, however rich the company gets
+    // Seed: features alone never close Series A, however rich the company gets
     let price = milestone(2).unwrap().price;
-    let cost = building(MachineType::AiLab).price;
-    assert!(sim.state().company.cash > cost);
     run_until(&mut sim, 60_000, "the cash for Series A", |s| s.state().company.cash >= price);
     assert!(!affordable(&mut sim));
-
     build(&mut sim, seed_addition_actions());
-    run_until(&mut sim, 60_000, "Series A", affordable);
-    assert!(sim.state().stats.products_of(ItemKind::AiFeature) >= 20);
-    pitch(&mut sim);
-    assert_eq!(sim.state().milestones_reached, [1, 2]);
-    assert!(sim.buildable_types().contains(&MachineType::Coder.into()));
+    close_round(&mut sim, 2);
+
+    // Series A: a new line, with a reviewer, that makes apps; and model 2.0
+    assert!(sim.buildable_types().contains(&MachineType::AppStudio.into()));
+    buy(&mut sim, "senior-track");
+    buy(&mut sim, "copilot-licences");
+    save_up_and_build(&mut sim, "the app line", moved(product_line_actions(false), 0, 14));
+    run_until(&mut sim, 100_000, "the training run", |s| s.state().company.cash >= 200_000.0);
+    sim.queue(ActionKind::StartTraining {
+        research: "train-2.0".into(),
+        x: 35,
+        y: 14 + 9,
+    });
+    run_until(&mut sim, 60_000, "model 2.0", |s| s.state().model_unlocked("2.0"));
+    close_round(&mut sim, 3);
+
+    // Series B: platforms
+    assert!(sim.buildable_types().contains(&MachineType::PlatformTeam.into()));
+    save_up_and_build(&mut sim, "the platform line", moved(product_line_actions(true), 0, 34));
+    close_round(&mut sim, 4);
 }

@@ -17,13 +17,22 @@ pub enum Category {
     Lines,
     People,
     Production,
+    /// what the rounds after the Garage ask for
+    Products,
     Quality,
     PowerAndCompute,
 }
 
 impl Category {
-    pub const ALL: [Category; 6] =
-        [Category::Logistics, Category::Lines, Category::People, Category::Production, Category::Quality, Category::PowerAndCompute];
+    pub const ALL: [Category; 7] = [
+        Category::Logistics,
+        Category::Lines,
+        Category::People,
+        Category::Production,
+        Category::Products,
+        Category::Quality,
+        Category::PowerAndCompute,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -31,6 +40,7 @@ impl Category {
             Category::Lines => "Lines",
             Category::People => "People",
             Category::Production => "Production",
+            Category::Products => "Products",
             Category::Quality => "Quality",
             Category::PowerAndCompute => "Power and compute",
         }
@@ -45,8 +55,9 @@ impl Category {
             EntityType::Machine(m) => match m {
                 M::Trash | M::Splitter | M::Merger | M::FilterSplitter => Category::Logistics,
                 M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
-                M::Office | M::CopilotDesk | M::Coder | M::Assembler | M::AiLab | M::ShipIt => Category::Production,
-                M::BugBash | M::SeniorDesk | M::Reviewer => Category::Quality,
+                M::Office | M::CopilotDesk | M::Coder | M::Assembler | M::ShipIt => Category::Production,
+                M::AiLab | M::IntegrationDesk | M::AppStudio | M::PlatformTeam => Category::Products,
+                M::BugBash | M::SeniorDesk | M::Reviewer | M::EvalBench => Category::Quality,
                 M::CoalMine | M::Generator | M::DataMine | M::Server | M::LabelDesk => Category::PowerAndCompute,
             },
         }

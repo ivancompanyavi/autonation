@@ -1025,6 +1025,317 @@ def ai_lab():
     hazard_edge(8, -3.75)
 
 
+def roof_sign(words, y, z, w, m, size=0.75):
+    """A name on the roof edge, on two posts."""
+    box((0, y, z), (w, 0.25, 0.95), m, bevel=0.05)
+    text(words, (0, y - 0.14, z), size, "white")
+    for x in (-w * 0.36, w * 0.36):
+        box((x, y + 0.2, z - 0.35), (0.12, 0.12, 0.4), "steel", bevel=0)
+
+
+def work_table(x, y, w, d, m="white"):
+    """A table with its top at 0.755 m, like the ones in the other rooms."""
+    box((x, y, 0.735), (w, d, 0.04), m, bevel=0.01)
+    for sx in (-1, 1):
+        box((x + sx * (w / 2 - 0.1), y, 0.36), (0.05, d - 0.1, 0.72), "dark", bevel=0.01)
+
+
+def work_place(x, y, glow, who):
+    """A stool at (x, y) with a keyboard and a screen on the table in front of it (`STOOL` in people.rs)."""
+    stool(x, y)
+    box((x, y - 0.87, 0.82), (0.05, 0.05, 0.16), "dark", bevel=0)
+    box((x, y - 0.87, 0.76), (0.24, 0.18, 0.015), "dark", bevel=0)
+    box((x, y - 0.48, 0.765), (0.44, 0.15, 0.02), "dark", bevel=0.004)
+    monitor(x, y - 0.86, 1.08, glow, who)
+
+
+def integration_desk():
+    """Integration desk: a wall of sockets where everything gets plugged into everything, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    # the frame: a tall switchboard at the back, a light roof on two posts at the front
+    box((0, 3.2, 2.7), (7.0, 0.5, 4.7), "dark", bevel=0.05)
+    for x in (-3.4, 3.4):
+        box((x, -3.3, 2.6), (0.22, 0.22, 4.5), "steel", bevel=0.02)
+        box((x, 0, 4.95), (0.25, 7.0, 0.3), "yellow", bevel=0.02)
+        box((x, -3.3, 0.45), (0.42, 0.42, 0.2), "concrete", bevel=0.02)
+    box((0, 0.9, 5.12), (7.3, 5.0, 0.14), "cladding", bevel=0.02)
+    box((0, -3.3, 4.95), (7.0, 0.22, 0.3), "yellow", bevel=0.02)
+    roof_sign("INTEGRATIONS", -3.2, 5.6, 6.0, "teal", 0.68)
+    # the switchboard: panels of sockets, each lit when something talks to it
+    sockets = []
+    for px in range(4):
+        x0 = -2.55 + px * 1.7
+        box((x0, 2.93, 2.8), (1.5, 0.06, 3.7), "steel", bevel=0.02)
+        for i in range(4):
+            for k in range(7):
+                p = (x0 - 0.51 + i * 0.34, 2.87, 1.3 + k * 0.5)
+                sockets.append(p)
+                cyl(p, 0.09, 0.05, "black", axis="Y", seg=10, bevel=0)
+    for g in range(4):
+        glow = ("glow_cyan", "glow_green", "glow_amber", "glow_cyan")[g]
+        with part(f"move_led_{g}", (0, 2.86, 2.8)):
+            for i, (x, y, z) in enumerate(sockets):
+                if (i * 5 + i // 7) % 4 == g:
+                    box((x, 2.88, z + 0.17), (0.12, 0.012, 0.05), glow, bevel=0)
+    # patch cables in loops from socket to socket: the more integrations, the less anybody dares to touch it
+    colours = ("line_yellow", "jacket_blue", "tape_red", "case_green", "case_purple", "white")
+    for k in range(26):
+        a, b = sockets[(k * 37 + 5) % len(sockets)], sockets[(k * 53 + 31) % len(sockets)]
+        out = 0.12 + 0.05 * (k % 4)
+        cable((a[0], a[1] - 0.04, a[2]), (b[0], b[1] - 0.04, b[2]), sag=0.25 + 0.1 * (k % 3), n=6, r=0.028, m=colours[k % 6])
+        for p in (a, b):
+            cyl((p[0], p[1] - 0.08, p[2]), 0.05, out, colours[k % 6], axis="Y", seg=8, bevel=0)
+    # cables come down from a tray and into the desk
+    box((0, 0.6, 4.55), (6.6, 0.5, 0.08), "steel", bevel=0)
+    for k in range(6):
+        cable((-1.8 + k * 0.72, 0.6, 4.5), (-1.5 + k * 0.6, -0.45, 1.2), sag=0.1, n=5, r=0.03, m=colours[k])
+    with on_floor(0.36):
+        # two people who know where every cable goes, back to the wall of them
+        work_table(0, -0.6, 4.0, 0.9)
+        for (x, who) in ((-1.0, "_a"), (1.0, "_b")):
+            work_place(x, 0.0, "cyan", who)
+        # the adapter being made, on the middle of the desk
+        box((0, -0.55, 0.84), (0.5, 0.34, 0.16), "dark", bevel=0.03)
+        with part("move_plug", (0, -0.55, 1.2)):
+            box((0, -0.55, 1.2), (0.3, 0.22, 0.2), "line_yellow", bevel=0.03)
+            for sx in (-0.08, 0.08):
+                box((sx, -0.55, 1.05), (0.04, 0.09, 0.12), "steel", bevel=0)
+        # reels of cable waiting by the side
+        for (x, y, m) in ((2.9, 1.2, "line_yellow"), (2.9, 0.2, "jacket_blue"), (-2.9, 1.1, "case_purple")):
+            cyl((x, y, 0.4), 0.28, 0.4, m, axis="X", seg=20, bevel=0)
+            for d in (-0.22, 0.22):
+                cyl((x + d, y, 0.4), 0.4, 0.04, "wood", axis="X", seg=20, bevel=0)
+    for x in (-2.6, 2.6):
+        bollard((x, -3.72))
+    hazard_edge(8, -3.75)
+
+
+def app_studio():
+    """App studio: a glass studio around one enormous phone, 3x3 cells (12 m)."""
+    pad(12)
+    box((0, 0, 0.33), (11.2, 11.2, 0.06), "wood", bevel=0)
+    # back and side walls, glass at the front, a roof with a skylight
+    box((0, 5.3, 3.2), (11.0, 0.3, 5.8), "teal", bevel=0.03)
+    for x in (-5.4, 5.4):
+        box((x, 2.9, 3.2), (0.25, 5.0, 5.8), "teal", bevel=0.03)
+        box((x, -2.4, 3.2), (0.06, 5.4, 5.6), "glass", bevel=0)
+        for y in (-5.2, -2.4, 0.35):
+            box((x, y, 3.2), (0.2, 0.2, 5.8), "steel", bevel=0.02)
+        box((x * 0.7, -5.25, 3.2), (3.0, 0.06, 5.6), "glass", bevel=0)
+        for k in (2.35, 5.2):
+            box((x / 5.4 * k, -5.25, 3.2), (0.16, 0.16, 5.8), "steel", bevel=0.02)
+        box((x * 0.7, -5.25, 2.2), (3.0, 0.1, 0.1), "steel", bevel=0)
+    for (x, sx) in ((-3.9, 3.6), (3.9, 3.6)):
+        box((x, 0, 6.2), (sx, 11.2, 0.35), "white", bevel=0.06)
+    for (y, sy) in ((-4.4, 2.4), (4.4, 2.4)):
+        box((0, y, 6.2), (4.3, sy, 0.35), "white", bevel=0.06)
+    box((0, 0, 6.25), (4.3, 6.5, 0.06), "glass", bevel=0)
+    for y in (-1.6, 0.0, 1.6):
+        box((0, y, 6.25), (4.3, 0.12, 0.2), "steel", bevel=0)
+    roof_sign("APP STUDIO", -5.1, 6.9, 5.6, "jacket_blue", 0.8)
+    # the phone: it hangs from a gantry over a round table and fills up with icons as the app gets made
+    cyl((0, 1.4, 0.5), 1.7, 0.3, "white", seg=48, bevel=0.03)
+    cyl((0, 1.4, 0.67), 1.5, 0.05, "glow_cyan", seg=48, bevel=0)
+    cyl((0, 1.4, 0.7), 1.42, 0.05, "dark", seg=48, bevel=0)
+    with on_floor(0.36):
+        box((0, 1.4, 2.6), (2.0, 0.22, 4.0), "black", bevel=0.1)
+        box((0, 1.4, 2.6), (2.06, 0.14, 4.06), "steel", bevel=0.07)
+        with part("move_glass", (0, 1.28, 2.6)):
+            box((0, 1.285, 2.6), (1.84, 0.01, 3.7), "screen_cyan", bevel=0)
+        colours = ("glow_cyan", "glow_green", "glow_amber", "glow_purple", "glow_red", "glow_white")
+        for row in range(5):
+            with part(f"move_icons_{row}", (0, 1.27, 3.95 - row * 0.62)):
+                for col in range(3):
+                    x = -0.56 + col * 0.56
+                    box((x, 1.275, 3.95 - row * 0.62), (0.4, 0.014, 0.4), colours[(row * 2 + col * 5) % 6], bevel=0)
+        box((0, 1.275, 0.86), (0.6, 0.014, 0.04), "glow_white", bevel=0)
+    for x in (-1.5, 1.5):
+        box((x, 1.4, 3.3), (0.18, 0.3, 5.4), "yellow", bevel=0.02)
+    box((0, 1.4, 5.75), (3.4, 0.4, 0.3), "yellow", bevel=0.02)
+    # the print head that runs across the glass, line by line
+    with part("move_head_tool", (0, 1.05, 4.6)):
+        box((0, 1.05, 4.6), (3.1, 0.14, 0.12), "steel", bevel=0.02)
+        box((0, 0.98, 4.6), (0.4, 0.22, 0.3), "yellow", bevel=0.03)
+        box((0, 1.12, 4.6), (1.9, 0.02, 0.04), "glow_cyan", bevel=0)
+    # two designers, who disagree about the corners
+    with on_floor(0.36):
+        for (x, who) in ((-3.0, "_a"), (3.0, "_b")):
+            work_table(x, -2.0, 2.2, 0.9)
+            work_place(x, -1.4, "cyan", who)
+            box((x + 0.75, -1.85, 0.84), (0.1, 0.18, 0.16), "jacket_yellow", bevel=0.01)
+        # moodboards on both sides of the phone
+        for side in (-1, 1):
+            for k in range(6):
+                x, z = side * (2.6 + (k % 3) * 0.85), 1.7 + (k // 3) * 1.25
+                box((x, 5.12, z), (0.7, 0.03, 1.05), "black", bevel=0.01)
+                box((x, 5.1, z), (0.6, 0.012, 0.92), ("sticky", "jacket_blue", "tape_red", "leaf", "case_purple", "paper")[(k + (side > 0) * 2) % 6], bevel=0)
+        # a lounge corner: beanbags and a plant that the art direction asked for
+        for (x, y, m) in ((-4.3, -4.0, "tape_red"), (-3.1, -4.3, "jacket_yellow"), (4.2, -4.1, "jacket_blue")):
+            sphere((x, y, 0.3), 0.5, m, scale=(1, 1, 0.62), seg=18)
+            sphere((x, y + 0.22, 0.58), 0.32, m, scale=(1, 0.7, 0.8), seg=14)
+        for (x, y) in ((-4.6, 3.9), (4.6, 3.9)):
+            cyl((x, y, 0.35), 0.35, 0.7, "white", seg=20)
+            for k in range(6):
+                a = k * math.tau / 6
+                sphere((x + 0.25 * math.cos(a), y + 0.25 * math.sin(a), 1.1 + 0.25 * (k % 2)), 0.3, "leaf", scale=(1, 1, 1.5), seg=8)
+    for x in (-3.6, 3.6):
+        for y in (-3.0, 3.0):
+            cyl((x, y, 5.85), 0.4, 0.14, "dark", seg=18)
+            cyl((x, y, 5.77), 0.34, 0.02, "glow_white", seg=18, bevel=0)
+    for x in (-2.0, 2.0):
+        bollard((x, -5.72))
+    hazard_edge(12, -5.75)
+
+
+def eval_bench():
+    """Eval bench: a test tunnel that shows every block a question it hasn't seen, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "concrete", bevel=0)
+    # the tunnel the blocks go through, from side to side: two white blocks with a window between them
+    for x in (-2.3, 2.3):
+        box((x, -1.2, 1.75), (2.2, 2.6, 2.8), "white", bevel=0.12)
+        box((x, -1.2, 0.5), (2.3, 2.7, 0.3), "dark", bevel=0.03)
+        box((x + math.copysign(1.11, x), -1.2, 1.35), (0.03, 1.4, 1.2), "black", bevel=0)
+        box((x, -2.52, 2.75), (2.0, 0.03, 0.18), "yellow", bevel=0)
+    box((0, -1.2, 3.35), (6.9, 2.8, 0.45), "yellow", bevel=0.06)
+    box((0, -1.2, 0.75), (2.4, 1.3, 0.5), "steel", bevel=0.03)
+    box((0, -1.2, 1.02), (2.4, 0.95, 0.06), "rubber", bevel=0)
+    box((0, -2.45, 2.05), (2.4, 0.04, 1.9), "glass", bevel=0)
+    # the block under test, and the ring that reads it
+    box((0, -1.2, 1.32), (0.8, 0.56, 0.46), "dark", bevel=0.05)
+    text("</>", (0, -1.49, 1.32), 0.24, "white")
+    with part("move_scan", (-0.75, -1.2, 1.6)):
+        torus((-0.75, -1.2, 1.6), 0.78, 0.07, "steel", axis="X", seg=36)
+        torus((-0.75, -1.2, 1.6), 0.7, 0.03, "glow_cyan", axis="X", seg=36)
+    # a big dial on top: how sure the model was, against how right it was
+    box((0, -1.0, 4.65), (2.9, 0.5, 2.1), "dark", bevel=0.08)
+    cyl((0, -1.27, 4.4), 0.95, 0.04, "paper", axis="Y", seg=40, bevel=0)
+    box((0, -1.27, 3.9), (2.2, 0.06, 0.8), "dark", bevel=0)
+    for k in range(9):
+        a = math.pi * k / 8
+        box((0.8 * math.cos(a), -1.3, 4.4 + 0.8 * math.sin(a)), (0.16, 0.012, 0.05), "case_red" if k > 5 else ("line_yellow" if k > 3 else "case_green"),
+            bevel=0, rot=(0, -a, 0))
+    with part("move_needle", (0, -1.32, 4.4)):
+        box((0, -1.32, 4.75), (0.05, 0.015, 0.7), "case_red", bevel=0)
+        cyl((0, -1.32, 4.4), 0.09, 0.03, "black", axis="Y", seg=16, bevel=0)
+    text("EVALS", (0, -1.31, 3.97), 0.36, "white")
+    # pass and fail, on a mast each
+    for (x, name, glow) in ((-3.0, "move_led_0", "glow_red"), (3.0, "move_led_1", "glow_green")):
+        cyl((x, -1.9, 3.95), 0.07, 0.8, "steel", seg=12, bevel=0)
+        cyl((x, -1.9, 4.38), 0.2, 0.08, "dark", seg=20, bevel=0.01)
+        cyl((x, -1.9, 4.6), 0.16, 0.36, "window", seg=20)
+        with part(name, (x, -1.9, 4.6)):
+            cyl((x, -1.9, 4.6), 0.18, 0.38, glow, seg=20, bevel=0)
+    # the back: a wall of recorded runs, and the printer that writes the report
+    box((0, 2.9, 1.9), (6.6, 1.0, 3.1), "teal", bevel=0.05)
+    for k in range(6):
+        box((-2.7 + k * 1.08, 2.37, 2.1), (0.95, 0.03, 2.4), "dark", bevel=0.01)
+        cyl((-2.7 + k * 1.08, 2.33, 2.65), 0.33, 0.05, "steel", axis="Y", seg=20, bevel=0.01)
+        with part(f"move_reel_{k}", (-2.7 + k * 1.08, 2.29, 2.65)):
+            for q in range(3):
+                a = q * math.tau / 3
+                box((-2.7 + k * 1.08 + 0.17 * math.cos(a), 2.29, 2.65 + 0.17 * math.sin(a)), (0.16, 0.02, 0.09), "black", bevel=0, rot=(0, -a, 0))
+        box((-2.7 + k * 1.08, 2.33, 1.5), (0.7, 0.04, 0.5), "black", bevel=0)
+    for g in range(2):
+        with part(f"move_bars_{g}", (0, 2.3, 1.5)):
+            for k in range(6):
+                if k % 2 == g:
+                    for q in range(5):
+                        h = 0.12 + 0.07 * ((k * 3 + q * 2) % 5)
+                        box((-2.96 + k * 1.08 + q * 0.13, 2.3, 1.28 + h / 2), (0.08, 0.01, h), "glow_green" if (k + q) % 4 else "glow_red", bevel=0)
+    with on_floor(0.36):
+        box((2.7, 0.9, 0.55), (1.3, 0.9, 1.1), "white", bevel=0.05)
+        box((2.7, 0.44, 0.75), (0.8, 0.04, 0.08), "black", bevel=0)
+        box((2.7, 0.25, 0.62), (0.9, 0.5, 0.04), "dark", bevel=0.01)
+        with part("move_sheet", (2.7, 0.24, 0.67)):
+            box((2.7, 0.24, 0.67), (0.6, 0.44, 0.02), "paper", bevel=0)
+            box((2.7, 0.24, 0.683), (0.4, 0.05, 0.006), "case_green", bevel=0)
+    pipe([(-3.2, 2.0, 3.3), (-3.2, 0.0, 3.5)], 0.1, "steel", flanges=False)
+    pipe([(3.2, 2.0, 3.3), (3.2, 0.0, 3.5)], 0.1, "steel", flanges=False)
+    for x in (-1.3, 1.3):
+        bollard((x, -3.72))
+    hazard_edge(8, -3.75)
+
+
+def platform_team():
+    """Platform team: a real platform, on legs, with the team on top and other people's apps bolted under it, 3x3 cells (12 m)."""
+    pad(12)
+    box((0, 0, 0.33), (11.3, 11.3, 0.06), "concrete", bevel=0)
+    top = 4.0
+    # legs, beams and the deck
+    for x in (-5.0, 0.0, 5.0):
+        for y in (-4.6, 4.6):
+            box((x, y, 0.33 + (top - 0.33) / 2), (0.4, 0.4, top - 0.33), "steel", bevel=0.03)
+            box((x, y, 0.45), (0.75, 0.75, 0.24), "concrete", bevel=0.03)
+            box((x, y, 2.2), (0.46, 0.46, 0.3), "yellow", bevel=0)
+    for y in (-4.6, 4.6):
+        box((0, y, top - 0.3), (10.8, 0.3, 0.45), "teal", bevel=0.02)
+        for x in (-5.0, 0.0):
+            limb((x + 0.2, y, 3.1), (x + 0.9, y, top - 0.4), 0.06, "steel", seg=8, joint=False)
+            limb((x + 4.8, y, 3.1), (x + 4.1, y, top - 0.4), 0.06, "steel", seg=8, joint=False)
+    for x in (-5.0, -1.7, 1.7, 5.0):
+        box((x, 0, top - 0.3), (0.3, 9.4, 0.4), "teal", bevel=0.02)
+    box((0, 0, top), (11.0, 10.0, 0.2), "dark", bevel=0.03)
+    box((0, 0, top + 0.115), (10.6, 9.6, 0.03), "carpet", bevel=0)
+    box((0, -5.02, top), (11.0, 0.05, 0.26), "glow_cyan", bevel=0)
+    railing(-5.35, 5.35, -4.85, 4.85, top + 0.1)
+    box((0, -5.15, top + 0.75), (5.4, 0.14, 0.95), "teal", bevel=0.05)
+    text("PLATFORM", (0, -5.24, top + 0.75), 0.78, "white")
+    # stairs up the side
+    for k in range(12):
+        box((5.55, -3.9 + k * 0.42, 0.62 + k * 0.29), (0.7, 0.4, 0.06), "steel", bevel=0)
+    for x in (5.22, 5.88):
+        limb((x, -4.1, 0.5), (x, 0.9, 4.0), 0.05, "yellow", seg=8, joint=False)
+    # under the deck: the apps, in racks, all plugged into one login
+    for (x, m, words) in ((-3.3, "jacket_blue", "APP 1"), (3.3, "case_green", "APP 2")):
+        box((x, 0.6, 1.75), (2.4, 4.6, 2.7), "white", bevel=0.08)
+        box((x, -1.72, 1.75), (2.0, 0.04, 2.3), m, bevel=0.01)
+        text(words, (x, -1.75, 2.3), 0.5, "white")
+        for q in range(3):
+            box((x, -1.75, 1.0 + q * 0.3), (1.5, 0.02, 0.12), "paper", bevel=0)
+        pipe([(x, 0.6, 3.05), (x, 0.6, 3.75)], 0.18, "steel", flanges=False)
+    cyl((0, 0.4, 1.9), 0.85, 3.1, "dark", seg=32)
+    cyl((0, 0.4, 0.55), 1.1, 0.4, "steel", seg=32)
+    for k in range(4):
+        with part(f"move_ring_{k}", (0, 0.4, 0.95 + k * 0.62)):
+            cyl((0, 0.4, 0.95 + k * 0.62), 0.88, 0.2, "glow_cyan", seg=32, bevel=0)
+    for x in (-1, 1):
+        for z in (1.2, 2.3):
+            pipe([(x * 0.8, 0.4, z), (x * 2.1, 0.4, z)], 0.12, "yellow", flanges=False)
+    # on top: a round of desks, a screen everybody can see, and an antenna
+    with on_floor(top + 0.13):
+        for (x, y, who) in ((-2.9, -1.4, "_a"), (0.0, -1.4, "_b"), (2.9, -1.4, "_c")):
+            work_table(x, y - 0.6, 2.0, 0.9)
+            work_place(x, y, "cyan", who)
+        box((0, 3.6, 1.7), (6.6, 0.25, 2.6), "dark", bevel=0.05)
+        for x in (-2.6, 2.6):
+            box((x, 3.75, 0.4), (0.25, 0.4, 0.8), "steel", bevel=0.02)
+        box((0, 3.46, 1.75), (6.3, 0.02, 2.3), "screen_cyan", bevel=0)
+        # the map of who depends on whom
+        nodes = [(-2.4, 1.3), (-1.3, 2.3), (0.0, 1.6), (1.2, 2.5), (2.4, 1.4), (1.1, 1.0), (-1.0, 0.95)]
+        for a, b in ((0, 2), (1, 2), (2, 3), (2, 4), (2, 5), (2, 6), (3, 4), (0, 1), (5, 4)):
+            (ax, az), (bx, bz) = nodes[a], nodes[b]
+            limb((ax, 3.44, az), (bx, 3.44, bz), 0.015, "glow_white", seg=4, joint=False)
+        for g in range(3):
+            with part(f"move_node_{g}", (0, 3.42, 1.7)):
+                for i, (x, z) in enumerate(nodes):
+                    if i % 3 == g:
+                        cyl((x, 3.42, z), 0.17 if i != 2 else 0.3, 0.03, ("glow_green", "glow_amber", "glow_cyan")[g], axis="Y", seg=20, bevel=0)
+        lattice(-4.4, 3.8, 0.7, 4.0, "steel", r=0.04)
+        with part("move_dish", (-4.4, 3.8, 4.15)):
+            cyl((-4.4, 3.8, 4.15), 0.1, 0.3, "dark", seg=12, bevel=0)
+            cyl((-4.4, 3.55, 4.55), 0.12, 0.3, "white", axis="Y", seg=28, r2=0.75, bevel=0)
+            limb((-4.4, 3.5, 4.55), (-4.4, 3.0, 4.55), 0.02, "steel", seg=6)
+        with part("move_beacon", (4.6, 3.9, 2.2)):
+            sphere((4.6, 3.9, 2.2), 0.13, "glow_red", seg=10)
+        limb((4.6, 3.9, 0), (4.6, 3.9, 2.1), 0.04, "steel", seg=8, joint=False)
+    for x in (-2.0, 2.0):
+        lamp_wall((x, -4.4, top - 0.65))
+        bollard((x, -5.72))
+    hazard_edge(12, -5.75)
+
+
 # ---------------------------------------------------------------- items on belts (origin at the bottom)
 
 
@@ -1092,6 +1403,67 @@ def item_ai_feature():
         for d in (-1, 1):
             box((k, 0.2 * d, 0.56), (0.03, 0.08, 0.02), "steel", bevel=0)
             box((0.2 * d, k, 0.56), (0.08, 0.03, 0.02), "steel", bevel=0)
+
+
+def item_integration():
+    """An integration: an adapter with a different plug on every side, and a cable that is too short."""
+    box((0, 0, 0.17), (0.56, 0.42, 0.28), "line_yellow", bevel=0.05)
+    box((0, 0, 0.32), (0.4, 0.28, 0.02), "black", bevel=0)
+    box((0, 0, 0.335), (0.3, 0.05, 0.012), "glow_cyan", bevel=0)
+    for x in (-0.09, 0.09):
+        box((0.35, x, 0.17), (0.16, 0.05, 0.1), "steel", bevel=0.005)
+        cyl((x, -0.27, 0.17), 0.035, 0.14, "steel", axis="Y", seg=10, bevel=0)
+    cyl((-0.33, 0, 0.17), 0.09, 0.12, "black", axis="X", seg=14, bevel=0.01)
+    # the cable, coiled on the floor behind it
+    for k in range(3):
+        torus((-0.38, 0, 0.035 + k * 0.05), 0.13 - 0.015 * k, 0.025, "black", seg=20, sides=6)
+
+
+def item_app():
+    """An app: a phone that shows its icon, on a little stand."""
+    box((0, 0.06, 0.03), (0.44, 0.4, 0.06), "white", bevel=0.02)
+    tilt = -0.2
+    box((0, 0.02, 0.47), (0.5, 0.07, 0.86), "black", bevel=0.035, rot=(tilt, 0, 0))
+
+    def on_glass(x, z, w, h, m, d=0.0):
+        """Something flat on the tilted screen, (x, z) from its middle."""
+        up = 0.47 + z * math.cos(tilt) + 0.038 * math.sin(-tilt) * -1
+        back = 0.02 - (0.038 + d) * math.cos(tilt) - z * math.sin(tilt)
+        box((x, back, up), (w, 0.006, h), m, bevel=0, rot=(tilt, 0, 0))
+    on_glass(0, 0, 0.44, 0.78, "screen_cyan")
+    on_glass(0, 0.1, 0.28, 0.28, "glow_cyan", 0.004)
+    on_glass(0, 0.1, 0.12, 0.12, "glow_white", 0.008)
+    for k in range(3):
+        on_glass(-0.14 + k * 0.14, -0.27, 0.09, 0.09, ("glow_green", "glow_amber", "glow_purple")[k], 0.004)
+
+
+def item_eval_report():
+    """An eval report: a thick bound printout with a chart and a green tick."""
+    box((0, 0, 0.05), (0.54, 0.7, 0.1), "paper", bevel=0.004)
+    box((0, 0, 0.105), (0.56, 0.72, 0.012), "jacket_blue", bevel=0)
+    box((-0.25, 0, 0.055), (0.07, 0.73, 0.12), "black", bevel=0.01)
+    box((0.03, 0.05, 0.114), (0.4, 0.46, 0.006), "paper", bevel=0)
+    for k in range(4):
+        h = (0.1, 0.17, 0.13, 0.24)[k]
+        box((-0.1 + k * 0.08, -0.13 + h / 2, 0.119), (0.05, h, 0.006), "case_red" if k == 2 else "case_green", bevel=0)
+    limb((0.08, 0.2, 0.125), (0.12, 0.16, 0.125), 0.014, "case_green", seg=6)
+    limb((0.12, 0.16, 0.125), (0.2, 0.26, 0.125), 0.014, "case_green", seg=6)
+
+
+def item_platform():
+    """A platform: two apps on one deck, with a login in front."""
+    box((0, 0, 0.3), (1.0, 0.72, 0.07), "teal", bevel=0.015)
+    box((0, 0, 0.342), (0.94, 0.66, 0.012), "dark", bevel=0)
+    for x in (-0.42, 0.42):
+        for y in (-0.28, 0.28):
+            box((x, y, 0.14), (0.07, 0.07, 0.27), "steel", bevel=0.005)
+            box((x, y, 0.015), (0.13, 0.13, 0.03), "dark", bevel=0)
+    box((0, -0.365, 0.3), (0.96, 0.012, 0.03), "glow_cyan", bevel=0)
+    for (x, m, glow) in ((-0.24, "jacket_blue", "glow_cyan"), (0.24, "case_green", "glow_green")):
+        box((x, 0.06, 0.5), (0.36, 0.3, 0.3), m, bevel=0.04)
+        box((x, -0.095, 0.53), (0.18, 0.01, 0.14), glow, bevel=0)
+    cyl((0, 0.06, 0.6), 0.03, 0.5, "steel", seg=8, bevel=0)
+    sphere((0, 0.06, 0.87), 0.05, "glow_amber", seg=10)
 
 
 def item_story():
@@ -1189,6 +1561,10 @@ MODELS = {
     "hackathon": (hackathon, True),
     "coffee_machine": (coffee_machine, True),
     "ai_lab": (ai_lab, True),
+    "integration_desk": (integration_desk, True),
+    "app_studio": (app_studio, True),
+    "eval_bench": (eval_bench, True),
+    "platform_team": (platform_team, True),
     "belt_0": (lambda: belt(0), False),
     "belt_1": (lambda: belt(1), False),
     "belt_2": (lambda: belt(2), False),
@@ -1198,6 +1574,10 @@ MODELS = {
     "item_code_bad": (lambda: item_code("case_red"), False),
     "item_feature": (item_feature, False),
     "item_ai_feature": (item_ai_feature, False),
+    "item_integration": (item_integration, False),
+    "item_app": (item_app, False),
+    "item_eval_report": (item_eval_report, False),
+    "item_platform": (item_platform, False),
     "item_story": (item_story, False),
     "item_coffee": (item_coffee, False),
     "item_bug": (item_bug, False),

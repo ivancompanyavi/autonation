@@ -126,6 +126,7 @@ const SCREEN: [Joint; 7] = screen!("");
 const SCREEN_2: [Joint; 7] = screen!("_2");
 const SCREEN_A: [Joint; 7] = screen!("_a");
 const SCREEN_B: [Joint; 7] = screen!("_b");
+const SCREEN_C: [Joint; 7] = screen!("_c");
 /// The robot at an agent's desk.
 const AGENT: [Joint; 9] = [
     j("move_body", Move::Body { seed: 0.0 }),
@@ -281,6 +282,65 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
                 blink("move_led_2", 4.7, 0.5, 0.6),
             ],
             &SCREEN,
+        ],
+        // sockets light up in turns, and the new plug goes into its adapter once a cycle
+        M::IntegrationDesk => &[
+            &[
+                blink("move_led_0", 1.7, 0.6, 0.0),
+                blink("move_led_1", 2.6, 0.5, 0.3),
+                blink("move_led_2", 0.9, 0.7, 0.6),
+                blink("move_led_3", 3.4, 0.5, 0.1),
+                j("move_plug", Move::Stroke { by: Vec3::new(0.0, -0.18, 0.0), cycles: 1.0 }),
+            ],
+            &SCREEN_A,
+            &SCREEN_B,
+        ],
+        // the head runs down the glass, and leaves a row of icons behind it
+        M::AppStudio => &[
+            &[
+                j("move_glass", Move::Lit),
+                j("move_head_tool", Move::Stroke { by: Vec3::new(0.0, -3.0, 0.0), cycles: 1.0 }),
+                j("move_icons_0", Move::During { from: 0.1, to: 1.0 }),
+                j("move_icons_1", Move::During { from: 0.2, to: 1.0 }),
+                j("move_icons_2", Move::During { from: 0.3, to: 1.0 }),
+                j("move_icons_3", Move::During { from: 0.4, to: 1.0 }),
+                j("move_icons_4", Move::During { from: 0.5, to: 1.0 }),
+            ],
+            &SCREEN_A,
+            &SCREEN_B,
+        ],
+        // the ring passes over the block, the reels turn, and the report comes out at the end
+        M::EvalBench => &[&[
+            j("move_scan", Move::Stroke { by: Vec3::new(-1.5, 0.0, 0.0), cycles: 1.0 }),
+            j("move_needle", Move::Swing { axis: Vec3::Z, angle: 0.9, hz: 0.7 }),
+            blink("move_led_0", 0.6, 0.2, 0.75),
+            blink("move_led_1", 0.6, 0.7, 0.0),
+            j("move_reel_0", Move::Spin { axis: Vec3::Z, hz: 0.7 }),
+            j("move_reel_1", Move::Spin { axis: Vec3::Z, hz: 0.9 }),
+            j("move_reel_2", Move::Spin { axis: Vec3::Z, hz: -0.6 }),
+            j("move_reel_3", Move::Spin { axis: Vec3::Z, hz: 1.1 }),
+            j("move_reel_4", Move::Spin { axis: Vec3::Z, hz: 0.8 }),
+            j("move_reel_5", Move::Spin { axis: Vec3::Z, hz: -0.9 }),
+            blink("move_bars_0", 1.9, 0.6, 0.0),
+            blink("move_bars_1", 1.4, 0.6, 0.4),
+            j("move_sheet", Move::Lit),
+        ]],
+        // a pulse climbs the login column, the map lights up node by node, the dish looks for customers
+        M::PlatformTeam => &[
+            &[
+                blink("move_ring_0", 0.7, 0.4, 0.0),
+                blink("move_ring_1", 0.7, 0.4, 0.8),
+                blink("move_ring_2", 0.7, 0.4, 0.6),
+                blink("move_ring_3", 0.7, 0.4, 0.4),
+                blink("move_node_0", 0.8, 0.8, 0.0),
+                blink("move_node_1", 1.1, 0.7, 0.3),
+                blink("move_node_2", 0.5, 0.8, 0.6),
+                j("move_dish", Move::Swing { axis: Vec3::Y, angle: 1.1, hz: 0.08 }),
+                blink("move_beacon", 0.7, 0.5, 0.0),
+            ],
+            &SCREEN_A,
+            &SCREEN_B,
+            &SCREEN_C,
         ],
     };
     parts.concat()

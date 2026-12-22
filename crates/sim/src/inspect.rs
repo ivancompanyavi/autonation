@@ -670,6 +670,7 @@ fn port_words(k: PortKind) -> &'static str {
         PortKind::Out => "output port",
         PortKind::Reject => "reject port",
         PortKind::Bug => "bug port",
+        PortKind::Pass => "pass port",
         PortKind::Filter => "filter port",
         PortKind::Power => "power port",
         PortKind::Compute => "compute port",
@@ -683,6 +684,10 @@ fn kind_names(k: ItemKind) -> &'static str {
         ItemKind::Code => "code blocks",
         ItemKind::Feature => "features",
         ItemKind::AiFeature => "AI features",
+        ItemKind::Integration => "integrations",
+        ItemKind::App => "apps",
+        ItemKind::EvalReport => "eval reports",
+        ItemKind::Platform => "platforms",
         ItemKind::Story => "user stories",
         ItemKind::Coffee => "coffee",
         ItemKind::Junior => "developers",
@@ -814,7 +819,25 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         ));
     }
 
-    if let Some(output) = def.output {
+    if let Some(blocks) = def.tests_code {
+        let of = |kind: ItemKind| rates.as_ref().and_then(|r| r.out.get(kind.key()).copied()).unwrap_or(0.0);
+        let line = |kind, amount, pk, text: String| IoLine {
+            what: IoWhat::Item,
+            kind: Some(kind),
+            amount,
+            port: Some(pk),
+            text: format!("{text}{}", port(pk)),
+        };
+        let (code, report) = (of(ItemKind::Code), def.output.expect("eval benches write reports"));
+        makes.push(line(ItemKind::Code, Some(code), PortKind::Pass, format!("Good code blocks: up to {}/min", rate(code))));
+        makes.push(line(
+            report,
+            Some(of(report)),
+            PortKind::Out,
+            format!("{}: up to {}/min, one every {} blocks", item_words(report), rate(of(report)), js_num(blocks)),
+        ));
+        makes.push(line(ItemKind::Code, None, PortKind::Reject, "Defective blocks, fake-green ones too".into()));
+    } else if let Some(output) = def.output {
         let per_min = rates
             .as_ref()
             .and_then(|r| r.out.get(output.key()).copied())
@@ -1128,6 +1151,8 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
                 }
             } else if !m.rejects.is_empty() {
                 "Rejects blocked: no free belt on its reject port. Run one to a trash.".into()
+            } else if m.passed.as_ref().is_some_and(|p| !p.is_empty()) {
+                "Tested code blocked: no free belt on its pass port.".into()
             } else if m.bugs.as_ref().map_or(0, Vec::len) as f64 >= bug_storage(&w.state) {
                 "Bug storage full: belt bugs from its bug port to a bug bash (or, with the Won't fix policy, a trash).".into()
             } else {
@@ -1835,6 +1860,7 @@ pub fn dismantle_view(w: &World, id: u32) -> Option<DismantleView> {
                 + m.working.len()
                 + m.output.len()
                 + m.rejects.len()
+                + m.passed.as_ref().map_or(0, Vec::len)
                 + m.bugs.as_ref().map_or(0, Vec::len)
                 + m.crew.as_ref().map_or(0, Vec::len)
         }
@@ -1911,6 +1937,14 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
             kind: Some(kind),
             count: m.output.len(),
             capacity: def.storage.unwrap_or(1) as f64,
+        });
+    }
+    if def.tests_code.is_some() {
+        outputs.push(StockLine {
+            name: item_words(ItemKind::Code),
+            kind: Some(ItemKind::Code),
+            count: m.passed.as_ref().map_or(0, Vec::len),
+            capacity: 1.0,
         });
     }
     if def.writes_code.is_some() {

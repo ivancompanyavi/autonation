@@ -20,6 +20,10 @@ pub enum ItemKind {
     Code,
     Feature,
     AiFeature,
+    Integration,
+    App,
+    EvalReport,
+    Platform,
     Story,
     Coffee,
     Junior,
@@ -29,12 +33,16 @@ pub enum ItemKind {
 }
 
 impl ItemKind {
-    pub const ALL: [ItemKind; 11] = [
+    pub const ALL: [ItemKind; 15] = [
         ItemKind::Coal,
         ItemKind::Data,
         ItemKind::Code,
         ItemKind::Feature,
         ItemKind::AiFeature,
+        ItemKind::Integration,
+        ItemKind::App,
+        ItemKind::EvalReport,
+        ItemKind::Platform,
         ItemKind::Story,
         ItemKind::Coffee,
         ItemKind::Junior,
@@ -51,6 +59,10 @@ impl ItemKind {
             ItemKind::Code => "code",
             ItemKind::Feature => "feature",
             ItemKind::AiFeature => "aiFeature",
+            ItemKind::Integration => "integration",
+            ItemKind::App => "app",
+            ItemKind::EvalReport => "evalReport",
+            ItemKind::Platform => "platform",
             ItemKind::Story => "story",
             ItemKind::Coffee => "coffee",
             ItemKind::Junior => "junior",
@@ -91,10 +103,14 @@ pub enum MachineType {
     Merger,
     FilterSplitter,
     AiLab,
+    IntegrationDesk,
+    AppStudio,
+    EvalBench,
+    PlatformTeam,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 22] = [
+    pub const ALL: [MachineType; 26] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -117,6 +133,10 @@ impl MachineType {
         MachineType::Merger,
         MachineType::FilterSplitter,
         MachineType::AiLab,
+        MachineType::IntegrationDesk,
+        MachineType::AppStudio,
+        MachineType::EvalBench,
+        MachineType::PlatformTeam,
     ];
 
     pub fn key(self) -> &'static str {
@@ -143,6 +163,10 @@ impl MachineType {
             MachineType::Merger => "merger",
             MachineType::FilterSplitter => "filterSplitter",
             MachineType::AiLab => "aiLab",
+            MachineType::IntegrationDesk => "integrationDesk",
+            MachineType::AppStudio => "appStudio",
+            MachineType::EvalBench => "evalBench",
+            MachineType::PlatformTeam => "platformTeam",
         }
     }
 
@@ -430,6 +454,12 @@ pub struct MachineEntity {
     /// offices: bugs waiting to leave by the bug port (its bug storage)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bugs: Option<Vec<Item>>,
+    /// eval benches: tested blocks waiting to leave by the pass port
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passed: Option<Vec<Item>>,
+    /// eval benches: blocks tested for the next report
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tested: Option<f64>,
     /// crewed buildings: developers waiting to work here
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub crew: Option<Vec<Item>>,
@@ -489,6 +519,8 @@ impl MachineEntity {
             output: vec![],
             rejects: vec![],
             bugs: None,
+            passed: None,
+            tested: None,
             crew: None,
             shift: None,
             progress: 0.0,
