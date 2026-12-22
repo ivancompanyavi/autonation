@@ -104,6 +104,8 @@ fn draw_top(w: &mut ChildSpawnerCommands, skin: &Skin, t: &TopBar) {
             border: UiRect::bottom(px(2)),
             justify_content: JustifyContent::SpaceBetween,
             align_items: AlignItems::Stretch,
+            // a phone held upright has no room for all of it on one line
+            flex_wrap: FlexWrap::Wrap,
             ..default()
         },
         BackgroundColor(PANEL),
@@ -127,7 +129,7 @@ fn draw_top(w: &mut ChildSpawnerCommands, skin: &Skin, t: &TopBar) {
                 .with_child(skin.text(t.speed.clone(), 14.0, Face::Sign, if t.paused { ON_YELLOW } else { LIGHT }));
             });
         });
-        b.spawn(Node { flex_wrap: FlexWrap::Wrap, ..row(30.0) }).with_children(|m| {
+        b.spawn(Node { flex_shrink: 0.0, ..row(30.0) }).with_children(|m| {
             for s in &t.stats {
                 draw_stat(m, skin, s);
             }

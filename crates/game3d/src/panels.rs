@@ -1,6 +1,6 @@
 //! Draws the windows that `autonation_client` describes: the build menu, the machine panel and the
 //! Research window. Their lists are rebuilt when they change; what moves all the time (a machine's
-//! progress) only changes in place, so a click is never lost to a rebuild.
+//! progress) only changes in place, and nothing is rebuilt during a click.
 
 use autonation_client::Command;
 use autonation_client::build_menu::{BuildCard, BuildColumn, BuildEntry};
@@ -8,6 +8,7 @@ use autonation_client::hud::{self as client_hud, Hud, KeyGroup, Row, Section, To
 use autonation_client::icons::{Icon, Sign};
 use autonation_client::machine_panel::{Hold, MachinePanel};
 use autonation_sim::EntityType;
+use bevy::input::touch::Touches;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button, observe};
@@ -50,6 +51,7 @@ pub struct EntryOf(EntityType);
 /// The windows as last drawn.
 #[derive(Default)]
 pub struct Shown {
+    open: Option<Window>,
     keys: Vec<KeyGroup>,
     columns: Vec<BuildColumn>,
     card: Option<BuildCard>,
@@ -413,11 +415,13 @@ fn draw_research(w: &mut ChildSpawnerCommands, skin: &Skin, sections: &[Section]
 
 // ---------------------------------------------------------------- keeping them up to date
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_panels(
     mut commands: Commands,
     latest: Res<Latest>,
     skin: Res<Skin>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    touches: Res<Touches>,
     mut shown: Local<Shown>,
     mut windows: Query<(&Window, &mut Visibility)>,
     parts: Query<(Entity, &Part)>,
@@ -439,6 +443,12 @@ pub fn update_panels(
             *v = want;
         }
     }
+    // A click is a press and a release on one button, so nothing is rebuilt in between.
+    let held = mouse.pressed(MouseButton::Left) || touches.iter().next().is_some();
+    if held && shown.open == open {
+        return;
+    }
+    shown.open = open;
     let mut fill_part = |part: Part, draw: &mut dyn FnMut(&mut ChildSpawnerCommands)| {
         for (e, p) in &parts {
             if *p == part {
