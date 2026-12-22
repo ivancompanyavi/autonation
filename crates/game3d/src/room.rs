@@ -155,7 +155,7 @@ fn spawn_bounced_light(
 fn daylight() -> Image {
     use bevy::asset::RenderAssetUsages;
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    let (sky, ground) = (Vec3::new(0.62, 0.86, 1.25), Vec3::new(0.62, 0.66, 0.42));
+    let (sky, ground) = (Vec3::new(1.15, 1.50, 2.05), Vec3::new(0.95, 1.0, 0.70));
     let side = (sky + ground) / 2.0;
     let size = Extent3d { width: 1, height: 2, depth_or_array_layers: 3 };
     let mut light = Image::new_fill(size, TextureDimension::D3, &[0; 8], TextureFormat::Rgba16Float, RenderAssetUsages::RENDER_WORLD);

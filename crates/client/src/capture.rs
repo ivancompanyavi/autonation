@@ -58,7 +58,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 41] = [
+pub const VIEWPOINTS: [&str; 45] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -97,6 +97,10 @@ pub const VIEWPOINTS: [&str; 41] = [
     "campus-data",
     "campus-yard",
     "campus-lift",
+    "campus-street",
+    "campus-lawn",
+    "campus-window",
+    "campus-town",
     "map",
     "map-ground",
     "map-upper",
@@ -179,6 +183,12 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "halls-power" => walk(m(34.5, 29.5), 0.85, 0.14),
         "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
         "halls-swarm" => walk(m(50.0, 35.5), 0.85, 0.02),
+        // What lies outside: the street behind the Garage, the lawn and its trees, the town from a window
+        // upstairs, and over the yard towards the towers in the east.
+        "campus-street" => walk(m(20.6, -3.3), 0.95, 0.12),
+        "campus-lawn" => walk(m(9.0, 45.0), 0.6, 0.08),
+        "campus-window" => walk(up(25.0, 2.9), 1.35, 0.06),
+        "campus-town" => walk(m(70.0, 46.0), -1.15, 0.12),
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).

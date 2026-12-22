@@ -8,13 +8,14 @@ use std::collections::HashMap;
 use autonation_client::models::{self, CELL, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
 use autonation_client::people::{crew, hired};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark};
+use autonation_client::surroundings::{self, Detail};
 use autonation_sim::config::PortKind;
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use crate::room::OnFloor;
 use crate::GameRes;
-use crate::look::Palette;
+use crate::look::{Palette, WEB};
 use crate::motion::{Belt, Mover, Person};
 
 pub struct WorldPlugin;
@@ -76,7 +77,8 @@ impl Models {
 }
 
 fn load_models(mut commands: Commands, server: Res<AssetServer>) {
-    let files = models::model_files().into_iter().map(|f| (f, server.load(GltfAssetLabel::Scene(0).from_asset(f)))).collect();
+    let around = surroundings::model_files(if WEB { Detail::All } else { Detail::Rich });
+    let files = models::model_files().into_iter().chain(around).map(|f| (f, server.load(GltfAssetLabel::Scene(0).from_asset(f)))).collect();
     commands.insert_resource(Models(files));
 }
 
