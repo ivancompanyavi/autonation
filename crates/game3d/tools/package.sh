@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Puts the desktop game and all it needs in one folder: the program, its assets and a readme.
 #   crates/game3d/tools/package.sh <out dir>       (on Windows, from Git Bash)
-# It packs target/release (build it first: cargo build -p autonation-3d --release) for the system it runs on, into
+# The pictures of the models are packed for the graphics card on the way (crates/pack).
+# It takes target/release (build it first: cargo build -p autonation-3d --release) for the system it runs on, into
 # <out dir>/Autonation-<version>-<windows|linux>/, and prints that path. .github/workflows/package.yml does it for both.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
@@ -17,6 +18,7 @@ out="$1/Autonation-$version-$system"
 rm -rf "$out" && mkdir -p "$out"
 cp "target/release/$built" "$out/$program"
 cp -r crates/game3d/assets "$out/assets"
+cargo run -q --release -p autonation-pack -- "$out/assets" >&2
 cp crates/game3d/icon/autonation.png "$out/"
 readme=$(cat crates/game3d/package/README.txt)
 readme=${readme//@VERSION@/$version} readme=${readme//@PROGRAM@/$program} readme=${readme//@GRAPHICS@/$graphics} readme=${readme//@FOLDER@/$folder}

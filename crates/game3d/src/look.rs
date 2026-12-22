@@ -113,6 +113,15 @@ fn repeat_linear(s: &mut ImageLoaderSettings) {
     s.is_srgb = false;
 }
 
+/// Where one of the models' pictures is, which has another format in the desktop download.
+pub fn picture(file: &str) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::files::pictures_are_packed() {
+        return format!("models/textures/{}.ktx2", file.rsplit_once('.').map_or(file, |f| f.0));
+    }
+    format!("models/textures/{file}")
+}
+
 /// A flat rectangle of the ground, with its texture coordinates per corner and a shade.
 #[derive(Default)]
 struct Sheet {
@@ -193,7 +202,7 @@ fn spawn_ground(
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let tex = |file: String, linear: bool| -> Handle<Image> {
-        let path = format!("models/textures/{file}");
+        let path = picture(&file);
         if linear { server.load_builder().with_settings(repeat_linear).load(path) } else { server.load_builder().with_settings(repeat).load(path) }
     };
     // nothing here casts a shadow: it is what shadows fall on
@@ -312,7 +321,7 @@ fn spawn_ground(
     ));
 }
 
-/// Image files come without smaller versions of themselves; make them, so textures don't shimmer
+/// Image files (but for packed ones) come without smaller versions of themselves; make them, so textures don't shimmer
 /// far away (a box filter, once per image as it loads). To save memory, on the web they then live on the
 /// graphics card only, and a phone gets them at half size (a quarter of the memory).
 fn add_mips(mut events: MessageReader<AssetEvent<Image>>, mut images: ResMut<Assets<Image>>) {

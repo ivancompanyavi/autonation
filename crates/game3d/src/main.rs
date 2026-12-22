@@ -14,6 +14,7 @@ mod hud;
 #[cfg(not(target_arch = "wasm32"))]
 mod icon;
 mod input;
+mod loading;
 mod look;
 mod motion;
 mod outdoors;
@@ -39,21 +40,24 @@ pub struct GameRes(pub Game);
 #[derive(Resource)]
 pub struct ParamsRes(pub Params);
 
-/// Room for loading models: while one waits for its textures the engine starts the next on top of it, so
-/// with every model of the campus asked for at once the usual 2 MB per thread overflow.
+/// Threads for getting ready, made before the engine makes its own.
 #[cfg(not(target_arch = "wasm32"))]
-fn deep_loading_threads() {
-    let threads = (bevy::tasks::available_parallelism() / 4).clamp(1, 4);
-    bevy::tasks::IoTaskPool::get_or_init(|| {
-        bevy::tasks::TaskPoolBuilder::new().num_threads(threads).stack_size(32 << 20).thread_name("IO Task Pool".into()).build()
-    });
+fn loading_threads() {
+    let cores = bevy::tasks::available_parallelism();
+    let pool = |threads: usize, name: &str| bevy::tasks::TaskPoolBuilder::new().num_threads(threads).thread_name(name.into());
+    // Room for loading models: while one waits for its textures the engine starts the next on top of it, so
+    // with every model of the campus asked for at once the usual 2 MB per thread overflow.
+    bevy::tasks::IoTaskPool::get_or_init(|| pool((cores / 4).clamp(1, 4), "IO Task Pool").stack_size(32 << 20).build());
+    // Shaders are most of what the game waits for at the start, and the engine gives them a quarter of the
+    // processor. Once it plays there is little for these threads to do, so they can be as many as there are cores.
+    bevy::tasks::AsyncComputeTaskPool::get_or_init(|| pool(cores.clamp(1, 12), "Async Compute Task Pool").build());
 }
 
 fn main() -> AppExit {
     #[cfg(not(target_arch = "wasm32"))]
     {
         crash::watch();
-        deep_loading_threads();
+        loading_threads();
     }
     let params = Params::read(lookup);
     let game = capture::start(&params);
@@ -93,6 +97,7 @@ fn main() -> AppExit {
             touch::TouchPlugin,
             audio::AudioPlugin,
             gauge::GaugePlugin,
+            loading::LoadingPlugin,
         ))
         .add_systems(Startup, spawn_camera)
         .add_systems(Update, place_camera.after(input::FrameSet).before(world::DrawSet))

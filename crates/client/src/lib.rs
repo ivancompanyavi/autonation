@@ -12,6 +12,7 @@ pub mod frames;
 pub mod game;
 pub mod hud;
 pub mod icons;
+pub mod loading;
 pub mod machine_panel;
 pub mod models;
 pub mod motion;

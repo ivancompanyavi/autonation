@@ -16,7 +16,7 @@ impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Sounds>()
             .add_systems(Startup, (spawn_ears, load_volume))
-            .add_systems(Update, (move_ears, play_cues, play_loops, play_beds, drop_old_cues).chain().after(FrameSet).run_if(not_recording));
+            .add_systems(Update, (move_ears, play_cues, play_loops, play_beds, drop_old_cues).chain().after(FrameSet).run_if(not_recording).run_if(crate::loading::over));
     }
 }
 

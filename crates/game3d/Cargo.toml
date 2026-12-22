@@ -22,5 +22,9 @@ web-sys = { version = "0.3", features = ["Window", "Location", "Document", "UrlS
 # the window's icon: Bevy has no setting for it. The version Bevy uses.
 winit = { version = "0.30", default-features = false }
 
+[target.'cfg(windows)'.dependencies]
+# the shader compiler for DirectX: the one that comes with Windows is old and slow
+bevy = { version = "=0.20.1", default-features = false, features = ["statically-linked-dxc"] }
+
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1.34"

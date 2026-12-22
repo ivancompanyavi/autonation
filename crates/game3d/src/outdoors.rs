@@ -134,7 +134,7 @@ fn spawn_clouds(mut commands: Commands, server: Res<AssetServer>, mut meshes: Re
         Mesh3d(meshes.add(dome())),
         MeshMaterial3d(materials.add(StandardMaterial {
             base_color: CLOUD_LIGHT,
-            base_color_texture: Some(server.load("models/textures/clouds.png")),
+            base_color_texture: Some(server.load(crate::look::picture("clouds.png"))),
             alpha_mode: AlphaMode::Blend,
             unlit: true,
             fog_enabled: false,

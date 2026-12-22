@@ -20,6 +20,15 @@ pub fn folder() -> &'static Path {
     })
 }
 
+/// Are the pictures of the models packed for the graphics card (`crates/pack`)? In the download they are.
+pub fn pictures_are_packed() -> bool {
+    static PACKED: OnceLock<bool> = OnceLock::new();
+    *PACKED.get_or_init(|| {
+        let root = bevy::asset::io::file::FileAssetReader::new("assets").root_path().join("models/textures");
+        root.join("white_color.ktx2").exists()
+    })
+}
+
 /// Writes a file whole or not at all: if the game stops halfway, the old one is still there.
 pub fn write_whole(path: &Path, text: &str) -> io::Result<()> {
     let mut half = path.as_os_str().to_owned();

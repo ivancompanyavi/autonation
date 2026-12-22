@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 
 use crate::gauge::blind::{self, Blind};
-use crate::world::Models;
+use crate::loading::Loading;
 use crate::{GameRes, crash};
 
 pub struct SoakPlugin;
@@ -51,7 +51,7 @@ struct Size {
 
 /// One frame in so many is drawn; the others are only prepared, or a machine without a graphics card would
 /// hardly get anywhere.
-const DRAWN: u32 = 40;
+fn drawn() -> u32 { crate::lookup("drawn").and_then(|n| n.parse().ok()).unwrap_or(40) }
 
 /// Growth that isn't a leak: what the player builds takes room too.
 const MORE_MEMORY: usize = 600;
@@ -63,18 +63,21 @@ fn memory() -> usize {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn watch(mut soak: ResMut<Soaking>, game: Res<GameRes>, blind: Res<Blind>, models: Res<Models>, server: Res<AssetServer>, all: Query<()>, mut exit: MessageWriter<AppExit>) {
+fn watch(mut soak: ResMut<Soaking>, game: Res<GameRes>, blind: Res<Blind>, loading: Option<Res<Loading>>, all: Query<()>, mut exit: MessageWriter<AppExit>) {
     if soak.since.is_none() {
-        if !models.ready(&server) {
+        if loading.is_some() {
             return;
         }
         soak.since = Some(Instant::now());
     }
     soak.frames += 1;
-    blind.set(soak.frames % DRAWN != 0);
+    blind.set(soak.frames % drawn() != 0);
     let ran = soak.since.map_or(0, |s| s.elapsed().as_secs());
     let state = game.0.sim.state();
     let now = Size { memory: memory(), entities: all.iter().count(), pieces: state.entities.len() };
+    if soak.frames.is_multiple_of(200) {
+        info!("soak: frame {}, {} pieces, {} entities, {} MB", soak.frames, now.pieces, now.entities, now.memory);
+    }
     if ran >= soak.seconds / 4 && soak.at_first.is_none() {
         soak.at_first = Some(now);
     }

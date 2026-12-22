@@ -13,7 +13,7 @@ pub struct InputPlugin;
 
 impl Plugin for InputPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<UiCommands>().init_resource::<Store>().add_systems(Update, run_frame.in_set(FrameSet));
+        app.init_resource::<UiCommands>().init_resource::<Store>().add_systems(Update, run_frame.in_set(FrameSet).run_if(crate::loading::over));
     }
 }
 
