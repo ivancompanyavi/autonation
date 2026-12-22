@@ -130,7 +130,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "products-bench" => walk(m(21.6, 28.3), 0.86, 0.06),
         "products-platform" => walk(m(41.5, 28.7), 0.77, 0.12),
         // Series C, in the yard: the Summarizer and the docs it lives on, the Fine-tuning rig, the Boardroom.
-        "company-docs" => walk(m(3.2, 20.8), -2.27, 0.02),
+        "company-docs" => walk(m(9.7, 21.9), 2.55, 0.06),
         "company-rig" => walk(m(28.3, 17.0), -2.57, 0.14),
         "company-board" => walk(m(22.9, 23.5), -1.05, 0.1),
         // Merger, filter splitter and splitter, from the south-east.
