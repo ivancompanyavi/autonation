@@ -10,6 +10,7 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
+use autonation_sim::types::{Item, Mark};
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 use glam::{Quat, Vec3};
 
@@ -188,6 +189,9 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::OverflowSplitter => model("models/overflow_splitter.gltf", 3.20, JUNCTION_LAMP),
         M::Manager => model("models/manager.gltf", 6.19, [-1.3, 0.9, -3.72]),
         M::Swarm => model("models/swarm.gltf", 5.82, [-1.3, 0.9, -3.72]),
+        M::Finisher => model("models/finisher.gltf", 4.75, [-1.3, 0.9, -3.72]),
+        M::ComplianceDesk => model("models/compliance.gltf", 6.15, [-1.3, 0.9, -3.72]),
+        M::Simplifier => model("models/simplifier.gltf", 5.10, [-1.3, 0.9, -3.72]),
         M::TurbineHall => model("models/turbine_hall.gltf", 10.02, [-2.0, 0.9, -5.72]),
         M::GpuHall => model("models/gpu_hall.gltf", 7.37, [-1.5, 0.9, -5.72]),
         M::AiLab => model("models/ai_lab.gltf", 5.81, [-1.45, 0.9, -3.72]),
@@ -222,7 +226,7 @@ pub fn belt_model(tier: usize) -> Model {
 pub fn model_files() -> Vec<&'static str> {
     let mut files: Vec<&'static str> = MachineType::ALL.iter().filter_map(|&t| machine_model(t)).map(|m| m.file).collect();
     files.extend((0..3).map(|t| belt_model(t).file));
-    files.extend(ITEM_MODELS.iter().map(|&(k, bad)| item_model(k, bad).file));
+    files.extend(ITEM_MODELS.iter().map(|&(k, look)| item_model(k, look).file));
     files.extend(LINE_FILES.iter().flatten().flat_map(|&(hub, run)| [hub, run]));
     files.extend(crate::people::FILES);
     files.extend(FITTINGS);
@@ -451,6 +455,9 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
         | M::Swarm
         | M::TurbineHall
         | M::GpuHall
+        | M::Finisher
+        | M::ComplianceDesk
+        | M::Simplifier
         | M::Summarizer => {
             let (height, ink) = match t {
                 M::IntegrationDesk => (2.4, Ink::Yellow),
@@ -460,6 +467,9 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
                 M::Boardroom => (3.2, Ink::Brown),
                 M::Summarizer => (2.4, Ink::Blue),
                 M::Manager => (2.6, Ink::Green),
+                M::Finisher => (2.4, Ink::Yellow),
+                M::ComplianceDesk => (2.6, Ink::Paper),
+                M::Simplifier => (2.4, Ink::Green),
                 M::TurbineHall => (4.0, Ink::Red),
                 M::GpuHall => (3.4, Ink::Paper),
                 _ => (3.6, Ink::Dark),
@@ -557,13 +567,43 @@ pub fn fittings(t: MachineType, centre: Vec3, yaw: f32) -> Vec<Placed> {
 /// Somewhere between the second floor and the annex.
 const BRIDGE_MIDDLE: f32 = 237.0;
 
+/// What can be seen of an item from outside.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Look {
+    #[default]
+    Plain,
+    /// a defective code block that is not fake-green (that is the joke)
+    Bad,
+    /// half finished, with a TODO
+    Todo,
+    /// with more inside than anybody asked for
+    Overbuilt,
+    /// data that somebody signed for
+    Signed,
+}
+
+impl Look {
+    pub fn of(item: &Item) -> Look {
+        match item.mark {
+            _ if item.defective && !item.fake_green => Look::Bad,
+            Some(Mark::Todo) => Look::Todo,
+            Some(Mark::Overbuilt) => Look::Overbuilt,
+            Some(Mark::Signed) => Look::Signed,
+            None => Look::Plain,
+        }
+    }
+}
+
 /// The Blender model of an item on a belt; its origin is at its bottom, on the belt.
-pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
+pub fn item_model(kind: ItemKind, look: Look) -> Model {
     use ItemKind as K;
     let (file, height) = match kind {
         K::Coal => ("models/item_coal.gltf", 0.52),
+        K::Data if look == Look::Signed => ("models/item_data_signed.gltf", 0.28),
         K::Data => ("models/item_data.gltf", 0.24),
-        K::Code if looks_defective => ("models/item_code_bad.gltf", 0.50),
+        K::Code if look == Look::Bad => ("models/item_code_bad.gltf", 0.50),
+        K::Code if look == Look::Todo => ("models/item_code_todo.gltf", 0.50),
+        K::Code if look == Look::Overbuilt => ("models/item_code_over.gltf", 1.12),
         K::Code => ("models/item_code.gltf", 0.50),
         K::Feature => ("models/item_feature.gltf", 0.55),
         K::AiFeature => ("models/item_ai_feature.gltf", 0.62),
@@ -584,27 +624,30 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
     model(file, height, [0.0; 3])
 }
 
-/// Every kind of item model (kind, drawn as defective).
-pub const ITEM_MODELS: [(ItemKind, bool); 19] = [
-    (ItemKind::Coal, false),
-    (ItemKind::Data, false),
-    (ItemKind::Code, false),
-    (ItemKind::Code, true),
-    (ItemKind::Feature, false),
-    (ItemKind::AiFeature, false),
-    (ItemKind::Integration, false),
-    (ItemKind::App, false),
-    (ItemKind::EvalReport, false),
-    (ItemKind::Platform, false),
-    (ItemKind::AgentSuite, false),
-    (ItemKind::Company, false),
-    (ItemKind::Docs, false),
-    (ItemKind::Story, false),
-    (ItemKind::Coffee, false),
-    (ItemKind::Junior, false),
-    (ItemKind::Intermediate, false),
-    (ItemKind::Senior, false),
-    (ItemKind::Bug, false),
+/// Every kind of item model: the kind, and how it looks.
+pub const ITEM_MODELS: [(ItemKind, Look); 22] = [
+    (ItemKind::Coal, Look::Plain),
+    (ItemKind::Data, Look::Plain),
+    (ItemKind::Code, Look::Plain),
+    (ItemKind::Code, Look::Bad),
+    (ItemKind::Code, Look::Todo),
+    (ItemKind::Code, Look::Overbuilt),
+    (ItemKind::Data, Look::Signed),
+    (ItemKind::Feature, Look::Plain),
+    (ItemKind::AiFeature, Look::Plain),
+    (ItemKind::Integration, Look::Plain),
+    (ItemKind::App, Look::Plain),
+    (ItemKind::EvalReport, Look::Plain),
+    (ItemKind::Platform, Look::Plain),
+    (ItemKind::AgentSuite, Look::Plain),
+    (ItemKind::Company, Look::Plain),
+    (ItemKind::Docs, Look::Plain),
+    (ItemKind::Story, Look::Plain),
+    (ItemKind::Coffee, Look::Plain),
+    (ItemKind::Junior, Look::Plain),
+    (ItemKind::Intermediate, Look::Plain),
+    (ItemKind::Senior, Look::Plain),
+    (ItemKind::Bug, Look::Plain),
 ];
 
 /// A model placed inside an entity's cell: its file, where its origin goes (from the cell's

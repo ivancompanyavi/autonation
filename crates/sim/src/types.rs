@@ -132,10 +132,13 @@ pub enum MachineType {
     TurbineHall,
     GpuHall,
     Swarm,
+    Finisher,
+    ComplianceDesk,
+    Simplifier,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 42] = [
+    pub const ALL: [MachineType; 45] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -178,6 +181,9 @@ impl MachineType {
         MachineType::TurbineHall,
         MachineType::GpuHall,
         MachineType::Swarm,
+        MachineType::Finisher,
+        MachineType::ComplianceDesk,
+        MachineType::Simplifier,
     ];
 
     pub fn key(self) -> &'static str {
@@ -224,6 +230,9 @@ impl MachineType {
             MachineType::TurbineHall => "turbineHall",
             MachineType::GpuHall => "gpuHall",
             MachineType::Swarm => "swarm",
+            MachineType::Finisher => "finisher",
+            MachineType::ComplianceDesk => "complianceDesk",
+            MachineType::Simplifier => "simplifier",
         }
     }
 
@@ -381,6 +390,20 @@ pub struct Item {
     /// set the first time an assembler refuses it
     #[serde(default, skip_serializing_if = "is_false")]
     pub refused: bool,
+    /// what a model's quirk, or the agent that makes up for it, left on it
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mark: Option<Mark>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Mark {
+    /// a code block left half finished by a lazy model (defective until somebody finishes it)
+    Todo,
+    /// a code block with more blocks inside, by an over-engineer
+    Overbuilt,
+    /// data a compliance agent signed for
+    Signed,
 }
 
 impl Item {
@@ -393,6 +416,7 @@ impl Item {
             fake_green: false,
             validated: false,
             refused: false,
+            mark: None,
         }
     }
 }
@@ -934,6 +958,9 @@ pub struct Stats {
     /// jobs automated away for good
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laid_off: Option<u64>,
+    /// jobs a cautious model refused
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refusals: Option<u64>,
 }
 
 impl Stats {
@@ -1028,6 +1055,36 @@ pub struct CompanyState {
     pub round_start: RoundStart,
     /// one per closed round, in order
     pub benchmarks: Vec<Benchmark>,
+    /// how the company's models do on the benchmark (after the IPO)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leaderboard: Option<Leaderboard>,
+}
+
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Leaderboard {
+    /// personal bests, in order
+    pub bests: Vec<BestScore>,
+    /// a better model that runs at full speed, and the seconds it has done so
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trial: Option<Trial>,
+    /// a rival has answered the last personal best
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub answered: bool,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BestScore {
+    pub model: ModelId,
+    pub tick: u64,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trial {
+    pub model: ModelId,
+    pub seconds: u32,
 }
 
 /// The whole game state. Plain JSON.

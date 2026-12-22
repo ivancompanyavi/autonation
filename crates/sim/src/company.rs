@@ -3,17 +3,18 @@
 //! of the tick already did, so it runs last in stage 5 and changes nothing the machines read.
 
 use indexmap::IndexMap;
+use serde::Serialize;
 
 use crate::cash::charges;
 use crate::config::{
-    CASH, HISTORY, Narration, REMARKS, RemarkTrigger, TICKS_PER_MINUTE, TICKS_PER_SECOND, VALUATION, milestone,
-    product, remark_voice,
+    AFTER_IPO, BENCHMARK, BENCHMARK_NARRATION, CASH, HISTORY, MAIN_MODELS, Narration, REMARKS, RIVALS, RemarkTrigger, RivalDef,
+    TICKS_PER_MINUTE, TICKS_PER_SECOND, VALUATION, benchmark_points, milestone, model_order, product, remark_voice,
 };
 use crate::entities::is_agent;
 use crate::tutorial::narrate_once;
 use crate::upgrades::owns_upgrade;
 use crate::types::{
-    Benchmark, CompanyState, GameState, History, ItemKind, LineType, MachineType, RoundStart,
+    Benchmark, BestScore, CompanyState, GameState, History, ItemKind, Leaderboard, LineType, MachineType, RoundStart, Trial,
 };
 use crate::world::{EventLevel, World};
 
@@ -46,6 +47,7 @@ pub fn new_company(state: &GameState) -> CompanyState {
         },
         round_start: round_start(state, 0.0),
         benchmarks: vec![],
+        leaderboard: None,
     }
 }
 
@@ -120,6 +122,7 @@ pub fn update_company(w: &mut World) {
     }
 
     sample_history(st);
+    run_benchmark(w);
     check_remarks(w);
 }
 
@@ -150,6 +153,81 @@ fn record_benchmark(st: &mut GameState, round: String) {
         },
     });
     c.round_start = now;
+}
+
+/// After the IPO (on the campus): once a second, see which is the best model an agent runs at full speed. One
+/// that beats the best so far has to keep it up for a while before its score counts.
+fn run_benchmark(w: &mut World) {
+    if !w.state.campus || !w.state.milestone_reached(AFTER_IPO.milestone) || w.state.tick % TICKS_PER_SECOND as u64 != 0 {
+        return;
+    }
+    let mut board = w.state.company.leaderboard.take().unwrap_or_default();
+    let best = board.bests.last().map_or(-1, |b| model_order(&b.model));
+    let running = best_at_full_speed(w).filter(|m| model_order(m) > best);
+    match (&mut board.trial, running) {
+        (Some(t), Some(m)) if t.model == m => t.seconds += 1,
+        (_, Some(m)) => board.trial = Some(Trial { model: m, seconds: 1 }),
+        // a hiccup costs a second, not the trial
+        (Some(t), None) if t.seconds > 1 => t.seconds -= 1,
+        (_, None) => board.trial = None,
+    }
+    let tick = w.state.tick;
+    if let Some(t) = board.trial.take_if(|t| t.seconds >= BENCHMARK.hold_seconds) {
+        let points = points_of(&t.model);
+        w.emit(EventLevel::Success, format!("Model {} scores {points:.2} on the benchmark: first place, and a personal best.", t.model));
+        board.bests.push(BestScore { model: t.model, tick });
+        board.answered = false;
+        narrate_once(w, "benchmark", |w| w.narrate(BENCHMARK_NARRATION, EventLevel::Info));
+    }
+    let late = board.bests.last().is_some_and(|b| tick >= b.tick + BENCHMARK.rival_minutes * TICKS_PER_MINUTE as u64);
+    if late && !board.answered {
+        board.answered = true;
+        if let Some(first) = standings(&board).into_iter().next().filter(|s| !s.ours) {
+            w.emit(EventLevel::Info, format!("{} announces the smartest model ever created: {:.2} on the benchmark. It is not ours.", first.name, first.points));
+        }
+    }
+    w.state.company.leaderboard = Some(board);
+}
+
+/// The newest model that a coder or a reviewer has at work with all the power and compute it asks for.
+fn best_at_full_speed(w: &mut World) -> Option<String> {
+    let layout = w.layout();
+    let mut best: Option<String> = None;
+    for &id in &layout.machines {
+        let Some(model) = w.state.machine(id).filter(|m| m.stall_ticks.unwrap_or(0) < BENCHMARK.pause_ticks).and_then(|m| m.model.clone()) else { continue };
+        if best.as_ref().is_none_or(|b| model_order(&model) > model_order(b)) && w.fed(id) >= 1.0 {
+            best = Some(model);
+        }
+    }
+    best
+}
+
+/// Points of one of our models on the benchmark.
+pub fn points_of(model: &str) -> f64 {
+    benchmark_points(model_order(model) as f64 + 1.0)
+}
+
+/// One line of the benchmark leaderboard.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Standing {
+    pub name: String,
+    pub points: f64,
+    pub ours: bool,
+}
+
+/// Everybody's best score, the highest first. Rivals keep pace with us: they always have, they say.
+pub fn standings(board: &Leaderboard) -> Vec<Standing> {
+    let ours = board.bests.last();
+    let pace = ours.map_or(MAIN_MODELS.len() as f64, |b| model_order(&b.model) as f64 + 1.0);
+    let rival = |r: &RivalDef| Standing {
+        name: r.name.to_string(),
+        points: benchmark_points((pace + if board.answered { r.answers } else { r.ahead }).max(1.0)),
+        ours: false,
+    };
+    let us = ours.map(|b| Standing { name: format!("Us, with model {}", b.model), points: points_of(&b.model), ours: true });
+    let mut all: Vec<Standing> = RIVALS.iter().map(rival).chain(us).collect();
+    all.sort_by(|a, b| b.points.total_cmp(&a.points));
+    all
 }
 
 /// Samples on whole intervals; a long game halves its resolution instead of growing the save.

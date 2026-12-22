@@ -214,3 +214,51 @@ fn the_research_window_turns_the_sound_off_and_down() {
     assert!(g.sound.settings.muted);
     assert_eq!((sounds(&mut g)[0].label.as_str(), sounds(&mut g)[0].badge.as_str()), ("Turn sound on", "Sound off"));
 }
+
+#[test]
+fn after_the_ipo_the_research_window_shows_the_leaderboard_and_the_next_quirk() {
+    let mut g = Game::new(Start::AfterIpo);
+    let section = |g: &mut Game, title: &str| hud(g, false).research.unwrap().into_iter().find(|s| s.title == title).unwrap_or_else(|| panic!("no {title}"));
+    run(&mut g, 0.0, vec![Command::ToggleResearch]);
+    let next = section(&mut g, "Funding and models").buttons.remove(0);
+    assert_eq!(next.label, "Train model 7.0");
+    assert!(next.detail.starts_with("Lazy: it leaves") && next.detail.contains("A Finisher agent makes up for it."), "{}", next.detail);
+
+    // half a minute at full speed: on its way to a score
+    let mut on_trial = false;
+    for _ in 0..600 {
+        g.sim.run(20);
+        let bests = section(&mut g, "Personal bests").buttons;
+        on_trial |= bests[0].label == "Model 6.0 is taking the test" && bests[0].progress.is_some_and(|p| p > 0.3);
+        if bests[0].label == "Model 6.0" {
+            break;
+        }
+    }
+    assert!(on_trial, "never said that the model is taking the test");
+    let bests = section(&mut g, "Personal bests").buttons;
+    assert_eq!(bests[0].label, "Model 6.0");
+    let board = section(&mut g, "Benchmark leaderboard").buttons;
+    let ours: Vec<_> = board.iter().filter(|b| b.detail == "With model 6.0").collect();
+    assert_eq!(ours.len(), 1);
+    assert_eq!(ours[0].badge, bests[0].badge);
+    // the top bar has room for the newest model and the score, not for every model
+    let top = hud(&mut g, false).top;
+    let stat = |label: &str| top.stats.iter().find(|s| s.label == label).unwrap();
+    assert_eq!((stat("Model").value.as_str(), stat("Model").note.as_str()), ("6.0", "and 5 older"));
+    assert_eq!(format!("{} points", stat("Benchmark").value), bests[0].badge);
+}
+
+#[test]
+fn what_a_quirk_did_to_an_item_shows_on_the_belt() {
+    use autonation_client::models::Look;
+    let mut g = Game::new(Start::AfterIpo);
+    let mut seen = Vec::new();
+    // out of step with the machines, whose items cross a short belt in less than a second
+    for _ in 0..900 {
+        g.sim.run(7);
+        seen.extend(autonation_client::scene::items(&g.sim, 0.0).into_iter().map(|i| i.look));
+    }
+    for look in [Look::Signed, Look::Overbuilt, Look::Plain] {
+        assert!(seen.contains(&look), "{look:?}");
+    }
+}

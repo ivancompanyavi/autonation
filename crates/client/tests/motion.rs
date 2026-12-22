@@ -29,9 +29,9 @@ fn rigs_and_models_name_the_same_parts() {
         assert_eq!(named, moving_nodes(machine_model(t).unwrap().file), "{t:?}");
         assert!(!rig.is_empty(), "{t:?} never moves");
     }
-    for (kind, bad) in ITEM_MODELS {
+    for (kind, look) in ITEM_MODELS {
         // items only ride (people have a skeleton: tests/people.rs)
-        assert!(moving_nodes(item_model(kind, bad).file).is_empty(), "{kind:?}");
+        assert!(moving_nodes(item_model(kind, look).file).is_empty(), "{kind:?}");
     }
 }
 

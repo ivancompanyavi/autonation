@@ -1048,6 +1048,56 @@ def loop_swarm():
     return s.room(0.4, 0.18, 5000).x
 
 
+@loop(0.075)
+def loop_finisher():
+    # a power screwdriver, a press, and the click of something that now holds
+    L = 8.0
+    s = circle(L)
+    s.add(tone(L, 80, (1, 0.5, 0.3), 0.4), 0, 0.06)
+    s.add(noise(L, 150, 1800, tilt=-4), 0, 0.06)
+    for k in range(4):
+        at = 2.0 * k
+        s.add(servo(0.5, 240, 620), at + 0.1, 0.35)
+        s.add(servo(0.35, 260, 640), at + 0.75, 0.3)
+        s.add(thump(0.25, 70, 1.8, 0.12), at + 1.3, 0.6)
+        s.add(tick(0.03, 1200, 5000), at + 1.42, 0.5)
+        s.add(hiss(0.25), at + 1.5, 0.2)
+    return s.room(0.45, 0.22, 6000).x
+
+
+@loop(0.075)
+def loop_stamp():
+    # the stamp comes down whether or not anybody has read it
+    L = 8.0
+    s = circle(L)
+    s.add(murmur(L, 2) * drift(L, 0.4, 0.05, 0.8), 0, 0.05)
+    s.add(noise(L, 90, 1000, tilt=-4), 0, 0.08)
+    for k in range(5):
+        at = 1.6 * k
+        s.add(noise(0.2, 900, 5200, tilt=-2) * env(0.2, 0.03, 0.08), at + 0.2, 0.16)  # the next form
+        s.add(servo(0.3, 190, 140), at + 0.5, 0.3)
+        s.add(thump(0.35, 48, 2.2, 0.18), at + 0.9, 0.9)
+        s.add(tick(0.03, 700, 3000), at + 0.9, 0.35)
+    return s.room(0.9, 0.35, 4500).x
+
+
+@loop(0.075)
+def loop_razor():
+    # gears that turn each other, and a blade through the air
+    L = 8.0
+    s = circle(L)
+    s.add(tone(L, 62.5, (1, 0.6, 0.3), 0.4), 0, 0.06)
+    s.add(noise(L, 150, 1500, tilt=-4), 0, 0.06)
+    for k in range(64):
+        s.add(tick(0.02, 900 + 300 * (k % 3), 4200), k * L / 64, 0.12 if k % 4 else 0.22)
+    for k in range(3):
+        at = k * L / 3
+        s.add(noise(0.45, 1200, 7000, tilt=-2) * env(0.45, 0.18, 0.1), at + 0.9, 0.3)  # down it comes
+        s.add(tone(0.7, 1450, (1, 0.5, 0.3)) * env(0.7, 0.002, 0.16), at + 1.3, 0.06)
+        s.add(thump(0.2, 90, 1.6, 0.1), at + 1.3, 0.5)
+    return s.room(0.6, 0.28, 6500).x
+
+
 @loop(0.1)
 def loop_turbine():
     # the generator's big sister: a deeper hum, more fire, and a whistle that never drops

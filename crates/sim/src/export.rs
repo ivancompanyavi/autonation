@@ -16,6 +16,7 @@ fn since_the_freeze(t: MachineType) -> bool {
         || matches!(
             t,
             MachineType::OverflowSplitter | MachineType::Manager | MachineType::TurbineHall | MachineType::GpuHall | MachineType::Swarm
+                | MachineType::Finisher | MachineType::ComplianceDesk | MachineType::Simplifier
         )
 }
 
@@ -57,12 +58,12 @@ pub fn config_export() -> Value {
     out.insert("MAP_WIDTH".into(), v(MAP_WIDTH));
     out.insert("MAP_HEIGHT".into(), v(MAP_HEIGHT));
     out.insert("INPUT_BUFFER_CYCLES".into(), v(INPUT_BUFFER_CYCLES));
-    out.insert("MODELS".into(), v(MODELS));
+    out.insert("MODELS".into(), v(MAIN_MODELS));
     out.insert("STARTING_MODELS".into(), v(STARTING_MODELS));
     out.insert("BELT_TIERS".into(), v(BELT_TIERS));
     out.insert("POWER_LINE_TIERS".into(), v(POWER_LINE_TIERS));
     out.insert("COMPUTE_LINE_TIERS".into(), v(COMPUTE_LINE_TIERS));
-    out.insert("RESEARCH".into(), v(RESEARCH));
+    out.insert("RESEARCH".into(), v(MAIN_RESEARCH));
     out.insert("PRODUCTS".into(), v(PRODUCTS));
     out.insert("STARTING_ROUND".into(), v(STARTING_ROUND));
     out.insert("MILESTONES".into(), v(MILESTONES));

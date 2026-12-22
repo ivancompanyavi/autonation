@@ -3,6 +3,8 @@
 
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 
+use crate::models::Look;
+
 /// A one-colour sign, drawn in white so the adapter can tint it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Sign {
@@ -87,6 +89,9 @@ impl Icon {
                 M::TurbineHall => "icons/turbine_hall.png",
                 M::GpuHall => "icons/gpu_hall.png",
                 M::Swarm => "icons/swarm.png",
+                M::Finisher => "icons/finisher.png",
+                M::ComplianceDesk => "icons/compliance.png",
+                M::Simplifier => "icons/simplifier.png",
                 M::AiLab => "icons/ai_lab.png",
                 M::IntegrationDesk => "icons/integration_desk.png",
                 M::AppStudio => "icons/app_studio.png",
@@ -146,7 +151,11 @@ impl Icon {
 
     /// Every icon, for loading them up front.
     pub fn all() -> Vec<Icon> {
-        let items = crate::models::ITEM_MODELS.iter().map(|&(k, bad)| if bad { Icon::BadCode } else { Icon::Item(k) });
+        let items = crate::models::ITEM_MODELS.iter().filter_map(|&(k, look)| match look {
+            Look::Plain => Some(Icon::Item(k)),
+            Look::Bad => Some(Icon::BadCode),
+            _ => None,
+        });
         let menu = crate::build_menu::menu_order();
         // the far ends of links are not on the menu, but have a panel
         let ends: Vec<EntityType> = MachineType::ALL.iter().map(|&t| t.into()).filter(|t| !menu.contains(t)).collect();

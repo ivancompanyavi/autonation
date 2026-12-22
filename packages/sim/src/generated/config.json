@@ -279,6 +279,8 @@
       "unlocks": [
         "Turbine hall and GPU hall: power and compute by the hall",
         "Agent swarm: four coders in one building",
+        "Models 4.0 and on: each the smartest ever, each with a quirk, and an agent that makes up for it",
+        "The benchmark: a leaderboard, and your own best on it",
         "Upgrades for shareholders: synthetic data, liquid cooling, a rubber stamp and more"
       ],
       "narration": {
@@ -560,7 +562,7 @@
       "name": "Synthetic data",
       "summary": "Data mines dig twice as fast. Most of what they find, we wrote.",
       "requiresMilestone": 5,
-      "price": 6000000.0,
+      "price": 12000000.0,
       "effect": {
         "kind": "speed",
         "building": "dataMine",
@@ -572,7 +574,7 @@
       "name": "Mixture of experts",
       "summary": "Coder agents and swarms write 50% faster. Each expert is an expert in agreeing.",
       "requiresMilestone": 5,
-      "price": 9000000.0,
+      "price": 18000000.0,
       "effect": {
         "kind": "speed",
         "building": "coder",
@@ -584,7 +586,7 @@
       "name": "Liquid cooling",
       "summary": "Servers and GPU halls supply 50% more compute from the same power.",
       "requiresMilestone": 5,
-      "price": 8000000.0,
+      "price": 16000000.0,
       "effect": {
         "kind": "supply",
         "building": "server",
@@ -596,7 +598,7 @@
       "name": "Combined cycle",
       "summary": "Generators and turbine halls supply 50% more power from the same coal.",
       "requiresMilestone": 5,
-      "price": 7000000.0,
+      "price": 14000000.0,
       "effect": {
         "kind": "supply",
         "building": "generator",
@@ -608,7 +610,7 @@
       "name": "Rubber stamp",
       "summary": "Boardrooms decide twice as fast. The minutes are written before the meeting.",
       "requiresMilestone": 5,
-      "price": 10000000.0,
+      "price": 20000000.0,
       "effect": {
         "kind": "speed",
         "building": "boardroom",

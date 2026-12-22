@@ -252,8 +252,8 @@ fn blender_models_match_their_files() {
             assert!(m.lamp[0].abs() as f64 <= size / 2.0 && m.lamp[2].abs() as f64 <= size / 2.0, "{file} lamp outside");
         }
         // items fit on a belt (1.2 m wide) and are as tall as models.rs says
-        if let Some(&(k, bad)) = ITEM_MODELS.iter().find(|&&(k, bad)| item_model(k, bad).file == file) {
-            let m = item_model(k, bad);
+        if let Some(&(k, look)) = ITEM_MODELS.iter().find(|&&(k, look)| item_model(k, look).file == file) {
+            let m = item_model(k, look);
             assert!((top - m.height as f64).abs() < 0.05, "{file} is {top} m tall, models.rs says {}", m.height);
             assert!(half <= 0.65, "{file} is {} m wide", half * 2.0);
         }
@@ -293,11 +293,13 @@ mod the_campus {
     }
 
     #[test]
-    fn the_halls_line_starts_in_the_yard() {
-        let g = Game::new(Start::Halls);
-        let f = g.player.feet;
-        assert_eq!(autonation_sim::areas::area_at((f.x / CELL) as i32, (f.z / CELL) as i32).map(|a| a.id), Some("campus-yard"));
-        assert!(!room::indoors(f + Vec3::Y) && !room::blocked(Vec2::new(f.x, f.z), f.y, autonation_client::player::RADIUS, g.deeds()));
+    fn the_lines_of_the_last_rounds_start_in_the_yard() {
+        for start in [Start::Halls, Start::AfterIpo] {
+            let g = Game::new(start);
+            let f = g.player.feet;
+            assert_eq!(autonation_sim::areas::area_at((f.x / CELL) as i32, (f.z / CELL) as i32).map(|a| a.id), Some("campus-yard"));
+            assert!(!room::indoors(f + Vec3::Y) && !room::blocked(Vec2::new(f.x, f.z), f.y, autonation_client::player::RADIUS, g.deeds()));
+        }
     }
 
     #[test]

@@ -525,6 +525,9 @@ pub fn start_training(w: &mut World, research_id: &str, x: i32, y: i32) {
             round_of(r.requires_milestone)
         ));
     }
+    if let Some(before) = r.after.filter(|m| !w.state.model_unlocked(m)) {
+        return w.warn(format!("{} starts from model {before}: train that one first.", r.name));
+    }
     if w.compute_network_at(x, y).is_none() {
         return w.warn("Pick a compute line or server to train on.");
     }

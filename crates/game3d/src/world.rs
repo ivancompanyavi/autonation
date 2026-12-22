@@ -200,7 +200,7 @@ fn sync_items(
     mut placed: Query<&mut Transform, With<ItemModel>>,
 ) {
     let views = scene::items(&game.0.sim, game.0.alpha());
-    let live: HashMap<u32, &str> = views.iter().map(|v| (v.id, item_model(v.kind, v.looks_defective).file)).collect();
+    let live: HashMap<u32, &str> = views.iter().map(|v| (v.id, item_model(v.kind, v.look).file)).collect();
     spawned.items.retain(|id, (e, file)| {
         let keep = live.get(id) == Some(file);
         if !keep {
@@ -216,7 +216,7 @@ fn sync_items(
             }
             continue;
         }
-        let file = item_model(v.kind, v.looks_defective).file;
+        let file = item_model(v.kind, v.look).file;
         let mut root = commands.spawn((place, Visibility::default(), ItemModel, OnFloor, WorldAssetRoot(models.get(file))));
         if let Some((_, carry)) = hired(v.kind) {
             root.insert(Person::Rider { item: v.id, carry });

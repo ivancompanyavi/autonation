@@ -151,6 +151,18 @@ const ROBOT_D: [Joint; 6] = robot!("_d", 0.85);
 const LEDS: [Joint; 3] =
     [blink("move_led_0", 2.3, 0.6, 0.1), blink("move_led_1", 3.1, 0.5, 0.4), blink("move_led_2", 1.7, 0.7, 0.8)];
 
+/// What stands behind a belt works on many small things a second, too quick to show one by one: its screen
+/// just stays busy.
+const BUSY_SCREEN: [Joint; 7] = [
+    j("move_screen", Move::Lit),
+    blink("move_line_0", 0.4, 0.9, 0.0),
+    blink("move_line_1", 0.7, 0.7, 0.2),
+    blink("move_line_2", 0.5, 0.8, 0.5),
+    blink("move_line_3", 0.9, 0.6, 0.1),
+    blink("move_line_4", 0.6, 0.7, 0.7),
+    blink("move_line_5", 0.8, 0.5, 0.4),
+];
+
 /// The coal on the generator's conveyor and on the mine's chute lies 0.12 of its length apart
 /// (metres, in the model's space).
 const CONVEYOR_GAP: Vec3 = Vec3::new(0.0, 0.48, 0.504);
@@ -308,6 +320,35 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             &ROBOT_A, &ROBOT_B, &ROBOT_C, &ROBOT_D, &SCREEN_A, &SCREEN_B, &SCREEN_C, &SCREEN_D, &LEDS,
             &[j("move_core", Move::Lit), j("move_ring_0", Move::Spin { axis: Vec3::Y, hz: 0.25 })],
         ],
+        // the other half goes on, and one more promise is kept
+        M::Finisher => &[&ROBOT, &BUSY_SCREEN, &[
+            j("move_lid", Move::Stroke { by: Vec3::new(0.0, -0.77, 0.0), cycles: 5.0 }),
+            blink("move_note_0", 0.1, 0.9, 0.9),
+            blink("move_note_1", 0.1, 0.8, 0.8),
+            blink("move_note_2", 0.1, 0.7, 0.7),
+            blink("move_note_3", 0.1, 0.6, 0.6),
+            blink("move_note_4", 0.1, 0.5, 0.5),
+            blink("move_note_5", 0.1, 0.4, 0.4),
+            blink("move_led_0", 1.1, 0.5, 0.0),
+            blink("move_led_1", 1.7, 0.6, 0.3),
+            blink("move_led_2", 0.9, 0.7, 0.6),
+            blink("move_led_3", 1.4, 0.5, 0.8),
+        ]],
+        // two tonnes of approval; the red light is on most of the day
+        M::ComplianceDesk => &[&ROBOT, &BUSY_SCREEN, &[
+            j("move_stamp", Move::Stroke { by: Vec3::new(0.0, -0.9, 0.0), cycles: 5.0 }),
+            blink("move_led_0", 0.4, 0.2, 0.0),
+            blink("move_led_1", 0.4, 0.8, 0.8),
+        ]],
+        // the gears turn each other for no reason, and the razor comes down
+        M::Simplifier => &[&ROBOT, &BUSY_SCREEN, &LEDS, &[
+            j("move_gear_0", Move::Spin { axis: Vec3::Z, hz: 0.15 }),
+            j("move_gear_1", Move::Spin { axis: Vec3::Z, hz: -0.19 }),
+            j("move_gear_2", Move::Spin { axis: Vec3::Z, hz: 0.18 }),
+            j("move_gear_3", Move::Spin { axis: Vec3::Z, hz: -0.2 }),
+            j("move_gear_4", Move::Spin { axis: Vec3::Z, hz: -0.22 }),
+            j("move_blade", Move::Swing { axis: Vec3::Z, angle: 0.45, hz: 0.4 }),
+        ]],
         M::TurbineHall => &[&SCREEN, &[
             j("move_rotor", Move::Spin { axis: Vec3::X, hz: 1.1 }),
             j("move_coal_0", Move::Row { gap: HOIST_GAP, hz: 1.4 }),

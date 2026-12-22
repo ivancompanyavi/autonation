@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use crate::areas::area;
-use crate::config::{LEVEL_ROWS, MODELS};
+use crate::config::{COMPUTE_LINE_TIERS, LEVEL_ROWS, MAIN_MODELS, MILESTONES, MODELS, RESEARCH, model_order};
 use crate::sim::{CreateOptions, Sim};
 use crate::types::{Action, ActionKind, Dir, EntityType, ItemKind, LineType, MachineType, RemoveLayer};
 
@@ -735,10 +735,10 @@ pub fn company_line_actions() -> Vec<Action> {
     a
 }
 
-/// A sandbox with every model trained and the company line at `(dx, dy)`.
+/// A sandbox with every model up to the IPO trained and the company line at `(dx, dy)`.
 pub fn company_line(seed: u32, dx: i32, dy: i32) -> Sim {
     let mut sim = Sim::create(seed, CreateOptions::default());
-    for m in MODELS {
+    for m in MAIN_MODELS {
         if !sim.state().model_unlocked(m.id) {
             sim.state_mut().unlocked_models.push(m.id.to_string());
         }
@@ -970,10 +970,82 @@ pub fn halls_line_actions() -> Vec<Action> {
     moved(a, yard.x, yard.row())
 }
 
-/// A sandbox campus with every model trained and `actions` built.
+/// After the IPO, in the campus yard: a swarm on `model`, a manager over it, and all three agents that make up
+/// for a quirk in its belts, so that any later model can run here.
+pub fn after_ipo_line_actions(model: &str) -> Vec<Action> {
+    use MachineType as M;
+    let mut a = vec![
+        place(M::CoalMine, at(1, 1), E),
+        place(M::CoalMine, at(1, 3), E),
+        place(M::TurbineHall, at(5, 1), E),
+        place(M::GpuHall, at(5, 8), E),
+        place(M::DataMine, at(10, 8), E),
+        place(M::ComplianceDesk, at(13, 8), E),
+        place_model(M::Swarm, at(16, 8), E, model),
+        place(M::Manager, at(19, 4), E),
+        place(M::Finisher, at(19, 8), E),
+        place(M::Simplifier, at(22, 8), E),
+        place(M::Assembler, at(28, 7), E),
+        place(M::ShipIt, at(30, 11), S),
+    ];
+    for y in [8, 11] {
+        a.push(place_model(M::Reviewer, at(25, y), E, model));
+        a.push(place(M::Trash, at(26, y + 1), E));
+    }
+    a.extend(belts(&[(3, 1, E), (4, 1, E), (3, 3, N), (3, 2, E), (4, 2, E)]));
+    for x in [12, 15, 18, 21] {
+        a.extend(belts(&[(x, 8, E), (x, 9, E)]));
+    }
+    a.extend(belts(&[(24, 8, E), (24, 9, S), (24, 10, S), (24, 11, E)]));
+    a.extend(belts(&[(25, 9, E), (25, 12, E), (26, 8, E), (27, 8, E), (26, 11, E), (27, 11, N), (27, 10, N), (27, 9, N)]));
+    a.extend(belts(&[(31, 8, S), (31, 9, S), (31, 10, S)]));
+    for (x0, y0, x1, y1) in [(8, 3, 8, 7), (4, 7, 7, 7), (4, 8, 4, 11), (5, 11, 5, 11)] {
+        a.extend(line(LineType::PowerLine, x0, y0, x1, y1));
+    }
+    a.extend(line(LineType::ComputeLine, 7, 11, 9, 11));
+    for ty in [LineType::PowerLine, LineType::ComputeLine] {
+        for (x0, y0, x1, y1) in [(9, 7, 25, 7), (9, 8, 9, 9), (9, 10, 25, 10), (19, 6, 20, 6)] {
+            a.extend(line(ty, x0, y0, x1, y1));
+        }
+    }
+    // the best compute lines: plain ones carry less than one hall supplies
+    for a in &mut a {
+        if let ActionKind::Place { ty: EntityType::Line(LineType::ComputeLine), tier, .. } = &mut a.kind {
+            *tier = Some(COMPUTE_LINE_TIERS.len() as i64 - 1);
+        }
+    }
+    let yard = area("campus-yard").expect("the campus has a yard");
+    moved(a, yard.x, yard.row())
+}
+
+/// A sandbox campus after the IPO, with the models up to `model` trained and the line above running it, on two
+/// GPU halls and the upgrades that feed them: an over-engineer needs both.
+pub fn after_ipo_line(seed: u32, model: &str) -> Sim {
+    let mut sim = on_campus(seed, vec![]);
+    let st = sim.state_mut();
+    let trained = MODELS.iter().take(model_order(model) as usize + 1);
+    st.unlocked_models = trained.map(|m| m.id.to_string()).collect();
+    st.completed_research = RESEARCH.iter().filter(|r| st.model_unlocked(r.unlocks_model)).map(|r| r.id.to_string()).collect();
+    st.milestones_reached = MILESTONES.iter().map(|m| m.index).collect();
+    for upgrade in ["gpu-cluster", "turbo-generators"] {
+        sim.queue(ActionKind::Buy { upgrade: upgrade.into() });
+    }
+    let yard = area("campus-yard").expect("the campus has a yard");
+    let best = Some(COMPUTE_LINE_TIERS.len() as i64 - 1);
+    let mut second = vec![place(MachineType::GpuHall, at(1, 8), E)];
+    second.extend(line(LineType::PowerLine, 1, 11, 4, 11));
+    second.extend((3..=7).map(|x| Action::new(ActionKind::Place { ty: LineType::ComputeLine.into(), x, y: 11, dir: None, model: None, tier: best })));
+    for a in after_ipo_line_actions(model).into_iter().chain(moved(second, yard.x, yard.row())) {
+        sim.queue(a);
+    }
+    sim.apply_pending();
+    sim
+}
+
+/// A sandbox campus with every model up to the IPO trained and `actions` built.
 pub fn trained_campus(seed: u32, actions: Vec<Action>) -> Sim {
     let mut sim = on_campus(seed, vec![]);
-    sim.state_mut().unlocked_models = MODELS.iter().map(|m| m.id.to_string()).collect();
+    sim.state_mut().unlocked_models = MAIN_MODELS.iter().map(|m| m.id.to_string()).collect();
     for a in actions {
         sim.queue(a);
     }

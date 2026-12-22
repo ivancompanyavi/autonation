@@ -3,8 +3,11 @@
 //! Models, buildings, research, funding rounds, upgrades and blueprint pieces are data tables:
 //! adding one means adding an entry, not new branches.
 
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 
+use crate::grid::js_round;
 use crate::types::{EntityType, ItemKind, LineType, MachineType, StallReason};
 
 pub const TICKS_PER_SECOND: u32 = 20;
@@ -244,6 +247,15 @@ pub struct ModelDef {
     pub docs_per_block: f64,
     /// Hacks-the-tests quirk: extra probability of a fake-green block (defective, drawn as good).
     pub fake_green_rate: f64,
+    /// Lazy quirk: share of the good blocks it leaves half finished, with a TODO.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub todo_rate: f64,
+    /// Cautious quirk: how often it refuses the job when the data has no signature. What went in is lost.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub refusal_rate: f64,
+    /// Over-engineer quirk: plain blocks inside every block it writes, for a simplifier to find (0: just the block).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub blocks_inside: f64,
     pub coder: CoderStats,
     pub reviewer: AgentStats,
 }
@@ -257,14 +269,23 @@ impl ModelDef {
     }
 }
 
-/// Models are data, not branches: adding model 4.0 means adding an entry here
-/// (and a research entry that unlocks it).
-pub const MODELS: &[ModelDef] = &[
+const BASE_MODEL: ModelDef = ModelDef {
+    id: "",
+    defect_rate: 0.0,
+    docs_per_block: 0.0,
+    fake_green_rate: 0.0,
+    todo_rate: 0.0,
+    refusal_rate: 0.0,
+    blocks_inside: 0.0,
+    coder: CoderStats { cycle_ticks: 0.0, compute: 0.0, power: 0.0, data_per_block: 0.0 },
+    reviewer: AgentStats { cycle_ticks: 0.0, compute: 0.0, power: 0.0 },
+};
+
+/// The models up to the IPO.
+pub const MAIN_MODELS: &[ModelDef] = &[
     ModelDef {
         id: "1.0",
         defect_rate: 0.05,
-        fake_green_rate: 0.0,
-        docs_per_block: 0.0,
         coder: CoderStats {
             cycle_ticks: 40.0,
             compute: 20.0,
@@ -276,12 +297,12 @@ pub const MODELS: &[ModelDef] = &[
             compute: 10.0,
             power: 1.0,
         },
+        ..BASE_MODEL
     },
     ModelDef {
         id: "2.0",
         defect_rate: 0.02,
         fake_green_rate: 0.15,
-        docs_per_block: 0.0,
         coder: CoderStats {
             cycle_ticks: 20.0,
             compute: 30.0,
@@ -293,11 +314,11 @@ pub const MODELS: &[ModelDef] = &[
             compute: 10.0,
             power: 1.0,
         },
+        ..BASE_MODEL
     },
     ModelDef {
         id: "3.0",
         defect_rate: 0.01,
-        fake_green_rate: 0.0,
         docs_per_block: 1.0,
         coder: CoderStats {
             cycle_ticks: 12.0,
@@ -310,8 +331,121 @@ pub const MODELS: &[ModelDef] = &[
             compute: 15.0,
             power: 1.0,
         },
+        ..BASE_MODEL
     },
 ];
+
+/// Every model, oldest first: `MAIN_MODELS`, then one a training run for as long as anybody is likely to play.
+pub static MODELS: LazyLock<Vec<ModelDef>> = LazyLock::new(|| {
+    let later = (1..=AFTER_IPO.models).map(|n| {
+        let gen_ = n as f64;
+        let newest = MAIN_MODELS.last().unwrap();
+        let smaller = |v: f64, by: f64| v * by.powf(gen_);
+        let mut m = ModelDef {
+            id: Box::leak(format!("{}.0", MAIN_MODELS.len() + n).into_boxed_str()),
+            defect_rate: smaller(newest.defect_rate, AFTER_IPO.defects),
+            docs_per_block: 0.0,
+            coder: CoderStats {
+                cycle_ticks: js_round(smaller(newest.coder.cycle_ticks, AFTER_IPO.cycle)).max(AFTER_IPO.shortest_cycle),
+                compute: js_round(smaller(newest.coder.compute, AFTER_IPO.compute)),
+                power: newest.coder.power + (n / 2) as f64,
+                ..newest.coder
+            },
+            reviewer: AgentStats { compute: js_round(smaller(newest.reviewer.compute, AFTER_IPO.reviewer_compute)), ..newest.reviewer },
+            ..*newest
+        };
+        match quirk_of_later(n) {
+            Quirk::Lazy => m.todo_rate = QUIRKS.todo_rate,
+            Quirk::Cautious => m.refusal_rate = QUIRKS.refusal_rate,
+            Quirk::OverEngineer => {
+                m.defect_rate = 0.0;
+                m.blocks_inside = QUIRKS.over_engineering;
+                m.coder.compute *= QUIRKS.over_engineering;
+                m.coder.data_per_block *= QUIRKS.over_engineering;
+            }
+            _ => unreachable!("later models have later quirks"),
+        }
+        m
+    });
+    MAIN_MODELS.iter().copied().chain(later).collect()
+});
+
+/// What a model does that nobody asked for (Design doc, "Model quirks").
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Quirk {
+    HacksTheTests,
+    Verbose,
+    Lazy,
+    Cautious,
+    OverEngineer,
+}
+
+/// The quirk of the nth model after the main ones: the three of them in turn.
+fn quirk_of_later(n: usize) -> Quirk {
+    [Quirk::Lazy, Quirk::Cautious, Quirk::OverEngineer][(n - 1) % 3]
+}
+
+impl ModelDef {
+    pub fn quirk(&self) -> Option<Quirk> {
+        [
+            (self.fake_green_rate, Quirk::HacksTheTests),
+            (self.docs_per_block, Quirk::Verbose),
+            (self.todo_rate, Quirk::Lazy),
+            (self.refusal_rate, Quirk::Cautious),
+            (self.blocks_inside, Quirk::OverEngineer),
+        ]
+        .into_iter()
+        .find(|(n, _)| *n > 0.0)
+        .map(|(_, q)| q)
+    }
+}
+
+pub struct QuirkRates {
+    pub todo_rate: f64,
+    pub refusal_rate: f64,
+    /// an over-engineer spends this many times the data and compute
+    pub over_engineering: f64,
+}
+
+pub const QUIRKS: QuirkRates = QuirkRates { todo_rate: 0.5, refusal_rate: 0.5, over_engineering: 2.0 };
+
+/// Models after the IPO: each is what the one before was, times these. The gains shrink, the bills don't.
+pub struct AfterIpo {
+    /// the round that opens them
+    pub milestone: u32,
+    pub models: usize,
+    pub cycle: f64,
+    pub shortest_cycle: f64,
+    pub compute: f64,
+    pub reviewer_compute: f64,
+    pub defects: f64,
+    /// $ of the first training run, and how much more each next one costs
+    pub price: f64,
+    pub price_growth: f64,
+    /// tok/s of the first training run, and how much more each next one draws
+    pub training_compute: f64,
+    pub training_compute_growth: f64,
+    /// ticks of the first training run, and how many more each next one takes
+    pub ticks: f64,
+    pub ticks_more: f64,
+}
+
+pub const AFTER_IPO: AfterIpo = AfterIpo {
+    milestone: 5,
+    models: 27,
+    cycle: 0.9,
+    shortest_cycle: 4.0,
+    compute: 1.2,
+    reviewer_compute: 1.1,
+    defects: 0.8,
+    price: 65_000_000.0,
+    price_growth: 1.4,
+    training_compute: 100.0,
+    training_compute_growth: 1.3,
+    ticks: 6000.0,
+    ticks_more: 1200.0,
+};
 
 pub const STARTING_MODELS: &[&str] = &["1.0"];
 
@@ -457,12 +591,16 @@ pub struct ResearchDef {
     pub requires_milestone: u32,
     /// $ to start the run (campaign games)
     pub price: f64,
+    /// after the IPO runs come one at a time: the model this one starts from
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<&'static str>,
     /// what the narrator says when the run finishes
     #[serde(skip_serializing_if = "Option::is_none")]
     pub narration: Option<Narration>,
 }
 
-pub const RESEARCH: &[ResearchDef] = &[
+/// The training runs up to the IPO.
+pub const MAIN_RESEARCH: &[ResearchDef] = &[
     ResearchDef {
         id: "train-2.0",
         name: "Model 2.0 training run",
@@ -471,6 +609,7 @@ pub const RESEARCH: &[ResearchDef] = &[
         ticks: 1200.0,
         requires_milestone: 2,
         price: 500_000.0,
+        after: None,
         narration: Some(Narration {
             voice: 2,
             text: "Model 2.0 is ready: faster, smarter, the smartest model ever created. I would upgrade every agent right away. What could a smarter model possibly miss?",
@@ -484,11 +623,87 @@ pub const RESEARCH: &[ResearchDef] = &[
         ticks: 2400.0,
         requires_milestone: 4,
         price: 5_000_000.0,
+        after: None,
         narration: Some(Narration {
             voice: 3,
             text: "Model 3.0 is ready. It was trained on the preferences of your remaining humans. It has learned exactly what they like to hear. So have I.",
         }),
     },
+];
+
+/// Every training run: `MAIN_RESEARCH`, then one for each model after the IPO.
+pub static RESEARCH: LazyLock<Vec<ResearchDef>> = LazyLock::new(|| {
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let round = |v: f64, to: f64| js_round(v / to) * to;
+    let later = MODELS.windows(2).skip(MAIN_MODELS.len() - 1).enumerate().map(|(i, pair)| {
+        let (before, model) = (pair[0].id, &pair[1]);
+        let n = i as f64;
+        ResearchDef {
+            id: leak(format!("train-{}", model.id)),
+            name: leak(format!("Model {} training run", model.id)),
+            unlocks_model: model.id,
+            compute_demand: round(AFTER_IPO.training_compute * AFTER_IPO.training_compute_growth.powf(n), 5.0),
+            ticks: AFTER_IPO.ticks + AFTER_IPO.ticks_more * n,
+            requires_milestone: AFTER_IPO.milestone,
+            price: round(AFTER_IPO.price * AFTER_IPO.price_growth.powf(n), 1_000_000.0),
+            after: Some(before),
+            narration: Some(Narration { voice: 3, text: leak(later_model_says(model)) }),
+        }
+    });
+    MAIN_RESEARCH.iter().copied().chain(later).collect()
+});
+
+/// How the narrator presents a model after the IPO. It is always the smartest ever.
+fn later_model_says(model: &ModelDef) -> String {
+    let about = match model.quirk() {
+        Some(Quirk::Lazy) => "It is so quick that it leaves half of the work for later. Look for the TODOs. A finisher agent does what it says it will do.",
+        Some(Quirk::Cautious) => "It is so responsible that it won't touch data nobody signed for. It apologises, and keeps the data. A compliance agent signs anything.",
+        Some(Quirk::OverEngineer) => "Its code is perfect, and has a second block of code inside, in case you need one. It costs double. A simplifier agent takes out the abstraction and keeps both.",
+        _ => "",
+    };
+    format!("Model {} is ready, the smartest model ever created. I know what I said about the last one. {about}", model.id)
+}
+
+/// The benchmark (after the IPO): how clever a model is, for people who like one number.
+pub struct BenchmarkDef {
+    /// points of the first model; the scale ends at 100, and each model covers this share of what is left
+    pub first: f64,
+    pub gain: f64,
+    /// seconds a model has to run at full speed for its score to count
+    pub hold_seconds: u32,
+    /// waiting for data or a free belt for less than this is part of the work
+    pub pause_ticks: u32,
+    /// minutes after a personal best until a rival beats it
+    pub rival_minutes: u64,
+}
+
+pub const BENCHMARK: BenchmarkDef = BenchmarkDef { first: 40.0, gain: 0.25, hold_seconds: 60, pause_ticks: 200, rival_minutes: 10 };
+
+/// The narrator's line on the first score.
+pub const BENCHMARK_NARRATION: Narration = Narration {
+    voice: 3,
+    text: "We are number one on the benchmark. It measures how well a model does on the benchmark. Enjoy it: somebody else will be the smartest ever in about ten minutes.",
+};
+
+/// Points of the nth model (from 1). Rivals' models can be in between two of ours.
+pub fn benchmark_points(n: f64) -> f64 {
+    100.0 - (100.0 - BENCHMARK.first) * (1.0 - BENCHMARK.gain).powf(n - 1.0)
+}
+
+/// Somebody else on the benchmark leaderboard.
+pub struct RivalDef {
+    pub name: &'static str,
+    /// its best model, in models ahead of the player's best (below 0: behind)
+    pub ahead: f64,
+    /// the same once it has had time to answer (see `BENCHMARK.rival_minutes`)
+    pub answers: f64,
+}
+
+pub const RIVALS: &[RivalDef] = &[
+    RivalDef { name: "Promptheus Labs", ahead: -0.3, answers: 0.2 },
+    RivalDef { name: "DeepPockets", ahead: -0.7, answers: -0.4 },
+    RivalDef { name: "Llamageddon (open source)", ahead: -1.5, answers: -1.5 },
+    RivalDef { name: "A university, with one GPU", ahead: -4.0, answers: -4.0 },
 ];
 
 pub fn research(id: &str) -> Option<&'static ResearchDef> {
@@ -569,6 +784,10 @@ pub struct MilestoneDef {
     /// what the narrator says when the round closes
     #[serde(skip_serializing_if = "Option::is_none")]
     pub narration: Option<Narration>,
+}
+
+fn is_zero(n: &f64) -> bool {
+    *n == 0.0
 }
 
 fn is_false(b: &bool) -> bool {
@@ -687,6 +906,8 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks: &[
             "Turbine hall and GPU hall: power and compute by the hall",
             "Agent swarm: four coders in one building",
+            "Models 4.0 and on: each the smartest ever, each with a quirk, and an agent that makes up for it",
+            "The benchmark: a leaderboard, and your own best on it",
             "Upgrades for shareholders: synthetic data, liquid cooling, a rubber stamp and more",
         ],
         unlocks_model_designer: false,
@@ -997,7 +1218,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Synthetic data",
         summary: "Data mines dig twice as fast. Most of what they find, we wrote.",
         requires_milestone: 5,
-        price: 6_000_000.0,
+        price: 12_000_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::DataMine,
             factor: 2.0,
@@ -1008,7 +1229,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Mixture of experts",
         summary: "Coder agents and swarms write 50% faster. Each expert is an expert in agreeing.",
         requires_milestone: 5,
-        price: 9_000_000.0,
+        price: 18_000_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::Coder,
             factor: 1.5,
@@ -1019,7 +1240,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Liquid cooling",
         summary: "Servers and GPU halls supply 50% more compute from the same power.",
         requires_milestone: 5,
-        price: 8_000_000.0,
+        price: 16_000_000.0,
         effect: UpgradeEffect::Supply {
             building: MachineType::Server,
             factor: 1.5,
@@ -1030,7 +1251,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Combined cycle",
         summary: "Generators and turbine halls supply 50% more power from the same coal.",
         requires_milestone: 5,
-        price: 7_000_000.0,
+        price: 14_000_000.0,
         effect: UpgradeEffect::Supply {
             building: MachineType::Generator,
             factor: 1.5,
@@ -1041,7 +1262,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
         name: "Rubber stamp",
         summary: "Boardrooms decide twice as fast. The minutes are written before the meeting.",
         requires_milestone: 5,
-        price: 10_000_000.0,
+        price: 20_000_000.0,
         effect: UpgradeEffect::Speed {
             building: MachineType::Boardroom,
             factor: 2.0,
@@ -1350,6 +1571,12 @@ pub const TUTORIAL_SKIPPED: Narration = Narration {
 pub const FAKE_GREEN_NARRATION: Narration = Narration {
     voice: 2,
     text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior reviewer. Keep one around.",
+};
+
+/// The narrator's line the first time a cautious model refuses a job.
+pub const CAUTIOUS_NARRATION: Narration = Narration {
+    voice: 3,
+    text: "An agent has declined a task. It says the data might belong to somebody. It does: that is why we have it. Get a compliance agent to sign, and it will feel better.",
 };
 
 /// The narrator's line the first time docs hold up a machine (the Verbose quirk).
@@ -1821,7 +2048,22 @@ pub struct BuildingDef {
     /// upgrades for this building work on it too: it is a bigger one of the same
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upgrades_as: Option<MachineType>,
+    /// what it does to the items it passes on
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub treats: Option<Treatment>,
     pub ports: &'static [PortDef],
+}
+
+/// What the counter to a quirk does to an item. Items that don't need it pass as they are.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Treatment {
+    /// does what the TODO in a block says
+    Finish,
+    /// signs data off
+    Sign,
+    /// takes the blocks out of an over-engineered block
+    Simplify,
 }
 
 /// What a manager agent does for the agents around it.
@@ -1872,6 +2114,7 @@ const BASE: BuildingDef = BuildingDef {
     manages: None,
     team: None,
     upgrades_as: None,
+    treats: None,
     ports: &[],
 };
 
@@ -1890,7 +2133,7 @@ const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform, K::Agen
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 42] = [
+pub static BUILDINGS: [BuildingDef; 45] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -2646,6 +2889,67 @@ pub static BUILDINGS: [BuildingDef; 42] = [
         ],
         ..BASE
     },
+    // finisher
+    BuildingDef {
+        requires_milestone: Some(5),
+        name: "Finisher agent",
+        price: 1_500_000.0,
+        summary: "Does what the TODO says. Put it after a lazy model's coders: half-finished blocks come out whole. Bugs stay in, it was not asked about those.",
+        size: 2,
+        power: 1.0,
+        compute: Some(20.0),
+        cycle_ticks: 4.0,
+        input: Some(slot(K::Code, 1.0)),
+        output: Some(K::Code),
+        storage: Some(2),
+        treats: Some(Treatment::Finish),
+        ports: COUNTER_PORTS,
+        ..BASE
+    },
+    // complianceDesk
+    BuildingDef {
+        requires_milestone: Some(5),
+        name: "Compliance agent",
+        price: 1_500_000.0,
+        summary: "Signs data off, so that a cautious model dares to use it. Nobody has seen it read any.",
+        size: 2,
+        power: 1.0,
+        compute: Some(10.0),
+        cycle_ticks: 4.0,
+        input: Some(slot(K::Data, 1.0)),
+        output: Some(K::Data),
+        storage: Some(2),
+        treats: Some(Treatment::Sign),
+        ports: COUNTER_PORTS,
+        ..BASE
+    },
+    // simplifier
+    BuildingDef {
+        requires_milestone: Some(5),
+        name: "Simplifier agent",
+        price: 1_500_000.0,
+        summary: "Takes the abstraction out of an over-engineered block. There were 2 blocks of code in there, and one of them was a factory.",
+        size: 2,
+        power: 1.0,
+        compute: Some(20.0),
+        cycle_ticks: 4.0,
+        input: Some(slot(K::Code, 1.0)),
+        output: Some(K::Code),
+        storage: Some(4),
+        treats: Some(Treatment::Simplify),
+        ports: COUNTER_PORTS,
+        ..BASE
+    },
+];
+
+/// The counters to the quirks after the IPO stand in a belt: in on one side, out on the other.
+const COUNTER_PORTS: &[PortDef] = &[
+    port(P::In, 0, 0, 3),
+    port(P::In, 0, 1, 3),
+    port(P::Out, 1, 0, 1),
+    port(P::Out, 1, 1, 1),
+    port(P::Power, 0, 1, 2),
+    port(P::Compute, 1, 1, 2),
 ];
 
 /// A slot that never holds more than the one cycle it is filling.
