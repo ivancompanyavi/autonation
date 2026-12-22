@@ -13,6 +13,7 @@ use glam::Vec3;
 
 use crate::game::{Game, View};
 use crate::motion::belt_held;
+use crate::run::Run;
 use crate::models::{CELL, Placed, belt_model, height, line_models, machine_model};
 
 /// Which model an entity uses; a change of key means a new model.
@@ -113,10 +114,17 @@ pub struct ItemDrawn {
 /// Height of a belt's surface, where items ride.
 pub const ITEM_HEIGHT: f32 = 0.24;
 
-/// Items on belts, `alpha` of the way into the next tick.
+/// Items on belts and on the filter splitters that pick them, `alpha` of the way into the next tick.
 pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
     let mut out = Vec::new();
     for e in sim.state().entities.values() {
+        if let Entity::Machine(m) = e
+            && let Some(kind) = m.filter
+        {
+            // what a filter splitter picks stands on its plinth
+            let pos = footprint_centre(m.x, m.y, 1) + Vec3::Y * height(e.ty());
+            out.push(ItemDrawn { id: m.id, kind, looks_defective: false, pos, yaw: yaw_of(m.dir), moving: false });
+        }
         let Entity::Belt(b) = e else { continue };
         let Some(item) = &b.item else { continue };
         let tpc = BELT_TIERS[b.tier].ticks_per_cell.unwrap_or(10) as f32;
@@ -209,19 +217,16 @@ pub fn hologram(g: &mut Game) -> Option<Hologram> {
     }
     let (ty, (x, y)) = (g.hand?, g.target.anchor?);
     let tier = g.lay_tier(ty).unwrap_or(0);
+    if let Some(run) = &g.target.run {
+        return Some(run_hologram(g, ty, tier, run, (x, y)));
+    }
     let whole = |file| vec![Placed { file, pos: Vec3::ZERO, yaw: 0.0 }];
     let centre = footprint_centre(x, y, size_of(ty));
     let (files, yaw, ports) = match ty {
         EntityType::Machine(m) => {
             (machine_model(m).map(|m| whole(m.file)).unwrap_or_default(), yaw_of(g.dir), ports_at(m, x, y, g.dir))
         }
-        // a belt's one mark shows which way it runs
-        EntityType::Belt => {
-            let d = g.dir as usize;
-            let end = centre + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * CELL * 0.5 + Vec3::Y * ITEM_HEIGHT;
-            (whole(belt_model(tier).file), yaw_of(g.dir), vec![PortMark { kind: PortKind::Out, pos: end, yaw: yaw_of(g.dir) }])
-        }
-        EntityType::Line(kind) => (line_models(kind, tier, [false; 4]), 0.0, Vec::new()),
+        EntityType::Belt | EntityType::Line(_) => return None,
     };
     Some(Hologram {
         files,
@@ -231,6 +236,40 @@ pub fn hologram(g: &mut Game) -> Option<Hologram> {
         cells: g.target.cells.iter().map(|&((x, y), free)| (footprint_centre(x, y, 1), free)).collect(),
         ports,
     })
+}
+
+/// Every belt or line of a run, joined up, with an arrow at the end of a belt.
+fn run_hologram(g: &Game, ty: EntityType, tier: usize, run: &Run, aim: (i32, i32)) -> Hologram {
+    let at = |(x, y): (i32, i32)| footprint_centre(x, y, 1);
+    let centre = at(run.pieces.first().map_or(aim, |p| p.0));
+    let mut lines: HashSet<(i32, i32)> = HashSet::new();
+    if ty.is_line() {
+        lines.extend(run.pieces.iter().map(|p| p.0));
+        lines.extend(g.sim.state().entities.values().filter(|e| e.ty() == ty).map(|e| (e.x(), e.y())));
+    }
+    let mut files = Vec::new();
+    for &((x, y), dir) in &run.pieces {
+        let pos = at((x, y)) - centre;
+        match ty {
+            EntityType::Line(kind) => {
+                let links = std::array::from_fn(|d| lines.contains(&(x + DX[d], y + DY[d])));
+                files.extend(line_models(kind, tier, links).into_iter().map(|f| Placed { pos: f.pos + pos, ..f }));
+            }
+            _ => files.push(Placed { file: belt_model(tier).file, pos, yaw: yaw_of(dir) }),
+        }
+    }
+    let arrow = run.pieces.last().filter(|_| !ty.is_line()).map(|&(cell, dir)| {
+        let ahead = Vec3::new(DX[dir as usize] as f32, 0.0, DY[dir as usize] as f32);
+        PortMark { kind: PortKind::Out, pos: at(cell) + ahead * CELL * 0.5 + Vec3::Y * ITEM_HEIGHT, yaw: yaw_of(dir) }
+    });
+    Hologram {
+        files,
+        centre,
+        yaw: 0.0,
+        ok: run.problem.is_none(),
+        cells: g.target.cells.iter().map(|&(cell, free)| (at(cell), free)).collect(),
+        ports: arrow.into_iter().collect(),
+    }
 }
 
 /// The box around what the crosshair points at.

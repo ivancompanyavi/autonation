@@ -8,10 +8,11 @@ use autonation_sim::{EntityType, MachineType};
 use crate::game::{Game, Panel, Start, View, bounds_of};
 use crate::models::CELL;
 use crate::player::{Overhead, Player};
+use crate::run::Aim;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
-    /// how the game starts: tutorial (default), sandbox, sample, garage
+    /// how the game starts: tutorial (default), sandbox, sample, garage, junctions
     pub start: Start,
     /// ticks to run before the first frame
     pub warmup: u32,
@@ -29,6 +30,7 @@ impl Params {
         let scenario = get("scenario").unwrap_or_else(|| match &capture {
             // the garage viewpoints look at the people-run Garage line
             Some(view) if view.starts_with("garage") => "garage".into(),
+            Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
         });
@@ -45,7 +47,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 14] = [
+pub const VIEWPOINTS: [&str; 16] = [
     "garage",
     "garage-floor",
     "garage-gate",
@@ -59,6 +61,8 @@ pub const VIEWPOINTS: [&str; 14] = [
     "ship",
     "power",
     "server",
+    "junctions",
+    "junctions-run",
     "map",
 ];
 
@@ -67,7 +71,7 @@ fn m(x: f32, y: f32) -> Vec3 {
     Vec3::new(x * CELL, 0.0, y * CELL)
 }
 
-/// Put the camera at a named viewpoint (made for the Series A sample line, `garage*` for the Garage line). False if unknown.
+/// Put the camera at a named viewpoint (made for the Series A sample line, `garage*` for the Garage line, `junctions*` for the belt junctions). False if unknown.
 pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
     let walk = |feet: Vec3, yaw: f32, pitch: f32| (View::Walk, Some(Player::at(feet, yaw, pitch)));
     let (view, player) = match name {
@@ -97,6 +101,10 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "power" => walk(m(6.75, 11.2), 2.14, 0.22),
         // The front of the server room.
         "server" => walk(m(11.4, 10.2), 1.9, 0.08),
+        // Merger, filter splitter and splitter, from the south-east.
+        "junctions" => walk(m(12.6, 9.7), 0.62, -0.1),
+        // Free floor in front of the player, to lay a belt on (`ui=run`).
+        "junctions-run" => walk(m(15.5, 13.6), 0.0, -0.3),
         "map" => {
             if let Some((lo, hi)) = bounds_of(&g.sim) {
                 g.overhead = Overhead::frame(lo - Vec2::splat(2.0), hi + Vec2::splat(2.0));
@@ -112,8 +120,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
     true
 }
 
-/// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand, and each window.
-pub const INTERFACES: [&str; 6] = ["play", "keys", "hand", "build", "machine", "research"];
+/// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
+/// with a belt half laid, and each window.
+pub const INTERFACES: [&str; 7] = ["play", "keys", "hand", "run", "build", "machine", "research"];
 
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
@@ -121,6 +130,12 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
         "play" => {}
         "keys" => g.all_keys = true,
         "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),
+        // a belt from three cells to the left of what the player looks at
+        "run" => {
+            g.hand = Some(EntityType::Belt);
+            g.aim();
+            g.run_from = g.target.aim.map(|a| Aim { cell: (a.cell.0 - 3, a.cell.1 + 1), at: a.at - Vec2::new(3.0, -1.0) * CELL });
+        }
         "build" => {
             g.panel = Some(Panel::Build);
             g.hovered = Some(EntityType::Machine(MachineType::Office));

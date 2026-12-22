@@ -7,6 +7,7 @@ use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes};
 use crate::grid::{DX, DY, opposite};
 use crate::humans::{accept_crew, crew_takes};
 use crate::layout::Layout;
+use crate::stages::routing::accept_in_turn;
 use crate::tutorial::narrate_once;
 use crate::types::{Entity, Item, ItemKind, MachineEntity};
 use crate::upgrades::trash_takes_bugs;
@@ -70,15 +71,25 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
         }
         Some(Entity::Machine(_)) => {
             // Only a belt on the outside cell of an input port, pointing into it, delivers.
-            let delivers = layout.ports(tid).iter().any(|p| {
-                p.kind == PortKind::In && p.ox == bx && p.oy == by && bdir == opposite(p.side)
-            });
-            if !delivers {
+            let Some(port) = layout
+                .ports(tid)
+                .iter()
+                .filter(|p| p.kind == PortKind::In)
+                .position(|p| p.ox == bx && p.oy == by && bdir == opposite(p.side))
+            else {
                 return;
-            }
+            };
             let mut item = w.state.belt_mut(id).unwrap().item.take().unwrap();
             let kind = item.kind;
-            let taken = w.with_machine(tid, |w, m| accept(w, m, &mut item)).unwrap();
+            let taken = w
+                .with_machine(tid, |w, m| {
+                    if building(m.ty).routes {
+                        accept_in_turn(w, m, &item, port, layout)
+                    } else {
+                        accept(w, m, &mut item)
+                    }
+                })
+                .unwrap();
             let b = w.state.belt_mut(id).unwrap();
             if taken {
                 b.progress = 0;

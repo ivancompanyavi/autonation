@@ -6,13 +6,16 @@ use autonation_sim::cash::money;
 use autonation_sim::config::building;
 use autonation_sim::ItemKind;
 use autonation_sim::inspect::{
-    IoWhat, NetLink, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, js_num,
+    IoWhat, NetLink, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num,
     ladder_view, machine_io, machine_status, rate, stock_view,
 };
 
 use crate::game::{Command, Game};
-use crate::hud::{Button, Row, Tone, Weight, pct, row, tone_of};
+use crate::hud::{Button, Row, Section, Tone, Weight, pct, row, tone_of};
 use crate::icons::Icon;
+
+/// Title of a filter splitter's list.
+pub const FILTER: &str = "Straight on goes";
 
 /// What waits inside a machine, kind by kind.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,6 +43,8 @@ pub struct MachinePanel {
     pub needs: Vec<Row>,
     pub makes: Vec<Row>,
     pub holds: Vec<Hold>,
+    /// something to choose: what a filter splitter picks
+    pub choice: Option<Section>,
     /// who works here, its model, its speed: (what, how much)
     pub facts: Vec<(String, String)>,
     pub buttons: Vec<Button>,
@@ -119,6 +124,20 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         fact("Developer", o.developer.to_string());
     }
 
+    let choice = filter_view(w, id).map(|options| Section {
+        title: FILTER.into(),
+        columns: 5,
+        buttons: options
+            .into_iter()
+            .map(|o| Button {
+                icon: Some(Icon::Item(o.kind)),
+                weight: if o.chosen { Weight::Primary } else { Weight::Normal },
+                // the chosen one again: no filter
+                ..Button::new(o.name, Command::Filter((!o.chosen).then_some(o.kind)))
+            })
+            .collect(),
+    });
+
     let mut buttons = Vec::new();
     let key = |k: &str| if g.touch { String::new() } else { k.to_string() };
     if v.jammed {
@@ -175,6 +194,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         needs,
         makes: io.makes.iter().map(row).collect(),
         holds: held.inputs.iter().map(|l| hold(l, false)).chain(held.outputs.iter().map(|l| hold(l, true))).collect(),
+        choice,
         facts,
         buttons,
     })

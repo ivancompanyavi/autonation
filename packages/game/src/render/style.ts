@@ -61,7 +61,7 @@ export const POWER_COLOR = 0xffd92e;
 export const COMPUTE_COLOR = BLUE_INK;
 /** Power and compute lines are drawn off-centre so both fit in one cell. */
 export const LINE_OFFSET = { powerLine: -5, computeLine: 5 } as const;
-export const PORT_COLORS = { in: PENCIL, out: INK, reject: RED_INK, power: 0xe0a800, compute: COMPUTE_COLOR, bug: 0x2f8f3a } as const;
+export const PORT_COLORS = { in: PENCIL, out: INK, reject: RED_INK, power: 0xe0a800, compute: COMPUTE_COLOR, bug: 0x2f8f3a, filter: COMPUTE_COLOR } as const;
 export const isCablePort = (p: PortView) => p.kind === 'power' || p.kind === 'compute';
 
 const portSeed = (p: PortView) => seedOf(p.x, p.y, p.side, p.kind.length);

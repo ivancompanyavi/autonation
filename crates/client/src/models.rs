@@ -153,6 +153,7 @@ const fn model(file: &'static str, height: f32, lamp: [f32; 3]) -> Model {
 }
 
 const DESK_LAMP: [f32; 3] = [1.8, 1.45, -0.9];
+const JUNCTION_LAMP: [f32; 3] = [1.55, 2.62, -1.55];
 
 /// The Blender model of a building type, if it has one yet.
 pub fn machine_model(t: MachineType) -> Option<Model> {
@@ -176,6 +177,9 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::BugBash => model("models/bug_bash.gltf", 4.85, [-1.05, 1.45, -1.8]),
         M::Hackathon => model("models/hackathon.gltf", 4.85, [-1.05, 1.05, -0.8]),
         M::CoffeeMachine => model("models/coffee_machine.gltf", 4.85, [2.2, 1.41, 0.8]),
+        M::Splitter => model("models/splitter.gltf", 2.90, JUNCTION_LAMP),
+        M::Merger => model("models/merger.gltf", 3.11, JUNCTION_LAMP),
+        M::FilterSplitter => model("models/filter_splitter.gltf", 2.82, JUNCTION_LAMP),
     })
 }
 
@@ -403,6 +407,17 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cylinder, Ink::Paper, [0.0, 0.85, -0.55], [0.35, 0.4, 0.35]));
             o.push(p(Shape::Cylinder, Ink::Brown, [0.0, 1.06, -0.55], [0.3, 0.02, 0.3]).plain());
             o.push(p(Shape::Sphere, Ink::Red, [0.6, 2.0, -0.42], [0.2, 0.2, 0.2]).plain());
+        }
+        M::Splitter | M::Merger | M::FilterSplitter => {
+            let ink = match t {
+                M::Splitter => Ink::Blue,
+                M::Merger => Ink::Yellow,
+                _ => Ink::Paper,
+            };
+            for (x, z) in [(-1.5, -1.5), (1.5, -1.5), (-1.5, 1.5), (1.5, 1.5)] {
+                o.push(h(Shape::Cube, ink, [x, 1.2, z], [0.84, 2.4, 0.84]));
+            }
+            o.push(h(Shape::Cube, ink, [0.0, 2.5, 0.0], [3.9, 0.3, 3.9]).mood());
         }
     }
     o

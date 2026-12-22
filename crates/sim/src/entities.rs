@@ -4,7 +4,7 @@
 use crate::blueprint::{applied_blueprint, blueprint_effect, with_blueprint};
 use crate::config::{
     AgentRole, AgentStats, BuildingDef, CrewDef, DEVELOPER_KINDS, DeveloperKind, HUMANS,
-    INPUT_BUFFER_CYCLES, InputSlot, building, connection, developer, get_model,
+    INPUT_BUFFER_CYCLES, InputSlot, PortKind, building, connection, developer, get_model,
 };
 use crate::grid::js_round;
 use crate::types::{
@@ -73,6 +73,11 @@ pub fn crew_of_m(m: &MachineEntity) -> Option<CrewDef> {
 /// A person works in it: it needs developers belted in as its crew.
 pub fn has_human(m: &MachineEntity) -> bool {
     crew_of_m(m).is_some()
+}
+
+/// It sends a chosen kind to a port of its own.
+pub fn has_filter(t: MachineType) -> bool {
+    building(t).ports.iter().any(|p| p.kind == PortKind::Filter)
 }
 
 /// Produces its output with no input and no power: runs in stage 1.
@@ -223,6 +228,9 @@ pub const PLACEABLE: &[EntityType] = &[
     EntityType::Machine(MachineType::Assembler),
     EntityType::Machine(MachineType::ShipIt),
     EntityType::Machine(MachineType::Trash),
+    EntityType::Machine(MachineType::Splitter),
+    EntityType::Machine(MachineType::Merger),
+    EntityType::Machine(MachineType::FilterSplitter),
     EntityType::Line(LineType::PowerLine),
     EntityType::Line(LineType::ComputeLine),
 ];

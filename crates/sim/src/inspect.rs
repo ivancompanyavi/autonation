@@ -19,7 +19,7 @@ use crate::config::{
     stall_alert_ticks, stall_tip, tiers_of, upgrade_def,
 };
 use crate::entities::{
-    compute_demand, crew_of_m, cycle_ticks, entity_name, has_human, input_capacity,
+    compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, input_capacity,
     input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
     slot_capacity, slot_per_cycle, slot_takes, slots_of,
 };
@@ -28,6 +28,7 @@ use crate::humans::{approver_catch_chance, human_name, ladder_position};
 use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
 use crate::stages::generation::is_burner;
+use crate::stages::routing::out_port;
 use crate::tutorial::{is_unlocked, required_milestone, unlocked_types};
 use crate::types::{
     Benchmark, BlueprintSource, Entity, EntityType, ItemKind, Layer, LineEntity, LineType,
@@ -669,6 +670,7 @@ fn port_words(k: PortKind) -> &'static str {
         PortKind::Out => "output port",
         PortKind::Reject => "reject port",
         PortKind::Bug => "bug port",
+        PortKind::Filter => "filter port",
         PortKind::Power => "power port",
         PortKind::Compute => "compute port",
     }
@@ -725,6 +727,19 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         );
         l.port = Some(PortKind::In);
         needs.push(l);
+    } else if def.routes {
+        let inputs = def.ports.iter().filter(|p| p.kind == PortKind::In).count();
+        let mut l = IoLine::new(
+            IoWhat::Item,
+            if inputs > 1 {
+                format!("Any items: from up to {inputs} belts, one from each in turn")
+            } else {
+                "Any items: from one belt".to_string()
+            },
+        );
+        l.port = Some(PortKind::In);
+        needs.push(l);
+        makes.extend(routed(m));
     } else {
         for slot in slots_of(m.ty) {
             let kind = slot.kind;
@@ -911,6 +926,70 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     BuildingIoView { needs, makes }
 }
 
+/// Where the items that pass through a splitter, merger or filter splitter go.
+fn routed(m: &MachineEntity) -> Vec<IoLine> {
+    let mut lines = vec![];
+    let sides = building(m.ty)
+        .ports
+        .iter()
+        .filter(|p| p.kind == PortKind::Out)
+        .count();
+    if has_filter(m.ty) {
+        let text = match m.filter {
+            Some(kind) => format!("{}: all of them (filter port)", item_words(kind)),
+            None => "The kind you choose: all of it (filter port)".to_string(),
+        };
+        let mut l = IoLine::new(IoWhat::Item, text);
+        l.kind = m.filter;
+        l.port = Some(PortKind::Filter);
+        lines.push(l);
+    }
+    let what = if has_filter(m.ty) {
+        "Everything else"
+    } else {
+        "The same items"
+    };
+    let mut l = IoLine::new(
+        IoWhat::Item,
+        if sides > 1 {
+            format!("{what}: to up to {sides} belts, one to each in turn")
+        } else {
+            format!("{what}: on one belt")
+        },
+    );
+    l.port = Some(PortKind::Out);
+    lines.push(l);
+    lines
+}
+
+/// One kind a filter splitter can pick.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct FilterOption {
+    pub kind: ItemKind,
+    pub name: &'static str,
+    pub chosen: bool,
+}
+
+/// What a filter splitter can pick off its belt, and what it picks now. None for other buildings.
+pub fn filter_view(w: &World, id: u32) -> Option<Vec<FilterOption>> {
+    let m = machine_of(w, id).filter(|m| has_filter(m.ty))?;
+    let option = |kind| FilterOption {
+        kind,
+        name: item_words(kind),
+        chosen: m.filter == Some(kind),
+    };
+    Some(ItemKind::ALL.into_iter().map(option).collect())
+}
+
+/// The ports the item a splitter, merger or filter splitter holds could leave by have no belt.
+fn nowhere_to_go(w: &mut World, id: u32) -> bool {
+    let m = machine_of(w, id).unwrap().clone();
+    let port = out_port(&m, &m.output);
+    !describe_ports(w, &m)
+        .iter()
+        .any(|p| p.port.kind == port && p.connected)
+}
+
 /// What a building type needs and makes, before it is placed.
 pub fn building_io(ty: MachineType, model: Option<&str>, src: BlueprintSource) -> BuildingIoView {
     let model = model.unwrap_or(STARTING_MODELS[0]);
@@ -966,13 +1045,16 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
     let ty = m.ty;
     if let Some(stall) = m.stall {
         let ticks = m.stall_ticks.unwrap_or(0);
+        // Waiting for a full belt is a splitter's or merger's normal life: what fills it says so.
+        let normal = building(ty).routes && !nowhere_to_go(w, id);
         return Some(MachineStatus {
             state: StatusState::Stall(stall),
             message: stall_message(w, id, stall),
             seconds: ticks as f64 / TICKS_PER_SECOND as f64,
-            alert: ticks >= stall_alert_ticks(stall),
+            alert: ticks >= stall_alert_ticks(stall) && !normal,
         });
     }
+    let unset = has_filter(ty) && m.filter.is_none();
     let speed = w.speed_of(id);
     if speed < 1.0 {
         let mut short = vec![];
@@ -995,7 +1077,9 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
     }
     Some(MachineStatus {
         state: StatusState::Live(LiveState::Working),
-        message: if building(ty).sink.is_some() {
+        message: if unset {
+            "No item chosen yet: everything leaves by the sides."
+        } else if building(ty).sink.is_some() || building(ty).routes {
             "Ready."
         } else {
             "Working."
@@ -1044,7 +1128,15 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
         }
         .into(),
         StallReason::Blocked => {
-            if !m.rejects.is_empty() {
+            if def.routes {
+                let port = port_words(out_port(&m, &m.output));
+                let kind = m.output.first().map_or("items", |i| kind_names(i.kind));
+                if nowhere_to_go(w, id) {
+                    format!("Nowhere to send {kind}: run a belt from its {port}.")
+                } else {
+                    format!("Waiting to send {kind}: every belt on its {port} is full.")
+                }
+            } else if !m.rejects.is_empty() {
                 "Rejects blocked: no free belt on its reject port. Run one to a trash.".into()
             } else if m.bugs.as_ref().map_or(0, Vec::len) as f64 >= bug_storage(&w.state) {
                 "Bug storage full: belt bugs from its bug port to a bug bash (or, with the Won't fix policy, a trash).".into()
@@ -1617,16 +1709,41 @@ pub fn placement_view(w: &mut World, ty: EntityType, x: i32, y: i32, tier: usize
     if !in_the_way.is_empty() {
         problems.push(format!("In the way: {}", in_the_way.join(", ")));
     }
-    let price = price_of(ty, tier);
+    problems.extend(too_expensive(w, price_of(ty, tier)));
+    PlacementView { cells, problems }
+}
+
+/// What laying a run of belts or lines would cost, and what stops it.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RunView {
+    /// $ for all of it (None in a sandbox, where nothing costs money)
+    pub price: Option<f64>,
+    /// in words; empty when it can be laid
+    pub problems: Vec<String>,
+}
+
+/// The cost of a run of `cells` new cells of a belt or line at `tier`, and whether it can be paid
+/// for now. Where it can go is `placement_view`'s question, cell by cell.
+pub fn run_view(w: &World, ty: EntityType, cells: usize, tier: usize) -> RunView {
+    let mut problems: Vec<String> = unlock_hint(w, ty).into_iter().collect();
+    let price = price_of(ty, tier) * cells as f64;
+    problems.extend(too_expensive(w, price));
+    RunView {
+        price: charges(&w.state).then_some(price),
+        problems,
+    }
+}
+
+/// Why the bank can't pay `price` now, if it can't.
+fn too_expensive(w: &World, price: f64) -> Option<String> {
     let cash = w.state.company.cash;
-    if charges(&w.state) && cash < price {
-        problems.push(format!(
+    (charges(&w.state) && cash < price).then(|| {
+        format!(
             "Not enough cash: it costs {} and you have {}",
             money(price),
             money(cash)
-        ));
-    }
-    PlacementView { cells, problems }
+        )
+    })
 }
 
 /// How a building type the player can't build yet opens, or None if they can build it now.

@@ -79,6 +79,9 @@ impl Icon {
                 M::BugBash => "icons/bug_bash.png",
                 M::Hackathon => "icons/hackathon.png",
                 M::CoffeeMachine => "icons/coffee_machine.png",
+                M::Splitter => "icons/splitter.png",
+                M::Merger => "icons/merger.png",
+                M::FilterSplitter => "icons/filter_splitter.png",
             },
             Icon::Item(k) => match k {
                 K::Coal => "icons/item_coal.png",

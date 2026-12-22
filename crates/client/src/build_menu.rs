@@ -40,7 +40,7 @@ impl Category {
         match ty {
             EntityType::Belt | EntityType::Line(_) => Category::Logistics,
             EntityType::Machine(m) => match m {
-                M::Trash => Category::Logistics,
+                M::Trash | M::Splitter | M::Merger | M::FilterSplitter => Category::Logistics,
                 M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
                 M::Office | M::CopilotDesk | M::Coder | M::Assembler | M::ShipIt => Category::Production,
                 M::BugBash | M::SeniorDesk | M::Reviewer => Category::Quality,

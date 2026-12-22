@@ -6,7 +6,7 @@ use indexmap::IndexMap;
 
 use crate::cash::money;
 use crate::config::UNDO_LIMIT;
-use crate::types::{Action, ActionKind, Entity};
+use crate::types::{Action, ActionKind, Entity, ItemKind};
 use crate::world::{EventLevel, World};
 
 /// Actions that change what is where, and so can be undone.
@@ -21,6 +21,7 @@ pub fn undoable(a: &ActionKind) -> bool {
             | ActionKind::Automate { .. }
             | ActionKind::Rehire { .. }
             | ActionKind::Move { .. }
+            | ActionKind::SetFilter { .. }
     )
 }
 
@@ -126,6 +127,7 @@ fn same_placement(a: &Entity, b: &Entity) -> bool {
         && a.dir() == b.dir()
         && tier(a) == tier(b)
         && model(a) == model(b)
+        && filter(a) == filter(b)
         && a.paid() == b.paid()
 }
 
@@ -139,6 +141,10 @@ fn tier(e: &Entity) -> Option<usize> {
 
 fn model(e: &Entity) -> Option<&str> {
     e.as_machine().and_then(|m| m.model.as_deref())
+}
+
+fn filter(e: &Entity) -> Option<ItemKind> {
+    e.as_machine().and_then(|m| m.filter)
 }
 
 /// Put `old`'s placement on `now`. Like the TypeScript sim, a model is only restored when the old
@@ -155,6 +161,7 @@ fn restore_placement(now: &mut Entity, old: &Entity) {
         }
         (Entity::Machine(n), Entity::Machine(o)) => {
             n.ty = o.ty;
+            n.filter = o.filter;
             if o.model.is_some() {
                 n.model = o.model.clone();
             }
