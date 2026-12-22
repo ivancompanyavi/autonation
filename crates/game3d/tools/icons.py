@@ -2,14 +2,18 @@
 
 Buildings, belts, lines and items are small pictures of their exported models, so run this again after
 changing one (`crates/game3d/models/build.py`). The one-colour signs (cash, power, a padlock...) are drawn
-here in white, and the game tints them.
+here in white, and the game tints them. People take their poses from the game itself, which needs cargo
+(`crates/client/examples/poses.rs`).
 
     pip install bpy==5.3.1 pillow numpy      # Blender as a Python module (Python 3.13)
     python crates/game3d/tools/icons.py [name ...]
 """
+import json
 import math
 import os
+import subprocess
 import sys
+import tempfile
 
 import bpy  # noqa: I001 (bpy must come first: it makes mathutils importable)
 from mathutils import Matrix, Vector
@@ -25,11 +29,23 @@ SIZE = 256
 BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "senior_desk", "label_desk", "coder",
              "reviewer", "coal_mine", "data_mine", "ship_it", "trash", "university", "product_owner", "bug_bash",
              "hackathon", "coffee_machine", "splitter", "merger", "filter_splitter"]
-ITEMS = ["coal", "data", "code", "code_bad", "feature", "story", "coffee", "junior", "intermediate", "senior", "bug"]
+ITEMS = ["coal", "data", "code", "code_bad", "feature", "story", "coffee", "bug"]
 
 # icon name -> its models, each turned by some quarter turns
 SCENES = {name: [(name, 0)] for name in BUILDINGS}
 SCENES |= {f"item_{name}": [(f"item_{name}", 0)] for name in ITEMS}
+# whoever works there, or is hired: person, pose, and where they are in the building (x, height, z and yaw,
+# as in crates/client/src/people.rs)
+PEOPLE = {"item_junior": [("junior", "stand_box", (0, 0, 0), 0)], "item_intermediate": [("intermediate", "stand_laptop", (0, 0, 0), 0)],
+          "item_senior": [("senior", "stand_mug", (0, 0, 0), 0)]}
+SCENES |= {name: [] for name in PEOPLE}
+PEOPLE |= {desk: [(who, "type", (0, 0.04, 0.10), 0)]
+           for desk, who in (("office", "junior"), ("copilot_desk", "graduate"), ("senior_desk", "senior"), ("label_desk", "barista"))}
+PEOPLE |= {"bug_bash": [("intermediate", "type_stool", (0.8, 0.36, -0.05), 0), ("barista", "type_stool", (-0.8, 0.36, -0.05), 0)],
+           "hackathon": [("manager", "type_stool", (0.9, 0.36, 0.05), 0), ("junior", "type_stool", (-0.9, 0.36, 0.05), 0)],
+           "product_owner": [("manager", "write", (-0.95, 0.36, 2.54), math.pi)],
+           "university": [("graduate", "stand_laptop", (-2.6, 0.3, -3.2), 0)],
+           "coffee_machine": [("barista", "stand_mug", (1.0, 0.36, 1.75), 0)]}
 SCENES["belt"] = [("belt_0", 0)]
 SCENES |= {f"line_{kind}": [(f"line_{kind}_0_hub", 0), (f"line_{kind}_0_run", 0), (f"line_{kind}_0_run", 2)]
            for kind in ("power", "compute")}
@@ -41,6 +57,35 @@ def light(name, energy, angle, rot, color=(1, 1, 1)):
     ob = bpy.data.objects.new(name, data)
     ob.rotation_euler = [math.radians(a) for a in rot]
     bpy.context.scene.collection.objects.link(ob)
+
+
+def poses():
+    """The game's own poses, by name."""
+    if not hasattr(poses, "made"):
+        out = subprocess.run(["cargo", "run", "-q", "-p", "autonation-client", "--example", "poses"], cwd=HERE, check=True, capture_output=True)
+        poses.made = json.loads(out.stdout)
+    return poses.made
+
+
+def posed(who, pose, folder):
+    """A copy of a person's model with their bones turned: the importer takes that as their pose."""
+    gltf = json.load(open(os.path.join(MODELS, f"person_{who}.gltf")))
+    for thing in gltf["buffers"] + gltf["images"]:
+        link = os.path.join(folder, thing["uri"])
+        os.makedirs(os.path.dirname(link), exist_ok=True)
+        if not os.path.exists(link):
+            os.symlink(os.path.join(MODELS, thing["uri"]), link)
+    bones = [n for n in gltf["nodes"] if n["name"].startswith("bone_")]
+    for bone, turn in zip(bones, pose["turns"], strict=True):
+        bone["rotation"] = turn
+    bones[0]["translation"] = pose["hips"]
+    if not pose["carrying"]:
+        for n in gltf["nodes"]:
+            if n["name"].startswith("carry_"):
+                n["scale"] = [0, 0, 0]
+    path = os.path.join(folder, f"{who}.gltf")
+    json.dump(gltf, open(path, "w"))
+    return path
 
 
 def picture(name):
@@ -57,12 +102,29 @@ def picture(name):
                 ob.matrix_world = turn @ ob.matrix_world
         bpy.context.view_layer.update()
         points += [ob.matrix_world @ v.co for ob in new if ob.type == "MESH" for v in ob.data.vertices]
+    for who, pose, (x, y, z), yaw in PEOPLE.get(name, []):
+        before = set(bpy.data.objects)
+        with tempfile.TemporaryDirectory() as folder:
+            bpy.ops.import_scene.gltf(filepath=posed(who, poses()[pose], folder))
+            for image in bpy.data.images:
+                if image.filepath and not image.packed_file:
+                    image.pack()
+        # glTF's (x, y, z) is Blender's (x, -z, y)
+        place = Matrix.Translation((x, -z, y)) @ Matrix.Rotation(yaw, 4, "Z")
+        new = set(bpy.data.objects) - before
+        for ob in new:
+            if ob.parent is None:
+                ob.matrix_world = place @ ob.matrix_world
+        bpy.context.view_layer.update()
+        if name.startswith("item_"):
+            seen = bpy.context.evaluated_depsgraph_get()
+            points += [ob.matrix_world @ v.co for ob in new if ob.type == "MESH" for v in ob.evaluated_get(seen).data.vertices]
 
     # From above the front right corner (the front is +Y once imported), without perspective.
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     scene.collection.objects.link(cam)
     scene.camera = cam
-    people = name in ("item_junior", "item_intermediate", "item_senior")
+    people = name.startswith("item_") and name in PEOPLE
     pitch, yaw = (80, 160) if people else (60, 145)
     rot = Matrix.Rotation(math.radians(yaw), 4, "Z") @ Matrix.Rotation(math.radians(pitch), 4, "X")
     if people:  # head and shoulders

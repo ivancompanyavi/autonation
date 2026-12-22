@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../../.."
 out=$(mkdir -p "$1" && cd "$1" && pwd)
 shift
-[ $# -gt 0 ] || set -- garage garage-floor garage-gate garage-sign
+[ $# -gt 0 ] || set -- garage-start garage garage-gate garage-sign
 if [ -z "${BIN:-}" ]; then
   cargo build -p autonation-3d
   BIN=target/debug/autonation-3d

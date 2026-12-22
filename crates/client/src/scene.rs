@@ -13,8 +13,8 @@ use glam::Vec3;
 
 use crate::game::{Game, View};
 use crate::motion::belt_held;
+use crate::models::{CELL, Placed, belt_model, fittings, height, line_models, machine_model};
 use crate::run::Run;
-use crate::models::{CELL, Placed, belt_model, height, line_models, machine_model};
 
 /// Which model an entity uses; a change of key means a new model.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -224,7 +224,9 @@ pub fn hologram(g: &mut Game) -> Option<Hologram> {
     let centre = footprint_centre(x, y, size_of(ty));
     let (files, yaw, ports) = match ty {
         EntityType::Machine(m) => {
-            (machine_model(m).map(|m| whole(m.file)).unwrap_or_default(), yaw_of(g.dir), ports_at(m, x, y, g.dir))
+            let mut files = machine_model(m).map(|m| whole(m.file)).unwrap_or_default();
+            files.extend(fittings(m, centre));
+            (files, yaw_of(g.dir), ports_at(m, x, y, g.dir))
         }
         EntityType::Belt | EntityType::Line(_) => return None,
     };

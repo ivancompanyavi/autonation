@@ -13,7 +13,9 @@ use autonation_sim::{
 use glam::{Vec2, Vec3};
 
 use crate::build_menu::menu_order;
+use crate::frames::{FrameMeter, Screen};
 use crate::models::{CELL, height, solid};
+use crate::people;
 use crate::player::{Overhead, Player};
 use crate::room;
 use crate::run::{self, Aim, Run};
@@ -53,6 +55,8 @@ pub enum Command {
     Slower,
     /// show or hide the list of every key
     ToggleKeys,
+    /// show or hide how fast the game draws
+    ToggleFrames,
     ToggleView,
     Save,
     Load,
@@ -221,6 +225,10 @@ pub struct Game {
     pub said: Option<(SimEvent, f32)>,
     /// the list of every key is showing
     pub all_keys: bool,
+    /// how fast the game draws, and whether that is on screen
+    pub show_frames: bool,
+    pub frames: FrameMeter,
+    pub screen: Screen,
     /// a short message from the client itself (saved, can't build here...)
     pub notice: Option<(String, f32)>,
     /// played by touch: the HUD names the on-screen buttons instead of keys
@@ -244,15 +252,22 @@ pub struct Game {
 fn opening_view(sim: &Sim) -> (Player, Overhead) {
     let w = sim.state().width as f32 * CELL;
     let h = sim.state().height as f32 * CELL;
-    // Stand south of what is built (or of the middle of an empty Garage), looking north at it.
     let floor = Vec2::new(room::COLS as f32, room::ROWS as f32) * CELL;
-    let (lo, hi) = bounds_of(sim).unwrap_or((floor * 0.25, floor * 0.75));
+    // An empty Garage: at home, with the founders, the lounge and the sign.
+    let Some((lo, hi)) = bounds_of(sim) else {
+        let (feet, yaw, pitch) = room::WELCOME;
+        return (Player::at(feet, yaw, pitch), Overhead::frame(floor * 0.25, floor * 0.75));
+    };
+    // Stand south of what is built, looking north at it.
     let centre = (lo + hi) / 2.0;
     // Everything stands in the Garage: so does the player. Else anywhere on the map will do.
     let end = if hi.x <= floor.x && hi.y <= floor.y { floor } else { Vec2::new(w, h) - 1.0 };
     let feet = Vec3::new(centre.x, 0.0, (hi.y + 3.0 * CELL).min(end.y));
     (Player::at(feet, 0.0, -0.25), Overhead::frame(lo, hi))
 }
+
+/// How close the player gets to a founder, in metres.
+const ELBOW_ROOM: f32 = 0.6;
 
 /// The rectangle (metres) holding everything built, if anything is.
 pub fn bounds_of(sim: &Sim) -> Option<(Vec2, Vec2)> {
@@ -296,6 +311,9 @@ impl Game {
             log: Vec::new(),
             said: None,
             all_keys: false,
+            show_frames: false,
+            frames: FrameMeter::default(),
+            screen: Screen::default(),
             notice: None,
             touch: false,
             sound: Sound::default(),
@@ -468,6 +486,20 @@ impl Game {
     }
 
     /// Run one frame.
+    /// Keep the player out of the founders, who don't stop for anybody.
+    fn step_aside(&self, p: &mut Player) {
+        let now = (self.sim.state().tick as f32 + self.alpha()) / TICKS_PER_SECOND as f32;
+        for f in people::founders(now) {
+            let away = Vec2::new(p.feet.x - f.pos.x, p.feet.z - f.pos.z);
+            if away.length() < ELBOW_ROOM {
+                let to = Vec2::new(f.pos.x, f.pos.z) + away.normalize_or(Vec2::Y) * ELBOW_ROOM;
+                if !room::blocked(to, p.feet.y, crate::player::RADIUS) {
+                    (p.feet.x, p.feet.z) = (to.x, to.y);
+                }
+            }
+        }
+    }
+
     pub fn frame(&mut self, input: &Input, storage: &mut dyn Storage) {
         self.sound.begin_frame(input.dt);
         let (panel, tool) = (self.panel, (self.hand, self.dismantling));
@@ -512,6 +544,7 @@ impl Game {
                 let solid = |x, y| self.solid_at(x, y);
                 let mut p = self.player;
                 p.walk(input.dt, wish, input.sprint, jump, bounds, solid);
+                self.step_aside(&mut p);
                 self.sound.walked(self.player.feet, p.feet, input.sprint);
                 self.player = p;
                 self.aim();
@@ -684,6 +717,10 @@ impl Game {
                 self.speed = SPEEDS[i.saturating_sub(1)];
             }
             Command::ToggleKeys => self.all_keys = !self.all_keys,
+            Command::ToggleFrames => {
+                self.show_frames = !self.show_frames;
+                self.frames.reset();
+            }
             Command::ToggleView => {
                 self.view = match self.view {
                     View::Walk => {

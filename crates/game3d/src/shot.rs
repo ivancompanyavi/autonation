@@ -2,6 +2,7 @@
 //! viewpoint, waits until it has loaded and settled, saves the picture and quits. `tools/shots.sh`
 //! takes the whole set. `--film=<frames>` lets the world run from there and saves that many frames
 //! instead, 1/24 of a second of game time apart however long they take to draw: `<file>-000.png`...
+//! `--pan=<radians>` turns the head by that much each frame of the film, to see what shimmers.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -20,7 +21,8 @@ impl Plugin for ShotPlugin {
     fn build(&self, app: &mut App) {
         if let Some(path) = crate::lookup("shot") {
             let film = crate::lookup("film").and_then(|n| n.parse().ok()).unwrap_or(0);
-            app.insert_resource(ShotFile { path, film }).add_systems(Update, take);
+            let pan = crate::lookup("pan").and_then(|n| n.parse().ok()).unwrap_or(0.0);
+            app.insert_resource(ShotFile { path, film, pan }).add_systems(Update, take);
         }
     }
 }
@@ -30,6 +32,7 @@ struct ShotFile {
     path: String,
     /// frames of film to save; 0 takes one picture
     film: u32,
+    pan: f32,
 }
 
 /// Game time between two frames of a film.
@@ -67,6 +70,7 @@ fn take(
     let mut path = file.path.clone();
     if file.film > 0 {
         game.0.frozen = false;
+        game.0.player.yaw += file.pan;
         commands.insert_resource(TimeUpdateStrategy::ManualDuration(FILM_STEP));
         path = format!("{}-{:03}.png", path.trim_end_matches(".png"), *frames - SETTLE);
     }
