@@ -114,5 +114,5 @@ jobs:
       - run: cargo build -p autonation-3d --release
   # The game to download and play, for Windows and Linux.
   package:
-    if: github.event_name == 'push' || github.head_ref == 'claude/project-thread-s7j3f4' # TEMPORARY
+    if: github.event_name == 'push'
     uses: ./.github/workflows/package.yml
