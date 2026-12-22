@@ -12,6 +12,7 @@ use crate::types::{Entity, Item, ItemKind, MachineEntity, MachineType, src};
 use crate::upgrades::bug_storage;
 use crate::world::{FlowDir, World};
 
+use super::belts::ship;
 use super::routing::out_port;
 use super::status::track_stalls;
 
@@ -29,7 +30,7 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
                 w.state.stats.rejected += 1;
                 return vec![];
             }
-            vec![block]
+            with_docs(w, m, block)
         }
         MachineType::Reviewer => {
             let block = consumed[0].clone();
@@ -66,8 +67,26 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
                 ..block
             }]
         }
+        _ if building(m.ty).sells.is_some() => {
+            let kind = building(m.ty).sells.unwrap();
+            ship(w, kind);
+            World::count(m, FlowDir::Out, kind.key(), 1);
+            vec![]
+        }
         _ => vec![w.new_item(building(m.ty).output.expect("producers have an output"))],
     }
+}
+
+/// A code block, and the docs a verbose model writes with it.
+fn with_docs(w: &mut World, m: &MachineEntity, block: Item) -> Vec<Item> {
+    let docs = get_model(m.model.as_deref().expect("coders run a model")).docs_per_block;
+    let mut made = vec![block];
+    let mut i = 0.0;
+    while i < docs {
+        made.push(w.new_item(ItemKind::Docs));
+        i += 1.0;
+    }
+    made
 }
 
 fn reject(w: &mut World, m: &mut MachineEntity, block: Item) -> Vec<Item> {
@@ -130,11 +149,14 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
         let ty = w.state.machine(id).unwrap().ty;
         let def = building(ty);
         // Extractors already ran in stage 1.
-        if (def.output.is_none() && def.labels_training.is_none()) || is_extractor(ty) {
+        if (def.output.is_none() && def.labels_training.is_none() && def.sells.is_none()) || is_extractor(ty) {
             continue;
         }
         // Labellers rank answers for a model in training: with no training run they wait.
         if def.labels_training.is_some() && w.state.training.is_none() {
+            continue;
+        }
+        if !model_ready(w, ty) {
             continue;
         }
         let speed = w.speed_of(id);
@@ -192,6 +214,11 @@ pub fn reviewer_rejects(reviewer_model: &str, block: &Item) -> bool {
         return true;
     }
     block.model.as_deref() != Some(reviewer_model)
+}
+
+/// Whether the model a machine works with, if it needs one, is trained.
+pub fn model_ready(w: &World, ty: MachineType) -> bool {
+    building(ty).requires_model.is_none_or(|m| w.state.model_unlocked(m))
 }
 
 /// Whether a machine has room to store what its next cycle makes (Satisfactory-style output storage).

@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 
 use crate::company::value_shipment;
-use crate::config::{BELT_TIERS, FAKE_GREEN_NARRATION, PortKind, Sink, building};
+use crate::config::{BELT_TIERS, FAKE_GREEN_NARRATION, PortKind, Sink, VERBOSE_NARRATION, building};
 use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes};
 use crate::grid::{DX, DY, opposite};
 use crate::humans::{accept_crew, crew_takes};
@@ -123,6 +123,10 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return accept_crew(m, item.clone());
     }
     if !accepts_kind(m.ty, item.kind) {
+        if item.kind == ItemKind::Docs && !item.refused {
+            item.refused = true;
+            narrate_once(w, "verbose", |w| w.narrate(VERBOSE_NARRATION, EventLevel::Info));
+        }
         return false;
     }
     if def.sink == Some(Sink::Ship) {

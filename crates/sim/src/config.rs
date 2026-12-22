@@ -75,6 +75,8 @@ pub struct ModelDef {
     pub id: &'static str,
     /// Probability a code block comes out defective (drawn red).
     pub defect_rate: f64,
+    /// Verbose quirk: docs that come out with every code block, on the same port.
+    pub docs_per_block: f64,
     /// Hacks-the-tests quirk: extra probability of a fake-green block (defective, drawn as good).
     pub fake_green_rate: f64,
     pub coder: CoderStats,
@@ -97,6 +99,7 @@ pub const MODELS: &[ModelDef] = &[
         id: "1.0",
         defect_rate: 0.05,
         fake_green_rate: 0.0,
+        docs_per_block: 0.0,
         coder: CoderStats {
             cycle_ticks: 40.0,
             compute: 20.0,
@@ -113,6 +116,7 @@ pub const MODELS: &[ModelDef] = &[
         id: "2.0",
         defect_rate: 0.02,
         fake_green_rate: 0.15,
+        docs_per_block: 0.0,
         coder: CoderStats {
             cycle_ticks: 20.0,
             compute: 30.0,
@@ -128,7 +132,8 @@ pub const MODELS: &[ModelDef] = &[
     ModelDef {
         id: "3.0",
         defect_rate: 0.01,
-        fake_green_rate: 0.2,
+        fake_green_rate: 0.0,
+        docs_per_block: 1.0,
         coder: CoderStats {
             cycle_ticks: 12.0,
             compute: 40.0,
@@ -353,6 +358,14 @@ pub const PRODUCTS: &[ProductDef] = &[
         kind: ItemKind::Platform,
         value: 30.0,
     },
+    ProductDef {
+        kind: ItemKind::AgentSuite,
+        value: 75.0,
+    },
+    ProductDef {
+        kind: ItemKind::Company,
+        value: 1000.0,
+    },
 ];
 
 pub fn product(kind: ItemKind) -> Option<&'static ProductDef> {
@@ -485,11 +498,14 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks: &[
             "Preference labelling desk: humans rank AI answers to speed up training",
             "Model 3.0 training run",
+            "Fine-tuning rig: turns platforms into agent suites with model 3.0",
+            "Boardroom: turns the whole factory into a company, which going public asks for",
+            "Summarizer: recycles docs into data. You will know when you need it",
         ],
         unlocks_model_designer: false,
         narration: Some(Narration {
             voice: 3,
-            text: "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked.",
+            text: "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked. After that, all that is left to ship is the company itself. The boardroom has a list.",
         }),
     },
     MilestoneDef {
@@ -498,7 +514,10 @@ pub const MILESTONES: &[MilestoneDef] = &[
         name: "Go public with model 3.0",
         price: 12_000_000.0,
         requires_model: Some("3.0"),
-        requires_product: None,
+        requires_product: Some(ProductGoal {
+            kind: ItemKind::Company,
+            count: 1,
+        }),
         unlocks: &["The end of the main path"],
         unlocks_model_designer: false,
         narration: Some(Narration {
@@ -1069,6 +1088,12 @@ pub const FAKE_GREEN_NARRATION: Narration = Narration {
     text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior reviewer. Keep one around.",
 };
 
+/// The narrator's line the first time docs hold up a machine (the Verbose quirk).
+pub const VERBOSE_NARRATION: Narration = Narration {
+    voice: 3,
+    text: "Those are docs. I write some with every code block: what it does, why it is good, and a summary of the summary. The machines say they don't take them. I would build a bigger belt. A filter splitter also works, if you must.",
+};
+
 /// One tip per reason a machine can stall, shown once (until dismissed). Plain words: tips teach.
 pub fn stall_tip(reason: StallReason) -> &'static str {
     match reason {
@@ -1510,6 +1535,12 @@ pub struct BuildingDef {
     /// each cycle adds this many ticks of progress to the running training run
     #[serde(skip_serializing_if = "Option::is_none")]
     pub labels_training: Option<f64>,
+    /// it only works once this model is trained
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub requires_model: Option<&'static str>,
+    /// a cycle ends in a sale: it ships one of these itself, with no belt to Ship it
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sells: Option<ItemKind>,
     pub ports: &'static [PortDef],
 }
 
@@ -1538,19 +1569,21 @@ const BASE: BuildingDef = BuildingDef {
     requires_milestone: None,
     price: 0.0,
     labels_training: None,
+    requires_model: None,
+    sells: None,
     ports: &[],
 };
 
 use ItemKind as K;
 use PortKind as P;
 
-/// What Ship it takes besides features (a test checks it against PRODUCTS).
-const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform];
+/// What Ship it takes besides features (a test checks it against PRODUCTS). A company never sits on a belt.
+const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform, K::AgentSuite];
 
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 26] = [
+pub static BUILDINGS: [BuildingDef; 29] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -2048,7 +2081,81 @@ pub static BUILDINGS: [BuildingDef; 26] = [
         ],
         ..BASE
     },
+    // fineTuningRig
+    BuildingDef {
+        requires_milestone: Some(4),
+        name: "Fine-tuning rig",
+        price: 1_500_000.0,
+        summary: "Trains model 3.0 on everything a platform's customers ever typed: out comes an agent suite, worth 75 features. It never stops training, so it takes its compute from whatever shares its network.",
+        size: 3,
+        power: 4.0,
+        compute: Some(60.0),
+        cycle_ticks: 1200.0,
+        input: Some(slot(K::Platform, 1.0)),
+        output: Some(K::AgentSuite),
+        requires_model: Some("3.0"),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::In, 0, 2, 3),
+            port(P::Out, 2, 1, 1),
+            port(P::Power, 0, 2, 2),
+            port(P::Compute, 1, 2, 2),
+        ],
+        ..BASE
+    },
+    // boardroom
+    BuildingDef {
+        requires_milestone: Some(4),
+        name: "Boardroom",
+        price: 3_000_000.0,
+        summary: "A bigger Ship it. Put 4 agent suites, 20 apps and 50 features on the table and the board votes to call it a company. It sells on the spot, for a thousand features.",
+        size: 3,
+        power: 2.0,
+        cycle_ticks: 1200.0,
+        input: Some(whole_order(K::AgentSuite, 4.0)),
+        more_inputs: &[whole_order(K::App, 20.0), whole_order(K::Feature, 50.0)],
+        sells: Some(K::Company),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::In, 0, 2, 3),
+            port(P::Power, 1, 2, 2),
+        ],
+        ..BASE
+    },
+    // summarizer
+    BuildingDef {
+        requires_milestone: Some(4),
+        name: "Summarizer",
+        price: 120_000.0,
+        summary: "Reads the docs so nobody has to, and boils 2 of them down to 1 data. Belt that back to the coders who wrote them.",
+        size: 2,
+        power: 1.0,
+        compute: Some(10.0),
+        cycle_ticks: 20.0,
+        input: Some(slot(K::Docs, 2.0)),
+        output: Some(K::Data),
+        ports: &[
+            port(P::In, 0, 0, 3),
+            port(P::In, 0, 1, 3),
+            port(P::Out, 1, 0, 1),
+            port(P::Power, 0, 1, 2),
+            port(P::Compute, 1, 1, 2),
+        ],
+        ..BASE
+    },
 ];
+
+/// A slot that never holds more than the one cycle it is filling.
+const fn whole_order(kind: ItemKind, n: f64) -> InputSlot {
+    InputSlot {
+        kind,
+        per_cycle: n,
+        buffer: Some(n),
+        also_accepts: &[],
+    }
+}
 
 const INTEGRATION_BLOCKS: f64 = 5.0;
 const FEATURE_BLOCKS: f64 = 5.0;

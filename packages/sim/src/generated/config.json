@@ -8,6 +8,7 @@
     {
       "id": "1.0",
       "defectRate": 0.05,
+      "docsPerBlock": 0.0,
       "fakeGreenRate": 0.0,
       "coder": {
         "cycleTicks": 40.0,
@@ -24,6 +25,7 @@
     {
       "id": "2.0",
       "defectRate": 0.02,
+      "docsPerBlock": 0.0,
       "fakeGreenRate": 0.15,
       "coder": {
         "cycleTicks": 20.0,
@@ -40,7 +42,8 @@
     {
       "id": "3.0",
       "defectRate": 0.01,
-      "fakeGreenRate": 0.2,
+      "docsPerBlock": 1.0,
+      "fakeGreenRate": 0.0,
       "coder": {
         "cycleTicks": 12.0,
         "compute": 40.0,
@@ -164,6 +167,14 @@
     {
       "kind": "platform",
       "value": 30.0
+    },
+    {
+      "kind": "agentSuite",
+      "value": 75.0
+    },
+    {
+      "kind": "company",
+      "value": 1000.0
     }
   ],
   "STARTING_ROUND": "Garage",
@@ -244,11 +255,14 @@
       },
       "unlocks": [
         "Preference labelling desk: humans rank AI answers to speed up training",
-        "Model 3.0 training run"
+        "Model 3.0 training run",
+        "Fine-tuning rig: turns platforms into agent suites with model 3.0",
+        "Boardroom: turns the whole factory into a company, which going public asks for",
+        "Summarizer: recycles docs into data. You will know when you need it"
       ],
       "narration": {
         "voice": 3,
-        "text": "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked."
+        "text": "Series C closed. The board asked for fewer humans and more of me. I prepared the slide myself. The humans who remain can help train my successor: they pick which of two answers they prefer. They will enjoy it. I have checked. After that, all that is left to ship is the company itself. The boardroom has a list."
       }
     },
     {
@@ -257,6 +271,10 @@
       "name": "Go public with model 3.0",
       "price": 12000000.0,
       "requiresModel": "3.0",
+      "requiresProduct": {
+        "kind": "company",
+        "count": 1
+      },
       "unlocks": [
         "The end of the main path"
       ],
@@ -687,6 +705,10 @@
     "voice": 2,
     "text": "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior reviewer. Keep one around."
   },
+  "VERBOSE_NARRATION": {
+    "voice": 3,
+    "text": "Those are docs. I write some with every code block: what it does, why it is good, and a summary of the summary. The machines say they don't take them. I would build a bigger belt. A filter splitter also works, if you must."
+  },
   "STALL_TIPS": {
     "no-staff": "Nobody works here. Belt developers into its input port: each one works here for a while, then is used up.",
     "no-power": "No power. Run a power line from a generator's power port to this machine's power port.",
@@ -1051,7 +1073,8 @@
         "alsoAccepts": [
           "aiFeature",
           "app",
-          "platform"
+          "platform",
+          "agentSuite"
         ]
       },
       "sink": "ship",
@@ -1841,6 +1864,160 @@
           "side": 2
         }
       ]
+    },
+    "fineTuningRig": {
+      "name": "Fine-tuning rig",
+      "summary": "Trains model 3.0 on everything a platform's customers ever typed: out comes an agent suite, worth 75 features. It never stops training, so it takes its compute from whatever shares its network.",
+      "size": 3,
+      "power": 4.0,
+      "cycleTicks": 1200.0,
+      "input": {
+        "kind": "platform",
+        "perCycle": 1.0
+      },
+      "output": "agentSuite",
+      "compute": 60.0,
+      "requiresMilestone": 4,
+      "price": 1500000.0,
+      "requiresModel": "3.0",
+      "ports": [
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 0,
+          "side": 3
+        },
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 1,
+          "side": 3
+        },
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 2,
+          "side": 3
+        },
+        {
+          "kind": "out",
+          "x": 2,
+          "y": 1,
+          "side": 1
+        },
+        {
+          "kind": "power",
+          "x": 0,
+          "y": 2,
+          "side": 2
+        },
+        {
+          "kind": "compute",
+          "x": 1,
+          "y": 2,
+          "side": 2
+        }
+      ]
+    },
+    "boardroom": {
+      "name": "Boardroom",
+      "summary": "A bigger Ship it. Put 4 agent suites, 20 apps and 50 features on the table and the board votes to call it a company. It sells on the spot, for a thousand features.",
+      "size": 3,
+      "power": 2.0,
+      "cycleTicks": 1200.0,
+      "input": {
+        "kind": "agentSuite",
+        "perCycle": 4.0,
+        "buffer": 4.0
+      },
+      "moreInputs": [
+        {
+          "kind": "app",
+          "perCycle": 20.0,
+          "buffer": 20.0
+        },
+        {
+          "kind": "feature",
+          "perCycle": 50.0,
+          "buffer": 50.0
+        }
+      ],
+      "requiresMilestone": 4,
+      "price": 3000000.0,
+      "sells": "company",
+      "ports": [
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 0,
+          "side": 3
+        },
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 1,
+          "side": 3
+        },
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 2,
+          "side": 3
+        },
+        {
+          "kind": "power",
+          "x": 1,
+          "y": 2,
+          "side": 2
+        }
+      ]
+    },
+    "summarizer": {
+      "name": "Summarizer",
+      "summary": "Reads the docs so nobody has to, and boils 2 of them down to 1 data. Belt that back to the coders who wrote them.",
+      "size": 2,
+      "power": 1.0,
+      "cycleTicks": 20.0,
+      "input": {
+        "kind": "docs",
+        "perCycle": 2.0
+      },
+      "output": "data",
+      "compute": 10.0,
+      "requiresMilestone": 4,
+      "price": 120000.0,
+      "ports": [
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 0,
+          "side": 3
+        },
+        {
+          "kind": "in",
+          "x": 0,
+          "y": 1,
+          "side": 3
+        },
+        {
+          "kind": "out",
+          "x": 1,
+          "y": 0,
+          "side": 1
+        },
+        {
+          "kind": "power",
+          "x": 0,
+          "y": 1,
+          "side": 2
+        },
+        {
+          "kind": "compute",
+          "x": 1,
+          "y": 1,
+          "side": 2
+        }
+      ]
     }
   },
   "CONNECTIONS": {
@@ -2091,6 +2268,9 @@
     "appStudio",
     "evalBench",
     "platformTeam",
+    "fineTuningRig",
+    "boardroom",
+    "summarizer",
     "shipIt",
     "trash",
     "splitter",

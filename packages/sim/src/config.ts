@@ -40,6 +40,8 @@ export interface ModelDef {
   defectRate: number;
   /** Hacks-the-tests quirk: extra probability of a fake-green block (defective, drawn as good). */
   fakeGreenRate: number;
+  /** Verbose quirk: docs that come out with every code block, on the same port. */
+  docsPerBlock: number;
   coder: AgentStats & { dataPerBlock: number };
   reviewer: AgentStats;
 }
@@ -261,6 +263,7 @@ export const TUTORIAL_SKIPPED: Narration = C.TUTORIAL_SKIPPED;
 
 /** The narrator's line the first time a fake-green block jams an assembler. */
 export const FAKE_GREEN_NARRATION: Narration = C.FAKE_GREEN_NARRATION;
+export const VERBOSE_NARRATION: Narration = C.VERBOSE_NARRATION;
 
 /**
  * One tip per reason a machine can stall, shown once (until dismissed) on the first machine that
@@ -371,7 +374,10 @@ export type MachineType =
   | 'integrationDesk'
   | 'appStudio'
   | 'evalBench'
-  | 'platformTeam';
+  | 'platformTeam'
+  | 'fineTuningRig'
+  | 'boardroom'
+  | 'summarizer';
 type ItemKindName = ItemKind;
 
 /** One kind of input a building takes on its input ports, and how many of it per cycle. */
@@ -439,6 +445,10 @@ export interface BuildingDef {
   price: number;
   /** each cycle adds this many ticks of progress to the running training run, and it only works while one runs */
   labelsTraining?: number;
+  /** it only works once this model is trained */
+  requiresModel?: ModelId;
+  /** a cycle ends in a sale: it ships one of these itself */
+  sells?: ItemKind;
   ports: readonly PortDef[];
 }
 

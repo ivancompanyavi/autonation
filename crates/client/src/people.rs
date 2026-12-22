@@ -561,6 +561,7 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
     const WIRING: [Worker; 2] = [on_stool(GRADUATE, 1.0, -0.05, 2.9), on_stool(INTERMEDIATE, -1.0, -0.05, 4.4)];
     const DESIGN: [Worker; 2] = [on_stool(BARISTA, 3.0, -1.45, 0.6), on_stool(JUNIOR, -3.0, -1.45, 3.7)];
     const PLATFORM: [Worker; 3] = [on_deck(MANAGER, 2.9, 1.2), on_deck(SENIOR, 0.0, 5.1), on_deck(GRADUATE, -2.9, 3.3)];
+    const BOARD: [Worker; 2] = [on_stool(MANAGER, 3.4, 0.85, 2.0), on_stool(FOUNDER, -1.4, 0.85, 4.9)];
     match t {
         M::Office => &OFFICE,
         M::CopilotDesk => &COPILOT,
@@ -575,6 +576,7 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
         M::IntegrationDesk => &WIRING,
         M::AppStudio => &DESIGN,
         M::PlatformTeam => &PLATFORM,
+        M::Boardroom => &BOARD,
         _ => &[],
     }
 }

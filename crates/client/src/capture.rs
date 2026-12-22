@@ -35,6 +35,7 @@ impl Params {
             Some(view) if view.starts_with("garage") => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("product") => "products".into(),
+            Some(view) if view.starts_with("company") => "company".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
@@ -52,7 +53,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 23] = [
+pub const VIEWPOINTS: [&str; 26] = [
     "garage",
     "garage-start",
     "garage-floor",
@@ -73,6 +74,9 @@ pub const VIEWPOINTS: [&str; 23] = [
     "products-app",
     "products-bench",
     "products-platform",
+    "company-docs",
+    "company-rig",
+    "company-board",
     "junctions",
     "junctions-run",
     "map",
@@ -125,6 +129,10 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "products-app" => walk(m(35.6, 28.0), 0.89, 0.09),
         "products-bench" => walk(m(21.6, 28.3), 0.86, 0.06),
         "products-platform" => walk(m(41.5, 28.7), 0.77, 0.12),
+        // Series C, in the yard: the Summarizer and the docs it lives on, the Fine-tuning rig, the Boardroom.
+        "company-docs" => walk(m(3.2, 20.8), -2.27, 0.02),
+        "company-rig" => walk(m(28.3, 17.0), -2.57, 0.14),
+        "company-board" => walk(m(22.9, 23.5), -1.05, 0.1),
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(m(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
