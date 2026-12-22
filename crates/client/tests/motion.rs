@@ -3,8 +3,10 @@
 
 use std::collections::HashSet;
 
-use autonation_client::models::{ITEM_MODELS, item_model, machine_model};
-use autonation_client::motion::{Fume, Motion, Move, belt_held, rider_rig, rig, vents};
+use autonation_client::models::{ITEM_MODELS, fittings, item_model, machine_model};
+use autonation_client::people::{Carry, crew, hired};
+use autonation_client::scene::footprint_centre;
+use autonation_client::motion::{Fume, Motion, Move, FLUE_TOP, belt_held, rig, vents};
 use autonation_client::{Game, Start};
 use autonation_sim::{Action, CreateOptions, Entity, EntityType, LineType, MachineType, Sim};
 use glam::Vec3;
@@ -27,8 +29,8 @@ fn rigs_and_models_name_the_same_parts() {
         assert!(!rig.is_empty(), "{t:?} never moves");
     }
     for (kind, bad) in ITEM_MODELS {
-        let named: HashSet<String> = rider_rig(kind).iter().map(|j| j.node.to_string()).collect();
-        assert_eq!(named, moving_nodes(item_model(kind, bad).file), "{kind:?}");
+        // items only ride (people have a skeleton: tests/people.rs)
+        assert!(moving_nodes(item_model(kind, bad).file).is_empty(), "{kind:?}");
     }
 }
 
@@ -172,14 +174,81 @@ fn belts_run_at_their_tiers_speed_and_stop_under_what_waits() {
 }
 
 #[test]
-fn smoke_stays_under_the_roof() {
-    let mut sim = Start::SeriesA.sim();
+fn smoke_leaves_through_the_roof() {
     let mut m = Motion::default();
+    // The Series A line stands in the Garage: no smoke gathers in the room.
+    let mut sim = Start::SeriesA.sim();
     run(&mut sim, &mut m, 600);
-    let puffs = m.puffs(&sim);
+    let id = id_of(&sim, MachineType::Generator);
+    let spot = |sim: &Sim, id: u32| sim.state().machine(id).map(|m| footprint_centre(m.x, m.y, 2)).unwrap();
+    assert_eq!(fittings(MachineType::Generator, spot(&sim, id)).len(), 1, "its chimneys go on through the roof");
+    let smoke = |m: &Motion, sim: &Sim| -> Vec<_> { m.puffs(sim).into_iter().filter(|p| p.fume == Fume::Smoke).collect() };
+    let puffs = smoke(&m, &sim);
+    assert!(puffs.len() >= vents(MachineType::Generator).len());
     for p in &puffs {
-        assert!(p.pos.y < autonation_client::room::ROOF && (0.0..=1.0).contains(&p.thick) && p.size > 0.0, "{p:?}");
+        assert!(p.pos.y >= FLUE_TOP && (0.0..=1.0).contains(&p.thick) && p.size > 0.0, "{p:?}");
     }
-    let stacks: usize = vents(MachineType::Generator).len();
-    assert!(puffs.len() >= stacks);
+
+    // Outside, it leaves from the chimneys themselves.
+    let mut sim = Sim::create(1, CreateOptions::default());
+    for a in [Action::place(MachineType::CoalMine, 30, 4, 1), Action::place(EntityType::Belt, 32, 4, 1), Action::place(MachineType::Generator, 33, 4, 1)] {
+        sim.queue(a);
+    }
+    let mut m = Motion::default();
+    run(&mut sim, &mut m, 900);
+    let id = id_of(&sim, MachineType::Generator);
+    assert!(fittings(MachineType::Generator, spot(&sim, id)).is_empty());
+    let lowest = smoke(&m, &sim).iter().map(|p| p.pos.y).fold(f32::MAX, f32::min);
+    assert!(lowest > 9.0 && lowest < 11.0, "from {lowest} m");
+}
+
+#[test]
+fn people_walk_while_the_belt_carries_them() {
+    let mut g = Game::new(Start::Garage);
+    let mut m = Motion::default();
+    let (mut walked, mut stood) = (0, 0);
+    let feet_apart = |f: autonation_client::people::Figure| {
+        let j = f.joints();
+        let foot = |n: &str| j[autonation_client::people::SKELETON.iter().position(|b| b.name == n).unwrap()].0;
+        (foot("foot_l").z - foot("foot_r").z).abs()
+    };
+    let mut held: std::collections::HashMap<u32, u32> = Default::default();
+    for _ in 0..1500 {
+        run(&mut g.sim, &mut m, 1);
+        for i in autonation_client::scene::items(&g.sim, 0.5) {
+            let Some((_, carry)) = hired(i.kind) else { continue };
+            let still = held.entry(i.id).or_insert(0);
+            *still = if i.moving { 0 } else { *still + 1 };
+            let apart = feet_apart(m.rider(i.id, carry));
+            walked += (i.moving && apart > 0.3) as u32;
+            // a second after the belt stops, both feet are together
+            if *still > 20 {
+                assert!(apart < 0.05, "still walking in the queue");
+                stood += 1;
+            }
+        }
+    }
+    assert!(walked > 0 && stood > 0, "{walked} walked, {stood} waited");
+    assert_eq!(hired(autonation_sim::ItemKind::Junior).unwrap().1, Carry::Box);
+}
+
+#[test]
+fn a_chair_is_empty_until_somebody_comes() {
+    // A human job on its own: nobody was belted in to work there.
+    let job = MachineType::ALL.into_iter().find(|&t| autonation_sim::config::building(t).crew.is_some() && !crew(t).is_empty()).unwrap();
+    let mut sim = Sim::create(1, CreateOptions::default());
+    sim.queue(Action::place(job, 4, 4, 0));
+    let mut m = Motion::default();
+    run(&mut sim, &mut m, 40);
+    let id = id_of(&sim, job);
+    assert_eq!(sim.state().machine(id).unwrap().stall, Some(autonation_sim::types::StallReason::NoStaff));
+    assert_eq!(m.worker(id, 0), None);
+    let mut g = Game::new(Start::Garage);
+    let mut m = Motion::default();
+    run(&mut g.sim, &mut m, 2400);
+    let uni = id_of(&g.sim, MachineType::BugBash);
+    for who in 0..crew(MachineType::BugBash).len() {
+        assert!(m.worker(uni, who).is_some());
+    }
+    assert_eq!(m.worker(uni, 9), None);
 }

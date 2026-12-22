@@ -8,6 +8,7 @@ use autonation_sim::{EntityType, MachineType};
 use crate::game::{Game, Panel, Start, View, bounds_of};
 use crate::models::CELL;
 use crate::player::{Overhead, Player};
+use crate::room;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
@@ -28,6 +29,8 @@ impl Params {
         let capture = get("capture");
         let scenario = get("scenario").unwrap_or_else(|| match &capture {
             // the garage viewpoints look at the people-run Garage line
+            // the empty Garage of a new game
+            Some(view) if view == "garage-start" => "tutorial".into(),
             Some(view) if view.starts_with("garage") => "garage".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
@@ -45,8 +48,9 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 14] = [
+pub const VIEWPOINTS: [&str; 15] = [
     "garage",
+    "garage-start",
     "garage-floor",
     "garage-gate",
     "garage-sign",
@@ -73,6 +77,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
     let (view, player) = match name {
         // The whole Garage from its south-east corner.
         "garage" => walk(m(19.6, 10.2), 0.72, 0.05),
+        // Where a new game opens.
+        "garage-start" => walk(room::WELCOME.0, room::WELCOME.1, room::WELCOME.2),
         // Close to the lounge and the north wall.
         "garage-floor" => walk(m(9.9, 1.5), -0.95, 0.0),
         // The east gate, with daylight on the floor.

@@ -161,10 +161,10 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::Generator => model("models/generator.gltf", 10.02, [-1.6, 1.4, -3.3]),
         M::Assembler => model("models/assembler.gltf", 7.72, [0.0, 5.45, -4.25]),
         M::Server => model("models/server.gltf", 4.98, [-2.9, 1.4, -3.55]),
-        M::Office => model("models/office.gltf", 1.46, DESK_LAMP),
-        M::CopilotDesk => model("models/copilot_desk.gltf", 1.46, DESK_LAMP),
-        M::SeniorDesk => model("models/senior_desk.gltf", 1.46, DESK_LAMP),
-        M::LabelDesk => model("models/label_desk.gltf", 1.46, DESK_LAMP),
+        M::Office => model("models/office.gltf", 1.34, DESK_LAMP),
+        M::CopilotDesk => model("models/copilot_desk.gltf", 1.34, DESK_LAMP),
+        M::SeniorDesk => model("models/senior_desk.gltf", 1.34, DESK_LAMP),
+        M::LabelDesk => model("models/label_desk.gltf", 1.34, DESK_LAMP),
         M::Coder => model("models/coder.gltf", 1.65, DESK_LAMP),
         M::Reviewer => model("models/reviewer.gltf", 1.65, DESK_LAMP),
         M::CoalMine => model("models/coal_mine.gltf", 9.38, [-2.05, 1.55, -2.05]),
@@ -194,6 +194,8 @@ pub fn model_files() -> Vec<&'static str> {
     files.extend((0..3).map(|t| belt_model(t).file));
     files.extend(ITEM_MODELS.iter().map(|&(k, bad)| item_model(k, bad).file));
     files.extend(LINE_FILES.iter().flatten().flat_map(|&(hub, run)| [hub, run]));
+    files.extend(crate::people::FILES);
+    files.push(FLUE);
     files.extend(crate::room::model_files());
     files
 }
@@ -435,6 +437,18 @@ pub fn line_offset(kind: LineType) -> f32 {
     }
 }
 
+const FLUE: &str = "models/generator_flue.gltf";
+
+/// What a building needs besides its own model where it stands: under the Garage's roof, a generator's
+/// chimneys go on through it. `centre` is the middle of its footprint.
+pub fn fittings(t: MachineType, centre: Vec3) -> Vec<Placed> {
+    if t == MachineType::Generator && crate::room::indoors(centre) {
+        vec![Placed { file: FLUE, pos: Vec3::ZERO, yaw: 0.0 }]
+    } else {
+        Vec::new()
+    }
+}
+
 /// The Blender model of an item on a belt; its origin is at its bottom, on the belt.
 pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
     use ItemKind as K;
@@ -446,9 +460,9 @@ pub fn item_model(kind: ItemKind, looks_defective: bool) -> Model {
         K::Feature => ("models/item_feature.gltf", 0.55),
         K::Story => ("models/item_story.gltf", 0.08),
         K::Coffee => ("models/item_coffee.gltf", 0.63),
-        K::Junior => ("models/item_junior.gltf", 1.86),
-        K::Intermediate => ("models/item_intermediate.gltf", 1.86),
-        K::Senior => ("models/item_senior.gltf", 1.86),
+        K::Junior => ("models/person_junior.gltf", crate::people::HEIGHT),
+        K::Intermediate => ("models/person_intermediate.gltf", crate::people::HEIGHT),
+        K::Senior => ("models/person_senior.gltf", crate::people::HEIGHT),
         K::Bug => ("models/item_bug.gltf", 0.37),
     };
     model(file, height, [0.0; 3])

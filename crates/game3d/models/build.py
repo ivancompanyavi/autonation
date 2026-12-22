@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import room  # noqa: E402
 import shapes  # noqa: E402
 from shapes import (Ctx, bollard, box, cable, cyl, desk, drum, flange, gauge, hazard_edge, lamp_wall, lattice,  # noqa: E402
-                    limb, monitor, on_floor, pad, part, pipe, railing, seated, sphere, standing, text, torus, tree, turned, valve)
+                    limb, monitor, on_floor, pad, part, pipe, railing, robot, sphere, text, torus, tree, valve)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "..", "assets", "models"))
@@ -52,18 +52,14 @@ TEXTURED = {
 # flat surfaces: sRGB colour, metalness, roughness
 FLAT = {
     "black": ((0.06, 0.065, 0.07), 0.3, 0.5), "rubber": ((0.13, 0.13, 0.14), 0.0, 0.7),
-    "window": ((0.05, 0.09, 0.12), 0.5, 0.1), "skin": ((0.80, 0.58, 0.45), 0.0, 0.5),
-    "hair": ((0.08, 0.05, 0.03), 0.0, 0.6), "pants": ((0.10, 0.12, 0.18), 0.0, 0.8),
+    "window": ((0.05, 0.09, 0.12), 0.5, 0.1),
     "shoe": ((0.05, 0.04, 0.04), 0.0, 0.5), "cardboard": ((0.62, 0.45, 0.26), 0.0, 0.85),
     "leaf": ((0.25, 0.45, 0.18), 0.0, 0.7), "paper": ((0.92, 0.92, 0.9), 0.0, 0.8),
-    "shirt_green": ((0.20, 0.45, 0.30), 0.0, 0.8), "shirt_blue": ((0.20, 0.32, 0.60), 0.0, 0.8),
-    "shirt_purple": ((0.42, 0.28, 0.60), 0.0, 0.8), "shirt_orange": ((0.85, 0.45, 0.15), 0.0, 0.8),
     "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "bug": ((0.70, 0.10, 0.08), 0.0, 0.35),
     "coffee": ((0.25, 0.14, 0.07), 0.0, 0.3), "pizza": ((0.85, 0.55, 0.20), 0.0, 0.8),
     "case_green": ((0.16, 0.55, 0.28), 0.0, 0.45), "case_red": ((0.78, 0.14, 0.10), 0.0, 0.45),
     "jacket_yellow": ((0.92, 0.70, 0.08), 0.0, 0.55), "jacket_blue": ((0.12, 0.35, 0.80), 0.0, 0.55),
     "tape_red": ((0.75, 0.10, 0.08), 0.0, 0.5), "sticky": ((0.98, 0.85, 0.25), 0.0, 0.85),
-    "hair_grey": ((0.62, 0.62, 0.60), 0.0, 0.6), "lanyard": ((0.10, 0.45, 0.75), 0.0, 0.7),
     "tarp": ((0.30, 0.36, 0.42), 0.0, 0.7), "leather": ((0.36, 0.17, 0.08), 0.0, 0.45),
     "pipe_red": ((0.62, 0.08, 0.05), 0.0, 0.4), "line_yellow": ((0.85, 0.62, 0.08), 0.0, 0.7),
 }
@@ -259,6 +255,34 @@ def generator():
     hazard_edge(8, -3.75)
 
 
+# The Garage's roof (crates/client/src/room.rs), and how far its flues reach over it.
+ROOF, OVER = 14.3, 2.2
+
+
+def generator_flue():
+    """What a generator's stacks need under the Garage's roof: pipes that go on through it, so the smoke
+    leaves the room."""
+    for x in (-1.5, 1.5):
+        # a cone over the mouth of the stack, then the pipe, in lengths bolted together
+        cyl((x, 1.9, 10.35), 0.66, 0.7, "steel", r2=0.42, seg=32, bevel=0)
+        cyl((x, 1.9, (10.7 + ROOF + OVER - 0.35) / 2), 0.4, ROOF + OVER - 0.35 - 10.7, "steel", seg=32, bevel=0)
+        for z in (10.72, 12.2, 13.7):
+            cyl((x, 1.9, z), 0.47, 0.09, "dark", seg=32, bevel=0.01)
+        # the collar where it goes through the roof, inside and out
+        cyl((x, 1.9, ROOF - 0.05), 0.72, 0.12, "dark", seg=32, bevel=0.02)
+        cyl((x, 1.9, ROOF + 0.55), 0.75, 0.5, "dark", r2=0.45, seg=32, bevel=0)
+        # its hat
+        cyl((x, 1.9, ROOF + OVER - 0.05), 0.7, 0.3, "dark", r2=0.1, seg=32, bevel=0)
+        for k in range(4):
+            a = (k + 0.5) * math.tau / 4
+            limb((x + 0.38 * math.cos(a), 1.9 + 0.38 * math.sin(a), ROOF + OVER - 0.5), (x + 0.5 * math.cos(a), 1.9 + 0.5 * math.sin(a), ROOF + OVER - 0.15),
+                 0.02, "steel", seg=6, joint=False)
+    # a brace between the two, with a gauge that nobody reads
+    for z in (11.4, 13.1):
+        box((0, 1.9, z), (2.3, 0.08, 0.12), "dark", bevel=0.01)
+    limb((-1.15, 1.9, 11.4), (1.15, 1.9, 13.1), 0.025, "steel", seg=6, joint=False)
+
+
 def fan(c, r, blades=5):
     """Fan blades around a hub, lying flat."""
     x, y, z = c
@@ -407,9 +431,9 @@ def server():
     hazard_edge(8, -3.75)
 
 
-def office(shirt="shirt_green", top="white", extra=None, hair="hair", cut="short"):
+def office(top="white", extra=None):
     """A person at a desk in a cubicle, 1 cell (4 m)."""
-    desk("human", shirt, top, hair, cut)
+    desk(top=top)
     # pedestal, desk lamp, papers, sticky notes, plant, pinned papers
     box((0.55, -0.45, 0.35), (0.4, 0.6, 0.6), "white", bevel=0.01)
     limb((-0.65, -0.7, 0.76), (-0.6, -0.6, 1.15), 0.012, "dark", seg=6)
@@ -452,7 +476,8 @@ def label_extra():
 
 def coder(reviewer=False):
     """An AI agent at a desk, 1 cell (4 m)."""
-    desk("robot")
+    desk("green")
+    robot(0, 0.12)
     box((0.55, -0.45, 0.32), (0.25, 0.5, 0.55), "black", bevel=0.01)
     for k in range(3):
         with part(f"move_led_{k}", (0.55, -0.195, 0.2 + k * 0.15)):
@@ -654,8 +679,6 @@ def university():
         limb((0, 0.8, 4.68), (0.0, -0.28, 4.7), 0.02, "yellow", seg=6)
         limb((0.0, -0.28, 4.7), (0.0, -0.3, 4.4), 0.035, "yellow", seg=6, joint=False)
     tree(-2.8, 2.8, 4.5)
-    with on_floor(0.3):
-        standing(2.6, -3.2, "shirt_green", carry="laptop", cut="long")
     hazard_edge(8, -3.75)
 
 
@@ -678,8 +701,6 @@ def product_owner():
     for k in range(4):
         with part(f"move_note_{k}", (1.0 + (k % 2) * 0.36, 3.03, 2.35 - (k // 2) * 0.36)):
             box((1.0 + (k % 2) * 0.36, 3.03, 2.35 - (k // 2) * 0.36), (0.32, 0.01, 0.32), "sticky", bevel=0)
-    with on_floor(0.36), turned(0.8, 2.4):
-        standing(0.8, 2.4, "shirt_purple", arm_up=True, cut="bun")
     with on_floor(0.36):
         # a meeting table with laptops
         box((-1.0, -0.6, 0.78), (3.0, 1.2, 0.06), "wood", bevel=0.01)
@@ -729,9 +750,8 @@ def bug_bash():
             box((0, y, 0.735), (3.0, 0.8, 0.04), "white", bevel=0.01)
             for x in (-1.4, 1.4):
                 box((x, y, 0.36), (0.05, 0.7, 0.72), "dark", bevel=0.01)
-        for (x, shirt, who, cut) in ((-0.8, "shirt_blue", "_a", "short"), (0.8, "shirt_orange", "_b", "long")):
+        for (x, who) in ((-0.8, "_a"), (0.8, "_b")):
             stool(x, 0.0)
-            seated(x, -0.03, "human", shirt, who, cut=cut)
             box((x, -0.87, 0.82), (0.05, 0.05, 0.16), "dark", bevel=0)
             box((x, -0.87, 0.76), (0.24, 0.18, 0.015), "dark", bevel=0)
             box((x, -0.48, 0.765), (0.44, 0.15, 0.02), "dark", bevel=0.004)
@@ -768,9 +788,8 @@ def hackathon():
         box((0, -0.6, 0.735), (4.0, 1.0, 0.04), "wood", bevel=0.01)
         for x in (-1.9, 1.9):
             box((x, -0.6, 0.36), (0.06, 0.9, 0.72), "dark", bevel=0.01)
-        for (x, shirt, who, cut) in ((-0.9, "shirt_purple", "_a", "bun"), (0.9, "shirt_green", "_b", "short")):
+        for (x, who) in ((-0.9, "_a"), (0.9, "_b")):
             stool(x, 0.1)
-            seated(x, 0.08, "human", shirt, who, cut=cut)
             box((x, -0.38, 0.765), (0.4, 0.26, 0.02), "steel", bevel=0.005)
             monitor(x, -0.52, 0.91, "cyan", who, w=0.42, h=0.28)
         for x in (-1.6, 0.0, 1.55):
@@ -822,8 +841,6 @@ def coffee_machine():
     for x in (-1.5, 0.0, 1.5):
         cyl((x, -0.4, 0.75), 0.22, 0.06, "dark", seg=16)
         cyl((x, -0.4, 0.5), 0.04, 0.45, "steel", seg=8, bevel=0)
-    with on_floor(0.36):
-        standing(-1.0, 1.75, "shirt_orange", cut="bun", carry="mug")
     canopy()
     hazard_edge(8, -3.75)
 
@@ -903,11 +920,6 @@ def item_coffee():
     box((0, -0.151, 0.3), (0.12, 0.004, 0.12), "coffee", bevel=0)
 
 
-def item_person(shirt, **looks):
-    """People hired or trained, riding the belt to their next job."""
-    standing(0, 0, shirt, **looks)
-
-
 def item_bug():
     """A bug: a big red beetle."""
     sphere((0, 0, 0.2), 0.26, "bug", scale=(0.8, 1.2, 0.6), seg=14)
@@ -960,12 +972,13 @@ def line_run(kind, tier):
 
 MODELS = {
     "generator": (generator, True),
+    "generator_flue": (generator_flue, False),
     "assembler": (assembler, True),
     "server": (server, True),
-    "office": (lambda: office(), False),
-    "copilot_desk": (lambda: office("shirt_green", "teal", copilot_extra, cut="long"), False),
-    "senior_desk": (lambda: office("shirt_purple", "white", senior_extra, hair="hair_grey"), False),
-    "label_desk": (lambda: office("shirt_orange", "white", label_extra, cut="bun"), False),
+    "office": (office, False),
+    "copilot_desk": (lambda: office("teal", copilot_extra), False),
+    "senior_desk": (lambda: office("white", senior_extra), False),
+    "label_desk": (lambda: office("white", label_extra), False),
     "coder": (lambda: coder(), False),
     "reviewer": (lambda: coder(True), False),
     "coal_mine": (coal_mine, True),
@@ -987,9 +1000,6 @@ MODELS = {
     "item_feature": (item_feature, False),
     "item_story": (item_story, False),
     "item_coffee": (item_coffee, False),
-    "item_junior": (lambda: item_person("shirt_green", carry="box"), False),
-    "item_intermediate": (lambda: item_person("shirt_blue", carry="laptop", cut="long"), False),
-    "item_senior": (lambda: item_person("shirt_purple", hair="hair_grey", carry="mug"), False),
     "item_bug": (item_bug, False),
 }
 for _kind in LINE:

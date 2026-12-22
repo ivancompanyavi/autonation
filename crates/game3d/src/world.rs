@@ -5,7 +5,8 @@
 
 use std::collections::HashMap;
 
-use autonation_client::models::{self, CELL, Ink, Part, Placed, Shape, belt_model, item_model, line_models, machine_model, machine_parts};
+use autonation_client::models::{self, CELL, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
+use autonation_client::people::{crew, hired};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark};
 use autonation_sim::config::PortKind;
 use bevy::light::NotShadowCaster;
@@ -13,7 +14,7 @@ use bevy::prelude::*;
 
 use crate::GameRes;
 use crate::look::Palette;
-use crate::motion::{Belt, Mover};
+use crate::motion::{Belt, Mover, Person};
 
 pub struct WorldPlugin;
 
@@ -142,9 +143,12 @@ fn sync_entities(
         }
         let pos = d.pos;
         let whole = |file: &'static str| vec![Placed { file, pos: Vec3::ZERO, yaw: 0.0 }];
+        let workers = if let ModelKey::Machine(t) = d.key { crew(t) } else { &[] };
         let (parts, machine, top, files) = match d.key {
             ModelKey::Machine(t) => {
-                (machine_parts(t), Some(d.id), models::height(t.into()), machine_model(t).map(|m| whole(m.file)).unwrap_or_default())
+                let mut files = machine_model(t).map(|m| whole(m.file)).unwrap_or_default();
+                files.extend(fittings(t, pos));
+                (machine_parts(t), Some(d.id), models::height(t.into()), files)
             }
             ModelKey::Belt(tier) => (Vec::new(), None, 0.0, whole(belt_model(tier).file)),
             ModelKey::Line(kind, tier, links) => (Vec::new(), None, 0.0, line_models(kind, tier, links)),
@@ -154,6 +158,10 @@ fn sync_entities(
             .with_children(|p| {
                 for f in &files {
                     p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw))));
+                }
+                for (who, w) in workers.iter().enumerate() {
+                    let at = Transform::from_translation(w.pos).with_rotation(Quat::from_rotation_y(w.yaw));
+                    p.spawn((WorldAssetRoot(models.get(w.file)), at, Visibility::default(), Person::Worker { machine: d.id, who }));
                 }
                 spawn_parts(p, &kit, &pal, &parts, machine);
                 if let Some(id) = machine {
@@ -169,7 +177,7 @@ fn sync_entities(
             .id();
         match d.key {
             ModelKey::Machine(t) => {
-                commands.entity(root).insert(Mover::Machine(d.id, t));
+                commands.entity(root).insert(Mover(d.id, t));
             }
             ModelKey::Belt(tier) => {
                 commands.entity(root).insert(Belt { id: d.id, tier });
@@ -185,7 +193,7 @@ fn sync_items(
     game: Res<GameRes>,
     models: Res<Models>,
     mut spawned: ResMut<Spawned>,
-    mut placed: Query<(&mut Transform, &mut Mover), With<ItemModel>>,
+    mut placed: Query<&mut Transform, With<ItemModel>>,
 ) {
     let views = scene::items(&game.0.sim, game.0.alpha());
     let live: HashMap<u32, ()> = views.iter().map(|v| (v.id, ())).collect();
@@ -199,14 +207,17 @@ fn sync_items(
     for v in views {
         let place = Transform::from_translation(v.pos).with_rotation(Quat::from_rotation_y(v.yaw));
         if let Some(&e) = spawned.items.get(&v.id) {
-            if let Ok((mut t, mut mover)) = placed.get_mut(e) {
+            if let Ok(mut t) = placed.get_mut(e) {
                 *t = place;
-                *mover = Mover::rider(&v);
             }
             continue;
         }
         let file = item_model(v.kind, v.looks_defective).file;
-        let root = commands.spawn((place, Visibility::default(), ItemModel, Mover::rider(&v), WorldAssetRoot(models.get(file)))).id();
+        let mut root = commands.spawn((place, Visibility::default(), ItemModel, WorldAssetRoot(models.get(file))));
+        if let Some((_, carry)) = hired(v.kind) {
+            root.insert(Person::Rider { item: v.id, carry });
+        }
+        let root = root.id();
         spawned.items.insert(v.id, root);
     }
 }

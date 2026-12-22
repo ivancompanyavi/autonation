@@ -309,7 +309,15 @@ pub fn lens() -> impl Bundle {
         #[cfg(not(target_arch = "wasm32"))]
         (
             Msaa::Off,
-            bevy::anti_alias::smaa::Smaa::default(),
+            // Smoothed over the last frames: thin bars, cables and trusses, less than a pixel wide far away,
+            // otherwise break up and shimmer as the player moves (SMAA only sees one frame; MSAA rules out
+            // the ambient occlusion). The sharpening gives back what that softens.
+            bevy::anti_alias::taa::TemporalAntiAliasing::default(),
+            bevy::anti_alias::contrast_adaptive_sharpening::ContrastAdaptiveSharpening {
+                enabled: true,
+                sharpening_strength: 0.45,
+                ..default()
+            },
             bevy::pbr::ScreenSpaceAmbientOcclusion { quality_level: bevy::pbr::ScreenSpaceAmbientOcclusionQualityLevel::High, radius: 1.0, ..default() },
             bevy::pbr::AtmosphereSettings::default(),
             // the sky lights the yard; the room has its own baked light

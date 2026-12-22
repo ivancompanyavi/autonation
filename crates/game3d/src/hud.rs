@@ -2,13 +2,16 @@
 //! what the crosshair points at (the windows are in `panels`, the look in `theme`). No wording or numbers
 //! are made here. Each part is rebuilt when what it shows changes.
 
+use autonation_client::frames::Screen;
 use autonation_client::hud::{self, Goal, Hud, Inspector, KeyGroup, LogLine, Note, Slot, Stat, Tone, TopBar};
 use autonation_client::icons::{Icon, Sign};
 use autonation_client::{Panel, View};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions};
+use bevy::render::renderer::RenderAdapterInfo;
+use bevy::window::{CursorGrabMode, CursorOptions, PresentMode};
 
+use crate::look::WEB;
 use crate::panels;
 use crate::theme::{self, DIM, EDGE, FAINT, Face, LIGHT, ON_YELLOW, PANEL, RAISED, RED, Skin, TEAL, WELL, YELLOW, bar, card, card_node, column, row};
 use crate::touch::Pad;
@@ -25,6 +28,7 @@ impl Plugin for HudPlugin {
                 Update,
                 (
                     fit_ui,
+                    time_frames,
                     (update_hud, panels::update_panels, panels::hover_entries, theme::light_up).chain(),
                     scroll_window,
                     capture_ready,
@@ -44,6 +48,7 @@ enum Part {
     Log,
     Keys,
     Notice,
+    Frames,
     Hotbar,
     ClickToPlay,
 }
@@ -79,6 +84,7 @@ fn spawn_hud(mut commands: Commands, params: Res<ParamsRes>) {
     commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), left: px(MARGIN), width: px(430), ..column(4.0) }), Part::Log));
     commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), right: px(MARGIN), ..default() }), Part::Keys));
     commands.spawn((centred(Node { top: px(BELOW_TOP), ..default() }), Part::Notice, OVER_WINDOWS));
+    commands.spawn((centred(Node { bottom: px(ABOVE_HOTBAR), ..default() }), Part::Frames, OVER_WINDOWS));
     commands.spawn((
         centred(Node { bottom: px(MARGIN), column_gap: px(5), row_gap: px(5), flex_wrap: FlexWrap::Wrap, ..default() }),
         Part::Hotbar,
@@ -91,6 +97,35 @@ fn fit_ui(window: Single<&Window>, game: Res<GameRes>, mut scale: ResMut<UiScale
     let fit = hud::ui_scale(window.width(), window.height(), game.0.touch);
     if (scale.0 - fit).abs() > 0.01 {
         scale.0 = fit;
+    }
+}
+
+/// Times every frame. While the readout shows, frames don't wait for the screen: at a capped 60 a second
+/// nobody can tell a fast graphics card from a slow one.
+fn time_frames(
+    time: Res<Time<Real>>,
+    gpu: Option<Res<RenderAdapterInfo>>,
+    mut window: Single<&mut Window>,
+    mut game: ResMut<GameRes>,
+    mut usual: Local<Option<PresentMode>>,
+) {
+    let unlimited = !WEB;
+    let shown = game.0.show_frames;
+    let g = &mut game.0;
+    g.frames.tick(time.delta_secs());
+    if shown {
+        let (width, height) = (window.physical_width(), window.physical_height());
+        if g.screen.width != width || g.screen.height != height {
+            g.screen = Screen { width, height, gpu: gpu.map(|i| i.name.clone()).unwrap_or_default(), unlimited };
+        }
+    }
+    if unlimited && shown == usual.is_none() {
+        if shown {
+            *usual = Some(window.present_mode);
+            window.present_mode = PresentMode::AutoNoVsync;
+        } else if let Some(mode) = usual.take() {
+            window.present_mode = mode;
+        }
     }
 }
 
@@ -223,6 +258,13 @@ fn draw_note(w: &mut ChildSpawnerCommands, skin: &Skin, n: &Note) {
                 });
             }
         });
+}
+
+fn draw_frames(w: &mut ChildSpawnerCommands, skin: &Skin, (rate, rest): &(String, String)) {
+    w.spawn((card_node(Node { align_items: AlignItems::Center, ..row(14.0) }), BackgroundColor(PANEL))).with_children(|c| {
+        c.spawn((skin.text(rate.clone(), 24.0, Face::Sign, YELLOW), TextLayout::no_wrap()));
+        c.spawn(skin.text(rest.clone(), 13.0, Face::Body, LIGHT));
+    });
 }
 
 fn draw_log(w: &mut ChildSpawnerCommands, skin: &Skin, lines: &[LogLine]) {
@@ -386,6 +428,9 @@ fn update_hud(
     if was.keys != h.keys {
         parts.fill(Part::Keys, |w| draw_keys(w, skin, &h.keys));
     }
+    if let Some(f) = h.frames.as_ref().filter(|_| was.frames != h.frames) {
+        parts.fill(Part::Frames, |w| draw_frames(w, skin, f));
+    }
     if let Some(n) = h.notice.as_ref().filter(|_| was.notice != h.notice) {
         parts.fill(Part::Notice, |w| draw_notice(w, skin, n));
     }
@@ -404,6 +449,7 @@ fn update_hud(
     // a window shows its keys itself
     parts.show(Part::Keys, !window && !h.keys.is_empty());
     parts.show(Part::Notice, h.notice.is_some());
+    parts.show(Part::Frames, h.frames.is_some());
     parts.show(Part::ClickToPlay, !locked && g.view == View::Walk && !window && params.0.capture.is_none());
     // On a touch screen the note moves to the bottom left, out of the buttons' way.
     if g.touch {

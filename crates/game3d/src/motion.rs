@@ -5,17 +5,17 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
-use autonation_client::scene::ItemDrawn;
-use autonation_sim::{ItemKind, MachineType};
+use autonation_client::people::{self, Carry, Figure};
+use autonation_sim::MachineType;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::GltfMaterialName;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::Affine2;
 use bevy::mesh::Indices;
 use bevy::prelude::*;
-use bevy::render::render_resource::PrimitiveTopology;
+use bevy::render::render_resource::{Extent3d, PrimitiveTopology, TextureDimension, TextureFormat};
 
-use crate::world::{DrawSet, EntitySync};
+use crate::world::{DrawSet, EntitySync, ModelSet, Models};
 use crate::{GameRes, MainCamera};
 
 pub struct MotionPlugin;
@@ -24,26 +24,42 @@ impl Plugin for MotionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MotionRes>()
             .init_resource::<Belts>()
-            .add_systems(Startup, setup_fumes)
-            .add_systems(Update, (advance, find_parts, find_belts, pose_parts, run_belts, draw_fumes).chain().in_set(DrawSet).after(EntitySync));
+            .add_systems(Startup, (setup_fumes, spawn_founders.after(ModelSet)))
+            .add_systems(Update, (advance, find_parts, find_bones, find_belts, pose_parts, pose_people, run_belts, draw_fumes).chain().in_set(DrawSet).after(EntitySync));
     }
 }
 
 #[derive(Resource, Default)]
 struct MotionRes(Motion);
 
-/// On the root of a model that has moving parts: whose they are.
+/// On the root of a machine: whose moving parts are under it.
 #[derive(Component, Clone, Copy)]
-pub enum Mover {
-    Machine(u32, MachineType),
-    Rider { item: u32, kind: ItemKind, riding: bool },
+pub struct Mover(pub u32, pub MachineType);
+
+/// On the root of a person's model: who it is.
+#[derive(Component, Clone, Copy)]
+pub enum Person {
+    /// one of the people who work at a machine
+    Worker { machine: u32, who: usize },
+    /// somebody on a belt, and what they bring
+    Rider { item: u32, carry: Carry },
+    Founder(usize),
 }
 
-impl Mover {
-    pub fn rider(v: &ItemDrawn) -> Mover {
-        Mover::Rider { item: v.id, kind: v.kind, riding: v.moving }
-    }
+/// How somebody stands now (nothing: they are not there).
+#[derive(Component, Default)]
+struct Posed(Option<Figure>);
+
+/// A joint of a person's skeleton.
+#[derive(Component)]
+struct Bone {
+    person: Entity,
+    joint: usize,
 }
+
+/// What a person carries, shown when it is in their hands.
+#[derive(Component)]
+struct Carried(Entity);
 
 /// On the root of a belt cell.
 #[derive(Component, Clone, Copy)]
@@ -75,25 +91,17 @@ fn find_parts(mut commands: Commands, added: Query<(Entity, &Name, &Transform), 
         if !name.starts_with("move_") {
             continue;
         }
-        let Some((root, mover)) = parents.iter_ancestors(e).find_map(|a| Some((a, *movers.get(a).ok()?))) else { continue };
-        let of = |rig: &[motion::Joint]| rig.iter().find(|j| j.node == name.as_str()).map(|j| j.moves);
-        let moves = match mover {
-            Mover::Machine(_, ty) => of(&motion::rig(ty)),
-            Mover::Rider { kind, .. } => of(motion::rider_rig(kind)),
-        };
-        if let Some(moves) = moves {
-            commands.entity(e).insert(MovingPart { root, moves, rest: *rest });
+        let Some((root, &Mover(_, ty))) = parents.iter_ancestors(e).find_map(|a| Some((a, movers.get(a).ok()?))) else { continue };
+        if let Some(j) = motion::rig(ty).iter().find(|j| j.node == name.as_str()) {
+            commands.entity(e).insert(MovingPart { root, moves: j.moves, rest: *rest });
         }
     }
 }
 
 fn pose_parts(motion: Res<MotionRes>, movers: Query<&Mover>, mut parts: Query<(&MovingPart, &mut Transform, &mut Visibility)>) {
     for (part, mut t, mut vis) in &mut parts {
-        let pose = match movers.get(part.root) {
-            Ok(Mover::Machine(id, _)) => motion.0.pose(*id, part.moves),
-            Ok(Mover::Rider { item, riding, .. }) => motion.0.rider_pose(*item, *riding, part.moves),
-            Err(_) => continue,
-        };
+        let Ok(&Mover(id, _)) = movers.get(part.root) else { continue };
+        let pose = motion.0.pose(id, part.moves);
         let want = if pose.shown { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != want {
             *vis = want;
@@ -110,6 +118,77 @@ fn pose_parts(motion: Res<MotionRes>, movers: Query<&Mover>, mut parts: Query<(&
         if *t != place {
             *t = place;
         }
+    }
+}
+
+fn spawn_founders(mut commands: Commands, models: Res<Models>) {
+    for (i, file) in people::FOUNDERS.into_iter().enumerate() {
+        commands.spawn((WorldAssetRoot(models.get(file)), Transform::default(), Visibility::default(), Person::Founder(i)));
+    }
+}
+
+/// The bones of people who have just appeared, and what they carry.
+fn find_bones(
+    mut commands: Commands,
+    came: Query<Entity, Added<Person>>,
+    added: Query<(Entity, &Name), Added<Name>>,
+    parents: Query<&ChildOf>,
+    people: Query<(), With<Person>>,
+) {
+    for e in &came {
+        commands.entity(e).insert(Posed::default());
+    }
+    for (e, name) in &added {
+        let bone = name.strip_prefix("bone_");
+        if bone.is_none() && !name.starts_with("carry_") {
+            continue;
+        }
+        let Some(person) = parents.iter_ancestors(e).find(|&a| people.contains(a)) else { continue };
+        match bone {
+            Some(bone) => {
+                if let Some(joint) = people::SKELETON.iter().position(|b| b.name == bone) {
+                    commands.entity(e).insert(Bone { person, joint });
+                }
+            }
+            None => {
+                commands.entity(e).insert(Carried(person));
+            }
+        }
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn pose_people(
+    motion: Res<MotionRes>,
+    mut people: Query<(&Person, &mut Posed, &mut Transform, &mut Visibility), (Without<Bone>, Without<Carried>)>,
+    mut bones: Query<(&Bone, &mut Transform), Without<Person>>,
+    mut things: Query<(&Carried, &mut Visibility), Without<Person>>,
+) {
+    let founders = motion.0.founders();
+    for (person, mut posed, mut place, mut vis) in &mut people {
+        posed.0 = match *person {
+            Person::Worker { machine, who } => motion.0.worker(machine, who),
+            Person::Rider { item, carry } => Some(motion.0.rider(item, carry)),
+            Person::Founder(i) => {
+                let f = &founders[i];
+                *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));
+                Some(f.figure)
+            }
+        };
+        vis.set_if_neq(if posed.0.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+    }
+    let figure = |e: Entity| people.get(e).ok().and_then(|(_, posed, ..)| posed.0.as_ref());
+    for (bone, mut t) in &mut bones {
+        let Some(f) = figure(bone.person) else { continue };
+        t.rotation = f.turns[bone.joint];
+        // everything hangs from the hips; the other joints only turn
+        if bone.joint == 0 {
+            t.translation = f.hips;
+        }
+    }
+    for (thing, mut vis) in &mut things {
+        let Some(f) = figure(thing.0) else { continue };
+        vis.set_if_neq(if f.carrying { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 
@@ -186,53 +265,90 @@ const STEPS: usize = 12;
 #[derive(Component)]
 struct PuffSprite;
 
-/// A soft, uneven blob one metre wide, facing +Z: its shape is in the opacity of its corners.
+/// A round, bulging card half a metre in radius, facing +Z. Its normals lean outwards, so the light
+/// gives a puff a lit side and a dark one, like a ball.
 fn puff_mesh() -> Mesh {
-    const RINGS: u32 = 10;
-    const SPOKES: u32 = 32;
-    let mut pos = Vec::new();
-    let mut color = Vec::new();
+    const SPOKES: u32 = 16;
+    let mut pos = vec![[0.0, 0.0, 0.0]];
+    let mut normal = vec![[0.0, 0.0, 1.0]];
+    let mut uv = vec![[0.5, 0.5]];
     let mut index = Vec::new();
-    for ring in 0..=RINGS {
+    for (ring, out) in [0.5, 1.0].into_iter().enumerate() {
         for spoke in 0..SPOKES {
-            let out = ring as f32 / RINGS as f32;
-            let a = spoke as f32 / SPOKES as f32 * TAU;
-            // the rim comes and goes, and the inside is mottled
-            let rim = 0.42 + 0.04 * (a * 3.0 + 1.0).sin() + 0.03 * (a * 5.0 + 4.0).sin() + 0.02 * (a * 9.0).sin();
-            let p = Vec2::from_angle(a) * out * rim;
-            // thick in the middle, soft at the rim
-            let edge = (1.35 * (1.0 - out)).min(1.0);
-            let mottle = 0.82 + 0.18 * (p.x * 15.0 + 1.0).sin() * (p.y * 13.0).cos();
-            pos.push([p.x, p.y, 0.0]);
-            color.push([1.0, 1.0, 1.0, edge * edge * (3.0 - 2.0 * edge) * mottle]);
-            if ring < RINGS {
-                let (here, next) = (ring * SPOKES + spoke, ring * SPOKES + (spoke + 1) % SPOKES);
-                index.extend([here, here + SPOKES, next + SPOKES, here, next + SPOKES, next]);
+            let p = Vec2::from_angle(spoke as f32 / SPOKES as f32 * TAU) * out;
+            pos.push([p.x * 0.5, p.y * 0.5, 0.0]);
+            normal.push(Vec3::new(p.x * 1.3, p.y * 1.3, 1.0).normalize().to_array());
+            uv.push([p.x * 0.5 + 0.5, p.y * 0.5 + 0.5]);
+            let (here, next) = (1 + ring as u32 * SPOKES + spoke, 1 + ring as u32 * SPOKES + (spoke + 1) % SPOKES);
+            if ring == 0 {
+                index.extend([0, here, next]);
+            } else {
+                index.extend([here - SPOKES, here, next, here - SPOKES, next, next - SPOKES]);
             }
         }
     }
-    let n = pos.len();
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::default())
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, vec![[0.0, 0.0, 1.0]; n])
-        .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, color)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, normal)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_indices(Indices::U32(index))
+}
+
+/// A picture of one puff: billows of a few sizes in its opacity, thinning out to nothing at the rim.
+fn puff_picture() -> Image {
+    const SIZE: usize = 128;
+    // smooth noise: random numbers on a grid, blended in between
+    let hash = |x: i32, y: i32| {
+        let h = (x as u32).wrapping_mul(0x9E37_79B1) ^ (y as u32).wrapping_mul(0x85EB_CA77);
+        let h = (h ^ (h >> 15)).wrapping_mul(0x2C1B_3C6D);
+        ((h ^ (h >> 13)) & 0xFFFF) as f32 / 65535.0
+    };
+    let noise = |x: f32, y: f32| {
+        let (i, j) = (x.floor() as i32, y.floor() as i32);
+        let s = |t: f32| t * t * (3.0 - 2.0 * t);
+        let (u, v) = (s(x.fract()), s(y.fract()));
+        let row = |j: i32| hash(i, j) + (hash(i + 1, j) - hash(i, j)) * u;
+        row(j) + (row(j + 1) - row(j)) * v
+    };
+    let mut data = Vec::with_capacity(SIZE * SIZE * 4);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5) / SIZE as f32;
+            let billows: f32 = (0..4).map(|o| noise(p.x * 5.0 * (1 << o) as f32, p.y * 5.0 * (1 << o) as f32) / (2 << o) as f32).sum();
+            let out = (p - 0.5).length() * 2.0;
+            // the noise eats into the rim, so no puff is round
+            let a = ((1.0 - out) * 1.7 + (billows - 0.5) * 1.5).clamp(0.0, 1.0) * ((1.0 - out) * 5.0).clamp(0.0, 1.0);
+            data.extend([255, 255, 255, (a * a * (3.0 - 2.0 * a) * 255.0) as u8]);
+        }
+    }
+    Image::new(
+        Extent3d { width: SIZE as u32, height: SIZE as u32, depth_or_array_layers: 1 },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    )
 }
 
 fn setup_fumes(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
+    mut images: ResMut<Assets<Image>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
+    let picture = images.add(puff_picture());
     let mut shades = HashMap::new();
-    for (fume, colour, most) in [(Fume::Smoke, Color::srgb(0.19, 0.18, 0.175), 0.75), (Fume::Steam, Color::srgb(0.95, 0.96, 0.97), 0.45)] {
+    for (fume, colour, most) in [(Fume::Smoke, Color::srgb(0.46, 0.45, 0.44), 0.34), (Fume::Steam, Color::srgb(0.95, 0.96, 0.97), 0.45)] {
         let steps = (1..=STEPS)
             .map(|k| {
                 materials.add(StandardMaterial {
                     base_color: colour.with_alpha(most * k as f32 / STEPS as f32),
+                    base_color_texture: Some(picture.clone()),
                     alpha_mode: AlphaMode::Blend,
                     perceptual_roughness: 1.0,
                     reflectance: 0.0,
+                    // light comes through it
+                    diffuse_transmission: 0.4,
                     ..default()
                 })
             })
