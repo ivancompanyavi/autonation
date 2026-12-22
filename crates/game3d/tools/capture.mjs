@@ -16,8 +16,9 @@ const ALL = [
   { name: 'line', query: 'capture=line', title: 'On foot: the Series A line from its south end' },
   { name: 'campus-yard', query: 'capture=campus-yard', title: 'The yard and the town around it' },
   { name: 'map', query: 'capture=map', title: 'The whole factory from above' },
-  // not a viewpoint: the game as a visitor opens it, through the loading screen to its title
-  { name: 'play', query: '', title: 'The title screen' },
+  // not a viewpoint: the game as a visitor opens it, through the loading screen to its title. No picture: the
+  // game keeps drawing, and on a slow runner without a graphics card a picture then never gets its turn.
+  { name: 'play', query: '', live: true },
 ];
 const unknown = only.filter((n) => !ALL.some((v) => v.name === n));
 if (unknown.length) throw new Error(`no such view: ${unknown.join(', ')}`);
@@ -57,6 +58,13 @@ for (const v of VIEWS) {
     continue;
   }
   await page.waitForTimeout(500);
+  if (v.live) {
+    const panic = errors.find((e) => e.includes('panicked'));
+    if (panic) process.exitCode = 1;
+    console.log(`${v.name}: ${panic ?? 'ok'} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+    await page.close();
+    continue;
+  }
   await page.screenshot({ timeout: 120_000, path: join(out, `${v.name}.png`) });
   const secs = ((Date.now() - started) / 1000).toFixed(1);
   console.log(`${v.name}: ok in ${secs} s`);
