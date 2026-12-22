@@ -121,10 +121,10 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "ai-lab" => walk(m(20.3, 7.5), 0.86, 0.04),
         // The buildings of Series A and B, in the yard: the Integration desk, the App studio, the Eval bench
         // and the Platform team.
-        "products-desk" => walk(m(27.4, 32.4), 0.95, 0.02),
-        "products-app" => walk(m(36.2, 28.6), 0.89, 0.06),
-        "products-bench" => walk(m(22.0, 28.6), 0.86, 0.04),
-        "products-platform" => walk(m(42.8, 29.6), 0.82, 0.1),
+        "products-desk" => walk(m(26.7, 31.9), 0.94, 0.05),
+        "products-app" => walk(m(35.6, 28.0), 0.89, 0.09),
+        "products-bench" => walk(m(21.6, 28.3), 0.86, 0.06),
+        "products-platform" => walk(m(41.5, 28.7), 0.77, 0.12),
         // Merger, filter splitter and splitter, from the south-east.
         "junctions" => walk(m(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).

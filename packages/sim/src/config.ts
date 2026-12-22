@@ -367,7 +367,11 @@ export type MachineType =
   | 'splitter'
   | 'merger'
   | 'filterSplitter'
-  | 'aiLab';
+  | 'aiLab'
+  | 'integrationDesk'
+  | 'appStudio'
+  | 'evalBench'
+  | 'platformTeam';
 type ItemKindName = ItemKind;
 
 /** One kind of input a building takes on its input ports, and how many of it per cycle. */
