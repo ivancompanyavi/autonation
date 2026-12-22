@@ -429,6 +429,7 @@ dependencies = [
  "autonation-client",
  "autonation-sim",
  "bevy",
+ "js-sys",
  "web-sys",
 ]
 

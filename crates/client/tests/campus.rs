@@ -1,28 +1,19 @@
 //! What tells the player about the campus: the map by storeys, the hints, the links' panel, the shutters.
 
+use autonation_client::saves::Memory;
 use autonation_client::campus_guide::storey_name;
 use autonation_client::hud::{Tone, hud};
 use autonation_client::place::corner;
 use autonation_client::player::Player;
 use autonation_client::room::{self, When};
 use autonation_client::sound::Cue;
-use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
+use autonation_client::{Command, Game, Input, Panel, Start, View};
 use autonation_sim::config::{AREAS, LEVEL_ROWS};
 use autonation_sim::{EntityType, Layer, MachineType};
 use glam::Vec3;
 
-struct NoDisk;
-impl Storage for NoDisk {
-    fn read(&self) -> Option<String> {
-        None
-    }
-    fn write(&mut self, _: &str) -> bool {
-        true
-    }
-}
-
 fn frame(g: &mut Game, commands: Vec<Command>) {
-    g.frame(&Input { dt: 0.05, pointer_locked: true, commands, ..Input::default() }, &mut NoDisk);
+    g.frame(&Input { dt: 0.05, pointer_locked: true, commands, ..Input::default() }, &mut Memory::default());
 }
 
 /// A campaign that has just closed its first round, with cash for the hall.
@@ -74,7 +65,7 @@ fn shutters_go_up_when_the_area_is_bought() {
     let shut = When::ForSale("office-hall");
     assert_eq!(g.part(shut, true), Some(0.0));
     let mut heard = false;
-    g.frame(&Input { dt: 0.05, commands: vec![Command::Buy("office-hall".into())], ..Input::default() }, &mut NoDisk);
+    g.frame(&Input { dt: 0.05, commands: vec![Command::Buy("office-hall".into())], ..Input::default() }, &mut Memory::default());
     heard |= g.sound.cues.iter().any(|c| c.cue == Cue::Shutter && c.at.is_some());
     let mut last = 0.0;
     for _ in 0..40 {
@@ -143,7 +134,7 @@ fn a_lift_is_built_from_either_floor() {
         frame(&mut g, vec![Command::Hold(EntityType::Machine(MachineType::BeltLift))]);
         let (x, y) = g.target.anchor.expect("aims at the floor");
         assert_eq!(g.target.blocked, None);
-        g.frame(&Input { dt: 0.05, pointer_locked: true, primary_pressed: true, primary_held: true, ..Input::default() }, &mut NoDisk);
+        g.frame(&Input { dt: 0.05, pointer_locked: true, primary_pressed: true, primary_held: true, ..Input::default() }, &mut Memory::default());
         frame(&mut g, vec![]);
         assert!(g.sim.entity_at(x, y, Layer::Building).is_some());
         assert!(g.sim.entity_at(x, y + other - row, Layer::Building).is_some(), "its other end");
