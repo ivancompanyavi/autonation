@@ -10,6 +10,7 @@ glTF wants), shared by the surfaces made from it.
 Downloads go to a cache (~/.cache/autonation-textures). Needs Pillow and numpy.
 """
 import json
+import math
 import os
 import sys
 import urllib.request
@@ -101,6 +102,25 @@ def make(name, spec):
         Image.open(fetch(scan, "nor_gl")).convert("RGB").resize((SIZE, SIZE), Image.LANCZOS).save(normal, quality=QUALITY)
 
 
+def belt():
+    """A belt's running surface, one cell long: drawn, no scan. The game scrolls it along the belt, fast, so
+    everything in it runs lengthwise except one worn chevron pointing forward (up in the picture)."""
+    w, h = 256, 1024
+    rnd = np.random.default_rng(7)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    u, v = x / w, 1 - y / h  # v grows forward
+    across = np.interp(u[0], np.linspace(0, 1, 90), rnd.random(90))
+    fine = np.interp(u[0], np.linspace(0, 1, w), rnd.random(w))
+    lum = 0.030 + 0.022 * across[None, :] + 0.010 * fine[None, :] + 0.018 * np.exp(-((u - 0.5) / 0.28) ** 2)
+    lum = lum * (1 + 0.10 * np.sin(math.tau * (v + 0.2)) * np.sin(math.tau * 2 * u + 1))
+    # the chevron: 0.55 m long arms, soft along the way it runs, worn in streaks
+    middle = 0.5 + 0.16 * (0.5 - np.abs(u - 0.5) * 2)
+    arm = np.clip(1.6 - np.abs(v - middle) / 0.035, 0, 1) * np.clip((0.40 - np.abs(u - 0.5)) / 0.02, 0, 1)
+    paint = arm * np.clip(0.55 + 0.6 * across[None, :] - 0.25 * fine[None, :], 0, 1)
+    col = lum[..., None] * np.array([1.0, 0.98, 0.95]) * (1 - paint[..., None]) + paint[..., None] * np.array([0.62, 0.42, 0.07])
+    save(to_srgb(col), os.path.join(OUT, "belt_color.jpg"))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     only = sys.argv[1:]
@@ -108,6 +128,7 @@ def main():
         if not only or name in only:
             make(name, spec)
             print("made", name)
+    belt()
     # the hazard stripes: a drawn texture, no scan
     n = 512
     y, x = np.mgrid[0:n, 0:n]

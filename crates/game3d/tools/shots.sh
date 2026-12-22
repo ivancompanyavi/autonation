@@ -2,7 +2,8 @@
 # Takes screenshots with the native build, the one that sets the visual bar.
 #   crates/game3d/tools/shots.sh <out dir> [viewpoint ...]     (viewpoints: crates/client/src/capture.rs)
 # Without a screen it needs xvfb; without a graphics card, Mesa's software Vulkan (mesa-vulkan-drivers).
-# BIN=<path> uses a built game, SIZE=1920x1080 sets the size, ARGS passes more options.
+# BIN=<path> uses a built game, SIZE=1920x1080 sets the size, ARGS passes more options:
+# ARGS=--film=48 saves 48 frames of the world moving, 24 a second (join them with ffmpeg).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 out=$(mkdir -p "$1" && cd "$1" && pwd)

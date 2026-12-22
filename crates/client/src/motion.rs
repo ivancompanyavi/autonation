@@ -1,0 +1,701 @@
+//! How things move: what every machine, belt and person does with its moving parts, decided from the
+//! sim's own reports (`machine_speed`, `cycle_progress`, stalls and deliveries). Nothing here changes
+//! the game, and nothing here is about an engine: the adapter asks for the pose of each part and
+//! draws it.
+//!
+//! The parts are nodes of the Blender models (`crates/game3d/models/build.py`, `with part("move_...")`);
+//! `rig` and `rider_rig` say how each one moves. Time is the sim's: a pause stops everything, and a
+//! faster game moves faster.
+
+use std::collections::HashMap;
+use std::f32::consts::{PI, TAU};
+
+use autonation_sim::config::{BELT_TIERS, TICKS_PER_SECOND};
+use autonation_sim::inspect::cycle_progress;
+use autonation_sim::types::StallReason;
+use autonation_sim::{Entity, ItemKind, MachineType, Sim};
+use glam::{Quat, Vec3};
+
+use crate::room;
+use crate::scene::{footprint_centre, yaw_of};
+
+/// Where a moving part is, relative to how the model was made: turned around its pivot, shifted (metres,
+/// in the frame of the part it is attached to) and scaled. A part that is not `shown` is not drawn: lights
+/// that are off, and things that aren't there yet.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Pose {
+    pub turn: Quat,
+    pub shift: Vec3,
+    pub scale: Vec3,
+    pub shown: bool,
+}
+
+impl Pose {
+    pub const REST: Pose = Pose { turn: Quat::IDENTITY, shift: Vec3::ZERO, scale: Vec3::ONE, shown: true };
+
+    fn turned(turn: Quat) -> Pose {
+        Pose { turn, ..Pose::REST }
+    }
+    fn shifted(shift: Vec3) -> Pose {
+        Pose { shift, ..Pose::REST }
+    }
+    fn shown(shown: bool) -> Pose {
+        Pose { shown, ..Pose::REST }
+    }
+}
+
+/// One way of moving. `hz` counts per second of work at full speed, so a machine short of power
+/// slows down and a stopped one stands still. `cycles` is how many work cycles one movement takes.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Move {
+    /// turns round and round
+    Spin { axis: Vec3, hz: f32 },
+    /// rocks to and fro by up to `angle`; comes to rest when the work stops
+    Swing { axis: Vec3, angle: f32, hz: f32 },
+    /// an endless row (coal on a conveyor): moves on by one gap, then starts over unseen
+    Row { gap: Vec3, hz: f32 },
+    /// goes out by `by` and comes back
+    Stroke { by: Vec3, cycles: f32 },
+    /// thrown up by `by`, turning once, as a cycle ends
+    Toss { by: Vec3 },
+    /// a door that opens as a cycle ends, to let out what was made
+    Door { angle: f32 },
+    /// a shutter that rolls up as a cycle ends
+    Shutter,
+    /// there from `from` of the way through the cycle until it ends
+    During { from: f32, to: f32 },
+    /// lit while the machine works
+    Lit,
+    /// blinks while the machine works: on for `share` of the time
+    Blink { hz: f32, share: f32, phase: f32 },
+    /// fire and electric arcs: flares up and down, gone when the work stops
+    Flicker,
+    /// lights up on a delivery
+    Alight,
+    /// swings away on a delivery, and back
+    Aside { axis: Vec3, angle: f32 },
+    /// strains against its clamps on a delivery
+    Shake,
+    /// there while someone is at work here
+    Seated,
+    /// a person's or a robot's upper body: into the work, or leaning back when there is none
+    Body { seed: f32 },
+    /// looks at the work with a glance up now and then; with nothing to do, looks around
+    Head { seed: f32 },
+    /// a hand on a keyboard
+    Hand { seed: f32 },
+    /// an arm that writes on a board
+    Writing,
+    /// a small animal that runs in circles, faster while people are after it
+    Scurry { seed: f32 },
+}
+
+/// A moving part of a model: the name of its node, and how it moves.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Joint {
+    pub node: &'static str,
+    pub moves: Move,
+}
+
+const fn j(node: &'static str, moves: Move) -> Joint {
+    Joint { node, moves }
+}
+
+const fn blink(node: &'static str, hz: f32, share: f32, phase: f32) -> Joint {
+    j(node, Move::Blink { hz, share, phase })
+}
+
+const fn line(node: &'static str, k: u32) -> Joint {
+    j(node, Move::During { from: 0.04 + 0.15 * k as f32, to: 1.0 })
+}
+
+/// A person at a desk: the names of the parts, and a number that makes them move their own way.
+macro_rules! worker {
+    ($seed:expr, $who:literal) => {
+        [
+            j(concat!("move_legs", $who), Move::Seated),
+            j(concat!("move_body", $who), Move::Body { seed: $seed }),
+            j(concat!("move_head", $who), Move::Head { seed: $seed }),
+            j(concat!("move_arm_l", $who), Move::Hand { seed: $seed }),
+            j(concat!("move_arm_r", $who), Move::Hand { seed: $seed + 0.5 }),
+        ]
+    };
+}
+
+/// A screen: on while the machine works, with a line more for every sixth of the cycle.
+macro_rules! screen {
+    ($who:literal) => {
+        [
+            j(concat!("move_screen", $who), Move::Lit),
+            line(concat!("move_line_0", $who), 0),
+            line(concat!("move_line_1", $who), 1),
+            line(concat!("move_line_2", $who), 2),
+            line(concat!("move_line_3", $who), 3),
+            line(concat!("move_line_4", $who), 4),
+            line(concat!("move_line_5", $who), 5),
+        ]
+    };
+}
+
+const PERSON: [Joint; 5] = worker!(0.0, "");
+const PERSON_A: [Joint; 5] = worker!(1.7, "_a");
+const PERSON_B: [Joint; 5] = worker!(5.2, "_b");
+const SCREEN: [Joint; 7] = screen!("");
+const SCREEN_2: [Joint; 7] = screen!("_2");
+const SCREEN_A: [Joint; 7] = screen!("_a");
+const SCREEN_B: [Joint; 7] = screen!("_b");
+const AGENT: [Joint; 5] = [
+    j("move_eyes", Move::Lit),
+    blink("move_beacon", 0.8, 0.5, 0.0),
+    blink("move_led_0", 2.3, 0.6, 0.1),
+    blink("move_led_1", 3.1, 0.5, 0.4),
+    blink("move_led_2", 1.7, 0.7, 0.8),
+];
+
+/// The coal on the generator's conveyor and on the mine's chute lies 0.12 of its length apart
+/// (metres, in the model's space).
+const CONVEYOR_GAP: Vec3 = Vec3::new(0.0, 0.48, 0.504);
+const CHUTE_GAP: Vec3 = Vec3::new(0.0, -0.252, -0.384);
+
+/// How far the two leaves of a door open, outwards.
+const DOOR: f32 = 1.35;
+
+/// The moving parts of a building's model.
+pub fn rig(t: MachineType) -> Vec<Joint> {
+    use MachineType as M;
+    let parts: &[&[Joint]] = match t {
+        M::Generator => &[
+            &[
+                j("move_rotor", Move::Spin { axis: Vec3::X, hz: 0.8 }),
+                j("move_vent_0", Move::Spin { axis: Vec3::Y, hz: 0.9 }),
+                j("move_vent_1", Move::Spin { axis: Vec3::Y, hz: 1.1 }),
+                j("move_vent_2", Move::Spin { axis: Vec3::Y, hz: 0.7 }),
+                j("move_coal", Move::Row { gap: CONVEYOR_GAP, hz: 1.2 }),
+                j("move_fire", Move::Flicker),
+                blink("move_led_0", 0.5, 0.9, 0.0),
+                blink("move_led_1", 1.3, 0.5, 0.3),
+                blink("move_led_2", 0.35, 0.15, 0.6),
+            ],
+            &SCREEN,
+        ],
+        M::CoalMine => &[&[
+            j("move_sheave", Move::Spin { axis: Vec3::X, hz: 0.7 }),
+            j("move_skip", Move::Stroke { by: Vec3::new(0.0, 3.9, 0.0), cycles: 4.0 }),
+            j("move_coal", Move::Row { gap: CHUTE_GAP, hz: 1.6 }),
+        ]],
+        M::DataMine => &[&[
+            j("move_drill", Move::Spin { axis: Vec3::Y, hz: 0.9 }),
+            j("move_ram", Move::Stroke { by: Vec3::new(0.0, -3.6, 0.0), cycles: 3.0 }),
+            blink("move_ring_0", 0.6, 0.55, 0.0),
+            blink("move_ring_1", 0.6, 0.55, 0.85),
+            blink("move_ring_2", 0.6, 0.55, 0.7),
+            blink("move_ring_3", 0.6, 0.55, 0.55),
+        ]],
+        M::Server => &[
+            &[
+                j("move_fan_0", Move::Spin { axis: Vec3::Y, hz: 1.6 }),
+                j("move_fan_1", Move::Spin { axis: Vec3::Y, hz: 1.7 }),
+                j("move_fan_2", Move::Spin { axis: Vec3::Y, hz: 1.5 }),
+                j("move_fan_3", Move::Spin { axis: Vec3::Y, hz: 1.8 }),
+                j("move_fan_4", Move::Spin { axis: Vec3::Y, hz: 1.7 }),
+                j("move_fan_5", Move::Spin { axis: Vec3::Y, hz: 1.5 }),
+                j("move_fan_6", Move::Spin { axis: Vec3::Y, hz: 1.8 }),
+                j("move_fan_7", Move::Spin { axis: Vec3::Y, hz: 1.6 }),
+                j("move_front_0", Move::Spin { axis: Vec3::Z, hz: 1.3 }),
+                j("move_front_1", Move::Spin { axis: Vec3::Z, hz: 1.4 }),
+                blink("move_leds_0", 3.7, 0.6, 0.0),
+                blink("move_leds_1", 2.9, 0.7, 0.2),
+                blink("move_leds_2", 5.3, 0.5, 0.5),
+                blink("move_leds_3", 1.9, 0.8, 0.7),
+                blink("move_leds_4", 0.9, 0.9, 0.4),
+            ],
+            &SCREEN,
+        ],
+        M::Office | M::LabelDesk => &[&PERSON, &SCREEN],
+        M::SeniorDesk => &[&PERSON, &SCREEN, &SCREEN_2],
+        M::CopilotDesk => &[&PERSON, &SCREEN, &[j("move_bot", Move::Head { seed: 3.1 })]],
+        M::Coder | M::Reviewer => &[&PERSON, &AGENT, &SCREEN],
+        M::Assembler => &[&[
+            j("move_shutter", Move::Shutter),
+            j("move_arm", Move::Swing { axis: Vec3::Y, angle: 0.2, hz: 0.23 }),
+            j("move_fore", Move::Swing { axis: Vec3::Z, angle: 0.05, hz: 0.61 }),
+            blink("move_spark", 6.0, 0.35, 0.0),
+            j("move_fan_0", Move::Spin { axis: Vec3::Y, hz: 1.2 }),
+            j("move_fan_1", Move::Spin { axis: Vec3::Y, hz: 1.3 }),
+        ]],
+        M::ShipIt => &[&[
+            j("move_rocket", Move::Shake),
+            j("move_flame", Move::Alight),
+            j("move_gantry", Move::Aside { axis: Vec3::Y, angle: -0.8 }),
+            blink("move_beacon", 0.7, 0.5, 0.0),
+            blink("move_count", 1.0, 0.75, 0.0),
+        ]],
+        M::Trash => &[&[j("move_lid", Move::Aside { axis: Vec3::X, angle: 1.1 })]],
+        M::University => &[&[
+            j("move_door_l", Move::Door { angle: -DOOR }),
+            j("move_door_r", Move::Door { angle: DOOR }),
+            j("move_cap", Move::Toss { by: Vec3::new(0.0, 1.6, 0.0) }),
+            j("move_body", Move::Body { seed: 2.3 }),
+            j("move_head", Move::Head { seed: 2.3 }),
+        ]],
+        M::ProductOwner => &[&[
+            j("move_body", Move::Body { seed: 4.1 }),
+            j("move_head", Move::Head { seed: 4.1 }),
+            j("move_arm_up", Move::Writing),
+            j("move_note_0", Move::During { from: 0.2, to: 1.0 }),
+            j("move_note_1", Move::During { from: 0.4, to: 1.0 }),
+            j("move_note_2", Move::During { from: 0.6, to: 1.0 }),
+            j("move_note_3", Move::During { from: 0.8, to: 1.0 }),
+        ]],
+        M::BugBash => &[
+            &PERSON_A,
+            &PERSON_B,
+            &SCREEN_A,
+            &SCREEN_B,
+            &[
+                j("move_zap", Move::Flicker),
+                j("move_bug_0", Move::Scurry { seed: 0.3 }),
+                j("move_bug_1", Move::Scurry { seed: 1.9 }),
+                j("move_bug_2", Move::Scurry { seed: 3.3 }),
+                j("move_bug_3", Move::Scurry { seed: 4.4 }),
+                j("move_bug_4", Move::Scurry { seed: 5.8 }),
+            ],
+        ],
+        M::Hackathon => &[&PERSON_A, &PERSON_B, &SCREEN_A, &SCREEN_B],
+        M::CoffeeMachine => &[&[
+            j("move_body", Move::Body { seed: 0.8 }),
+            j("move_head", Move::Head { seed: 0.8 }),
+            j("move_needle_0", Move::Swing { axis: Vec3::Z, angle: 0.9, hz: 0.4 }),
+            j("move_needle_1", Move::Swing { axis: Vec3::Z, angle: 0.7, hz: 0.55 }),
+            j("move_pour", Move::During { from: 0.15, to: 0.8 }),
+        ]],
+    };
+    parts.concat()
+}
+
+/// The moving parts of an item on a belt: people sway and look around on their way to work.
+pub fn rider_rig(kind: ItemKind) -> &'static [Joint] {
+    const RIDER: [Joint; 2] = [j("move_body", Move::Body { seed: 0.0 }), j("move_head", Move::Head { seed: 0.0 })];
+    match kind {
+        ItemKind::Junior | ItemKind::Intermediate | ItemKind::Senior => &RIDER,
+        _ => &[],
+    }
+}
+
+/// What comes out of a chimney or a cup.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Fume {
+    Smoke,
+    Steam,
+}
+
+/// A place on a model that gives off smoke or steam while the machine works (or on a delivery).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Vent {
+    pub fume: Fume,
+    /// metres, in the model's space
+    pub at: Vec3,
+    /// width of a puff as it leaves, and how much it grows
+    pub size: f32,
+    pub grow: f32,
+    /// metres it rises, and seconds it lasts
+    pub rise: f32,
+    pub life: f32,
+    /// puffs a second at full speed
+    pub rate: f32,
+    /// pushed out sideways, in metres
+    pub out: Vec3,
+    pub on_delivery: bool,
+}
+
+const fn vent(fume: Fume, at: [f32; 3], size: f32, rise: f32, life: f32, rate: f32) -> Vent {
+    Vent { fume, at: Vec3::new(at[0], at[1], at[2]), size, grow: size * 2.2, rise, life, rate, out: Vec3::ZERO, on_delivery: false }
+}
+
+const fn exhaust(x: f32, z: f32, out: Vec3) -> Vent {
+    Vent {
+        fume: Fume::Steam,
+        at: Vec3::new(x, 0.8, z),
+        size: 0.7,
+        grow: 1.6,
+        rise: 0.9,
+        life: 1.8,
+        rate: 7.0,
+        out,
+        on_delivery: true,
+    }
+}
+
+const STACKS: [Vent; 2] = [vent(Fume::Smoke, [-1.5, 10.1, 1.9], 1.3, 3.2, 4.0, 5.0), vent(Fume::Smoke, [1.5, 10.1, 1.9], 1.3, 3.2, 4.0, 5.0)];
+const ESPRESSO: [Vent; 2] = [vent(Fume::Steam, [-0.6, 1.55, 0.5], 0.14, 0.7, 1.4, 5.0), vent(Fume::Steam, [1.4, 1.55, 0.5], 0.14, 0.7, 1.4, 4.0)];
+const EXHAUST: [Vent; 3] = [
+    exhaust(-0.4, 0.0, Vec3::new(0.0, 0.0, -2.4)),
+    exhaust(-0.8, 0.4, Vec3::new(-2.2, 0.0, 0.8)),
+    exhaust(0.0, 0.4, Vec3::new(2.0, 0.0, 0.8)),
+];
+
+pub fn vents(t: MachineType) -> &'static [Vent] {
+    match t {
+        MachineType::Generator => &STACKS,
+        MachineType::CoffeeMachine => &ESPRESSO,
+        MachineType::ShipIt => &EXHAUST,
+        _ => &[],
+    }
+}
+
+/// A puff of smoke or steam to draw, in the world.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Puff {
+    pub fume: Fume,
+    pub pos: Vec3,
+    pub size: f32,
+    /// 1 is as thick as it gets, 0 is gone
+    pub thick: f32,
+    /// turned in the picture by this, so no two look the same
+    pub turn: f32,
+}
+
+/// Seconds a machine takes to get up to speed or to come to rest.
+const SPIN_UP: f32 = 0.7;
+/// Seconds of work that count as a cycle for a machine that has none.
+const CLOCK_CYCLE: f32 = 6.0;
+/// Seconds the show after a delivery goes on; new deliveries keep it going.
+const DELIVERY: f32 = 1.4;
+/// People are never quite still: seconds between glances up from the work, and how long one lasts.
+const GLANCE_EVERY: f32 = 7.0;
+const GLANCE: f32 = 1.3;
+/// Smoke stays under the trusses of the Garage's roof.
+const CEILING: f32 = room::ROOF - 0.6;
+
+/// How one machine is moving now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Gait {
+    ty: MachineType,
+    /// how fast it works, eased: 0 stands still, 1 is full speed
+    pub pace: f32,
+    /// seconds of work at full speed so far: what spins, blinks and types goes by this
+    pub worked: f32,
+    /// work cycles finished so far
+    pub cycles: u32,
+    /// 0..1, the share of the current cycle
+    pub cycle: f32,
+    /// false while it waits for somebody to come and work here: the chair is empty
+    pub staffed: bool,
+    /// 0..1, the show after a delivery, eased
+    pub delivery: f32,
+    /// sim time (seconds)
+    now: f32,
+    /// makes two machines of a kind move out of step
+    seed: f32,
+    delivered: u64,
+    delivered_at: f32,
+    /// the cycle's share at the last two ticks: what is shown runs from one to the other
+    last: (f32, f32),
+    puffs: Vec<Born>,
+    /// puffs each vent owes (it lets one go when this passes 1)
+    owed: [f32; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Born {
+    vent: usize,
+    at: f32,
+    seed: f32,
+}
+
+/// Everything's movement. Call `update` once a frame, then ask for poses.
+#[derive(Default)]
+pub struct Motion {
+    machines: HashMap<u32, Gait>,
+    /// sim time in seconds, with the part of the next tick already elapsed
+    now: f32,
+    tick: u64,
+}
+
+fn seed_of(id: u32) -> f32 {
+    (id as f32 * 0.618_034).fract()
+}
+
+fn smooth(x: f32) -> f32 {
+    let x = x.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// 0 at both ends of `from..to`, 1 in the middle, smooth.
+fn bump(x: f32, from: f32, to: f32) -> f32 {
+    smooth(((x - from) / (to - from)).clamp(0.0, 1.0) * 2.0) * smooth((1.0 - (x - from) / (to - from)).clamp(0.0, 1.0) * 2.0)
+}
+
+/// Moves `v` towards `to`, all the way in `seconds`.
+fn approach(v: f32, to: f32, dt: f32, seconds: f32) -> f32 {
+    let step = dt / seconds;
+    if (to - v).abs() <= step { to } else { v + step * (to - v).signum() }
+}
+
+impl Motion {
+    /// Bring every machine up to the sim's present, `alpha` of the way into the next tick.
+    pub fn update(&mut self, sim: &mut Sim, alpha: f32) {
+        let tick = sim.state().tick;
+        let now = ((tick as f64 + alpha as f64) / TICKS_PER_SECOND as f64) as f32;
+        // Another game was loaded, or this is the first look at it: nothing to ease from.
+        if tick < self.tick || now - self.now > 5.0 {
+            self.machines.clear();
+        }
+        let dt = (now - self.now).max(0.0);
+        let ticked = tick != self.tick;
+        self.now = now;
+        self.tick = tick;
+        let ids: Vec<(u32, MachineType)> = sim.state().entities.values().filter_map(|e| e.as_machine().map(|m| (m.id, m.ty))).collect();
+        self.machines.retain(|id, _| sim.state().machine(*id).is_some());
+        for (id, ty) in ids {
+            let speed = pace_of(sim, id);
+            let staffed = staffed(sim, id);
+            let cycle = cycle_progress(sim.world(), id).map(|c| c as f32);
+            let delivered = sim.state().machine(id).and_then(|m| m.flow.as_ref()).map_or(0, |f| f.inp.values().sum());
+            let g = self.machines.entry(id).or_insert_with(|| Gait::found(ty, id, now, speed, cycle.unwrap_or(0.0), delivered));
+            match cycle {
+                Some(c) if ticked => g.last = (g.last.1, c),
+                Some(_) => {}
+                // Servers and sinks have no work cycle: what they show goes round by the clock.
+                None => {
+                    let c = (g.worked / CLOCK_CYCLE).fract();
+                    g.last = (c, c);
+                }
+            }
+            if delivered != g.delivered {
+                g.delivered = delivered;
+                g.delivered_at = now;
+            }
+            g.staffed = staffed;
+            g.advance(now, dt, speed, alpha);
+        }
+    }
+
+    pub fn gait(&self, id: u32) -> Option<&Gait> {
+        self.machines.get(&id)
+    }
+
+    /// The pose of a machine's part.
+    pub fn pose(&self, id: u32, moves: Move) -> Pose {
+        self.machines.get(&id).map_or(Pose::REST, |g| g.pose(moves))
+    }
+
+    /// The pose of a part of an item on a belt. `riding` is false while the belt holds it still.
+    pub fn rider_pose(&self, item: u32, riding: bool, moves: Move) -> Pose {
+        let t = self.now + seed_of(item) * 40.0;
+        match moves {
+            // Standing on a belt: weight from one foot to the other, more so when it runs.
+            Move::Body { .. } => {
+                let sway = if riding { 0.045 } else { 0.02 };
+                Pose::turned(Quat::from_rotation_z((t * 2.1).sin() * sway) * Quat::from_rotation_x((t * 1.3).sin() * sway * 0.7))
+            }
+            Move::Head { .. } => Pose::turned(look_around(t)),
+            _ => Pose::REST,
+        }
+    }
+
+    /// How far along the belts of a tier have run, as a share of a cell (0..1): their surface repeats
+    /// once a cell.
+    pub fn belt_run(&self, tier: usize) -> f32 {
+        let ticks = BELT_TIERS[tier.min(BELT_TIERS.len() - 1)].ticks_per_cell.unwrap_or(1) as f32;
+        (self.now * TICKS_PER_SECOND as f32 / ticks).fract()
+    }
+
+    /// Smoke and steam in the air.
+    pub fn puffs(&self, sim: &Sim) -> Vec<Puff> {
+        let mut out = Vec::new();
+        for (id, g) in &self.machines {
+            if g.puffs.is_empty() {
+                continue;
+            }
+            let Some(m) = sim.state().machine(*id) else { continue };
+            let turn = Quat::from_rotation_y(yaw_of(m.dir));
+            let centre = footprint_centre(m.x, m.y, autonation_sim::entities::size_of(m.ty.into()));
+            out.extend(g.puffs.iter().map(|b| puff(&vents(g.ty)[b.vent], b, g.now, centre, turn)));
+        }
+        out
+    }
+}
+
+/// How fast a machine works now: 0 when something stops it, less than 1 when its network is short.
+fn pace_of(sim: &mut Sim, id: u32) -> f32 {
+    let Some(m) = sim.state().machine(id) else { return 0.0 };
+    if m.stall.is_some() {
+        return 0.0;
+    }
+    sim.machine_speed(id) as f32
+}
+
+/// Is somebody there? An agent's robot always is, even when it waits for a human to approve its work.
+fn staffed(sim: &Sim, id: u32) -> bool {
+    sim.state()
+        .machine(id)
+        .is_some_and(|m| m.stall != Some(StallReason::NoStaff) || matches!(m.ty, MachineType::Coder | MachineType::Reviewer))
+}
+
+/// Is the belt standing still under something that can't move on?
+pub fn belt_held(e: &Entity) -> bool {
+    let Entity::Belt(b) = e else { return false };
+    b.item.is_some() && BELT_TIERS[b.tier].ticks_per_cell.is_some_and(|t| b.progress >= t)
+}
+
+fn puff(v: &Vent, b: &Born, now: f32, centre: Vec3, turn: Quat) -> Puff {
+    let age = ((now - b.at) / v.life).clamp(0.0, 1.0);
+    // It leaves fast and slows down; it drifts a little, each puff its own way.
+    let gone = 1.0 - (1.0 - age) * (1.0 - age);
+    let away = b.seed * TAU;
+    let drift = Vec3::new(away.sin(), 0.0, away.cos()) * v.grow * 0.35 * age;
+    let mut pos = centre + turn * (v.at + v.out * gone + Vec3::Y * v.rise * gone) + drift;
+    let size = v.size + v.grow * gone;
+    pos.y = pos.y.min(CEILING - size * 0.3);
+    Puff { fume: v.fume, pos, size, thick: smooth(age * 8.0) * (1.0 - age * age), turn: away + age * (b.seed - 0.5) * 2.0 }
+}
+
+/// Eyes that wander: slow, with stops, left and right and a little up.
+fn look_around(t: f32) -> Quat {
+    let yaw = 0.55 * smooth((t * 0.55).sin() * 0.9 + 0.5) * 2.0 - 0.55;
+    let pitch = 0.08 + 0.07 * (t * 0.37).sin();
+    Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch)
+}
+
+/// 0..1: is this the moment to glance up from the work?
+fn glance(t: f32) -> f32 {
+    bump(t.rem_euclid(GLANCE_EVERY), 0.0, GLANCE)
+}
+
+impl Gait {
+    /// A machine seen for the first time: as if it had been doing this all along.
+    fn found(ty: MachineType, id: u32, now: f32, pace: f32, cycle: f32, delivered: u64) -> Gait {
+        let seed = seed_of(id);
+        let mut g = Gait {
+            ty,
+            pace,
+            worked: now * pace + seed * 10.0,
+            cycles: id % 7,
+            cycle,
+            staffed: true,
+            delivery: 0.0,
+            now,
+            seed,
+            delivered,
+            delivered_at: f32::MIN,
+            last: (cycle, cycle),
+            puffs: Vec::new(),
+            owed: [0.0; 3],
+        };
+        // the smoke already in the air
+        let life = vents(ty).iter().map(|v| v.life).fold(0.0, f32::max);
+        let steps = (life * 20.0) as i32;
+        for k in 0..steps {
+            g.smoke(now - life + k as f32 / 20.0, 0.05);
+        }
+        g
+    }
+
+    fn advance(&mut self, now: f32, dt: f32, speed: f32, alpha: f32) {
+        self.now = now;
+        self.pace = approach(self.pace, speed, dt, SPIN_UP);
+        self.worked += dt * self.pace;
+        // From the last tick's progress to this one's; a smaller number means a new cycle began.
+        let (a, b) = self.last;
+        let to = if b < a { b + 1.0 } else { b };
+        let shown = a + (to - a) * alpha.clamp(0.0, 1.0);
+        let before = std::mem::replace(&mut self.cycle, shown.rem_euclid(1.0));
+        if self.cycle < before - 1e-3 {
+            self.cycles += 1;
+        }
+        let showing = now - self.delivered_at < DELIVERY;
+        self.delivery = approach(self.delivery, if showing { 1.0 } else { 0.0 }, dt, 0.35);
+        self.smoke(now, dt);
+    }
+
+    /// Let go new puffs, and forget those that are gone.
+    fn smoke(&mut self, now: f32, dt: f32) {
+        let vents = vents(self.ty);
+        self.puffs.retain(|b| now - b.at < vents[b.vent].life);
+        for (i, v) in vents.iter().enumerate() {
+            let strength = if v.on_delivery { self.delivery } else { self.pace.min(1.0) };
+            self.owed[i] += v.rate * strength * dt;
+            // after a long frame one puff is enough
+            if self.owed[i] >= 1.0 {
+                self.owed[i] = self.owed[i].fract();
+                let seed = ((now * 7.3).sin() * 43.7 + self.seed * 9.1 + i as f32 * 0.37).rem_euclid(1.0);
+                self.puffs.push(Born { vent: i, at: now, seed });
+            }
+        }
+    }
+
+    pub fn pose(&self, moves: Move) -> Pose {
+        let busy = self.pace.clamp(0.0, 1.0);
+        let on = self.pace > 0.05;
+        // a clock of their own for people and animals: they move even when the work has stopped
+        let life = |seed: f32| self.now + (self.seed + seed) * 11.0;
+        match moves {
+            Move::Spin { axis, hz } => Pose::turned(Quat::from_axis_angle(axis, (self.worked * hz).fract() * TAU)),
+            Move::Swing { axis, angle, hz } => Pose::turned(Quat::from_axis_angle(axis, (self.worked * hz * TAU).sin() * angle * busy)),
+            Move::Row { gap, hz } => Pose::shifted(gap * (self.worked * hz).fract()),
+            Move::Stroke { by, cycles } => Pose::shifted(by * (0.5 - 0.5 * ((self.cycles as f32 + self.cycle) / cycles * TAU).cos())),
+            Move::Toss { by } => {
+                let up = ((self.cycle - 0.8) / 0.2).clamp(0.0, 1.0);
+                Pose { turn: Quat::from_rotation_y(smooth(up) * TAU), ..Pose::shifted(by * 4.0 * up * (1.0 - up)) }
+            }
+            Move::Door { angle } => Pose::turned(Quat::from_rotation_y(angle * bump(self.cycle, 0.78, 1.0))),
+            Move::Shutter => Pose { scale: Vec3::new(1.0, 1.0 - 0.8 * bump(self.cycle, 0.7, 1.0), 1.0), ..Pose::REST },
+            Move::During { from, to } => Pose::shown(self.cycle >= from && self.cycle <= to),
+            Move::Seated => Pose::shown(self.staffed),
+            Move::Lit => Pose::shown(on),
+            Move::Blink { hz, share, phase } => Pose::shown(on && (self.worked * hz + phase).fract() < share),
+            Move::Flicker => {
+                let t = self.worked * 9.0;
+                let flare = 0.86 + 0.09 * t.sin() + 0.05 * (t * 2.7).sin();
+                Pose { scale: Vec3::new(flare * busy.max(0.01), flare * busy.max(0.01), 1.0), shown: on, ..Pose::REST }
+            }
+            Move::Alight => {
+                let flare = 1.0 + 0.1 * (self.now * 60.0).sin();
+                Pose { scale: Vec3::new(flare, 1.0, flare), shown: self.delivery > 0.3, ..Pose::REST }
+            }
+            Move::Aside { axis, angle } => Pose::turned(Quat::from_axis_angle(axis, angle * smooth(self.delivery))),
+            Move::Shake => {
+                let t = self.now * 50.0;
+                let shake = Vec3::new(t.sin(), 0.0, (t * 1.3).cos()) * 0.012 + Vec3::Y * (0.09 + 0.02 * (t * 0.7).sin());
+                Pose::shifted(shake * smooth(self.delivery))
+            }
+            Move::Body { seed } => {
+                let t = life(seed);
+                // + leans back
+                let back = 0.16 * (1.0 - busy) - 0.04 * busy;
+                let turn = Quat::from_rotation_x(back + 0.012 * (t * 1.6).sin()) * Quat::from_rotation_z(0.015 * (t * 0.7).sin());
+                Pose { shown: self.staffed, ..Pose::turned(turn) }
+            }
+            Move::Head { seed } => {
+                let t = life(seed);
+                // Eyes on the screen, reading from side to side; now and then a look up.
+                let reading = Quat::from_rotation_y(0.15 * (t * 1.9).sin()) * Quat::from_rotation_x(-0.2 + 0.05 * (t * 0.8).sin());
+                let working = reading.slerp(look_around(t), glance(t));
+                Pose::turned(look_around(t).slerp(working, busy))
+            }
+            Move::Hand { seed } => {
+                let t = life(seed);
+                // Fast taps in bursts, with a pause to think.
+                let burst = smooth((t * 0.9).sin() * 2.0 + 1.4);
+                let tap = (t * 31.0 + seed * TAU).sin().max(0.0);
+                let reach = Quat::from_rotation_y(0.05 * (t * 3.1).sin() * burst * busy);
+                Pose::turned(reach * Quat::from_rotation_x(0.02 + 0.15 * tap * burst * busy))
+            }
+            Move::Writing => {
+                let t = life(0.0);
+                let up = 0.09 * (t * 1.1).sin() + 0.03 * (t * 9.0).sin();
+                let across = 0.12 * (t * 0.8).sin() + 0.03 * (t * 11.0).cos();
+                Pose::turned(Quat::from_rotation_y(across * busy) * Quat::from_rotation_x(up * busy - 0.9 * (1.0 - busy)))
+            }
+            Move::Scurry { seed } => {
+                // Round and round a small circle; `worked` hurries it on.
+                let a = (self.now * 0.5 + self.worked * 0.9 + seed * 2.0).rem_euclid(TAU);
+                let r = 0.3;
+                // it faces -Z at rest, and runs along the circle
+                let at = Vec3::new(a.cos() - 1.0, 0.0, a.sin()) * r;
+                Pose { turn: Quat::from_rotation_y(PI - a), ..Pose::shifted(at) }
+            }
+        }
+    }
+}
