@@ -1,8 +1,7 @@
 //! The build menu, the hologram, dismantle mode and the machine panel, headless.
 
 use autonation_client::build_menu::{Category, menu_order};
-use autonation_client::hud::{Hud, hud};
-use autonation_client::machine_panel::Tone;
+use autonation_client::hud::{Hud, Tone, hud};
 use autonation_client::models::CELL;
 use autonation_client::scene::{highlight, hologram};
 use autonation_client::{Command, Game, Input, Panel, Start, Storage, View};
@@ -105,11 +104,13 @@ fn pointing_at_a_building_shows_its_card() {
     run(&mut g, Command::ToggleBuildMenu);
     for ty in all_types() {
         run(&mut g, Command::Hover(ty));
-        let (title, lines) = look(&mut g).build_menu.unwrap().card;
-        assert!(!title.is_empty() && lines.iter().any(|l| l.contains("Cost $")), "{title}: {lines:?}");
+        let card = look(&mut g).build_menu.unwrap().card;
+        assert!(!card.title.is_empty() && !card.summary.is_empty() && card.icon.is_some(), "{card:?}");
+        assert!(card.facts.iter().any(|(what, much)| what == "Cost" && much.starts_with('$')), "{card:?}");
         if ty.machine().is_some() {
-            assert!(lines.iter().any(|l| l.starts_with("Needs")) && lines.iter().any(|l| l.starts_with("Makes")), "{title}");
+            assert!(!card.needs.is_empty() && !card.makes.is_empty(), "{card:?}");
         }
+        assert_eq!(card.locked.is_empty(), g.sim.buildable_types().contains(&ty), "{card:?}");
     }
 }
 
@@ -376,9 +377,10 @@ fn the_panel_shows_status_progress_needs_makes_and_stock() {
         frame(&mut g, Input::default());
         let p = look(&mut g).machine.unwrap();
         assert!(!p.status.is_empty() && !p.summary.is_empty());
-        assert!(p.needs.iter().any(|l| l.contains("User stories")), "{:?}", p.needs);
-        assert!(p.makes.iter().any(|l| l.contains("Code blocks")) && p.makes.iter().any(|l| l.contains("Bugs")), "{:?}", p.makes);
-        assert!(p.holds.iter().any(|l| l.contains(" / ")), "{:?}", p.holds);
+        assert!(p.needs.iter().any(|l| l.name == "User stories" && l.detail.contains("/min") && l.icon.is_some()), "{:?}", p.needs);
+        assert!(p.makes.iter().any(|l| l.name == "Code blocks") && p.makes.iter().any(|l| l.name == "Bugs"), "{:?}", p.makes);
+        assert!(p.holds.iter().any(|l| l.count.contains(" / ") && !l.ready) && p.holds.iter().any(|l| l.ready), "{:?}", p.holds);
+        assert!(p.holds.iter().all(|l| (0.0..=1.0).contains(&l.fill)), "{:?}", p.holds);
         seen.push(p.progress.expect("an office runs cycles").0);
     }
     assert!(seen.windows(2).any(|w| w[1] > w[0]), "it moves: {seen:?}");
@@ -395,7 +397,7 @@ fn every_building_has_a_panel_and_an_idle_one_says_what_is_missing() {
         assert!(!p.needs.is_empty() && !p.makes.is_empty(), "{m:?}");
         if m == MachineType::Server {
             assert_ne!(p.tone, Tone::Good);
-            assert!(p.needs.iter().any(|l| l.contains("Power") && l.contains("not connected")), "{:?}", p.needs);
+            assert!(p.needs.iter().any(|l| l.name == "Power" && l.detail.contains("not connected") && l.tone == Tone::Bad), "{:?}", p.needs);
         }
     }
 }

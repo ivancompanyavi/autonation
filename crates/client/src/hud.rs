@@ -1,57 +1,191 @@
-//! Everything the HUD shows, as text: the top bar, the hotbar, what the crosshair points at, the
-//! inspector, the tutorial card, the event log and the Research window. Numbers come from the
-//! sim's views; this only words and lays them out.
+//! Everything the HUD shows, in words: the top bar, the hotbar, what the crosshair points at, the
+//! inspector, the narrator's notes, the event log, the keys and the Research window. It also says
+//! which icon goes with what and how good or bad it is (`Tone`); how that looks is the adapter's
+//! business. Numbers come from the sim's views; this only words and lays them out.
 
 use autonation_sim::cash::money;
 use autonation_sim::config::BELT_TIERS;
 use autonation_sim::entities::entity_name;
 use autonation_sim::inspect::{
-    StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round, describe_machine, dismantle_view, js_num, line_capacity,
-    machine_status, rate, research_view, tutorial_view, workforce,
+    IoLine, IoWhat, LiveState, MachineStatus, StatusState, UpgradeStatus, active_tip, cash_view, company_view, current_round,
+    describe_machine, dismantle_view, js_num, line_capacity, machine_status, rate, research_view, tutorial_view, workforce,
 };
-use autonation_sim::{Entity, EventLevel};
+use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType, SimEvent};
 
 use crate::build_menu::{BuildMenu, build_menu};
 use crate::game::{Command, Game, Panel, Start, View};
+use crate::icons::{Icon, Sign};
 use crate::machine_panel::{MachinePanel, machine_panel};
+
+/// How good or bad something is, for its colour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Good,
+    /// short of something, or only just stopped
+    Warn,
+    /// stopped long enough to need the player, or not possible
+    Bad,
+}
+
+/// One number of the top bar.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Stat {
+    pub icon: Sign,
+    pub label: &'static str,
+    pub value: String,
+    /// a smaller remark after the value
+    pub note: String,
+}
+
+/// What the company is working towards: the next pitch.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Goal {
+    pub label: String,
+    /// "$12,000 / $20,000", or what else it needs
+    pub price: String,
+    /// how much of the price is in the bank, 0..1; None where pitches are free
+    pub saved: Option<f32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct TopBar {
+    pub round: String,
+    pub clock: String,
+    /// "2x", "Paused"
+    pub speed: String,
+    pub paused: bool,
+    pub stats: Vec<Stat>,
+    pub goal: Option<Goal>,
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Slot {
     /// the key that picks it ("1"... "0"), if it has one
     pub key: String,
     pub name: String,
-    /// "$5k", "free", or empty in a sandbox
+    pub icon: Option<Icon>,
+    /// "$5,000", or empty in a sandbox
     pub price: String,
+    /// there is cash for one now
+    pub affordable: bool,
     pub selected: bool,
+}
+
+/// How much a button stands out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Weight {
+    #[default]
+    Normal,
+    /// the thing to do next
+    Primary,
+    /// destroys something
+    Danger,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Button {
     pub label: String,
     pub detail: String,
+    pub icon: Option<Icon>,
+    /// the key that does the same
+    pub key: String,
+    /// a price or a state ("Owned"), set apart from the label
+    pub badge: String,
+    pub badge_tone: Tone,
+    pub weight: Weight,
+    /// for something under way: how far it is, 0..1
+    pub progress: Option<f32>,
     pub command: Command,
     pub enabled: bool,
+}
+
+impl Button {
+    pub fn new(label: impl Into<String>, command: Command) -> Button {
+        Button {
+            label: label.into(),
+            detail: String::new(),
+            icon: None,
+            key: String::new(),
+            badge: String::new(),
+            badge_tone: Tone::Plain,
+            weight: Weight::Normal,
+            progress: None,
+            command,
+            enabled: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Section {
     pub title: String,
+    /// buttons side by side
+    pub columns: usize,
     pub buttons: Vec<Button>,
+}
+
+/// The building aimed at.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Inspector {
+    pub icon: Icon,
+    pub title: String,
+    pub tone: Tone,
+    /// how it is doing, in one line
+    pub status: String,
+    /// (what, how much)
+    pub facts: Vec<(String, String)>,
+}
+
+/// A card with something to do or know: an onboarding step, a remark of the narrator or a tip.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct Note {
+    pub title: String,
+    /// (this step, steps)
+    pub step: Option<(usize, usize)>,
+    /// what to do
+    pub text: String,
+    /// who says `says`, if the narrator speaks
+    pub speaker: String,
+    pub says: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LogLine {
+    pub tone: Tone,
+    pub time: String,
+    /// set when the narrator says it
+    pub speaker: String,
+    pub text: String,
+}
+
+/// Keys (or gestures) and what they do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyHint {
+    pub keys: Vec<&'static str>,
+    pub does: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeyGroup {
+    pub title: &'static str,
+    pub hints: Vec<KeyHint>,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Hud {
-    pub top: String,
+    pub top: TopBar,
     pub hotbar: Vec<Slot>,
     /// under the crosshair
     pub target: String,
-    /// the building aimed at: title and lines
-    pub inspector: Option<(String, Vec<String>)>,
-    /// onboarding step or a tip: title and text
-    pub tutorial: Option<(String, String)>,
-    /// recent events, newest last: (is a warning, text)
-    pub log: Vec<(bool, String)>,
-    pub help: String,
+    pub target_tone: Tone,
+    pub inspector: Option<Inspector>,
+    pub note: Option<Note>,
+    /// recent events, newest last
+    pub log: Vec<LogLine>,
+    /// the keys that matter now, or all of them; with a window open, how to use it
+    pub keys: Vec<KeyGroup>,
     pub notice: Option<String>,
     /// the Research window, when open
     pub research: Option<Vec<Section>>,
@@ -60,6 +194,26 @@ pub struct Hud {
     /// the panel of one machine, when open
     pub machine: Option<MachinePanel>,
     pub crosshair: bool,
+}
+
+/// Titles of the windows.
+pub const RESEARCH_TITLE: &str = "Research";
+pub const BUILD_TITLE: &str = "Build";
+/// Titles of a building's lists.
+pub const NEEDS: &str = "Needs";
+pub const MAKES: &str = "Makes";
+pub const INSIDE: &str = "Inside";
+/// Shown until the mouse is captured.
+pub const CLICK_TO_PLAY: (&str, &str) = ("Click to play", "Walk the factory floor and build");
+
+/// The window the HUD is designed for, in logical pixels.
+const DESIGN: (f32, f32) = (1440.0, 810.0);
+
+/// How much bigger or smaller than designed to draw the HUD on a window of this size, so it takes the
+/// same share of a 1080p and a 1440p screen. A touch screen never gets it bigger: its buttons have
+/// their own size.
+pub fn ui_scale(width: f32, height: f32, touch: bool) -> f32 {
+    (width / DESIGN.0).min(height / DESIGN.1).clamp(0.6, if touch { 1.0 } else { 4.0 })
 }
 
 fn secs(ticks: u64) -> String {
@@ -71,23 +225,55 @@ pub(crate) fn pct(x: f64) -> String {
     format!("{}%", (x * 100.0).round())
 }
 
+/// "$5,000", or "Free".
+fn price(p: f64) -> String {
+    if p > 0.0 { money(p) } else { "Free".into() }
+}
+
+pub(crate) fn tone_of(s: &MachineStatus) -> Tone {
+    match s.state {
+        StatusState::Live(LiveState::Working) => Tone::Good,
+        _ if s.alert => Tone::Bad,
+        _ => Tone::Warn,
+    }
+}
+
+/// The icon of what a building takes or gives.
+fn io_icon(l: &IoLine) -> Option<Icon> {
+    match l.what {
+        IoWhat::Item => l.kind.map(Icon::Item),
+        IoWhat::Crew => Some(Icon::Item(ItemKind::Junior)),
+        IoWhat::Power => Some(Icon::Sign(Sign::Power)),
+        IoWhat::Compute => Some(Icon::Sign(Sign::Compute)),
+        IoWhat::Training => Some(Icon::Sign(Sign::Model)),
+        IoWhat::Ship => Some(Icon::Sign(Sign::Cash)),
+        IoWhat::Nothing => None,
+    }
+}
+
+/// One thing a building needs or makes: "User stories", "12/min (input port)".
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub icon: Option<Icon>,
+    pub name: String,
+    pub detail: String,
+    pub tone: Tone,
+}
+
+pub(crate) fn row(l: &IoLine) -> Row {
+    let (name, detail) = l.text.split_once(": ").unwrap_or((&l.text, ""));
+    Row { icon: io_icon(l), name: name.into(), detail: detail.into(), tone: Tone::Plain }
+}
+
 pub fn hud(g: &mut Game, recording: bool) -> Hud {
-    let mut h = Hud { crosshair: g.view == View::Walk && !recording, ..Hud::default() };
-    top(g, &mut h);
+    let mut h = Hud { crosshair: g.view == View::Walk && g.panel.is_none() && !recording, top: top(g), ..Hud::default() };
     if recording {
         return h;
     }
     hotbar(g, &mut h);
     target(g, &mut h);
-    tutorial(g, &mut h);
-    h.log = g
-        .log
-        .iter()
-        .rev()
-        .take(5)
-        .rev()
-        .map(|e| (e.level == EventLevel::Warn, format!("[{}] {}", secs(e.tick), e.text)))
-        .collect();
+    h.note = note(g);
+    h.log = log(g, h.note.as_ref());
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
     match g.panel {
         Some(Panel::Research) => h.research = Some(research(g)),
@@ -95,80 +281,190 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
         Some(Panel::Machine(id)) => h.machine = machine_panel(g, id),
         None => {}
     }
-    h.help = if g.touch { touch_help(g) } else { key_help(g) };
+    h.keys = keys(g);
     h
 }
 
-fn touch_help(g: &Game) -> String {
-    match (g.view, g.panel) {
-        (_, Some(_)) => "Tap a button  |  drag to scroll  |  Close".into(),
-        (View::Walk, None) => "Left thumb: move  |  right: drag to look, tap to use\nBuild: tap, or hold and look to lay belts and lines\nMenu: everything you can build  Next / Prev: hotbar  Hand: empty hand  Map: from above".into(),
-        (View::Overhead, None) => "Map: left thumb pans, drag up or down to zoom  |  Walk: back on foot".into(),
+fn keys(g: &mut Game) -> Vec<KeyGroup> {
+    let k = |keys: &[&'static str], does: &str| KeyHint { keys: keys.to_vec(), does: does.into() };
+    let one = |title: &'static str, hints: Vec<KeyHint>| vec![KeyGroup { title, hints }];
+    // a window says how to use it
+    if let Some(panel) = g.panel {
+        let mut hints = Vec::new();
+        if g.touch {
+            hints.push(k(&["Tap"], if panel == Panel::Build { "Build it" } else { "Use a button" }));
+            hints.push(k(&["Drag"], "Scroll"));
+            return one("", hints);
+        }
+        match panel {
+            Panel::Build => hints.extend([k(&["Click"], "Build it"), k(&["1", "-", "0"], "Put on the hotbar"), k(&["Q"], "Close")]),
+            Panel::Machine(_) => hints.push(k(&["E"], "Close")),
+            Panel::Research => hints.push(k(&["Tab"], "Close")),
+        }
+        return one("", hints);
     }
+    // the on-screen buttons say what they do
+    if g.touch {
+        return Vec::new();
+    }
+    if g.view == View::Overhead {
+        return one(
+            "Map",
+            vec![
+                k(&["W", "A", "S", "D"], "Move"),
+                k(&["Q", "E"], "Turn"),
+                k(&["Wheel"], "Zoom"),
+                k(&["Tab"], "Research"),
+                k(&["M"], "Back on foot"),
+            ],
+        );
+    }
+    if g.all_keys {
+        return vec![
+            KeyGroup {
+                title: "Move",
+                hints: vec![
+                    k(&["W", "A", "S", "D"], "Walk"),
+                    k(&["Shift"], "Run"),
+                    k(&["Space"], "Jump"),
+                    k(&["M"], "Map"),
+                ],
+            },
+            KeyGroup {
+                title: "Build",
+                hints: vec![
+                    k(&["Q"], "Build menu"),
+                    k(&["1", "-", "0"], "Hotbar"),
+                    k(&["Wheel"], "Next on the hotbar"),
+                    k(&["Click"], "Build, hold to lay a run"),
+                    k(&["Right click"], "Put away"),
+                    k(&["R"], "Rotate"),
+                    k(&["F"], "Dismantle"),
+                    k(&["Z"], "Undo"),
+                ],
+            },
+            KeyGroup {
+                title: "Machines",
+                hints: vec![
+                    k(&["E"], "Open"),
+                    k(&["U"], "Upgrade"),
+                    k(&["T"], "Automate"),
+                    k(&["Y"], "Rehire"),
+                    k(&["J"], "Clear a jam"),
+                ],
+            },
+            KeyGroup {
+                title: "Game",
+                hints: vec![
+                    k(&["Tab"], "Research"),
+                    k(&["P"], "Pause"),
+                    k(&["-", "+"], "Speed"),
+                    k(&["N"], "Sound on or off"),
+                    k(&["[", "]"], "Volume"),
+                    k(&["K"], "Save"),
+                    k(&["L"], "Load"),
+                    k(&["H"], "Hide this list"),
+                ],
+            },
+        ];
+    }
+    let all = k(&["H"], "All keys");
+    if g.dismantling {
+        let mut hints = vec![k(&["Click"], "Remove")];
+        if g.stacked() > 1 {
+            hints.push(k(&["R"], "The other thing here"));
+        }
+        hints.extend([k(&["Z"], "Undo"), k(&["F"], "Done"), all]);
+        return one("Dismantle", hints);
+    }
+    if let Some(ty) = g.hand {
+        let run = ty.machine().is_none();
+        return one(
+            "Build",
+            vec![
+                k(&["Click"], if run { "Build, hold to lay a run" } else { "Build" }),
+                k(&["R"], "Rotate"),
+                k(&["Z"], "Undo"),
+                k(&["Right click"], "Put away"),
+                all,
+            ],
+        );
+    }
+    let mut hints = Vec::new();
+    let machine = g.target.entity.and_then(|id| g.sim.state().machine(id));
+    if let Some(m) = machine {
+        hints.push(k(&["E"], "Open"));
+        hints.push(k(&["R"], "Rotate"));
+        if m.stall == Some(autonation_sim::StallReason::Jammed) {
+            hints.push(k(&["J"], "Clear the jam"));
+        }
+    }
+    hints.extend([k(&["Q"], "Build menu"), k(&["F"], "Dismantle"), k(&["Tab"], "Research"), all]);
+    one("", hints)
 }
 
-fn key_help(g: &Game) -> String {
-    match (g.view, g.panel) {
-        // the menu says how to use it itself
-        (_, Some(Panel::Build)) => String::new(),
-        (_, Some(Panel::Machine(_))) => "Click a button  |  E or Esc closes".into(),
-        (_, Some(Panel::Research)) => "Click a button  |  Tab or Esc closes".into(),
-        (View::Walk, None) => "WASD walk  Shift run  Space jump  |  Q build menu  1-0 or wheel: hotbar  F dismantle  E open a machine\nleft click build (hold to lay belts and lines)  right click puts the tool away  R rotate  Z undo\nU upgrade  T automate  Y rehire  J clear jam  |  Tab research  P pause  - + speed  M map  K save  L load".into(),
-        (View::Overhead, None) => "Map view: WASD pan  Q/E rotate  wheel zoom  |  M back on foot  Tab research".into(),
-    }
-}
-
-fn top(g: &mut Game, h: &mut Hud) {
-    let speed = if g.speed == 0 { "paused".to_string() } else { format!("{}x", g.speed) };
-    let st_tick = g.sim.state().tick;
-    let shipped = g.sim.state().stats.shipped;
-    let models = g.sim.state().unlocked_models.join(", ");
+fn top(g: &mut Game) -> TopBar {
+    let speed = if g.speed == 0 { "Paused".to_string() } else { format!("{}x", g.speed) };
+    let st = g.sim.state();
+    let clock = secs(st.tick);
+    let shipped = st.stats.shipped;
+    let models = st.unlocked_models.join(", ");
+    // the model only matters once an agent can run it
+    let agents = g.sim.buildable_types().contains(&EntityType::Machine(MachineType::Server));
+    let next = g.sim.milestone_progress();
     let w = g.sim.world();
-    let company = company_view(w);
-    let cash = cash_view(w);
-    let round = current_round(w);
+    let cash = cash_view(w).map(|c| c.cash);
     let people = workforce(w);
-    let mut parts = vec![
-        format!("{} ({speed})", secs(st_tick)),
-        format!("Valuation {}", money(company.valuation)),
-    ];
+    let stat = |icon, label, value: String, note: String| Stat { icon, label, value, note };
+    let mut stats = vec![stat(Sign::Valuation, "Valuation", money(company_view(w).valuation), String::new())];
     if let Some(c) = cash {
-        parts.push(format!("Cash {}", money(c.cash)));
+        stats.push(stat(Sign::Cash, "Cash", money(c), String::new()));
     }
-    parts.push(format!("Round: {round}"));
-    if let Some(next) = g.sim.milestone_progress() {
-        let price = if next.price > 0.0 { format!(" {}", money(next.price)) } else { String::new() };
-        parts.push(format!("Next pitch: {}{price}", next.name));
+    stats.push(stat(Sign::Shipped, "Shipped", shipped.to_string(), String::new()));
+    stats.push(stat(Sign::People, "People", people.developers.to_string(), format!("{} human", pct(people.human_work))));
+    if agents {
+        stats.push(stat(Sign::Model, "Model", models, String::new()));
     }
-    parts.push(format!("People {} ({} human)", people.developers, pct(people.human_work)));
-    parts.push(format!("Models {models}"));
-    parts.push(format!("Shipped {shipped}"));
-    h.top = parts.join("   ");
+    let goal = next.map(|n| {
+        let paying = cash.filter(|_| n.price > 0.0);
+        let price = match (n.requires_model.filter(|_| !n.model_ready), paying) {
+            (Some(m), _) => format!("Needs model {m}"),
+            (None, Some(c)) => format!("{} / {}", money(c), money(n.price)),
+            (None, None) => "Free".into(),
+        };
+        Goal {
+            label: format!("Next pitch: {}", n.round),
+            price,
+            saved: paying.map(|c| (c / n.price).clamp(0.0, 1.0) as f32),
+        }
+    });
+    TopBar { round: current_round(w).to_string(), clock, speed, paused: g.speed == 0, stats, goal }
 }
 
 fn hotbar(g: &mut Game, h: &mut Hud) {
     let slot = g.slot();
     let charges = autonation_sim::cash::charges(g.sim.state());
+    let cash = g.sim.state().company.cash;
     let bar = g.hotbar();
     h.hotbar = bar
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let price = match s {
-                Some(ty) if charges => {
-                    let tier = g.lay_tier(*ty).unwrap_or(0);
-                    money(autonation_sim::cash::price_of(*ty, tier))
-                }
-                _ => String::new(),
-            };
+            let cost = s.filter(|_| charges).map(|ty| {
+                let tier = g.lay_tier(ty).unwrap_or(0);
+                autonation_sim::cash::price_of(ty, tier)
+            });
+            let hand = i == 0;
             Slot {
                 key: match i {
                     1..=9 => i.to_string(),
                     10 => "0".into(),
                     _ => String::new(),
                 },
-                name: s.map(entity_name).unwrap_or(if i == 0 { "Hand" } else { "" }).to_string(),
-                price,
+                name: s.map(entity_name).unwrap_or(if hand { "Hand" } else { "" }).to_string(),
+                icon: s.map(Icon::Type).or(hand.then_some(Icon::Sign(Sign::Hand))),
+                price: cost.map(money).unwrap_or_default(),
+                affordable: cost.is_none_or(|c| cash >= c),
                 // something in hand that is on no slot leaves the whole bar unselected
                 selected: i == slot && *s == g.hand && !g.dismantling,
             }
@@ -177,89 +473,91 @@ fn hotbar(g: &mut Game, h: &mut Hud) {
 }
 
 fn target(g: &mut Game, h: &mut Hud) {
-    if g.view != View::Walk {
+    // an open window says it all
+    if g.view != View::Walk || g.panel.is_some() {
         return;
     }
     if let (Some(ty), Some(_)) = (g.hand, g.target.anchor) {
         let price = g.hand_price().map(|p| format!(" for {}", money(p))).unwrap_or_default();
-        h.target = match &g.target.blocked {
-            Some(why) => format!("Can't build a {} here. {why}", entity_name(ty)),
-            None => format!("Click to build a {}{price}  (R rotates)", entity_name(ty)),
+        (h.target, h.target_tone) = match &g.target.blocked {
+            Some(why) => (format!("Can't build {} here. {why}", a(entity_name(ty))), Tone::Bad),
+            None => (format!("Build {}{price}", a(entity_name(ty))), Tone::Good),
         };
     }
     if g.dismantling {
         h.target = dismantle_text(g);
-    }
-    // an open window says it all
-    if g.panel.is_some() {
-        h.target.clear();
-        return;
+        h.target_tone = Tone::Warn;
     }
     let Some(id) = g.target.entity else { return };
     let Some(e) = g.sim.state().entities.get(&id).cloned() else { return };
-    let name = entity_name(e.ty()).to_string();
-    let mut lines = Vec::new();
+    let mut i = Inspector {
+        icon: Icon::Type(e.ty()),
+        title: entity_name(e.ty()).to_string(),
+        tone: Tone::Plain,
+        status: String::new(),
+        facts: Vec::new(),
+    };
+    let mut fact = |what: &str, much: String| i.facts.push((what.into(), much));
     match &e {
         Entity::Belt(b) => {
             let t = &BELT_TIERS[b.tier];
-            lines.push(format!("{}: {} items/s", t.name, js_num(t.capacity)));
+            fact("Tier", t.name.to_string());
+            fact("Carries", format!("{} items/s", js_num(t.capacity)));
             if let Some(item) = &b.item {
-                lines.push(format!("Carrying: {:?}", item.kind));
+                fact("On it", format!("{:?}", item.kind));
             }
         }
         Entity::Line(l) => {
             let c = line_capacity(l);
-            lines.push(format!("{}: {} {}", c.name, js_num(c.capacity), c.unit.key()));
+            fact("Tier", c.name.to_string());
+            fact("Carries", format!("{} {}", js_num(c.capacity), c.unit.key()));
         }
         Entity::Machine(m) => {
             let w = g.sim.world();
             if let Some(model) = &m.model {
-                lines.push(format!("Model {model}"));
-            }
-            if let Some(s) = machine_status(w, id) {
-                let state = match s.state {
-                    StatusState::Live(_) => String::new(),
-                    StatusState::Stall(r) => format!("[{}] ", r.key()),
-                };
-                lines.push(format!("{state}{}", s.message));
+                fact("Model", model.clone());
             }
             if let Some(v) = describe_machine(w, id) {
-                lines.push(format!("Speed {}", pct(v.speed)));
-                if let Some(p) = v.power {
-                    let net = if p.connected { pct(p.ratio) } else { "not connected".into() };
-                    lines.push(format!("Power {} MW, network {net}", js_num(p.demand)));
+                fact("Speed", pct(v.speed));
+                let net = |n: &autonation_sim::inspect::NetLink| {
+                    if n.connected { format!("network at {}", pct(n.ratio)) } else { "not connected".into() }
+                };
+                if let Some(p) = &v.power {
+                    fact("Power", format!("{} MW, {}", js_num(p.demand), net(p)));
                 }
-                if let Some(c) = v.compute {
-                    let net = if c.connected { pct(c.ratio) } else { "not connected".into() };
-                    lines.push(format!("Compute {} tok/s, network {net}", js_num(c.demand)));
+                if let Some(c) = &v.compute {
+                    fact("Compute", format!("{} tok/s, {}", js_num(c.demand), net(c)));
                 }
                 if let Some(b) = v.buffer {
-                    lines.push(format!("Input {} / {}", b.count, js_num(b.capacity)));
+                    fact("Input", format!("{} / {}", b.count, js_num(b.capacity)));
                 }
                 if let Some(s) = v.supplies {
-                    lines.push(format!("Supplies {} {}", rate(s.amount), s.unit.key()));
+                    fact("Supplies", format!("{} {}", rate(s.amount), s.unit.key()));
                 }
                 if let Some(f) = v.failure_rate {
-                    lines.push(format!("Failure rate on the spec sheet {}", pct(f)));
+                    fact("Failure rate", format!("{} on the spec sheet", pct(f)));
                 }
                 if let Some(hu) = v.human {
                     let state = if hu.staffed { "at work" } else { "nobody here" };
-                    lines.push(format!("{} ({}), {state}; {} waiting", hu.name, hu.title, hu.waiting));
+                    fact(hu.title, format!("{}, {state}; {} waiting", hu.name, hu.waiting));
                 }
                 if let Some(o) = v.office {
-                    lines.push(format!("Developer: {}; bugs {} / {}", o.developer, o.bugs, js_num(o.bug_storage)));
-                }
-                if v.jammed {
-                    lines.push("Jammed: J clears it".into());
+                    fact("Developer", o.developer.to_string());
+                    fact("Bugs", format!("{} / {}", o.bugs, js_num(o.bug_storage)));
                 }
             }
-            lines.push(if g.touch { "Tap with an empty hand to open it" } else { "E opens it" }.into());
+            if let Some(s) = machine_status(w, id) {
+                i.tone = tone_of(&s);
+                i.status = s.message;
+            }
         }
     }
-    if h.target.is_empty() {
-        h.target = name.clone();
-    }
-    h.inspector = Some((name, lines));
+    h.inspector = Some(i);
+}
+
+/// "an Office", "a University".
+fn a(name: &str) -> String {
+    format!("{} {name}", if name.starts_with(['A', 'E', 'I', 'O']) { "an" } else { "a" })
 }
 
 fn dismantle_text(g: &mut Game) -> String {
@@ -279,16 +577,44 @@ fn dismantle_text(g: &mut Game) -> String {
     s
 }
 
-fn tutorial(g: &mut Game, h: &mut Hud) {
-    let w = g.sim.world();
-    if let Some(t) = tutorial_view(w) {
-        h.tutorial = Some((
-            format!("Onboarding: step {} of {}", t.step, t.total),
-            format!("{}\n\n{}: {}", t.objective, t.speaker, t.narration),
-        ));
-    } else if let Some(tip) = active_tip(w) {
-        h.tutorial = Some(("Tip".into(), tip.text.to_string()));
+/// The onboarding step, else what the narrator just said, else a tip.
+fn note(g: &mut Game) -> Option<Note> {
+    if let Some(t) = tutorial_view(g.sim.world()) {
+        return Some(Note {
+            title: "Onboarding".into(),
+            step: Some((t.step, t.total)),
+            text: t.objective.into(),
+            speaker: t.speaker.into(),
+            says: t.narration.into(),
+        });
     }
+    if let Some((SimEvent { speaker: Some(who), text, .. }, _)) = &g.said {
+        return Some(Note { title: "Message".into(), speaker: who.clone(), says: text.clone(), ..Note::default() });
+    }
+    active_tip(g.sim.world()).map(|tip| Note { title: "Tip".into(), text: tip.text.into(), ..Note::default() })
+}
+
+fn log(g: &Game, note: Option<&Note>) -> Vec<LogLine> {
+    let mut lines: Vec<LogLine> = g
+        .log
+        .iter()
+        .rev()
+        // the note already says it
+        .filter(|e| note.is_none_or(|n| n.says != e.text))
+        .take(4)
+        .map(|e| LogLine {
+            tone: match e.level {
+                EventLevel::Warn => Tone::Bad,
+                EventLevel::Success => Tone::Good,
+                EventLevel::Info => Tone::Plain,
+            },
+            time: secs(e.tick),
+            speaker: e.speaker.clone().unwrap_or_default(),
+            text: e.text.clone(),
+        })
+        .collect();
+    lines.reverse();
+    lines
 }
 
 fn research(g: &mut Game) -> Vec<Section> {
@@ -298,67 +624,98 @@ fn research(g: &mut Game) -> Vec<Section> {
     let v = research_view(w);
     let cash = cash_view(w);
     let mut out = Vec::new();
+    let short = |ok: bool| if ok { Tone::Good } else { Tone::Bad };
 
     let mut pitch = Vec::new();
     if let Some(p) = &v.pitch {
-        let price = if p.price > 0.0 { money(p.price) } else { "free".into() };
-        let detail = match (p.model_ready, p.requires_model) {
-            (false, Some(m)) => format!("Needs model {m} trained first"),
-            _ => format!("Unlocks: {}", p.unlocks.join(", ")),
-        };
-        pitch.push(Button { label: format!("Pitch {}: {} ({price})", p.round, p.name), detail, command: Command::Pitch, enabled: p.affordable });
+        pitch.push(Button {
+            detail: match (p.model_ready, p.requires_model) {
+                (false, Some(m)) => format!("Needs model {m} trained first"),
+                _ => format!("Unlocks: {}", p.unlocks.join(", ")),
+            },
+            icon: Some(Icon::Sign(Sign::Pitch)),
+            badge: price(p.price),
+            badge_tone: short(p.affordable),
+            weight: Weight::Primary,
+            // short of cash: how far the savings are
+            progress: v.cash.filter(|c| p.model_ready && *c < p.price).map(|c| (c / p.price).clamp(0.0, 1.0) as f32),
+            enabled: p.affordable,
+            ..Button::new(p.name, Command::Pitch)
+        });
     }
     match (&v.training, next) {
         (Some(t), _) => pitch.push(Button {
-            label: format!("Training {} ({}): {}", t.name, t.model, pct(t.progress)),
             detail: t.seconds_left.map(|s| format!("{}s left", s.round())).unwrap_or("Gets no compute".into()),
-            command: Command::Train,
+            icon: Some(Icon::Sign(Sign::Model)),
+            badge: pct(t.progress),
+            progress: Some(t.progress as f32),
             enabled: false,
+            ..Button::new(format!("Training {} ({})", t.name, t.model), Command::Train)
         }),
         (None, Some(id)) => {
-            let price = cash.as_ref().and_then(|c| c.research.get(id.as_str()).copied()).unwrap_or(0.0);
-            let afford = cash.as_ref().is_none_or(|c| c.cash >= price);
+            let cost = cash.as_ref().and_then(|c| c.research.get(id.as_str()).copied()).unwrap_or(0.0);
+            let afford = cash.as_ref().is_none_or(|c| c.cash >= cost);
             pitch.push(Button {
-                label: format!("Start training run ({})", if price > 0.0 { money(price) } else { "free".into() }),
                 detail: "Trains on the compute network you aim at, or the first server's".into(),
-                command: Command::Train,
+                icon: Some(Icon::Sign(Sign::Model)),
+                badge: price(cost),
+                badge_tone: short(afford),
                 enabled: afford,
+                ..Button::new("Start training run", Command::Train)
             });
         }
         _ => {}
     }
     if !pitch.is_empty() {
-        out.push(Section { title: "Funding and models".into(), buttons: pitch });
+        out.push(Section { title: "Funding and models".into(), columns: 2, buttons: pitch });
     }
 
     let upgrades = v
         .upgrades
         .iter()
         .map(|u| {
-            let price = if u.price > 0.0 { money(u.price) } else { "free".into() };
-            let (label, enabled) = match u.status {
-                UpgradeStatus::Owned => (format!("{} (owned)", u.name), false),
-                UpgradeStatus::Available => (format!("{} ({price})", u.name), u.affordable),
-                UpgradeStatus::Locked => (format!("{} (opens at {})", u.name, u.round), false),
+            let (icon, badge, badge_tone) = match u.status {
+                UpgradeStatus::Owned => (Some(Icon::Sign(Sign::Done)), "Owned".to_string(), Tone::Plain),
+                UpgradeStatus::Available => (None, price(u.price), short(u.affordable)),
+                UpgradeStatus::Locked => (Some(Icon::Sign(Sign::Locked)), format!("Opens at {}", u.round), Tone::Plain),
             };
-            Button { label, detail: u.summary.to_string(), command: Command::Buy(u.id.to_string()), enabled }
+            Button {
+                detail: u.summary.to_string(),
+                icon,
+                badge,
+                badge_tone,
+                enabled: u.status == UpgradeStatus::Available && u.affordable,
+                ..Button::new(u.name, Command::Buy(u.id.to_string()))
+            }
         })
         .collect();
-    out.push(Section { title: "Upgrades".into(), buttons: upgrades });
+    out.push(Section { title: "Upgrades".into(), columns: 3, buttons: upgrades });
 
-    let b = |label: &str, detail: &str, command: Command| Button { label: label.into(), detail: detail.into(), command, enabled: true };
+    let b = |label: &str, key: &str, detail: &str, command: Command| Button {
+        detail: detail.into(),
+        key: if g.touch { String::new() } else { key.into() },
+        ..Button::new(label, command)
+    };
+    let sound = g.sound.settings;
+    let mute = if sound.muted { "Turn sound on" } else { "Turn sound off" };
+    let sounds = vec![
+        Button { badge: sound.words(), ..b(mute, "N", "", Command::ToggleMute) },
+        b("Softer", "[", "", Command::Softer),
+        b("Louder", "]", "", Command::Louder),
+    ];
+    out.push(Section { title: "Sound".into(), columns: 3, buttons: sounds });
     let seed = (g.sim.state().tick as u32).wrapping_mul(2654435761) ^ 0x5eed;
     let mut game = vec![
-        b("Save", "K", Command::Save),
-        b("Load", "L", Command::Load),
-        b("New game", "Start over with the tutorial", Command::Start(Start::Tutorial(seed))),
-        b("Sample line", "A Series A line, people and AI together, in a sandbox", Command::Start(Start::SeriesA)),
-        b("Garage line", "The people-run first phase, in a sandbox", Command::Start(Start::Garage)),
-        b("Sandbox", "An empty map where everything is free", Command::Start(Start::Sandbox(seed))),
+        b("Save", "K", "Keep this company for later", Command::Save),
+        b("Load", "L", "Back to the last save", Command::Load),
+        b("New game", "", "Start over with the tutorial", Command::Start(Start::Tutorial(seed))),
+        b("Sample line", "", "A Series A line, people and AI together, in a sandbox", Command::Start(Start::SeriesA)),
+        b("Garage line", "", "The people-run first phase, in a sandbox", Command::Start(Start::Garage)),
+        b("Sandbox", "", "An empty map where everything is free", Command::Start(Start::Sandbox(seed))),
     ];
     if tutorial_on {
-        game.push(b("Skip tutorial", "Unlock every building now", Command::SkipTutorial));
+        game.push(b("Skip tutorial", "", "Unlock every building now", Command::SkipTutorial));
     }
-    out.push(Section { title: "Game".into(), buttons: game });
+    out.push(Section { title: "Game".into(), columns: 4, buttons: game });
     out
 }

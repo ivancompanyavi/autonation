@@ -145,6 +145,7 @@ fn progress_and_stock_stay_in_range_and_move() {
                 let s = stock_view(sim.world(), id).unwrap();
                 for l in s.inputs.iter().chain(&s.outputs) {
                     assert!(!l.name.is_empty() && l.capacity > 0.0, "{l:?}");
+                    assert_eq!(l.kind.is_none(), l.name == "Developers", "{l:?}");
                 }
             }
         }

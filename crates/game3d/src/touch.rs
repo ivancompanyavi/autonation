@@ -2,13 +2,13 @@
 //! the move stick. Which finger does what is decided there; this only reads Bevy's touches and
 //! draws circles.
 
-use autonation_client::touch::{Phase, Touch, TouchButton, TouchPad, button_size};
+use autonation_client::touch::{Button, Phase, Touch, TouchButton, TouchPad, button_size};
 use autonation_client::View;
 use bevy::input::touch::Touches;
 use bevy::prelude::*;
 
 use crate::GameRes;
-use crate::look::INK;
+use crate::theme::{Face, LIGHT, ON_YELLOW, Skin, YELLOW};
 
 pub struct TouchPlugin;
 
@@ -51,7 +51,9 @@ struct StickRing;
 #[derive(Component)]
 struct StickKnob;
 
-const FILL: Color = Color::srgba(0.98, 0.96, 0.90, 0.55);
+/// See-through, so the thumbs hide less of the floor.
+const FILL: Color = Color::srgba(0.070, 0.082, 0.098, 0.62);
+const RIM: Color = Color::srgba(1.0, 1.0, 1.0, 0.35);
 
 fn circle(centre: Vec2, radius: f32, scale: f32) -> Node {
     Node {
@@ -78,18 +80,19 @@ fn spawn_layer(mut commands: Commands) {
         ))
         .with_children(|l| {
             l.spawn((Node { position_type: PositionType::Absolute, ..default() }, Pickable::IGNORE, Buttons));
-            l.spawn((Node::default(), BackgroundColor(Color::NONE), BorderColor::all(INK), Pickable::IGNORE, Visibility::Hidden, StickRing));
-            l.spawn((Node::default(), BackgroundColor(FILL), BorderColor::all(INK), Pickable::IGNORE, Visibility::Hidden, StickKnob));
+            l.spawn((Node::default(), BackgroundColor(Color::NONE), BorderColor::all(RIM), Pickable::IGNORE, Visibility::Hidden, StickRing));
+            l.spawn((Node::default(), BackgroundColor(FILL), BorderColor::all(RIM), Pickable::IGNORE, Visibility::Hidden, StickKnob));
         });
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn draw(
     mut commands: Commands,
     pad: Res<Pad>,
     game: Res<GameRes>,
     window: Single<&Window>,
     scale: Res<UiScale>,
+    skin: Res<Skin>,
     mut shown: Local<Vec<TouchButton>>,
     mut layer: Query<&mut Visibility, (With<Layer>, Without<StickRing>, Without<StickKnob>)>,
     buttons: Query<Entity, With<Buttons>>,
@@ -111,8 +114,10 @@ fn draw(
             commands.entity(b).despawn_related::<Children>();
             commands.entity(b).with_children(|c| {
                 for btn in &layout {
-                    c.spawn((circle(btn.centre, btn.radius, s), BackgroundColor(FILL), BorderColor::all(INK), Pickable::IGNORE))
-                        .with_child((Text::new(btn.label), TextFont::from_font_size(13.0), TextColor(INK), Pickable::IGNORE));
+                    // the main button stands out
+                    let (fill, ink) = if btn.button == Button::Build { (YELLOW.with_alpha(0.85), ON_YELLOW) } else { (FILL, LIGHT) };
+                    c.spawn((circle(btn.centre, btn.radius, s), BackgroundColor(fill), BorderColor::all(RIM), Pickable::IGNORE))
+                        .with_child((skin.text(btn.label, 16.0, Face::Sign, ink), Pickable::IGNORE));
                 }
             });
         }

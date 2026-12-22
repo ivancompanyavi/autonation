@@ -48,6 +48,8 @@ pub enum Command {
     Pause,
     Faster,
     Slower,
+    /// show or hide the list of every key
+    ToggleKeys,
     ToggleView,
     Save,
     Load,
@@ -172,6 +174,8 @@ pub const HOTBAR_SLOTS: usize = 10;
 
 /// Seconds a notice stays on screen.
 const NOTICE_SECONDS: f32 = 4.0;
+/// Seconds a remark of the narrator stays on screen.
+const REMARK_SECONDS: f32 = 14.0;
 /// Metres the build tool reaches on foot.
 pub const REACH: f32 = 30.0;
 const SPEEDS: [u32; 5] = [0, 1, 2, 4, 8];
@@ -201,6 +205,10 @@ pub struct Game {
     pub frozen: bool,
     /// recent sim events, oldest first
     pub log: Vec<SimEvent>,
+    /// the narrator's latest remark, and how long it stays up
+    pub said: Option<(SimEvent, f32)>,
+    /// the list of every key is showing
+    pub all_keys: bool,
     /// a short message from the client itself (saved, can't build here...)
     pub notice: Option<(String, f32)>,
     /// played by touch: the HUD names the on-screen buttons instead of keys
@@ -269,6 +277,8 @@ impl Game {
             speed: 1,
             frozen: false,
             log: Vec::new(),
+            said: None,
+            all_keys: false,
             notice: None,
             touch: false,
             sound: Sound::default(),
@@ -449,6 +459,14 @@ impl Game {
                 self.notice = None;
             }
         }
+        if let Some((_, t)) = &mut self.said
+            && !self.frozen
+        {
+            *t -= input.dt;
+            if *t <= 0.0 {
+                self.said = None;
+            }
+        }
         for c in &input.commands {
             self.command(c.clone(), storage);
         }
@@ -536,7 +554,10 @@ impl Game {
         self.record(events);
     }
 
-    fn record(&mut self, events: Vec<SimEvent>) {
+    pub(crate) fn record(&mut self, events: Vec<SimEvent>) {
+        if let Some(e) = events.iter().rev().find(|e| e.speaker.is_some()) {
+            self.said = Some((e.clone(), REMARK_SECONDS));
+        }
         self.log.extend(events);
         if self.log.len() > 100 {
             let cut = self.log.len() - 100;
@@ -638,6 +659,7 @@ impl Game {
                 let i = SPEEDS.iter().position(|&s| s == self.speed).unwrap_or(1);
                 self.speed = SPEEDS[i.saturating_sub(1)];
             }
+            Command::ToggleKeys => self.all_keys = !self.all_keys,
             Command::ToggleView => {
                 self.view = match self.view {
                     View::Walk => {
@@ -728,7 +750,7 @@ impl Game {
     }
 
     /// March along the view ray: the first solid building, or the ground, is the target.
-    fn aim(&mut self) {
+    pub(crate) fn aim(&mut self) {
         self.target = Target::default();
         let origin = self.player.eye();
         let dir = self.player.forward();

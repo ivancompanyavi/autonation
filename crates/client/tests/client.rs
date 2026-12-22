@@ -129,7 +129,7 @@ fn research_window_buys_upgrades_and_hud_reads_the_sim() {
     frame(&mut g, Input { commands: vec![buy], ..Input::default() });
     idle(&mut g, 2);
     assert!(g.sim.state().upgrades.contains(&id));
-    assert!(h.top.contains("Valuation"));
+    assert!(h.top.stats.iter().any(|s| s.label == "Valuation" && s.value.starts_with('$')));
     assert!(h.hotbar.len() > 10);
 }
 
@@ -140,8 +140,8 @@ fn the_inspector_describes_what_the_crosshair_points_at() {
     apply_viewpoint(&mut g, "copilot");
     idle(&mut g, 1);
     let h = hud(&mut g, false);
-    let (title, lines) = h.inspector.expect("aims at something");
-    assert!(!title.is_empty() && !lines.is_empty(), "{title}: {lines:?}");
+    let i = h.inspector.expect("aims at something");
+    assert!(!i.title.is_empty() && !i.status.is_empty() && !i.facts.is_empty(), "{i:?}");
 }
 
 #[test]
