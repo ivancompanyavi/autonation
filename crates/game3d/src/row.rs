@@ -1,12 +1,15 @@
 //! Who and what moves on Runway Row (`autonation_client::row`), and the moving parts of the library's models.
 
-use autonation_client::{library, row, shop};
+use autonation_client::crowd::Who;
+use autonation_client::{library, row, shop, talk};
+use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use crate::motion::{MotionRes, Person};
 use crate::room::Part;
 use crate::still::Still;
 use crate::world::{DrawSet, ModelSet, Models};
+use crate::theme::YELLOW;
 use crate::{GameRes, MainCamera};
 
 pub struct RowPlugin;
@@ -14,7 +17,7 @@ pub struct RowPlugin;
 impl Plugin for RowPlugin {
     fn build(&self, app: &mut App) {
         if row::OPEN {
-            app.add_systems(Startup, spawn_passers.after(ModelSet)).add_systems(Update, (find_parts, (move_parts, move_machines, read_meters).in_set(DrawSet)));
+            app.add_systems(Startup, (spawn_passers.after(ModelSet), spawn_marks)).add_systems(Update, (find_parts, (move_parts, move_machines, read_meters, move_marks).in_set(DrawSet)));
         }
     }
 }
@@ -46,6 +49,39 @@ fn spawn_passers(mut commands: Commands, models: Res<Models>) {
     }
     for i in 0..row::DRONES {
         commands.spawn((WorldAssetRoot(models.get(row::DRONE)), Transform::default(), Visibility::Hidden, Machine::Flying(i)));
+    }
+}
+
+/// The exclamation mark over somebody who has a job for us, or one to sign for.
+#[derive(Component)]
+struct Mark(Who);
+
+fn spawn_marks(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    let (dot, stroke) = (0.055, 0.3);
+    let meshes = [
+        (meshes.add(Sphere::new(dot)), dot),
+        (meshes.add(ConicalFrustum { radius_top: 0.075, radius_bottom: 0.035, height: stroke }), 2.0 * dot + 0.04 + stroke / 2.0),
+        // its upper end is round
+        (meshes.add(Sphere::new(0.075)), 2.0 * dot + 0.04 + stroke),
+    ];
+    // it shines, so that it is as clear in the shade of a house as in the sun
+    let material = materials.add(StandardMaterial { base_color: (YELLOW.to_linear() * 2.5).into(), unlit: true, ..default() });
+    for who in talk::givers() {
+        commands.spawn((Transform::default(), Visibility::Hidden, Mark(who))).with_children(|m| {
+            for (mesh, up) in &meshes {
+                m.spawn((Mesh3d(mesh.clone()), MeshMaterial3d(material.clone()), Transform::from_xyz(0.0, *up, 0.0), NotShadowCaster));
+            }
+        });
+    }
+}
+
+fn move_marks(mut game: ResMut<GameRes>, mut marks: Query<(&Mark, &mut Transform, &mut Visibility)>) {
+    for (m, mut t, mut vis) in &mut marks {
+        let now = talk::mark(&mut game.0, m.0);
+        vis.set_if_neq(if now.is_some() { Visibility::Inherited } else { Visibility::Hidden });
+        if let Some(at) = now {
+            *t = Transform::from_translation(at.pos).with_rotation(Quat::from_rotation_y(at.yaw)).with_scale(Vec3::splat(at.scale));
+        }
     }
 }
 

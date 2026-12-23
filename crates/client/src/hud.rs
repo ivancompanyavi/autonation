@@ -4,16 +4,16 @@
 //! business. Numbers come from the sim's views; this only words and lays them out.
 
 use autonation_sim::cash::money;
-use autonation_sim::config::{BELT_TIERS, MAIN_MODELS, building, research as research_def};
+use autonation_sim::config::{BELT_TIERS, MAIN_MODELS, Unit, building, research as research_def};
 use autonation_sim::entities::{entity_name, item_words};
 use autonation_sim::inspect::{
-    IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, UpgradeStatus, cash_view, company_view, current_round,
-    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_status, products_view, rate, research_view, workforce,
+    BuildingIoView, IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, SupplyView, UpgradeStatus, cash_view, company_view, current_round,
+    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_io, machine_status, products_view, rate, research_view, workforce,
 };
 use autonation_sim::upgrades::ProductProgress;
 use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType};
 
-use crate::build_menu::{BuildMenu, build_menu};
+use crate::build_menu::{BuildMenu, build_menu, in_hand};
 use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::guidance::{self, Objectives};
 use crate::game::{Command, Game, Panel, View, is_run};
@@ -182,7 +182,7 @@ pub struct Section {
     pub buttons: Vec<Button>,
 }
 
-/// The building aimed at.
+/// The building aimed at, or the one in hand on its way to a place.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Inspector {
     pub icon: Icon,
@@ -190,6 +190,8 @@ pub struct Inspector {
     pub tone: Tone,
     /// how it is doing, in one line
     pub status: String,
+    /// what it does: for the one in hand, to read before paying
+    pub summary: String,
     /// (what, how much)
     pub facts: Vec<(String, String)>,
 }
@@ -273,6 +275,9 @@ pub const BUILD_TITLE: &str = "Build";
 pub const NEEDS: &str = "Needs";
 pub const MAKES: &str = "Makes";
 pub const INSIDE: &str = "Inside";
+/// The same on the cards beside the view.
+pub const TAKES: &str = "Takes";
+pub const SUPPLIES: &str = "Supplies";
 /// Shown until the mouse is captured.
 pub const CLICK_TO_PLAY: (&str, &str) = ("Click to play", "Walk the factory floor and build");
 
@@ -341,6 +346,34 @@ pub(crate) fn row(l: &IoLine) -> Row {
     Row { icon: io_icon(l), name: name.into(), detail: detail.into(), tone: Tone::Plain }
 }
 
+/// What goes in and what comes out, for the cards beside the view: "Takes" and "Supplies", a thing a line. What
+/// a building has none of is left out. The power and compute it draws have lines of their own there; `gives`
+/// is what a generator or a server supplies.
+pub(crate) fn flows(io: &BuildingIoView, gives: Option<SupplyView>) -> Vec<(String, String)> {
+    let list = |lines: &[IoLine]| lines.iter().filter_map(flow).collect::<Vec<_>>();
+    let (takes, mut supplies) = (list(&io.needs), list(&io.makes));
+    if let Some(s) = gives {
+        let what = if s.unit == Unit::MW { "Power" } else { "Compute" };
+        supplies.push(format!("{what}, {} {}", rate(s.amount), s.unit.key()));
+    }
+    [(TAKES, takes), (SUPPLIES, supplies)].into_iter().filter(|(_, l)| !l.is_empty()).map(|(what, l)| (what.into(), l.join("\n"))).collect()
+}
+
+/// "Code blocks, up to 30/min". None for what isn't handed over: power and compute, a condition, a remark.
+fn flow(l: &IoLine) -> Option<String> {
+    // the text without the port at its end
+    let text = l.text.rsplit_once(" (").filter(|(_, port)| port.ends_with(" port)")).map_or(l.text.as_str(), |(text, _)| text);
+    let name = text.split_once(": ").map_or(text, |(name, _)| name);
+    // what a link carries is not by the minute, and stands on its own line
+    let by_the_minute = l.amount.filter(|_| !text.contains(Unit::ItemsS.key()));
+    match l.what {
+        IoWhat::Ship if l.kind.is_none() => Some("Cash and valuation".into()),
+        IoWhat::Item | IoWhat::Crew | IoWhat::Ship => Some(by_the_minute.map_or(name.into(), |n| format!("{name}, up to {}/min", rate(n)))),
+        IoWhat::Training if text.contains(": ") => Some(name.into()),
+        IoWhat::Power | IoWhat::Compute | IoWhat::Training | IoWhat::Nothing => None,
+    }
+}
+
 pub fn hud(g: &mut Game, recording: bool) -> Hud {
     let frames = |g: &Game| if g.show_frames { crate::frames::readout(&g.frames, &g.screen, &g.load) } else { None };
     if let Some(menu) = menu::screen(g) {
@@ -354,9 +387,13 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     target(g, &mut h);
     h.objectives = shop::brief(g).or_else(|| guidance::objectives(g));
     h.note = guidance::card(g);
-    // a phone has no room for all three on its left side
+    // a phone has no room for all three on its left side; while building, the note is the one that can wait
     if g.touch && h.inspector.is_some() && h.note.is_some() {
-        h.objectives = None;
+        if g.hand.is_some() {
+            h.note = None;
+        } else {
+            h.objectives = None;
+        }
     }
     h.log = log(g, h.note.as_ref());
     h.notice = g.notice.as_ref().map(|(t, _)| t.clone());
@@ -642,6 +679,14 @@ fn target(g: &mut Game, h: &mut Hud) {
     if let Some(c) = g.target.person.filter(|_| h.target.is_empty()).and_then(talk::character) {
         h.target = talk::prompt(c);
     }
+    if let Some(ty) = g.hand {
+        // a belt or line in hand is led to a machine: what that takes and supplies matters more then
+        let machine = g.target.entity.is_some_and(|id| g.sim.state().machine(id).is_some());
+        if !(is_run(ty) && machine) {
+            h.inspector = Some(in_hand(g, ty));
+            return;
+        }
+    }
     let Some(id) = g.target.entity else { return };
     let Some(e) = g.sim.state().entities.get(&id).cloned() else { return };
     let mut i = Inspector {
@@ -649,6 +694,7 @@ fn target(g: &mut Game, h: &mut Hud) {
         title: entity_name(e.ty()).to_string(),
         tone: Tone::Plain,
         status: String::new(),
+        summary: String::new(),
         facts: Vec::new(),
     };
     let mut fact = |what: &str, much: String| i.facts.push((what.into(), much));
@@ -678,6 +724,9 @@ fn target(g: &mut Game, h: &mut Hud) {
                 if building(m.ty).link.is_none() {
                     fact("Speed", pct(v.speed));
                 }
+                for (what, much) in machine_io(w, id).map(|io| flows(&io, v.supplies)).unwrap_or_default() {
+                    fact(&what, much);
+                }
                 let net = |n: &autonation_sim::inspect::NetLink| {
                     if n.connected { format!("network at {}", pct(n.ratio)) } else { "not connected".into() }
                 };
@@ -695,9 +744,6 @@ fn target(g: &mut Game, h: &mut Hud) {
                 }
                 if let Some(boost) = v.managed {
                     fact("Managed", format!("+{}", pct(boost)));
-                }
-                if let Some(s) = v.supplies {
-                    fact("Supplies", format!("{} {}", rate(s.amount), s.unit.key()));
                 }
                 if let Some(f) = v.failure_rate {
                     fact("Failure rate", format!("{} on the spec sheet", pct(f)));

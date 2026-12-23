@@ -274,6 +274,56 @@ pub fn meet(g: &mut Game, who: Who) -> bool {
     true
 }
 
+// ------------------------------------------------------------------ who has something for us
+
+/// The exclamation mark over somebody's head.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Mark {
+    /// its lowest point
+    pub pos: Vec3,
+    /// it always shows its front
+    pub yaw: f32,
+    pub scale: f32,
+}
+
+/// How high over the feet it floats, how far it bobs up and down, and how often (radians a second).
+const MARK_HEIGHT: f32 = 1.92;
+const MARK_BOB: f32 = 0.04;
+const MARK_PACE: f32 = 2.6;
+/// From this far on (metres) it grows, to be found from the gate, up to so many times its size.
+const MARK_NEAR: f32 = 10.0;
+const MARK_LARGEST: f32 = 2.5;
+
+fn agrees(replies: &[Reply]) -> bool {
+    replies.iter().any(|Reply(_, then)| match then {
+        Then::Do(..) => true,
+        Then::Say(_, more) => agrees(more),
+    })
+}
+
+/// Everybody who ever has something to agree on: a job to give, or one to sign for.
+pub fn givers() -> Vec<Who> {
+    let gives = |who: &Who| character(*who).is_some_and(|c| c.talks.iter().any(|t| agrees(t.replies)));
+    (0..crate::row::people_count()).map(Who::Passer).filter(gives).collect()
+}
+
+/// The mark over this person, while what they would talk about now can be agreed on. Not on the map, which has
+/// words for it, and not while they are talking.
+pub fn mark(g: &mut Game, who: Who) -> Option<Mark> {
+    let eye = g.camera().0;
+    if g.view != View::Walk || !crate::row::in_sight(eye) || g.talking.as_ref().is_some_and(|t| t.who == who) {
+        return None;
+    }
+    let (now, deeds) = (g.now(), g.deeds());
+    let feet = g.crowd.place(who, now, deeds)?.0;
+    topic(g, character(who)?).filter(|t| agrees(t.replies))?;
+    Some(Mark {
+        pos: feet + Vec3::Y * (MARK_HEIGHT + MARK_BOB * (now * MARK_PACE).sin()),
+        yaw: yaw_to(feet, eye),
+        scale: (eye.distance(feet) / MARK_NEAR).clamp(1.0, MARK_LARGEST),
+    })
+}
+
 // ------------------------------------------------------------------ on screen
 
 /// What the crosshair says of somebody.
