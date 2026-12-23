@@ -42,7 +42,7 @@ fn every_building_has_a_model_with_a_height() {
     for t in MachineType::ALL {
         assert!(!machine_parts(t).is_empty(), "{t:?}");
         let h = height(EntityType::Machine(t));
-        assert!(h > 0.5 && h < 12.0, "{t:?} is {h} m tall");
+        assert!(h > if autonation_sim::config::building(t).small { 0.3 } else { 0.5 } && h < 12.0, "{t:?} is {h} m tall");
         // buildings dwarf a person (eye height 1.7 m); one-cell desk jobs stay human-size
         if autonation_sim::config::building(t).size >= 2 {
             assert!(h > 3.5, "{t:?} is only {h} m tall");
@@ -236,7 +236,7 @@ fn blender_models_match_their_files() {
         if let Some((t, m)) = model {
             assert!((top - m.height as f64).abs() < 0.05, "{file} is {top} m tall, models.rs says {}", m.height);
             // inside its footprint, lamp included
-            let size = autonation_sim::config::building(t).size as f64 * CELL as f64;
+            let size = autonation_sim::config::building(t).size as f64 * if autonation_sim::config::building(t).small { 1.0 } else { CELL as f64 };
             assert!(half <= size / 2.0 + 0.01, "{file} reaches {half} m from its centre, footprint {size} m");
             assert!(m.lamp[0].abs() as f64 <= size / 2.0 && m.lamp[2].abs() as f64 <= size / 2.0, "{file} lamp outside");
         }

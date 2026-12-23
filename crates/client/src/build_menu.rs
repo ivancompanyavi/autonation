@@ -13,6 +13,7 @@ use crate::game::{Command, Game};
 use crate::hud::{Row, row};
 use crate::icons::Icon;
 use crate::keys::Bind;
+use crate::shop;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
@@ -131,13 +132,17 @@ pub struct BuildMenu {
 }
 
 pub fn build_menu(g: &mut Game) -> BuildMenu {
-    let paying = charges(g.sim.state());
+    let room = shop::here(g);
+    let paying = charges(g.sim.state()) || room.is_some();
     let cash = g.sim.state().company.cash;
     let bar = g.hotbar();
     let mut entries: Vec<BuildEntry> = Vec::new();
-    for ty in menu_order() {
+    // a shop has its own machines, and they belong nowhere else
+    let offered = room.map_or_else(menu_order, shop::tools);
+    for ty in offered {
         let tier = g.lay_tier(ty).unwrap_or(0);
         let price = autonation_sim::cash::price_of(ty, tier);
+        let (price, enough) = room.map_or((price, cash >= price), |r| shop::price(g, r, ty, tier));
         let locked = unlock_hint(g.sim.world(), ty);
         entries.push(BuildEntry {
             ty,
@@ -145,7 +150,7 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
             unlocked: locked.is_none(),
             note: locked.unwrap_or_else(|| if paying { money(price) } else { String::new() }),
             key: bar.iter().position(|s| *s == Some(ty)).and_then(Bind::slot).map(|b| g.settings.keys.cap(b)).unwrap_or_default(),
-            affordable: !paying || cash >= price,
+            affordable: !paying || enough,
             command: Command::Hold(ty),
         });
     }
@@ -170,8 +175,10 @@ fn card(g: &mut Game, ty: EntityType) -> BuildCard {
     let model = g.sim.newest_model();
     let v = describe_building_type(ty, Some(&model), src(g.sim.state()), tier);
     let mut facts = Vec::new();
-    if charges(g.sim.state()) {
-        facts.push(("Cost".into(), format!("{}{}", money(v.price), match ty.machine() {
+    let room = shop::here(g);
+    if charges(g.sim.state()) || room.is_some() {
+        let price = room.map_or(v.price, |r| shop::price(g, r, ty, tier).0);
+        facts.push(("Cost".into(), format!("{}{}", money(price), match ty.machine() {
             Some(m) if building(m).link.is_some() => " a pair",
             Some(_) => "",
             None => " a cell",

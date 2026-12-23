@@ -55,24 +55,33 @@ const BRIDGE_BAY: i32 = 5;
 pub struct Deeds {
     areas: [bool; AREAS.len()],
     jobs: [bool; JOBS.len()],
+    /// who is in the shops that hire us: people, people on their way out, or machines
+    tenants: [u8; JOBS.len()],
     /// how many funding rounds have closed
     closed: u8,
 }
 
 impl Deeds {
-    pub const ALL: Deeds = Deeds { areas: [true; AREAS.len()], jobs: [true; JOBS.len()], closed: 0 };
+    pub const ALL: Deeds = Deeds { areas: [true; AREAS.len()], jobs: [true; JOBS.len()], tenants: [0; JOBS.len()], closed: 0 };
 
     pub fn of(state: &GameState) -> Deeds {
         Deeds {
             areas: std::array::from_fn(|i| owns_area(state, &AREAS[i])),
             jobs: std::array::from_fn(|i| state.jobs.iter().any(|j| j.id == JOBS[i].id)),
+            tenants: std::array::from_fn(|i| state.jobs.iter().find(|j| j.id == JOBS[i].id).map_or(0, |j| 1 + j.signed as u8)),
             closed: rounds_closed(state),
         }
     }
 
-    /// The same company with so many rounds closed.
+    /// The same company with so many rounds closed, if it takes every job as soon as it is offered and hands it
+    /// over by the next round.
     pub fn after(self, closed: u8) -> Deeds {
-        Deeds { closed, ..self }
+        let tenants = std::array::from_fn(|i| (closed as u32 + 1).saturating_sub(JOBS[i].requires_milestone).min(2) as u8);
+        Deeds { closed, tenants, ..self }
+    }
+
+    pub fn closed(&self) -> u8 {
+        self.closed
     }
 
     pub fn holds(&self, when: When) -> bool {
@@ -80,7 +89,8 @@ impl Deeds {
             When::Always => true,
             When::Owned(id) => self.ours(id),
             When::ForSale(id) => !self.ours(id),
-            When::Rounds(..) => when.in_round(self.closed),
+            When::Rounds(from, to) => (from..=to).contains(&self.closed),
+            When::Tenant(id, n) => JOBS.iter().position(|j| j.id == id).is_some_and(|i| self.tenants[i] == n),
         }
     }
 
@@ -100,15 +110,8 @@ pub enum When {
     ForSale(&'static str),
     /// while so many funding rounds have closed: from the first number to the second
     Rounds(u8, u8),
-}
-
-impl When {
-    pub fn in_round(self, closed: u8) -> bool {
-        match self {
-            When::Rounds(from, to) => (from..=to).contains(&closed),
-            _ => true,
-        }
-    }
+    /// while a shop that hires us has this tenant: 0 until its job is taken, 1 until it is handed over, then 2
+    Tenant(&'static str, u8),
 }
 
 pub fn rounds_closed(state: &GameState) -> u8 {

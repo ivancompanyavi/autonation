@@ -10,7 +10,7 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
-use autonation_sim::types::{Item, Mark};
+use autonation_sim::types::{Item, Mark, Verdict};
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 use glam::{Quat, Vec3};
 
@@ -210,18 +210,18 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::ComputeRiser => model("models/compute_riser.gltf", 4.99, CABINET_LAMP),
         M::PowerTrunk => model("models/power_trunk.gltf", 4.04, CABINET_LAMP),
         M::ComputeTrunk => model("models/compute_trunk.gltf", 4.04, CABINET_LAMP),
-        // The back rooms have shapes only so far.
-        M::InTray
-        | M::CardWall
-        | M::OutTray
-        | M::PowerStrip
-        | M::Router
-        | M::MatchingDesk
-        | M::ScreeningBot
-        | M::ReferencePhone
-        | M::Shredder
-        | M::SortingTray
-        | M::JoiningTray => return None,
+        // the back rooms: desk-sized, in cells of a metre
+        M::InTray => model("models/in_tray.gltf", 1.25, [-0.32, 0.75, -0.28]),
+        M::CardWall => model("models/card_wall.gltf", 1.65, [-0.38, 0.6, 0.1]),
+        M::OutTray => model("models/out_tray.gltf", 1.11, [0.36, 0.88, 0.24]),
+        M::PowerStrip => model("models/power_strip.gltf", 0.32, [0.1, 0.1, -0.34]),
+        M::Router => model("models/router.gltf", 0.77, [-0.24, 0.34, -0.26]),
+        M::MatchingDesk => model("models/matching_desk.gltf", 1.13, [-0.36, 0.64, 0.36]),
+        M::ScreeningBot => model("models/screening_bot.gltf", 1.17, [-0.3, 0.56, 0.3]),
+        M::ReferencePhone => model("models/reference_phone.gltf", 0.94, [-0.35, 0.57, 0.35]),
+        M::Shredder => model("models/shredder.gltf", 0.80, [-0.28, 0.59, 0.28]),
+        M::SortingTray => model("models/sorting_tray.gltf", 0.33, [-0.32, 0.28, 0.32]),
+        M::JoiningTray => model("models/joining_tray.gltf", 0.38, [-0.32, 0.28, 0.32]),
     })
 }
 
@@ -244,16 +244,18 @@ pub fn model_files() -> Vec<&'static str> {
     files.extend(FITTINGS);
     files.extend(crate::room::model_files());
     files.extend(crate::row::model_files());
+    files.extend(crate::shop::meters().into_iter().map(|(_, at)| at.file));
     files
 }
 
 /// The shapes drawn on top of a Blender model: a status lamp on a short post, green while the
 /// machine works (its colour follows the machine's mood).
-fn lamp_parts(m: Model) -> Vec<Part> {
+fn lamp_parts(m: Model, small: bool) -> Vec<Part> {
     let [x, y, z] = m.lamp;
+    let k = if small { 0.35 } else { 1.0 };
     vec![
-        h(Shape::Cylinder, Ink::Dark, [x, y + 0.08, z], [0.06, 0.16, 0.06]).plain(),
-        h(Shape::Sphere, Ink::Green, [x, y + 0.24, z], [0.22, 0.22, 0.22]).plain().mood(),
+        h(Shape::Cylinder, Ink::Dark, [x, y + 0.08 * k, z], [0.06 * k, 0.16 * k, 0.06 * k]).plain(),
+        h(Shape::Sphere, Ink::Green, [x, y + 0.24 * k, z], [0.22 * k; 3]).plain().mood(),
     ]
 }
 
@@ -303,24 +305,12 @@ fn sign(out: &mut Vec<Part>, s: f32, y: f32, ink: Ink) {
 /// Blender model (`machine_model`).
 pub fn machine_parts(t: MachineType) -> Vec<Part> {
     if let Some(m) = machine_model(t) {
-        return lamp_parts(m);
+        return lamp_parts(m, autonation_sim::config::building(t).small);
     }
     use MachineType as M;
     let s = side(t);
     let mut o = Vec::new();
     match t {
-        // desk-sized, in cells of a metre
-        M::InTray | M::CardWall | M::OutTray | M::MatchingDesk | M::ReferencePhone | M::SortingTray | M::JoiningTray => {
-            o.push(h(Shape::Cube, Ink::Wood, [0.0, 0.35, 0.0], [0.8, 0.7, 0.8]).mood());
-            o.push(h(Shape::Cube, Ink::Paper, [0.0, 0.73, 0.0], [0.5, 0.06, 0.5]).plain());
-        }
-        M::ScreeningBot => {
-            o.push(h(Shape::Cube, Ink::Cardboard, [0.0, 0.35, 0.0], [0.8, 0.7, 0.8]).mood());
-            o.push(h(Shape::Capsule, Ink::Blue, [0.0, 0.95, 0.0], [0.4, 0.25, 0.4]));
-        }
-        M::PowerStrip | M::Router | M::Shredder => {
-            o.push(h(Shape::Cube, Ink::Dark, [0.0, 0.3, 0.0], [0.6, 0.6, 0.6]).mood());
-        }
         M::CoalMine => {
             base(&mut o, s, Ink::Grey);
             o.push(p(Shape::Cone, Ink::Dark, [0.4, 0.9, 0.4], [2.4, 1.6, 2.4]));
@@ -520,6 +510,18 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             let ink = if matches!(t, M::PowerRiser | M::PowerTrunk) { Ink::Yellow } else { Ink::Blue };
             o.push(h(Shape::Cube, ink, [0.0, 1.5, 0.0], [2.4, 3.0, 2.4]).mood());
         }
+        // these all have a model
+        M::InTray
+        | M::CardWall
+        | M::OutTray
+        | M::PowerStrip
+        | M::Router
+        | M::MatchingDesk
+        | M::ScreeningBot
+        | M::ReferencePhone
+        | M::Shredder
+        | M::SortingTray
+        | M::JoiningTray => {}
     }
     o
 }
@@ -605,10 +607,20 @@ pub enum Look {
     Overbuilt,
     /// data that somebody signed for
     Signed,
+    /// an application that a check stopped
+    Doubted,
+    /// an application of somebody whose old boss picked up the phone
+    Cleared,
 }
 
 impl Look {
     pub fn of(item: &Item) -> Look {
+        // what a check found is stamped on the page; that it is fabricated can't be seen
+        match item.person.as_ref().filter(|_| item.kind == ItemKind::Application).and_then(|p| p.verdict) {
+            Some(Verdict::Doubted | Verdict::Unknown) => return Look::Doubted,
+            Some(Verdict::Confirmed) => return Look::Cleared,
+            Some(Verdict::Liked) | None => {}
+        }
         match item.mark {
             _ if item.defective && !item.fake_green => Look::Bad,
             Some(Mark::Todo) => Look::Todo,
@@ -645,13 +657,17 @@ pub fn item_model(kind: ItemKind, look: Look) -> Model {
         K::Intermediate => ("models/person_intermediate.gltf", crate::people::HEIGHT),
         K::Senior => ("models/person_senior.gltf", crate::people::HEIGHT),
         K::Bug => ("models/item_bug.gltf", 0.37),
-        K::Application | K::JobCard | K::Placement => ("models/item_story.gltf", 0.08),
+        K::Application if look == Look::Doubted => ("models/item_application_doubted.gltf", 0.06),
+        K::Application if look == Look::Cleared => ("models/item_application_cleared.gltf", 0.06),
+        K::Application => ("models/item_application.gltf", 0.05),
+        K::JobCard => ("models/item_job_card.gltf", 0.05),
+        K::Placement => ("models/item_placement.gltf", 0.09),
     };
     model(file, height, [0.0; 3])
 }
 
 /// Every kind of item model: the kind, and how it looks.
-pub const ITEM_MODELS: [(ItemKind, Look); 22] = [
+pub const ITEM_MODELS: [(ItemKind, Look); 27] = [
     (ItemKind::Coal, Look::Plain),
     (ItemKind::Data, Look::Plain),
     (ItemKind::Code, Look::Plain),
@@ -674,6 +690,11 @@ pub const ITEM_MODELS: [(ItemKind, Look); 22] = [
     (ItemKind::Intermediate, Look::Plain),
     (ItemKind::Senior, Look::Plain),
     (ItemKind::Bug, Look::Plain),
+    (ItemKind::Application, Look::Plain),
+    (ItemKind::Application, Look::Doubted),
+    (ItemKind::Application, Look::Cleared),
+    (ItemKind::JobCard, Look::Plain),
+    (ItemKind::Placement, Look::Plain),
 ];
 
 /// A model placed inside an entity's cell: its file, where its origin goes (from the cell's

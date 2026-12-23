@@ -1128,6 +1128,57 @@ def loop_gpus():
     return s.room(0.5, 0.18).x
 
 
+@loop(0.055)
+def loop_match():
+    # two sheets, one press: thump, you're hired
+    L = 8.0
+    s = circle(L)
+    for k in range(4):
+        at = 2.0 * k
+        s.add(paper(), at + 0.1, 0.8)
+        s.add(paper(), at + 0.7, 0.6)
+        s.add(servo(0.2, 260, 200), at + 1.2, 0.2)
+        s.add(thump(0.2, 95, 1.8, 0.09), at + 1.45, 0.6)
+        s.add(tick(0.03, 900, 4200), at + 1.45, 0.5)
+        s.add(tone(0.6, 1980, (1, 0.4)) * env(0.6, 0.002, 0.16), at + 1.6, 0.03)
+    return s.room(0.35, 0.18, 5000).x
+
+
+@loop(0.055)
+def loop_screening():
+    # it reads a page in one breath and has an opinion: two notes up, or two notes down
+    L = 9.0
+    s = circle(L)
+    s.add(tone(L, 140, (1, 0.5, 0.3)), 0, 0.02)
+    for k in range(6):
+        at = 1.5 * k
+        s.add(paper(), at, 0.7)
+        s.add(servo(0.5, 380, 520, 0.2), at + 0.35, 0.25)
+        for j, f in enumerate((660, 880) if k % 2 == 0 else (560, 420)):
+            s.add(tone(0.12, f, (1, 0.3, 0.1)) * swell(0.12, 0.5), at + 1.0 + 0.13 * j, 0.09)
+    return s.room(0.3, 0.15, 5500).x
+
+
+@loop(0.055)
+def loop_references():
+    # it dials, it rings, somebody far away has all the time in the world
+    L = 18.0
+    s = circle(L)
+    x = 0.2
+    for digit in (4, 7, 3, 9, 5):
+        s.add(noise(0.25, 900, 3500, tilt=-1) * swell(0.25), x, 0.05)
+        for k in range(digit):
+            s.add(tick(0.02, 1800, 5200, 0.007), x + 0.3 + 0.07 * k, 0.4)
+        x += 0.55 + 0.07 * digit
+    for k in range(2):
+        ring = tone(1.2, 425, (1, 0.2)) * swell(1.2, 0.15)
+        s.add(ring, x + 0.4 + 2.4 * k, 0.05)
+    talk = murmur(L, 1) * np.clip((t(L) - 10.5) * 2, 0, 1) * np.clip((17.4 - t(L)) * 2, 0, 1)
+    s.add(shape(talk, 350, 2600), 0, 0.3)  # through the receiver
+    s.add(struck(0.3, 900, PLATE, 0.12, 0.6), 17.5, 0.25)  # it hangs up
+    return s.room(0.35, 0.18, 4500).x
+
+
 # ------------------------------------------------------------------ backgrounds (stereo)
 
 

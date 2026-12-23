@@ -1,6 +1,6 @@
 //! Who and what moves on Runway Row (`autonation_client::row`), and the moving parts of the library's models.
 
-use autonation_client::{library, room, row};
+use autonation_client::{library, row, shop};
 use bevy::prelude::*;
 
 use crate::motion::{MotionRes, Person};
@@ -14,7 +14,7 @@ pub struct RowPlugin;
 impl Plugin for RowPlugin {
     fn build(&self, app: &mut App) {
         if row::OPEN {
-            app.add_systems(Startup, spawn_passers.after(ModelSet)).add_systems(Update, (find_parts, (move_parts, move_machines).in_set(DrawSet)));
+            app.add_systems(Startup, spawn_passers.after(ModelSet)).add_systems(Update, (find_parts, (move_parts, move_machines, read_meters).in_set(DrawSet)));
         }
     }
 }
@@ -40,8 +40,49 @@ fn spawn_passers(mut commands: Commands, models: Res<Models>) {
     for (i, file) in row::FLEET.into_iter().enumerate() {
         commands.spawn((WorldAssetRoot(models.get(file)), Transform::default(), Visibility::Hidden, Machine::Rolling(i)));
     }
+    for (room, at) in shop::meters() {
+        let place = Transform::from_translation(at.pos).with_rotation(Quat::from_rotation_y(at.yaw));
+        commands.spawn((WorldAssetRoot(models.get(at.file)), place, Visibility::default(), Meter(room)));
+    }
     for i in 0..row::DRONES {
         commands.spawn((WorldAssetRoot(models.get(row::DRONE)), Transform::default(), Visibility::Hidden, Machine::Flying(i)));
+    }
+}
+
+/// The meter on the wall of a back room.
+#[derive(Component)]
+struct Meter(&'static row::BackRoom);
+
+/// One of its lights, or its mark, and where it was made.
+#[derive(Component)]
+struct MeterPart(Transform);
+
+#[allow(clippy::type_complexity)]
+fn read_meters(
+    mut commands: Commands,
+    mut game: ResMut<GameRes>,
+    camera: Single<&Transform, (With<MainCamera>, Without<MeterPart>)>,
+    meters: Query<&Meter>,
+    parents: Query<&ChildOf>,
+    added: Query<(Entity, &Name, &Transform), (Added<Name>, Without<MeterPart>)>,
+    mut parts: Query<(Entity, &MeterPart, &Name, &mut Transform, &mut Visibility)>,
+) {
+    let of = |e: Entity| parents.iter_ancestors(e).find_map(|a| meters.get(a).ok());
+    for (e, name, rest) in &added {
+        if name.starts_with("move_") && of(e).is_some() {
+            commands.entity(e).insert(MeterPart(*rest));
+        }
+    }
+    if !row::in_sight(camera.translation) {
+        return;
+    }
+    let now: Vec<_> = meters.iter().map(|m| (m.0.job, shop::reading(&mut game.0, m.0))).collect();
+    for (e, part, name, mut t, mut vis) in &mut parts {
+        let Some(m) = of(e) else { continue };
+        let reading = now.iter().find(|(job, _)| *job == m.0.job).and_then(|(_, r)| r.as_ref());
+        let pose = shop::meter_pose(name, reading);
+        vis.set_if_neq(if pose.shown { Visibility::Inherited } else { Visibility::Hidden });
+        t.set_if_neq(Transform { translation: part.0.translation + part.0.rotation * pose.shift, ..part.0 });
     }
 }
 
@@ -85,12 +126,12 @@ fn move_parts(motion: Res<MotionRes>, camera: Single<&Transform, (With<MainCamer
 
 fn move_machines(game: Res<GameRes>, motion: Res<MotionRes>, camera: Single<&Transform, (With<MainCamera>, Without<Machine>)>, mut machines: Query<(&Machine, &mut Transform, &mut Visibility)>) {
     let near = row::in_sight(camera.translation);
-    let (now, closed) = (motion.0.now(), room::rounds_closed(game.0.sim.state()));
+    let (now, deeds) = (motion.0.now(), game.0.deeds());
     for (m, mut t, mut vis) in &mut machines {
         let there = match *m {
             _ if !near => None,
-            Machine::Rolling(i) => game.0.crowd.machine(i, now, closed),
-            Machine::Flying(i) => row::drone(i, now, closed),
+            Machine::Rolling(i) => game.0.crowd.machine(i, now, deeds),
+            Machine::Flying(i) => row::drone(i, now, deeds),
         };
         vis.set_if_neq(if there.is_some() { Visibility::Inherited } else { Visibility::Hidden });
         if let Some(p) = there {

@@ -8,7 +8,6 @@ use autonation_client::people::{Carry, crew, hired};
 use autonation_client::scene::footprint_centre;
 use autonation_client::motion::{Fume, Motion, Move, FLUE_TOP, belt_held, rig, vents};
 use autonation_client::{Game, Start};
-use autonation_sim::config::building;
 use autonation_sim::scenarios::{on_campus, series_a_line};
 use autonation_sim::{Action, CreateOptions, Entity, EntityType, LineType, MachineType, Sim};
 use glam::Vec3;
@@ -23,7 +22,7 @@ fn moving_nodes(file: &str) -> HashSet<String> {
 
 #[test]
 fn rigs_and_models_name_the_same_parts() {
-    for t in MachineType::ALL.into_iter().filter(|&t| !building(t).small) {
+    for t in MachineType::ALL {
         let rig = rig(t);
         let named: HashSet<String> = rig.iter().map(|j| j.node.to_string()).collect();
         assert_eq!(named.len(), rig.len(), "{t:?} moves a part twice");

@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use autonation_client::models::{self, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
 use autonation_client::people::{crew, hired};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark};
-use autonation_client::room;
+use autonation_client::{room, shop};
 use autonation_client::surroundings::{self, Detail};
 use autonation_sim::config::{PortKind, building};
 use bevy::light::NotShadowCaster;
@@ -171,7 +171,7 @@ fn sync_entities(
         let sign = if matches!(d.key, ModelKey::Machine(t) if building(t).small) { 0.18 } else { 0.5 };
         let still = Still { within: TOGETHER, forever: false, flat: matches!(d.key, ModelKey::Line(..)), indoors: room::indoors(pos + Vec3::Y) };
         let root = commands
-            .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)).with_scale(Vec3::splat(d.scale)), Visibility::default(), OnFloor))
+            .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)).with_scale(Vec3::splat(d.scale)), Visibility::default(), OnFloor(shop::room_at(pos))))
             .with_children(|p| {
                 for f in &files {
                     p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)), still));
@@ -230,7 +230,7 @@ fn sync_items(
             continue;
         }
         let file = item_model(v.kind, v.look).file;
-        let mut root = commands.spawn((place, Visibility::default(), ItemModel, OnFloor, WorldAssetRoot(models.get(file))));
+        let mut root = commands.spawn((place, Visibility::default(), ItemModel, OnFloor(shop::room_at(v.pos)), WorldAssetRoot(models.get(file))));
         if let Some((_, carry)) = hired(v.kind) {
             root.insert(Person::Rider { item: v.id, carry });
         }

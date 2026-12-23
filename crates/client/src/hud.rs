@@ -24,6 +24,7 @@ use crate::menu;
 use crate::place::level_at;
 use crate::run::Run;
 use crate::talk::{self, Conversation};
+use crate::shop;
 
 /// How good or bad something is, for its colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -351,7 +352,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     }
     hotbar(g, &mut h);
     target(g, &mut h);
-    h.objectives = guidance::objectives(g);
+    h.objectives = shop::brief(g).or_else(|| guidance::objectives(g));
     h.note = guidance::card(g);
     // a phone has no room for all three on its left side
     if g.touch && h.inspector.is_some() && h.note.is_some() {
@@ -568,6 +569,7 @@ fn top(g: &mut Game) -> TopBar {
 
 fn hotbar(g: &mut Game, h: &mut Hud) {
     let slot = g.slot();
+    let shop = shop::here(g);
     let charges = autonation_sim::cash::charges(g.sim.state());
     let cash = g.sim.state().company.cash;
     let bar = g.hotbar();
@@ -576,17 +578,18 @@ fn hotbar(g: &mut Game, h: &mut Hud) {
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let cost = s.filter(|_| charges).map(|ty| {
+            let cost = s.filter(|_| charges || shop.is_some()).map(|ty| {
                 let tier = g.lay_tier(ty).unwrap_or(0);
-                autonation_sim::cash::price_of(ty, tier)
+                // in a shop the client pays
+                shop.map_or_else(|| (autonation_sim::cash::price_of(ty, tier), cash >= autonation_sim::cash::price_of(ty, tier)), |r| shop::price(g, r, ty, tier))
             });
             let hand = i == 0;
             Slot {
                 key: Bind::slot(i).map(|b| keys.cap(b)).unwrap_or_default(),
                 name: s.map(entity_name).unwrap_or(if hand { "Hand" } else { "" }).to_string(),
                 icon: s.map(Icon::Type).or(hand.then_some(Icon::Sign(Sign::Hand))),
-                price: cost.map(money).unwrap_or_default(),
-                affordable: cost.is_none_or(|c| cash >= c),
+                price: cost.map(|c| money(c.0)).unwrap_or_default(),
+                affordable: cost.is_none_or(|c| c.1),
                 // something in hand that is on no slot leaves the whole bar unselected
                 selected: i == slot && *s == g.hand && !g.dismantling,
             }

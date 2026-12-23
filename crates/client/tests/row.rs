@@ -188,7 +188,7 @@ fn things() -> Vec<(Placed, When)> {
 /// What to call the solid thing at a place, for whoever has to mend it.
 fn name_at(p: Vec2, closed: u8) -> &'static str {
     let hit = |at: Placed| library::solids(at).iter().any(|(lo, hi)| p.cmpgt(flat(*lo) - RADIUS).all() && p.cmplt(flat(*hi) + RADIUS).all());
-    things().into_iter().find(|(at, when)| when.in_round(closed) && hit(*at)).map_or("something of the campus", |(at, _)| at.file)
+    things().into_iter().find(|(at, when)| deeds(closed).holds(*when) && hit(*at)).map_or("something of the campus", |(at, _)| at.file)
 }
 
 /// Fail with all there is to mend, not only with the first of it.
@@ -323,9 +323,9 @@ fn whoever_is_about_walks_round_things() {
     for (closed, street) in (0..).zip(streets()) {
         for tick in 0..1500 {
             let t = tick as f32 * 0.2;
-            let machines: Vec<_> = (0..row::FLEET.len()).filter_map(|i| Some((row::FLEET[i], footprint(row::machine(i, t, closed)?, library::card(row::FLEET[i]))))).collect();
+            let machines: Vec<_> = (0..row::FLEET.len()).filter_map(|i| Some((row::FLEET[i], footprint(row::machine(i, t, deeds(closed))?, library::card(row::FLEET[i]))))).collect();
             // those who have a place in a shop stand behind its glass or at its things: only who walks counts
-            let strolls = |i: usize| row::person(i, t, closed).filter(|p| p.pos != row::person(i, t + 1.0, closed).unwrap().pos);
+            let strolls = |i: usize| row::person(i, t, deeds(closed)).filter(|p| p.pos != row::person(i, t + 1.0, deeds(closed)).unwrap().pos);
             let people: Vec<_> = (0..row::people_count()).filter_map(|i| Some(("a stroller", footprint(strolls(i)?, None)))).collect();
             for (who, feet) in machines.iter().chain(&people) {
                 let hit = |p: &&Vec2| street.blocks.iter().any(|b| p.cmpgt(flat(b.lo)).all() && p.cmplt(flat(b.hi)).all());
@@ -469,7 +469,7 @@ fn nothing_stands_in_anything_else() {
     for (i, a) in all.iter().enumerate() {
         let solids = library::solids(a.at);
         for (k, b) in all.iter().enumerate() {
-            if i == k || same_house(a.at, b.at) || !(0..=ROUNDS).any(|r| a.when.in_round(r) && b.when.in_round(r)) {
+            if i == k || same_house(a.at, b.at) || !(0..=ROUNDS).any(|r| deeds(r).holds(a.when) && deeds(r).holds(b.when)) {
                 continue;
             }
             let name = format!("{} stands in {}", b.at.file, a.at.file);
@@ -497,7 +497,7 @@ fn nobody_walks_through_what_they_see() {
     for (closed, street) in (0..).zip(streets()) {
         // where some body comes, less the tolerance
         let touched = street.reached.grown(RADIUS - TOLERANCE);
-        for s in sights().iter().filter(|s| s.when.in_round(closed) && !passes(s.at.file)) {
+        for s in sights().iter().filter(|s| deeds(closed).holds(s.when) && !passes(s.at.file)) {
             let through: Vec<Vec2> = s.body.iter().filter(|p| touched.has(**p)).copied().collect();
             if !through.is_empty() {
                 faults.insert(s.at.file.to_string(), format!("{}, {closed} rounds closed", extent(s.at, &through)));
@@ -514,14 +514,14 @@ fn nobody_walks_into_what_they_do_not_see() {
     let mut faults = BTreeMap::new();
     for (closed, street) in (0..).zip(streets()) {
         let mut there = Map::new(FINE);
-        for p in sights().iter().filter(|s| s.when.in_round(closed)).flat_map(|s| &s.any) {
+        for p in sights().iter().filter(|s| deeds(closed).holds(s.when)).flat_map(|s| &s.any) {
             if let Some(i) = there.index(*p) {
                 there.yes[i] = true;
             }
         }
         let there = there.grown(TOLERANCE);
         let touched = street.reached.grown(RADIUS + GRID);
-        for (at, _) in things().into_iter().filter(|(_, when)| when.in_round(closed)) {
+        for (at, _) in things().into_iter().filter(|(_, when)| deeds(closed).holds(*when)) {
             for (lo, hi) in library::solids(at).into_iter().filter(|(lo, _)| lo.y < BODY) {
                 let (lo, size) = (flat(lo), flat(hi - lo));
                 // round its edge; round things have square solids, so its very corners don't count

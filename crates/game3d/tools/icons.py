@@ -32,12 +32,15 @@ BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "seni
              "ai_lab", "integration_desk", "app_studio", "eval_bench", "platform_team",
              "summarizer", "fine_tuning_rig", "boardroom",
              "overflow_splitter", "manager", "turbine_hall", "gpu_hall", "swarm", "finisher", "compliance", "simplifier",
-             "belt_lift", "belt_lift_exit", "belt_bridge", "belt_bridge_exit", "power_riser", "compute_riser", "power_trunk", "compute_trunk"]
+             "belt_lift", "belt_lift_exit", "belt_bridge", "belt_bridge_exit", "power_riser", "compute_riser", "power_trunk", "compute_trunk",
+             "in_tray", "card_wall", "out_tray", "power_strip", "router", "matching_desk", "screening_bot", "reference_phone",
+             "shredder", "sorting_tray", "joining_tray"]
 ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "agent_suite", "company", "docs",
-         "story", "coffee", "bug"]
+         "story", "coffee", "bug", "application", "job_card", "placement"]
 
 # icon name -> its models, each turned by some quarter turns
 SCENES = {name: [(name, 0)] for name in BUILDINGS}
+SCENES["out_tray"] = [("out_tray", 2)]  # read from its back, where the room is
 SCENES |= {f"item_{name}": [(f"item_{name}", 0)] for name in ITEMS}
 # whoever works there, or is hired: person, pose, and where they are in the building (x, height, z and yaw,
 # as in crates/client/src/people.rs)

@@ -71,6 +71,8 @@ struct Place {
     part: Option<Part>,
     /// which floor, for things off the map of the one under it
     floor: Option<i32>,
+    /// which back room of a shop
+    room: Option<usize>,
     size: u32,
     at: IVec2,
     forever: bool,
@@ -128,7 +130,7 @@ fn gather<Ready: EntityEvent>(
     time: Res<Time<Real>>,
     mut areas: ResMut<Areas>,
     still: Query<&Still>,
-    owners: Query<(Option<&Part>, Has<OnFloor>)>,
+    owners: Query<(Option<&Part>, Option<&OnFloor>)>,
     parents: Query<&ChildOf>,
     children: Query<&Children>,
     places: Query<&Transform>,
@@ -140,10 +142,11 @@ fn gather<Ready: EntityEvent>(
     let place_of = |e: Entity| places.get(e).copied().unwrap_or_default();
     let owner = parents.root_ancestor(model);
     let at = parents.iter_ancestors(model).fold(place_of(model), |t, up| place_of(up) * t);
-    let (part, on_floor) = owners.get(owner).unwrap_or((None, false));
+    let (part, on_floor) = owners.get(owner).unwrap_or((None, None));
     let place = Place {
         part: part.copied(),
-        floor: on_floor.then(|| level_at(place_of(owner).translation.y)),
+        floor: on_floor.map(|_| level_at(place_of(owner).translation.y)),
+        room: on_floor.and_then(|f| f.0),
         size: still.within as u32,
         at: (at.translation.xz() / still.within).floor().as_ivec2(),
         forever: still.forever,
@@ -321,7 +324,7 @@ fn put_together(commands: &mut Commands, place: &Place, area: &Area, meshes: &mu
                 e.insert(part);
             }
             if place.floor.is_some() {
-                e.insert(OnFloor);
+                e.insert(OnFloor(place.room));
             }
             if kind.flat {
                 e.insert(NotShadowCaster);

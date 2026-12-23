@@ -29,6 +29,7 @@ use crate::row::{self, BACK_ROOMS, BackRoom};
 use crate::run::{self, Aim, Run};
 use crate::saves::{Head, Storage, name_for};
 use crate::settings::Settings;
+use crate::shop;
 use crate::sound::{self, Cue, Marks, Sound};
 use crate::talk::{self, Talking};
 
@@ -59,6 +60,8 @@ pub enum Command {
     ClearJam,
     /// what the filter splitter sends to its filter port
     Filter(Option<ItemKind>),
+    /// the model an agent runs
+    Model(&'static str),
     Undo,
     ToggleResearch,
     /// close the open window; with none open, put away what is in hand; with an empty hand, pause
@@ -553,9 +556,14 @@ impl Game {
         Deeds::of(self.sim.state())
     }
 
-    /// The hotbar: the empty hand, then its ten slots (None where a slot is free).
+    /// The hotbar: the empty hand, then its ten slots (None where a slot is free). The back room of a shop has
+    /// one of its own.
     pub fn hotbar(&self) -> Vec<Option<EntityType>> {
-        std::iter::once(None).chain(self.bar).collect()
+        let bar = shop::here(self).map_or(self.bar, |r| {
+            let tools = shop::tools(r);
+            std::array::from_fn(|i| tools.get(i).copied())
+        });
+        std::iter::once(None).chain(bar).collect()
     }
 
     /// The hotbar slot of the hand: 0 when it is empty or holds something that is on no slot.
@@ -566,10 +574,10 @@ impl Game {
     /// Give every newly buildable type a free hotbar slot, while there are any.
     fn fill_bar(&mut self) {
         let buildable = self.sim.buildable_types();
-        if buildable.iter().all(|ty| self.bar_seen.contains(ty)) {
+        if buildable.iter().all(|ty| self.bar_seen.contains(ty) || shop::small(*ty)) {
             return;
         }
-        for ty in menu_order().into_iter().filter(|ty| buildable.contains(ty)) {
+        for ty in menu_order().into_iter().filter(|ty| buildable.contains(ty) && !shop::small(*ty)) {
             if self.bar_seen.contains(&ty) {
                 continue;
             }
@@ -676,7 +684,7 @@ impl Game {
         use crate::player::RADIUS;
         let (y, deeds) = (p.feet.y, self.deeds());
         let free = |to: Vec2| !room::blocked(to, y, RADIUS, deeds) && room::within(to, RADIUS);
-        p.feet = self.crowd.make_room(p.feet, self.now(), room::rounds_closed(self.sim.state()), free);
+        p.feet = self.crowd.make_room(p.feet, self.now(), deeds, free);
     }
 
     /// Run one frame.
@@ -878,12 +886,14 @@ impl Game {
             Command::Answer(i) => talk::answer(self, i),
             Command::Slot(0) => self.hold(None),
             Command::Slot(i) => match (self.panel, self.hovered) {
+                // a shop's hotbar has all there is to build there
+                (Some(Panel::Build), Some(_)) if shop::here(self).is_some() => {}
                 (Some(Panel::Build), Some(ty)) if i <= HOTBAR_SLOTS => match unlock_hint(self.sim.world(), ty) {
                     None => self.assign(i - 1, ty),
                     Some(why) => self.refuse(why),
                 },
                 _ => {
-                    if let Some(&Some(ty)) = self.bar.get(i - 1) {
+                    if let Some(&Some(ty)) = self.hotbar().get(i) {
                         self.hold(Some(ty));
                     }
                 }
@@ -948,6 +958,11 @@ impl Game {
             Command::Filter(item) => {
                 if let Some((x, y)) = cell {
                     self.queue(ActionKind::SetFilter { x, y, item });
+                }
+            }
+            Command::Model(model) => {
+                if let Some((x, y)) = cell {
+                    self.queue(ActionKind::SetModel { x, y, model: model.into() });
                 }
             }
             Command::Undo => self.queue(ActionKind::Undo),
@@ -1046,10 +1061,13 @@ impl Game {
     /// $ the thing in hand costs, if this game charges.
     pub fn hand_price(&mut self) -> Option<f64> {
         let ty = self.hand?;
+        let tier = self.lay_tier(ty).unwrap_or(0);
+        if let Some(r) = shop::here(self) {
+            return Some(shop::price(self, r, ty, tier).0);
+        }
         if !charges(self.sim.state()) {
             return None;
         }
-        let tier = self.lay_tier(ty).unwrap_or(0);
         Some(price_of(ty, tier))
     }
 

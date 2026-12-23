@@ -13,7 +13,7 @@ use crate::library;
 use crate::models::Placed;
 use crate::cast;
 use crate::people::{self, Carry, Figure, STRIDE, standing, walking};
-use crate::room::{self, When};
+use crate::room::{self, Deeds, When};
 
 /// It is only there natively: its models would fill a phone's memory, and the web build is a demo.
 pub const OPEN: bool = cfg!(not(target_arch = "wasm32"));
@@ -44,16 +44,22 @@ const fn until(round: u8) -> When {
     When::Rounds(0, round - 1)
 }
 
-/// A house, with the three tenants of its ground floor, and how many rounds have closed when the
-/// second and the third come.
+/// A house, with the three tenants of its ground floor and when each is there.
 struct House {
     files: [&'static str; 4],
-    closing: u8,
-    ai: u8,
+    tenants: [When; 3],
 }
 
 macro_rules! house {
+    // the second tenant and the third come with a round
     ($name:literal, $closing:expr, $ai:expr) => {
+        house!($name, [until($closing), during($closing, $ai - 1), from($ai)])
+    };
+    // or, in a shop with a job for us, when it is taken and when it is handed over
+    ($name:literal) => {
+        house!($name, [When::Tenant($name, 0), When::Tenant($name, 1), When::Tenant($name, 2)])
+    };
+    ($name:literal, $tenants:expr) => {
         House {
             files: [
                 concat!("models/row_", $name, ".gltf"),
@@ -61,15 +67,14 @@ macro_rules! house {
                 concat!("models/row_", $name, "_closing.gltf"),
                 concat!("models/row_", $name, "_ai.gltf"),
             ],
-            closing: $closing,
-            ai: $ai,
+            tenants: $tenants,
         }
     };
 }
 
 /// Both sides of the street, from the avenue to the square.
 const NORTH: [House; 4] = [house!("cafe", 2, 3), house!("books", 1, 2), house!("bakery", 3, 4), house!("bank", 4, 5)];
-const SOUTH: [House; 4] = [house!("agency", 3, 4), house!("gym", 1, 2), house!("laundry", 2, 3), house!("pets", 4, 5)];
+const SOUTH: [House; 4] = [house!("agency"), house!("gym", 1, 2), house!("laundry", 2, 3), house!("pets", 4, 5)];
 
 /// What hangs across the street on its middle line.
 const BANNERS: [&str; 6] = [
@@ -176,9 +181,9 @@ pub fn pieces() -> Vec<(Placed, When)> {
         for (i, h) in houses.iter().enumerate() {
             let (x, z) = (EAST - 16.0 * (i as f32 + 0.5), MIDDLE + side * HALF);
             put(h.files[0], x, 0.0, z, yaw, When::Always);
-            put(h.files[1], x, 0.0, z, yaw, until(h.closing));
-            put(h.files[2], x, 0.0, z, yaw, during(h.closing, h.ai - 1));
-            put(h.files[3], x, 0.0, z, yaw, from(h.ai));
+            for (file, when) in h.files[1..].iter().zip(h.tenants) {
+                put(file, x, 0.0, z, yaw, when);
+            }
         }
         // the square's two ends
         for k in 0..2 {
@@ -229,6 +234,8 @@ pub struct BackRoom {
     pub way: (Vec3, Vec3),
     /// just inside the door, looking at the room
     pub inside: Vec3,
+    /// where its meter hangs: the wall across from the door, looking at whoever comes in
+    pub meter: Vec3,
 }
 
 const AGENCY: Vec3 = Vec3::new(EAST - 8.0, 0.0, MIDDLE + HALF);
@@ -250,6 +257,7 @@ pub const BACK_ROOMS: [BackRoom; 1] = [BackRoom {
     at: AGENCY,
     way: (Vec3::new(AGENCY.x - 2.0, 0.0, AGENCY.z + 3.5), Vec3::new(AGENCY.x - 0.8, 2.4, AGENCY.z + 3.7)),
     inside: Vec3::new(AGENCY.x - 1.4, 0.0, AGENCY.z + 4.6),
+    meter: Vec3::new(AGENCY.x - 4.3, 1.95, AGENCY.z + 16.35),
 }];
 
 /// What is over the heads of whoever is in a back room: left out of the view from above, which looks into it.
@@ -383,8 +391,8 @@ pub fn person_file(i: usize) -> &'static str {
     cast::at(spot(i)).look
 }
 
-fn stage(closed: u8) -> usize {
-    closed.min(ROUNDS) as usize
+fn stage(deeds: Deeds) -> usize {
+    deeds.closed().min(ROUNDS) as usize
 }
 
 /// Metres that stroller `i` has gone, `t` seconds after setting off.
@@ -413,12 +421,12 @@ pub fn strolls(i: usize) -> bool {
 
 /// Where person `i` of the street is, `t` seconds into the game, and which way they look; nowhere, when
 /// machines have taken their place.
-pub fn place(i: usize, t: f32, closed: u8) -> Option<(Vec3, f32)> {
+pub fn place(i: usize, t: f32, deeds: Deeds) -> Option<(Vec3, f32)> {
     if strolls(i) {
         let (at, yaw) = PEOPLE.at(strolled(i, t));
-        return (i < STROLLERS[stage(closed)]).then_some((Vec3::new(at.x, 0.0, at.y), yaw));
+        return (i < STROLLERS[stage(deeds)]).then_some((Vec3::new(at.x, 0.0, at.y), yaw));
     }
-    staff().get(i - STROLLERS[0]).filter(|s| s.when.in_round(closed)).map(|s| (s.pos, s.yaw))
+    staff().get(i - STROLLERS[0]).filter(|s| deeds.holds(s.when)).map(|s| (s.pos, s.yaw))
 }
 
 /// How person `i` holds themselves: `t` is their time on the way, `clock` what the rest of them goes by, and
@@ -434,21 +442,21 @@ pub fn figure(i: usize, t: f32, clock: f32, pace: f32) -> Figure {
 }
 
 /// Person `i` of the street when nothing holds them up (`crowd` knows what does).
-pub fn person(i: usize, t: f32, closed: u8) -> Option<Passer> {
-    place(i, t, closed).map(|(pos, yaw)| Passer { pos, yaw, figure: Some(figure(i, t, t, 1.0)) })
+pub fn person(i: usize, t: f32, deeds: Deeds) -> Option<Passer> {
+    place(i, t, deeds).map(|(pos, yaw)| Passer { pos, yaw, figure: Some(figure(i, t, t, 1.0)) })
 }
 
 /// Machine `i` of `FLEET`.
-pub fn machine(i: usize, t: f32, closed: u8) -> Option<Passer> {
-    (i < OUT[stage(closed)]).then(|| {
+pub fn machine(i: usize, t: f32, deeds: Deeds) -> Option<Passer> {
+    (i < OUT[stage(deeds)]).then(|| {
         let (at, yaw) = MACHINES.at(driven(i, t));
         Passer { pos: Vec3::new(at.x, 0.0, at.y), yaw, figure: None }
     })
 }
 
 /// Drone `i`, over the roofs' edge and the banners: they come with the third round.
-pub fn drone(i: usize, t: f32, closed: u8) -> Option<Passer> {
-    (closed >= 2 && i < DRONES).then(|| {
+pub fn drone(i: usize, t: f32, deeds: Deeds) -> Option<Passer> {
+    (deeds.closed() >= 2 && i < DRONES).then(|| {
         let way = Loop { apart: 4.5, west: -108.0, east: -34.0 };
         let (at, yaw) = way.at(t * 4.5 + i as f32 * way.length() / DRONES as f32 * 0.8);
         Passer { pos: Vec3::new(at.x, 9.5 + i as f32 + 0.3 * (t * 0.9 + i as f32).sin(), at.y), yaw, figure: None }
@@ -498,8 +506,8 @@ mod tests {
     #[test]
     fn every_round_leaves_fewer_people_and_more_machines() {
         for closed in 0..ROUNDS {
-            let people = |c: u8| (0..people_count()).filter(|&i| person(i, 10.0, c).is_some()).count();
-            let machines = |c: u8| (0..FLEET.len()).filter(|&i| machine(i, 10.0, c).is_some()).count();
+            let people = |c: u8| (0..people_count()).filter(|&i| person(i, 10.0, Deeds::ALL.after(c)).is_some()).count();
+            let machines = |c: u8| (0..FLEET.len()).filter(|&i| machine(i, 10.0, Deeds::ALL.after(c)).is_some()).count();
             assert!(people(closed + 1) < people(closed) && machines(closed + 1) > machines(closed), "after round {closed}");
         }
     }

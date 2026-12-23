@@ -7,11 +7,12 @@ use autonation_client::cast::{self, CAST};
 use autonation_client::crowd::{Who, yaw_to};
 use autonation_client::hud::{Hud, hud};
 use autonation_client::player::{Player, RADIUS};
-use autonation_client::room::{self, Deeds};
+use autonation_client::room;
 use autonation_client::row::{self, FLEET, ROUNDS};
 use autonation_client::saves::Memory;
 use autonation_client::talk::{self, GOODBYE, If, Talk, Then};
 use autonation_client::{Command, Game, Input, Panel, Start};
+use autonation_sim::JobState;
 use autonation_sim::config::MILESTONES;
 use autonation_sim::jobs::{JobStage, job_view};
 use glam::{Vec2, Vec3};
@@ -46,6 +47,10 @@ fn after(closed: u8) -> Game {
     // shops wait for their round in a company's own game; in a sandbox they ask at once
     st.campaign = true;
     st.milestones_reached = MILESTONES.iter().take(closed as usize).map(|m| m.index).collect();
+    // and the agency's job is taken one round after it is offered, and handed over another round later
+    if closed > 3 {
+        st.jobs.push(JobState { id: "agency".into(), step: 0, held: 0, delivered: vec![], signed: closed > 4, medal: None });
+    }
     g
 }
 
@@ -54,8 +59,7 @@ fn the(name: &str) -> Who {
 }
 
 fn stand_before(g: &mut Game, who: Who, metres: f32) {
-    let closed = g.sim.state().milestones_reached.len() as u8;
-    let (pos, yaw) = g.crowd.place(who, g.now(), closed).unwrap();
+    let (pos, yaw) = g.crowd.place(who, g.now(), g.deeds()).unwrap();
     let feet = pos + Vec3::new(-yaw.sin(), 0.0, -yaw.cos()) * metres;
     g.player = Player::at(feet, yaw_to(feet, pos), 0.0);
 }
@@ -71,7 +75,7 @@ fn everybody_there_has_something_to_say_in_every_round() {
         for who in everybody() {
             for met in [false, true] {
                 let mut g = after(closed);
-                if g.crowd.place(who, g.now(), closed).is_none() {
+                if g.crowd.place(who, g.now(), g.deeds()).is_none() {
                     continue;
                 }
                 let c = talk::character(who).unwrap();
@@ -152,7 +156,7 @@ fn one_walks_up_to_mr_hire_talks_and_leaves() {
     assert!(g.target.person.is_none() && !h.target.contains("Talk"), "too far away to talk");
     // walking into him doesn't lead through him
     walk(&mut g, 2.0);
-    let (at, yaw) = g.crowd.place(hire, g.now(), 0).unwrap();
+    let (at, yaw) = g.crowd.place(hire, g.now(), g.deeds()).unwrap();
     assert!(g.player.feet.distance(at) > 0.5, "stands in him");
     stand_before(&mut g, hire, 1.5);
     let h = frame(&mut g, Input::default());
@@ -172,14 +176,14 @@ fn one_walks_up_to_mr_hire_talks_and_leaves() {
     assert!(c.replies.len() == left - 1 && c.replies.iter().all(|r| r.label != asked));
     // meanwhile he has turned to the player, and the player to him
     wait(&mut g, 1.0);
-    let turned = g.crowd.place(hire, g.now(), 0).unwrap().1;
+    let turned = g.crowd.place(hire, g.now(), g.deeds()).unwrap().1;
     assert!((turned - yaw_to(at, g.player.feet)).abs() < 0.05);
     assert!((g.player.yaw - yaw_to(g.player.feet, at)).sin().abs() < 0.05);
     // goodbye
     let bye = c.replies.last().unwrap().command.clone();
     assert!(press(&mut g, bye).conversation.is_none() && g.panel.is_none() && g.talking.is_none());
     wait(&mut g, 1.0);
-    assert!((g.crowd.place(hire, g.now(), 0).unwrap().1 - yaw).abs() < 1e-3, "he looks at the street again");
+    assert!((g.crowd.place(hire, g.now(), g.deeds()).unwrap().1 - yaw).abs() < 1e-3, "he looks at the street again");
     // he remembers, also after a save
     let c = press(&mut g, Command::Interact).conversation.unwrap();
     assert!(c.says.starts_with("Back again?"), "{}", c.says);
@@ -210,7 +214,7 @@ fn a_conversation_ends_with_e_esc_another_window_or_when_they_leave() {
 fn who_walks_stops_to_talk_and_goes_on_from_there() {
     let mut g = after(0);
     let dana = the("stroller-dana");
-    let at = |g: &Game| g.crowd.place(dana, g.now(), 0).unwrap().0;
+    let at = |g: &Game| g.crowd.place(dana, g.now(), g.deeds()).unwrap().0;
     wait(&mut g, 2.0);
     stand_before(&mut g, dana, 2.5);
     frame(&mut g, Input::default());
@@ -220,7 +224,7 @@ fn who_walks_stops_to_talk_and_goes_on_from_there() {
     let stopped = at(&g);
     wait(&mut g, 20.0);
     assert!(at(&g).distance(stopped) < 0.01, "walked off in the middle of a sentence");
-    let figure = |g: &Game| g.crowd.passer(0, g.now(), 0).unwrap().figure.unwrap();
+    let figure = |g: &Game| g.crowd.passer(0, g.now(), g.deeds()).unwrap().figure.unwrap();
     assert!(figure(&g).joints()[0].0.y > 0.94, "stands on straight legs");
     press(&mut g, Command::Close);
     g.player.feet = Vec3::new(-37.0, 0.0, 92.0);
@@ -241,7 +245,7 @@ fn those_behind_wait_and_nobody_walks_through_anybody() {
     stand_before(&mut g, first, 2.0);
     assert!(talk::meet(&mut g, first));
     let there: Vec<Who> = everybody().into_iter().filter(|w| matches!(w, Who::Passer(i) if row::strolls(*i))).collect();
-    let places = |g: &Game| there.iter().filter_map(|&w| g.crowd.place(w, g.now(), 1)).map(|p| p.0).collect::<Vec<_>>();
+    let places = |g: &Game| there.iter().filter_map(|&w| g.crowd.place(w, g.now(), g.deeds())).map(|p| p.0).collect::<Vec<_>>();
     // long enough for everybody to come round
     for step in 0..2400 {
         g.frame(&Input { dt: 0.05, ..Input::default() }, &mut Memory::default());
@@ -263,17 +267,17 @@ fn robots_and_people_stop_for_who_stands_in_their_way() {
     for who in on_the_way {
         wait(&mut g, 1.0);
         // where it will be in three seconds
-        let (feet, _) = g.crowd.place(who, g.now() + 3.0, 5).unwrap();
+        let (feet, _) = g.crowd.place(who, g.now() + 3.0, g.deeds()).unwrap();
         g.player = Player::at(feet, 0.0, 0.0);
         wait(&mut g, 6.0);
-        let (at, _) = g.crowd.place(who, g.now(), 5).unwrap();
+        let (at, _) = g.crowd.place(who, g.now(), g.deeds()).unwrap();
         let apart = Vec2::new(at.x - feet.x, at.z - feet.z).length();
         assert!((0.5..2.5).contains(&apart), "{who:?} is {apart} m away");
         assert!(g.player.feet.distance(feet) < 0.3, "{who:?} pushed the player");
         // and one doesn't walk through it either
         g.player.yaw = yaw_to(g.player.feet, at);
         walk(&mut g, 1.0);
-        let (at, _) = g.crowd.place(who, g.now(), 5).unwrap();
+        let (at, _) = g.crowd.place(who, g.now(), g.deeds()).unwrap();
         assert!(Vec2::new(at.x - g.player.feet.x, at.z - g.player.feet.z).length() > 0.5, "{who:?} is walked through");
         g.player.feet = Vec3::new(-37.0, 0.0, 92.0);
     }
@@ -284,10 +288,10 @@ fn robots_and_people_stop_for_who_stands_in_their_way() {
 fn everybody_can_be_walked_up_to() {
     for closed in 0..=ROUNDS {
         let mut g = after(closed);
-        let deeds = Deeds::ALL.after(closed);
+        let deeds = g.deeds();
         let mut out_of_reach = Vec::new();
         for who in everybody() {
-            let Some((pos, _)) = g.crowd.place(who, g.now(), closed) else { continue };
+            let Some((pos, _)) = g.crowd.place(who, g.now(), deeds) else { continue };
             let found = (0..32 * 8).any(|k| {
                 let (a, r) = ((k % 32) as f32 / 32.0 * std::f32::consts::TAU, 0.8 + 0.6 * (k / 32) as f32);
                 let feet = pos + Vec3::new(a.sin(), 0.0, a.cos()) * r;
@@ -313,7 +317,7 @@ fn people_in_the_shops_are_heard_at_the_window_and_not_across_the_street() {
     let mut g = after(0);
     // the baker is behind the glass
     let baker = the("baker");
-    let (pos, yaw) = g.crowd.place(baker, g.now(), 0).unwrap();
+    let (pos, yaw) = g.crowd.place(baker, g.now(), g.deeds()).unwrap();
     let out = Vec3::new(-yaw.sin(), 0.0, -yaw.cos()).round();
     for (from, heard) in [(pos + out * 2.9, true), (pos + out * 5.6, false)] {
         g.player = Player::at(from.with_y(0.0), yaw_to(from, pos), 0.0);
@@ -362,7 +366,7 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     stand_before(&mut g, the("mr-hire"), 1.5);
     frame(&mut g, Input::default());
     // first how things are, then what he wants
-    assert!(says(press(&mut g, Command::Interact)).starts_with("Forgive the boxes"));
+    assert!(says(press(&mut g, Command::Interact)).contains("nobody is needed"));
     press(&mut g, Command::Interact);
     frame(&mut g, Input::default());
     assert_eq!(stage(&mut g), JobStage::Offered);
