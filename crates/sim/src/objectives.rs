@@ -63,7 +63,7 @@ pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
     if closed == MILESTONES.len() && all.iter().all(|o| o.done) {
         let newest = w.newest_model();
         if let Some(r) = RESEARCH.iter().find(|r| r.unlocks_model == newest) {
-            let how = "Run it in a coder agent or a swarm that has everything it needs. Its quirk has a building that makes up for it.";
+            let how = "Run it in a coder pod or a hive that has everything it needs. Its quirk has a building that makes up for it.";
             all.push(view(w, ObjectiveGoal::Score { model: r.unlocks_model }, format!("Put model {newest} on the benchmark"), how.into(), true));
         }
         if let Some(r) = RESEARCH.iter().find(|r| r.after == Some(newest.as_str())) {

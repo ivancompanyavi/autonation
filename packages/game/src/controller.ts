@@ -145,7 +145,7 @@ export class Controller {
     this.sim = Sim.create(Date.now() >>> 0, { tutorial: true });
     this.log = [];
     this.overlay = null;
-    this.say('New game. A garage and a dream. Build a university and a product owner, then an office to turn them into code.');
+    this.say('New game. A garage and a dream. Build a university and a product department, then an office to turn them into code.');
   }
 
   /** The Series A line (people and AI together) in a sandbox. */
@@ -155,7 +155,7 @@ export class Controller {
     this.sim.applyPending();
     this.log = [];
     this.overlay = null;
-    this.say('Loaded the Series A sample line: juniors and user stories feed a Copilot office (coal → generator → server powers it); bugs make intermediates, a hackathon makes seniors, and seniors review every code block before the assembler and Ship it.');
+    this.say('Loaded the Series A sample line: juniors and user stories feed a Copilot office (coal → generator → server powers it); bugs make intermediates, a hackathon hall makes seniors, and seniors review every code block before the assembler and the shipping dock.');
   }
 
   /** The people-run garage chain (university, product owner, office, bug bash, Ship it) in a sandbox. */
@@ -165,7 +165,7 @@ export class Controller {
     this.sim.applyPending();
     this.log = [];
     this.overlay = null;
-    this.say('Loaded the garage line: university and product owner feed an office; its bugs go to a bug bash that trains intermediates.');
+    this.say('Loaded the garage line: university and product department feed an office; its bugs go to a bug bash room that trains intermediates.');
   }
 
   skipTutorial(): void {

@@ -77,7 +77,7 @@ fn the_card_shows_what_to_do_now_and_ticks_it_off() {
     }
     let o = objectives(&mut g);
     assert_eq!((o.done, o.lines[0].mark, o.lines[1].mark), (1, Mark::Done, Mark::Now));
-    assert_eq!(now(&mut g), "Build a product owner");
+    assert_eq!(now(&mut g), "Build a product department");
     assert!(heard, "it is heard");
     g.touch = true;
     let o = objectives(&mut g);

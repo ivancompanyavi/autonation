@@ -76,7 +76,7 @@ pub enum Move {
     Alight,
     /// swings away on a delivery, and back
     Aside { axis: Vec3, angle: f32 },
-    /// strains against its clamps on a delivery
+    /// rocks on its wheels on a delivery
     Shake,
     /// a robot's upper body: into the work, or leaning back when there is none
     Body { seed: f32 },
@@ -170,6 +170,9 @@ const CHUTE_GAP: Vec3 = Vec3::new(0.0, -0.252, -0.384);
 /// And on the turbine hall's steep ones, 0.14 of it.
 const HOIST_GAP: Vec3 = Vec3::new(0.0, 0.532, -0.098);
 
+/// The boxes on the shipping dock's conveyor.
+const PARCEL_GAP: Vec3 = Vec3::new(0.0, 0.0, -0.9);
+
 /// The trays of a belt lift hang this far apart.
 const TRAY_GAP: Vec3 = Vec3::new(0.0, 1.2, 0.0);
 /// The pulse that goes along a riser's or a trunk line's cables, away from the cabinet.
@@ -231,7 +234,7 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             &SCREEN,
         ],
         M::Office | M::LabelDesk => &[&SCREEN],
-        M::SeniorDesk => &[&SCREEN, &SCREEN_2],
+        M::SeniorDesk => &[&SCREEN, &SCREEN_2, &[j("move_quiet", Move::Lit)]],
         M::CopilotDesk => &[&SCREEN, &[j("move_bot", Move::Head { seed: 3.1 })]],
         M::Coder | M::Reviewer => &[&ROBOT, &LEDS, &SCREEN],
         M::Assembler => &[&[
@@ -243,11 +246,12 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             j("move_fan_1", Move::Spin { axis: Vec3::Y, hz: 1.3 }),
         ]],
         M::ShipIt => &[&[
-            j("move_rocket", Move::Shake),
-            j("move_flame", Move::Alight),
-            j("move_gantry", Move::Aside { axis: Vec3::Y, angle: -0.8 }),
+            // boxes roll out all day; with every delivery the truck rocks and its lights come on
+            j("move_truck", Move::Shake),
+            j("move_flash", Move::Alight),
+            j("move_shutter", Move::Shutter),
+            j("move_boxes", Move::Row { gap: PARCEL_GAP, hz: 0.5 }),
             blink("move_beacon", 0.7, 0.5, 0.0),
-            blink("move_count", 1.0, 0.75, 0.0),
         ]],
         M::Trash => &[&[j("move_lid", Move::Aside { axis: Vec3::X, angle: 1.1 })]],
         M::University => &[&[
@@ -633,11 +637,8 @@ const fn stack(x: f32) -> Vent {
 const STACKS: [Vent; 2] = [stack(-1.5), stack(1.5)];
 const FOUR_STACKS: [Vent; 4] = [stack(-4.5), stack(-1.5), stack(1.5), stack(4.5)];
 const ESPRESSO: [Vent; 2] = [vent(Fume::Steam, [-0.6, 1.55, 0.5], 0.14, 0.7, 1.4, 5.0), vent(Fume::Steam, [1.4, 1.55, 0.5], 0.14, 0.7, 1.4, 4.0)];
-const EXHAUST: [Vent; 3] = [
-    exhaust(-0.4, 0.0, Vec3::new(0.0, 0.0, -2.4)),
-    exhaust(-0.8, 0.4, Vec3::new(-2.2, 0.0, 0.8)),
-    exhaust(0.0, 0.4, Vec3::new(2.0, 0.0, 0.8)),
-];
+/// The truck at the shipping dock, from under its side.
+const EXHAUST: [Vent; 1] = [Vent { size: 0.3, grow: 0.8, rate: 5.0, ..exhaust(-0.85, -2.3, Vec3::new(0.7, 0.0, 0.0)) }];
 
 pub fn vents(t: MachineType) -> &'static [Vent] {
     match t {

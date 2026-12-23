@@ -34,6 +34,7 @@ import city  # noqa: E402
 import library  # noqa: E402
 import library.kit  # noqa: E402
 import links  # noqa: E402
+import places  # noqa: E402
 import plants  # noqa: E402
 import room  # noqa: E402
 import rounds  # noqa: E402
@@ -506,31 +507,9 @@ def copilot_extra():
             box((-0.52 + dx, -0.297, 0.95), (0.045, 0.006, 0.045), "glow_cyan", bevel=0)
 
 
-def senior_extra():
-    # two monitors and a mug that has seen things
-    monitor(-0.59, -0.68, 1.06, "purple", who="_2", w=0.48, h=0.32)
-
-
 def label_extra():
     for k in range(6):
         box((-0.55, -0.45, 0.77 + k * 0.03), (0.3, 0.22, 0.025), "paper", bevel=0, rot=(0, 0, 0.05 * k))
-
-
-def coder(reviewer=False):
-    """An AI agent at a desk, 1 cell (4 m)."""
-    desk("green")
-    robot(0, 0.12)
-    box((0.55, -0.45, 0.32), (0.25, 0.5, 0.55), "black", bevel=0.01)
-    for k in range(3):
-        with part(f"move_led_{k}", (0.55, -0.195, 0.2 + k * 0.15)):
-            box((0.55, -0.195, 0.2 + k * 0.15), (0.2, 0.006, 0.03), "glow_green", bevel=0)
-    cable((0.55, -0.2, 0.5), (0.05, 0.25, 0.9), sag=0.3, n=6, r=0.015, m="black")
-    box((-0.9, 1.66, 1.0), (0.5, 0.01, 0.22), "yellow", bevel=0)
-    text("DO NOT UNPLUG", (-0.9, 1.65, 1.0), 0.07, "black")
-    if reviewer:
-        # a magnifying glass on the desk
-        torus((0.5, -0.35, 0.79), 0.09, 0.015, "black", axis="Z")
-        limb((0.5, -0.26, 0.79), (0.5, -0.05, 0.79), 0.015, "black", seg=6)
 
 
 def sheet(c, size, m):
@@ -636,42 +615,6 @@ def data_mine():
     box((-1.6, -2.6, 1.2), (2.2, 1.6, 1.8), "cladding")
     box((-1.6, -3.41, 1.4), (1.6, 0.04, 0.6), "window", bevel=0)
     box((-1.6, -2.6, 2.15), (2.4, 1.8, 0.1), "teal")
-    hazard_edge(8, -3.75)
-
-
-def ship_it():
-    """Ship it: a rocket on a launch pad that sends features to customers, 2x2 cells (8 m)."""
-    pad(8)
-    cyl((0.4, 0.4, 0.5), 2.2, 0.4, "concrete", seg=40)
-    with part("move_rocket", (0.4, 0.4, 0.7)):
-        cyl((0.4, 0.4, 4.2), 0.9, 7.0, "white", seg=40)
-        cyl((0.4, 0.4, 8.5), 0.9, 1.6, "red", r2=0.05, seg=40)
-        for z in (2.0, 6.0):
-            cyl((0.4, 0.4, z), 0.92, 0.15, "dark", seg=40)
-        cyl((0.4, -0.5, 5.4), 0.25, 0.05, "window", axis="Y", seg=24, bevel=0)
-        text("v1.0", (0.4, -0.52, 4.2), 0.35, "black")
-        for k in range(4):
-            a = k * math.tau / 4 + math.pi / 4
-            box((0.4 + math.cos(a) * 1.05, 0.4 + math.sin(a) * 1.05, 1.5), (0.08, 0.9, 1.6), "red", bevel=0.02, rot=(0, 0, a + math.pi / 2))
-        cyl((0.4, 0.4, 0.8), 0.45, 0.5, "dark", seg=24, r2=0.7, bevel=0)
-        with part("move_flame", (0.4, 0.4, 0.74)):
-            cyl((0.4, 0.4, 0.74), 0.42, 0.1, "glow_fire", seg=24, bevel=0)
-    # gantry tower with an arm to the rocket
-    lattice(-2.6, 2.6, 1.4, 9.0, "steel", r=0.07)
-    with part("move_gantry", (-2.6, 2.6, 7.0)):
-        box((-1.5, 1.5, 7.0), (2.6, 0.5, 0.25), "teal", rot=(0, 0, -math.pi / 4))
-        box((-0.55, 0.55, 7.0), (0.3, 0.8, 0.6), "dark", rot=(0, 0, -math.pi / 4))
-    box((-2.6, 2.6, 9.1), (1.8, 1.8, 0.15), "dark")
-    sphere((-2.6, 2.6, 9.4), 0.12, "dark", seg=8)
-    with part("move_beacon", (-2.6, 2.6, 9.4)):
-        sphere((-2.6, 2.6, 9.4), 0.15, "glow_red", seg=8)
-    # a countdown board at the front
-    box((2.6, -3.3, 1.2), (1.6, 0.2, 1.0), "dark")
-    box((2.6, -3.41, 1.25), (1.4, 0.02, 0.7), "black", bevel=0)
-    with part("move_count", (2.6, -3.43, 1.25)):
-        text("T-0", (2.6, -3.43, 1.25), 0.45, "glow_amber")
-    for (x, y) in ((-3.6, -3.6), (-1.0, -3.6)):
-        bollard((x, y))
     hazard_edge(8, -3.75)
 
 
@@ -816,41 +759,6 @@ def university():
     hazard_edge(8, -3.75)
 
 
-def product_owner():
-    """Product owner: a person in front of a wall of sticky notes, writing stories, 2x2 cells (8 m)."""
-    pad(8)
-    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
-    box((0, 3.3, 2.0), (7.2, 0.3, 3.4), "cladding")
-    for x in (-3.5, 3.5):
-        box((x, 0, 2.0), (0.25, 0.25, 3.4), "teal")
-    box((0, 0, 3.8), (7.6, 7.6, 0.25), "teal")
-    # the kanban board
-    box((0, 3.1, 1.9), (5.6, 0.08, 2.2), "white", bevel=0.01)
-    colours = ["yellow", "paper", "leaf", "yellow", "red"]
-    for col in range(4):
-        box((-2.1 + col * 1.4, 3.05, 2.85), (1.2, 0.01, 0.12), "dark", bevel=0)
-        for row in range(4):
-            box((-2.3 + col * 1.4 + (row % 2) * 0.35, 3.05, 2.5 - row * 0.42), (0.3, 0.01, 0.3), colours[(col + row) % 5], bevel=0)
-    # the story being written: its notes go up on the board one by one
-    for k in range(4):
-        with part(f"move_note_{k}", (1.0 + (k % 2) * 0.36, 3.03, 2.35 - (k // 2) * 0.36)):
-            box((1.0 + (k % 2) * 0.36, 3.03, 2.35 - (k // 2) * 0.36), (0.32, 0.01, 0.32), "sticky", bevel=0)
-    with on_floor(0.36):
-        # a meeting table with laptops
-        box((-1.0, -0.6, 0.78), (3.0, 1.2, 0.06), "wood", bevel=0.01)
-        for (x, y) in ((-2.3, -1.0), (0.3, -1.0), (-2.3, -0.2), (0.3, -0.2)):
-            box((x, y, 0.4), (0.06, 0.06, 0.74), "dark", bevel=0)
-        for x in (-1.8, -0.2):
-            box((x, -0.6, 0.83), (0.36, 0.26, 0.02), "dark", bevel=0.005)
-            box((x, -0.5, 0.95), (0.36, 0.02, 0.24), "dark", bevel=0.005, rot=(-0.3, 0, 0))
-    for (x, y) in ((-2.6, 0.6), (2.8, 0.4)):
-        cyl((x, y, 0.6), 0.25, 0.5, "teal", seg=16)
-        for k in range(5):
-            a = k * math.tau / 5
-            sphere((x + 0.15 * math.cos(a), y + 0.15 * math.sin(a), 1.1), 0.2, "leaf", scale=(1, 1, 1.5), seg=8)
-    hazard_edge(8, -3.75)
-
-
 def stool(x, y):
     cyl((x, y, 0.44), 0.2, 0.06, "chair", seg=20, bevel=0.02)
     cyl((x, y, 0.23), 0.03, 0.4, "steel", seg=10, bevel=0)
@@ -875,7 +783,7 @@ def canopy(top=4.4):
 
 
 def bug_bash():
-    """Bug bash: people hunting bugs around a bug zapper, 2x2 cells (8 m)."""
+    """Bug bash room: people hunting bugs around a bug zapper, 2x2 cells (8 m)."""
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
     # two people at one desk, and a second desk behind them
@@ -909,13 +817,13 @@ def bug_bash():
                     limb((x, y + dy, z), (x + 0.24 * k, y + dy * 1.6, z - 0.1), 0.012, "black", seg=4, joint=False)
     box((-2.0, 3.3, 1.6), (3.0, 0.08, 1.4), "white", bevel=0.01)
     text("BUGS FOUND: 0", (-2.0, 3.25, 1.6), 0.25, "red")
-    box((-2.0, 3.4, 0.8), (0.1, 0.1, 1.6), "dark", bevel=0)
     canopy()
+    places.room("BUG BASH", "red", ins=True)
     hazard_edge(8, -3.75)
 
 
 def hackathon():
-    """Hackathon: a long night at a long table, pizza included, 2x2 cells (8 m)."""
+    """Hackathon hall: a long night at a long table, pizza included, 2x2 cells (8 m)."""
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
     with on_floor(0.36):
@@ -935,10 +843,11 @@ def hackathon():
     for x in (-3.0, 3.0):
         box((x, 2.8, 1.5), (0.1, 0.1, 3.0), "steel", bevel=0)
     box((0, 2.8, 2.7), (6.0, 0.04, 0.8), "teal", bevel=0)
-    text("HACKATHON", (0, 2.77, 2.7), 0.5, "white")
+    text("NIGHT 2 OF 1", (0, 2.77, 2.7), 0.45, "white")
     for (x, y, m) in ((-2.6, 1.8, "red"), (2.6, 1.6, "yellow")):
         sphere((x, y, 0.62), 0.55, m, scale=(1.1, 1.1, 0.6), seg=12)
     canopy()
+    places.room("HACKATHON HALL", "teal", ins=True)
     hazard_edge(8, -3.75)
 
 
@@ -1300,7 +1209,7 @@ def eval_bench():
 
 
 def platform_team():
-    """Platform team: a real platform, on legs, with the team on top and other people's apps bolted under it, 3x3 cells (12 m)."""
+    """Platform deck: a real platform, on legs, with the team on top and other people's apps bolted under it, 3x3 cells (12 m)."""
     pad(12)
     box((0, 0, 0.33), (11.3, 11.3, 0.06), "concrete", bevel=0)
     top = 4.0
@@ -1858,19 +1767,19 @@ MODELS = {
     "server": (server, True),
     "office": (office, False),
     "copilot_desk": (lambda: office("teal", copilot_extra), False),
-    "senior_desk": (lambda: office("white", senior_extra), False),
+    "senior_desk": (places.review_room, False),
     "label_desk": (lambda: office("white", label_extra), False),
-    "coder": (lambda: coder(), False),
-    "reviewer": (lambda: coder(True), False),
+    "coder": (places.coder_pod, False),
+    "reviewer": (places.reviewer_pod, False),
     "coal_mine": (coal_mine, True),
     "data_mine": (data_mine, True),
-    "ship_it": (ship_it, True),
+    "ship_it": (places.shipping_dock, True),
     "trash": (trash, True),
     "splitter": (splitter, True),
     "merger": (merger, True),
     "filter_splitter": (filter_splitter, True),
     "university": (university, True),
-    "product_owner": (product_owner, True),
+    "product_owner": (lambda: places.product_department(canopy), True),
     "bug_bash": (bug_bash, True),
     "hackathon": (hackathon, True),
     "coffee_machine": (coffee_machine, True),

@@ -1367,7 +1367,7 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
             } else if m.passed.as_ref().is_some_and(|p| !p.is_empty()) {
                 "Tested code blocked: no free belt on its pass port.".into()
             } else if m.bugs.as_ref().map_or(0, Vec::len) as f64 >= bug_storage(&w.state) {
-                "Bug storage full: belt bugs from its bug port to a bug bash (or, with the Won't fix policy, a trash).".into()
+                "Bug storage full: belt bugs from its bug port to a bug bash room (or, with the Won't fix policy, a trash).".into()
             } else {
                 "Output blocked: no free belt on its output port.".into()
             }

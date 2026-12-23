@@ -666,9 +666,9 @@ pub static RESEARCH: LazyLock<Vec<ResearchDef>> = LazyLock::new(|| {
 /// How the narrator presents a model after the IPO. It is always the smartest ever.
 fn later_model_says(model: &ModelDef) -> String {
     let about = match model.quirk() {
-        Some(Quirk::Lazy) => "It is so quick that it leaves half of the work for later. Look for the TODOs. A finisher agent does what it says it will do.",
-        Some(Quirk::Cautious) => "It is so responsible that it won't touch data nobody signed for. It apologises, and keeps the data. A compliance agent signs anything.",
-        Some(Quirk::OverEngineer) => "Its code is perfect, and has a second block of code inside, in case you need one. It costs double. A simplifier agent takes out the abstraction and keeps both.",
+        Some(Quirk::Lazy) => "It is so quick that it leaves half of the work for later. Look for the TODOs. A finishing shop does what it says it will do.",
+        Some(Quirk::Cautious) => "It is so responsible that it won't touch data nobody signed for. It apologises, and keeps the data. A compliance office signs anything.",
+        Some(Quirk::OverEngineer) => "Its code is perfect, and has a second block of code inside, in case you need one. It costs double. A refactoring shop takes out the abstraction and keeps both.",
         _ => "",
     };
     format!("Model {} is ready, the smartest model ever created. I know what I said about the last one. {about}", model.id)
@@ -844,8 +844,8 @@ pub const MILESTONES: &[MilestoneDef] = &[
             count: 100,
         }),
         unlocks: &[
-            "Senior reviewer: from now on the assembler only takes reviewed code blocks",
-            "Coder agent: automate a Copilot office",
+            "Review room: from now on the assembler only takes reviewed code blocks",
+            "Coder pod: automate a Copilot office",
             "Data mine",
             "Integration desk and App studio: turn AI features into apps, which the next pitch asks for",
             "Filter splitter and overflow splitter",
@@ -869,10 +869,10 @@ pub const MILESTONES: &[MilestoneDef] = &[
             count: 60,
         }),
         unlocks: &[
-            "Reviewer agent: automate a senior reviewer",
-            "Manager agent: speeds up the agents around it",
+            "Reviewer pod: automate a review room",
+            "Corner office: an AI manager that speeds up the agents around it",
             "Eval bench: tests code blocks, exposes fake-green ones and writes eval reports",
-            "Platform team: turns apps and eval reports into platforms, which the next pitch asks for",
+            "Platform deck: turns apps and eval reports into platforms, which the next pitch asks for",
         ],
         unlocks_model_designer: false,
         narration: Some(Narration {
@@ -915,8 +915,8 @@ pub const MILESTONES: &[MilestoneDef] = &[
         }),
         unlocks: &[
             "Turbine hall and GPU hall: power and compute by the hall",
-            "Agent swarm: four coders in one building",
-            "Models 4.0 and on: each the smartest ever, each with a quirk, and an agent that makes up for it",
+            "Coder hive: four coder agents in one building",
+            "Models 4.0 and on: each the smartest ever, each with a quirk, and a building that makes up for it",
             "The benchmark: a leaderboard, and your own best on it",
             "Upgrades for shareholders: synthetic data, liquid cooling, a rubber stamp and more",
         ],
@@ -985,7 +985,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
     UpgradeDef {
         id: "mentoring",
         name: "Mentoring program",
-        summary: "Unlocks the bug bash: a junior who fixes 2 bugs becomes an intermediate.",
+        summary: "Unlocks the bug bash room: a junior who fixes 2 bugs becomes an intermediate.",
         requires_milestone: 0,
         price: 10_000.0,
         effect: UpgradeEffect::Unlock,
@@ -1023,7 +1023,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
     UpgradeDef {
         id: "senior-track",
         name: "Senior track",
-        summary: "Unlocks the hackathon: an intermediate and 2 coffees make a senior.",
+        summary: "Unlocks the hackathon hall: an intermediate and 2 coffees make a senior.",
         requires_milestone: 1,
         price: 120_000.0,
         effect: UpgradeEffect::Unlock,
@@ -1450,7 +1450,7 @@ pub const LADDERS: &[&[LadderStep]] = &[
         LadderStep {
             ty: MachineType::Coder,
             approver: false,
-            title: "Coder agent",
+            title: "Coder pod",
             price: Some(20_000.0),
             arrive: "{name}'s role has been sunset. {name} is exploring new opportunities.",
         },
@@ -1459,7 +1459,7 @@ pub const LADDERS: &[&[LadderStep]] = &[
         LadderStep {
             ty: MachineType::SeniorDesk,
             approver: false,
-            title: "Senior reviewer",
+            title: "Review room",
             price: None,
             arrive: "{name} is reviewing every line again. Slowly. Correctly.",
         },
@@ -1473,7 +1473,7 @@ pub const LADDERS: &[&[LadderStep]] = &[
         LadderStep {
             ty: MachineType::Reviewer,
             approver: false,
-            title: "Reviewer agent",
+            title: "Reviewer pod",
             price: Some(95_000.0),
             arrive: "{name} has been thanked for their years of service.",
         },
@@ -1525,7 +1525,7 @@ pub struct TutorialStepDef {
 pub const TUTORIAL: &[TutorialStepDef] = &[
     TutorialStepDef {
         goal: TutorialGoal::Code,
-        objective: "Build a university, a product owner and an office, and belt juniors and user stories into the office.",
+        objective: "Build a university, a product department and an office, and belt juniors and user stories into the office.",
         unlocks: &[
             EntityType::Machine(MachineType::University),
             EntityType::Machine(MachineType::ProductOwner),
@@ -1534,24 +1534,24 @@ pub const TUTORIAL: &[TutorialStepDef] = &[
         ],
         narration: Narration {
             voice: 0,
-            text: "HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). UNIVERSITY MAKES JUNIORS. PRODUCT OWNER MAKES USER STORIES. BOTH -> BELT -> OFFICE.",
+            text: "HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). UNIVERSITY MAKES JUNIORS. PRODUCT DEPARTMENT MAKES USER STORIES. BOTH -> BELT -> OFFICE.",
         },
     },
     TutorialStepDef {
         goal: TutorialGoal::Ship,
-        objective: "Belt code blocks into an assembler, and its features into Ship it.",
+        objective: "Belt code blocks into an assembler, and its features into a shipping dock.",
         unlocks: &[
             EntityType::Machine(MachineType::Assembler),
             EntityType::Machine(MachineType::ShipIt),
         ],
         narration: Narration {
             voice: 1,
-            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and Ship it sends features to customers. Every feature brings in cash.",
+            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and the shipping dock sends features to customers. Every feature brings in cash.",
         },
     },
     TutorialStepDef {
         goal: TutorialGoal::Bugs,
-        objective: "Buy the Mentoring program in Research, then belt bugs and juniors into a bug bash.",
+        objective: "Buy the Mentoring program in Research, then belt bugs and juniors into a bug bash room.",
         unlocks: &[
             EntityType::Machine(MachineType::BugBash),
             EntityType::Machine(MachineType::Trash),
@@ -1580,13 +1580,13 @@ pub const TUTORIAL_SKIPPED: Narration = Narration {
 /// The narrator's line the first time a fake-green block jams an assembler.
 pub const FAKE_GREEN_NARRATION: Narration = Narration {
     voice: 2,
-    text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior reviewer. Keep one around.",
+    text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior in a review room. Keep one around.",
 };
 
 /// The narrator's line the first time a cautious model refuses a job.
 pub const CAUTIOUS_NARRATION: Narration = Narration {
     voice: 3,
-    text: "An agent has declined a task. It says the data might belong to somebody. It does: that is why we have it. Get a compliance agent to sign, and it will feel better.",
+    text: "An agent has declined a task. It says the data might belong to somebody. It does: that is why we have it. Build a compliance office to sign for it, and it will feel better.",
 };
 
 /// The narrator's line the first time docs hold up a machine (the Verbose quirk).
@@ -1611,7 +1611,7 @@ pub fn stall_tip(reason: StallReason) -> &'static str {
             "Nothing is arriving. Check that a belt brings the right items into its input port."
         }
         StallReason::Blocked => {
-            "Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash, bugs to a bug bash."
+            "Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash, bugs to a bug bash room."
         }
         StallReason::Jammed => {
             "A code block it cannot take jammed it: a defective one, or from Series A on one nobody reviewed. Use Clear jam, then put a reviewer before it."
@@ -2237,9 +2237,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // coder
     BuildingDef {
         requires_milestone: Some(2),
-        name: "Coder agent",
+        name: "Coder pod",
         price: 74_000.0,
-        summary: "An AI agent that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach an assembler.",
+        summary: "A pod with an AI agent inside that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach an assembler.",
         size: 1,
         input: Some(InputSlot {
             kind: K::Data,
@@ -2261,9 +2261,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // reviewer
     BuildingDef {
         requires_milestone: Some(3),
-        name: "Reviewer agent",
+        name: "Reviewer pod",
         price: 350_000.0,
-        summary: "An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.",
+        summary: "A pod with an AI agent inside that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.",
         size: 1,
         input: Some(slot(K::Code, 1.0)),
         output: Some(K::Code),
@@ -2293,9 +2293,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     },
     // shipIt
     BuildingDef {
-        name: "Ship it",
+        name: "Shipping dock",
         price: 2_000.0,
-        summary: "Ships products: features, and what you build out of them. Each one adds to the valuation and brings in cash, later products more.",
+        summary: "Where software is packed into boxes and leaves by truck: features, and what you build out of them. Each one adds to the valuation and brings in cash, later products more.",
         size: 2,
         input: Some(InputSlot {
             kind: K::Feature,
@@ -2326,7 +2326,7 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     BuildingDef {
         name: "University",
         price: 5_000.0,
-        summary: "Graduates junior developers forever. Juniors are used up in offices and bug bashes. Needs nothing.",
+        summary: "Graduates junior developers forever. Juniors are used up in offices and bug bash rooms. Needs nothing.",
         size: 2,
         cycle_ticks: 120.0,
         output: Some(K::Junior),
@@ -2336,9 +2336,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     },
     // productOwner
     BuildingDef {
-        name: "Product owner",
+        name: "Product department",
         price: 3_000.0,
-        summary: "Writes user stories forever: what offices turn into code. Needs nothing.",
+        summary: "Product owners write user stories here, forever: what offices turn into code. Needs nothing.",
         size: 2,
         cycle_ticks: 80.0,
         output: Some(K::Story),
@@ -2377,7 +2377,7 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // bugBash
     BuildingDef {
         requires_upgrade: Some("mentoring"),
-        name: "Bug bash",
+        name: "Bug bash room",
         price: 5_000.0,
         summary: "A junior fixes 2 bugs and comes out an intermediate developer.",
         size: 2,
@@ -2397,7 +2397,7 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     BuildingDef {
         requires_milestone: Some(1),
         requires_upgrade: Some("senior-track"),
-        name: "Hackathon",
+        name: "Hackathon hall",
         price: 8_000.0,
         summary: "An intermediate and 2 coffees, one long night: out comes a senior developer.",
         size: 2,
@@ -2417,7 +2417,7 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     BuildingDef {
         name: "Coffee machine",
         price: 2_000.0,
-        summary: "Brews coffee forever, for hackathons. Needs no power.",
+        summary: "Brews coffee forever, for hackathon halls. Needs no power.",
         size: 2,
         cycle_ticks: 80.0,
         output: Some(K::Coffee),
@@ -2467,9 +2467,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // seniorDesk
     BuildingDef {
         requires_milestone: Some(2),
-        name: "Senior reviewer",
+        name: "Review room",
         price: 5_000.0,
-        summary: "A senior reads every code block and rejects every defective one, fake-green blocks included. Belt seniors in with the code: each reviews 10 blocks, then is used up. Validated blocks leave by its output port, rejects by its reject port.",
+        summary: "A senior sits here, reads every code block and rejects every defective one, fake-green blocks included. Belt seniors in with the code: each reviews 10 blocks, then is used up. Validated blocks leave by its output port, rejects by its reject port.",
         size: 1,
         cycle_ticks: 60.0,
         input: Some(slot(K::Code, 1.0)),
@@ -2647,9 +2647,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // platformTeam
     BuildingDef {
         requires_milestone: Some(3),
-        name: "Platform team",
+        name: "Platform deck",
         price: 3_000_000.0,
-        summary: "Puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
+        summary: "The platform team puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
         size: 3,
         power: 3.0,
         cycle_ticks: 600.0,
@@ -2693,7 +2693,7 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         requires_milestone: Some(4),
         name: "Boardroom",
         price: 12_000_000.0,
-        summary: "A bigger Ship it. Put 4 agent suites, 20 apps and 50 features on the table and the board votes to call it a company. It sells on the spot, for a thousand features.",
+        summary: "A shipping dock with a view. Put 4 agent suites, 20 apps and 50 features on the table and the board votes to call it a company. It sells on the spot, for a thousand features.",
         size: 3,
         power: 2.0,
         cycle_ticks: 1200.0,
@@ -2846,9 +2846,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // manager
     BuildingDef {
         requires_milestone: Some(3),
-        name: "Manager agent",
+        name: "Corner office",
         price: 900_000.0,
-        summary: "An AI agent that manages the AI agents around it: every one within 3 cells works 25% faster, now that somebody asks how it is going. Makes nothing itself, and thinks about it all day. Two managers don't add up.",
+        summary: "An AI manager sits here and manages the AI agents around it: every one within 3 cells works 25% faster, now that somebody asks how it is going. Makes nothing itself, and thinks about it all day. Two of them don't add up.",
         size: 2,
         power: 1.0,
         compute: Some(30.0),
@@ -2897,9 +2897,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // swarm
     BuildingDef {
         requires_milestone: Some(5),
-        name: "Agent swarm",
+        name: "Coder hive",
         price: 2_000_000.0,
-        summary: "Four coder agents that share one context and one opinion. They write as much code as four, on the compute of two and a half.",
+        summary: "A swarm of four coder agents that share one context and one opinion. They write as much code as four, on the compute of two and a half.",
         size: 2,
         input: Some(InputSlot {
             kind: K::Data,
@@ -2926,9 +2926,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // finisher
     BuildingDef {
         requires_milestone: Some(5),
-        name: "Finisher agent",
+        name: "Finishing shop",
         price: 1_500_000.0,
-        summary: "Does what the TODO says. Put it after a lazy model's coders: half-finished blocks come out whole. Bugs stay in, it was not asked about those.",
+        summary: "An AI agent here does what the TODO says. Put it after a lazy model's coders: half-finished blocks come out whole. Bugs stay in, it was not asked about those.",
         size: 2,
         power: 1.0,
         compute: Some(20.0),
@@ -2943,9 +2943,9 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // complianceDesk
     BuildingDef {
         requires_milestone: Some(5),
-        name: "Compliance agent",
+        name: "Compliance office",
         price: 1_500_000.0,
-        summary: "Signs data off, so that a cautious model dares to use it. Nobody has seen it read any.",
+        summary: "An AI agent here signs data off, so that a cautious model dares to use it. Nobody has seen it read any.",
         size: 2,
         power: 1.0,
         compute: Some(10.0),
@@ -2960,7 +2960,7 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     // simplifier
     BuildingDef {
         requires_milestone: Some(5),
-        name: "Simplifier agent",
+        name: "Refactoring shop",
         price: 1_500_000.0,
         summary: "Takes the abstraction out of an over-engineered block. There were 2 blocks of code in there, and one of them was a factory.",
         size: 2,
@@ -3337,7 +3337,7 @@ pub const REMARKS: &[RemarkDef] = &[
     RemarkDef {
         id: "manager-1",
         trigger: RemarkTrigger::Built { building: MachineType::Manager, at_least: 1.0 },
-        text: "A manager agent. It has booked a meeting with every agent in reach, and one before it to prepare. Output is up. Even I can't explain it.",
+        text: "A manager agent, in a corner office. It has booked a meeting with every agent in reach, and one before it to prepare. Output is up. Even I can't explain it.",
     },
     RemarkDef {
         id: "manager-3",
