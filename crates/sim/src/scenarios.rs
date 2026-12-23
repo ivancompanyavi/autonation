@@ -4,6 +4,7 @@
 use serde::Serialize;
 
 use crate::areas::area;
+use crate::config::job;
 use crate::config::{COMPUTE_LINE_TIERS, LEVEL_ROWS, MAIN_MODELS, MILESTONES, MODELS, RESEARCH, model_order};
 use crate::sim::{CreateOptions, Sim};
 use crate::types::{Action, ActionKind, Dir, EntityType, ItemKind, LineType, MachineType, RemoveLayer};
@@ -1121,5 +1122,135 @@ pub fn big_factory(seed: u32, copies: i32) -> Sim {
         }
     }
     sim.apply_pending();
+    sim
+}
+
+// ------------------------------------------------------------------ the shops of Runway Row
+
+/// A line in a back room, drawn cell by cell, a string per row. Of `floor`: `>v<^` are belts, `D` a matching
+/// desk, `B` a screening bot, `P` a reference phone, `X` a shredder, `S` a sorting tray and `J` a joining tray,
+/// all of them facing east; `p` and `s` are a phone facing north and a sorting tray facing south; anything else
+/// is free, or came with the room. Of `lines`: `p` is power, `c` compute, `b` both.
+pub struct RoomPlan {
+    pub floor: [&'static str; 8],
+    pub lines: [&'static str; 8],
+}
+
+/// What the bot doubts goes to two phones, and what they confirm joins the rest again.
+pub const DOUBTED_TO_PHONES: RoomPlan = RoomPlan {
+    floor: [
+        "............",
+        "............",
+        ".>B>>>>>>D>.",
+        "..v...^^.^..",
+        "..>S>P^^.^..",
+        "...v.>X^.^..",
+        "...>>P>^.^..",
+        ".....>X.....",
+    ],
+    lines: [
+        "............",
+        ".cbppppppp..",
+        ".....p......",
+        ".....p......",
+        ".....p......",
+        ".....p......",
+        "............",
+        "............",
+    ],
+};
+
+/// One phone takes people straight from the in tray, so the bot reads fewer; it also helps out with the doubted.
+pub const PHONE_BESIDE_THE_BOT: RoomPlan = RoomPlan {
+    floor: [
+        "............",
+        "............",
+        ".>S>B>>>>D>.",
+        "..v.v...^^..",
+        "..v<s>P>^^..",
+        "..v...>X^^..",
+        "..>P>>>>^^..",
+        "...>X.......",
+    ],
+    lines: [
+        "............",
+        ".ccbbpppppp.",
+        "...p..p.....",
+        "...p..p.....",
+        "...p........",
+        "...p........",
+        "............",
+        "............",
+    ],
+};
+
+/// The first one again, by somebody who was asked to be brief.
+pub const DOUBTED_TO_PHONES_TIDY: RoomPlan = RoomPlan {
+    floor: [
+        "............",
+        "............",
+        ".>B>>>>>>D>.",
+        "..vpvpv..^..",
+        "..s^X^X..^..",
+        "..>>>^...^..",
+        ".........^..",
+        "............",
+    ],
+    lines: [
+        "............",
+        ".cbppppppp..",
+        "..p.p.......",
+        "..p.p.......",
+        "............",
+        "............",
+        "............",
+        "............",
+    ],
+};
+
+/// The actions that build `plan` in the back room of a shop, its bots on `model`.
+pub fn room_actions(shop: &str, plan: &RoomPlan, model: &str) -> Vec<Action> {
+    use MachineType as M;
+    let room = &job(shop).expect("a shop in JOBS").room;
+    let mut out = vec![];
+    let cells = |rows: &[&'static str; 8]| {
+        let all = rows.iter().enumerate().flat_map(|(y, row)| row.chars().enumerate().map(move |(x, c)| (at(room.x + x as i32, room.row() + y as i32), c)));
+        all.collect::<Vec<_>>()
+    };
+    for (p, c) in cells(&plan.floor) {
+        out.push(match c {
+            '^' | '>' | 'v' | '<' => Action::place(EntityType::Belt, p.x, p.y, "^>v<".find(c).unwrap() as Dir),
+            'D' => place(M::MatchingDesk, p, E),
+            'B' => place_model(M::ScreeningBot, p, E, model),
+            'P' => place(M::ReferencePhone, p, E),
+            'p' => place(M::ReferencePhone, p, N),
+            'X' => place(M::Shredder, p, E),
+            'S' => place(M::SortingTray, p, E),
+            's' => place(M::SortingTray, p, S),
+            'J' => place(M::JoiningTray, p, E),
+            _ => continue,
+        });
+    }
+    for (p, c) in cells(&plan.lines) {
+        for (ty, letters) in [(LineType::PowerLine, "pb"), (LineType::ComputeLine, "cb")] {
+            if letters.contains(c) {
+                out.push(Action::place(ty, p.x, p.y, E));
+            }
+        }
+    }
+    out
+}
+
+/// The campus right after Series B, with the job at `shop` taken and nothing built for it.
+pub fn shop_job(seed: u32, shop: &str) -> Sim {
+    let mut sim = Sim::create(seed, CreateOptions { tutorial: false, campaign: true, campus: true });
+    let def = job(shop).expect("a shop in JOBS");
+    let st = sim.state_mut();
+    st.milestones_reached = (1..=def.requires_milestone).collect();
+    st.unlocked_models = vec!["1.0".into(), "2.0".into()];
+    st.completed_research = vec!["train-2.0".into()];
+    sim.step();
+    sim.queue(ActionKind::TakeJob { job: shop.into() });
+    sim.step();
     sim
 }

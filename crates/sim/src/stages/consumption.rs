@@ -4,6 +4,7 @@
 
 use crate::company::update_company;
 use crate::config::research;
+use crate::jobs::update_jobs;
 use crate::tutorial::check_tutorial;
 use crate::types::LineType;
 use crate::world::{EventLevel, World};
@@ -54,4 +55,5 @@ pub fn stage_consumption(w: &mut World) {
 
     check_tutorial(w);
     update_company(w);
+    update_jobs(w);
 }

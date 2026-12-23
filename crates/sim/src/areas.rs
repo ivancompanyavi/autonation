@@ -7,7 +7,7 @@
 //! game, which has no way to show or sell areas, and layouts for tests.
 
 use crate::cash::refund;
-use crate::config::{AREAS, AreaDef, CAMPUS_HEIGHT, CAMPUS_WIDTH, GATES, LEVEL_ROWS, UPGRADES, UpgradeEffect};
+use crate::config::{AREAS, AreaDef, CAMPUS_HEIGHT, CAMPUS_WIDTH, GATES, LEVEL_ROWS, UPGRADES, UpgradeEffect, building, job};
 use crate::entities::size_of;
 use crate::types::{Entity, EntityType, GameState};
 use crate::upgrades::{owns_upgrade, upgrade_available, upgrade_unlocked};
@@ -20,6 +20,8 @@ pub enum Ground {
     Floor,
     /// a gate between two areas: belts and lines only
     Gate,
+    /// the back room of a shop that hired us: desk-sized machines, belts and lines
+    Shop,
     /// walls, the outdoors, and areas that are not bought yet
     Closed,
 }
@@ -76,13 +78,19 @@ pub fn ground(state: &GameState) -> Vec<Ground> {
     for g in GATES.iter().filter(|g| g.between.iter().all(|id| owned(id))) {
         fill(g.x, g.y, g.width, g.height, Ground::Gate);
     }
+    for r in state.jobs.iter().filter_map(|j| job(&j.id)).map(|j| &j.room) {
+        fill(r.x, r.row(), r.width, r.height, Ground::Shop);
+    }
     cells
 }
 
 /// Why `ty` can't have a cell on this ground, if it can't.
 pub fn refusal(ground: Ground, ty: EntityType, x: i32, y: i32) -> Option<&'static str> {
+    let small = ty.machine().is_some_and(|m| building(m).small);
     match ground {
-        Ground::Floor => None,
+        Ground::Floor | Ground::Gate if small => Some("That belongs in the back room of a shop"),
+        Ground::Shop if ty.machine().is_some() && !small => Some("That is far too big for a back room"),
+        Ground::Floor | Ground::Shop => None,
         Ground::Gate if ty.machine().is_none() => None,
         Ground::Gate => Some("That would block the gate"),
         // in an area, so closed because nobody bought it

@@ -528,6 +528,18 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             &SCREEN_A,
             &SCREEN_B,
         ],
+        // The back rooms have shapes only so far (models.rs), and those stand still.
+        M::InTray
+        | M::CardWall
+        | M::OutTray
+        | M::PowerStrip
+        | M::Router
+        | M::MatchingDesk
+        | M::ScreeningBot
+        | M::ReferencePhone
+        | M::Shredder
+        | M::SortingTray
+        | M::JoiningTray => &[],
     };
     parts.concat()
 }

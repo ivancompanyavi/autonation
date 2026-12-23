@@ -95,6 +95,9 @@ pub fn is_extractor(t: MachineType) -> bool {
 fn agent_stats(m: &MachineEntity, src: BlueprintSource) -> Option<AgentStats> {
     let role: AgentRole = building(m.ty).agent?;
     let model = m.model.as_deref().expect("agents run a model");
+    if role == AgentRole::Screener {
+        return Some(get_model(model).role(role)); // the shop runs it as it comes
+    }
     let mut stats = with_blueprint(get_model(model).role(role), applied_effect(src, model));
     if let Some(team) = building(m.ty).team {
         stats.compute *= team.draw;
@@ -241,6 +244,9 @@ pub fn item_words(k: ItemKind) -> &'static str {
         ItemKind::Intermediate => "Intermediates",
         ItemKind::Senior => "Seniors",
         ItemKind::Bug => "Bugs",
+        ItemKind::Application => "Applications",
+        ItemKind::JobCard => "Job cards",
+        ItemKind::Placement => "Placements",
     }
 }
 

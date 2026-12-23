@@ -2,7 +2,7 @@
 
 use crate::areas::compute_factor;
 use crate::config::{Unit, building, research};
-use crate::entities::{compute_demand, power_demand};
+use crate::entities::{compute_demand, needs_power, power_demand};
 use crate::layout::{Layout, NetDef};
 use crate::types::{Entity, LineType, src};
 use crate::upgrades::upgrade_supply;
@@ -22,6 +22,9 @@ pub fn stage_networks(w: &mut World, layout: &Layout) {
                 let m = state.machine(*id).expect("network machines exist");
                 if is_burner(m.ty) && m.burn > 0.0 {
                     supply += building(m.ty).supplies.unwrap().amount * upgrade_supply(state, m.ty);
+                }
+                if building(m.ty).fixture {
+                    supply += building(m.ty).supplies.filter(|s| s.unit == Unit::MW).map_or(0.0, |s| s.amount);
                 }
                 demand += power_demand(m, src(state));
             }
@@ -60,7 +63,7 @@ pub fn stage_networks(w: &mut World, layout: &Layout) {
                     let p_ratio = layout.net_of_machine[LineType::PowerLine as usize]
                         .get(&m.id)
                         .map(|&i| power[i].ratio)
-                        .unwrap_or(0.0);
+                        .unwrap_or(if needs_power(m.ty.into()) { 0.0 } else { 1.0 });
                     supply += s.amount * upgrade_supply(state, m.ty) * compute_factor(state, m.x, m.y) * p_ratio;
                 }
                 demand += compute_demand(m, src(state));

@@ -13,6 +13,7 @@ use crate::types::{MachineType, StallReason};
 /// The 2D game is frozen: what came after it stays out of its tables.
 fn since_the_freeze(t: MachineType) -> bool {
     building(t).link.is_some()
+        || building(t).small
         || matches!(
             t,
             MachineType::OverflowSplitter | MachineType::Manager | MachineType::TurbineHall | MachineType::GpuHall | MachineType::Swarm

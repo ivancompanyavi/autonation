@@ -10,6 +10,7 @@ use crate::config::{
     tiers_of, upgrade_def,
 };
 use crate::entities::{item_words, words_inside};
+use crate::jobs::perk_speed;
 use crate::types::{GameState, ItemKind, MachineType};
 use crate::world::{EventLevel, World};
 
@@ -33,7 +34,7 @@ fn counts_as(ty: MachineType, building: MachineType) -> bool {
 
 /// How much faster bought upgrades make every building of `ty` (1 = no boost).
 pub fn upgrade_speed(state: &GameState, ty: MachineType) -> f64 {
-    let mut factor = 1.0;
+    let mut factor = perk_speed(state, ty);
     for u in owned(state) {
         if let UpgradeEffect::Speed {
             building,

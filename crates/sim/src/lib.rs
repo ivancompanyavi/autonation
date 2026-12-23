@@ -13,6 +13,7 @@ pub mod export;
 pub mod grid;
 pub mod humans;
 pub mod inspect;
+pub mod jobs;
 pub mod layout;
 pub mod links;
 pub mod moves;
