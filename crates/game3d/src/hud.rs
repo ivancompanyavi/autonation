@@ -233,6 +233,9 @@ fn draw_inspector(w: &mut ChildSpawnerCommands, skin: &Skin, i: &Inspector) {
                 }
             });
         });
+        if !i.summary.is_empty() {
+            c.spawn(skin.text(i.summary.clone(), 14.0, Face::Body, LIGHT));
+        }
         for (what, much) in &i.facts {
             skin.fact(c, what, much);
         }

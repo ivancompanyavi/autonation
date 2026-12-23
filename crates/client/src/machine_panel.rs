@@ -194,7 +194,8 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     let (own, touch) = (g.settings.keys.clone(), g.touch);
     let key = |b: Bind| if touch { String::new() } else { own.cap(b) };
     if v.jammed {
-        buttons.push(Button { key: key(Bind::ClearJam), weight: Weight::Primary, ..Button::new("Clear jam", Command::ClearJam) });
+        let detail = "Throws away what is stuck at its input, so it can go on".into();
+        buttons.push(Button { detail, key: key(Bind::ClearJam), weight: Weight::Primary, ..Button::new("Clear jam", Command::ClearJam) });
     }
     let cash = cash_view(w).map(|c| c.cash);
     if let Some(ladder) = ladder_view(w, id) {
@@ -216,7 +217,8 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
             });
         }
         if let Some(down) = ladder.rehire {
-            buttons.push(Button { key: key(Bind::Rehire), ..Button::new(format!("Rehire: {}", down.title), Command::Rehire) });
+            let detail = "One step back towards people. Free, and nothing is paid back".into();
+            buttons.push(Button { detail, key: key(Bind::Rehire), ..Button::new(format!("Rehire: {}", down.title), Command::Rehire) });
         }
     }
     if let Some(next) = m.model.as_deref().filter(|_| readers.is_empty()).and_then(|now| next_model(w, now)) {

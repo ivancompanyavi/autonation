@@ -5,12 +5,12 @@ use autonation_sim::cash::{charges, money};
 use autonation_sim::areas::area;
 use autonation_sim::config::{ROUTES, building};
 use autonation_sim::entities::entity_name;
-use autonation_sim::inspect::{describe_building_type, js_num, unlock_hint};
+use autonation_sim::inspect::{BuildingTypeView, describe_building_type, js_num, rate, unlock_hint};
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, MachineType, src};
 
 use crate::game::{Command, Game};
-use crate::hud::{Row, row};
+use crate::hud::{Inspector, Row, Tone, flows, row};
 use crate::icons::Icon;
 use crate::keys::Bind;
 use crate::shop;
@@ -170,10 +170,15 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
     BuildMenu { columns, card }
 }
 
-fn card(g: &mut Game, ty: EntityType) -> BuildCard {
+fn describe(g: &mut Game, ty: EntityType) -> BuildingTypeView {
     let tier = g.lay_tier(ty).unwrap_or(0);
     let model = g.sim.newest_model();
-    let v = describe_building_type(ty, Some(&model), src(g.sim.state()), tier);
+    describe_building_type(ty, Some(&model), src(g.sim.state()), tier)
+}
+
+/// What one costs, carries and joins: (what, how much).
+fn terms(g: &mut Game, ty: EntityType, v: &BuildingTypeView) -> Vec<(String, String)> {
+    let tier = g.lay_tier(ty).unwrap_or(0);
     let mut facts = Vec::new();
     let room = shop::here(g);
     if charges(g.sim.state()) || room.is_some() {
@@ -193,6 +198,24 @@ fn card(g: &mut Game, ty: EntityType) -> BuildCard {
             facts.push(("Joins".into(), format!("{} and {}", name(r.between[0]), name(r.between[1]).to_lowercase())));
         }
     }
+    facts
+}
+
+/// The card of the building in hand, beside the view: what it does, to read before paying for it.
+pub(crate) fn in_hand(g: &mut Game, ty: EntityType) -> Inspector {
+    let v = describe(g, ty);
+    let mut facts = terms(g, ty, &v);
+    if let Some(io) = &v.io {
+        facts.extend(flows(io, v.supplies));
+    }
+    facts.extend(v.power.map(|mw| ("Power".into(), format!("{} MW", rate(mw)))));
+    facts.extend(v.compute.map(|tok| ("Compute".into(), format!("{} tok/s", rate(tok)))));
+    Inspector { icon: Icon::Type(ty), title: v.name.into(), tone: Tone::Plain, status: String::new(), summary: v.summary.into(), facts }
+}
+
+fn card(g: &mut Game, ty: EntityType) -> BuildCard {
+    let v = describe(g, ty);
+    let mut facts = terms(g, ty, &v);
     facts.push(("Size".into(), format!("{0} x {0}", v.size)));
     let (needs, makes) = v.io.as_ref().map(|io| (io.needs.iter().map(row).collect(), io.makes.iter().map(row).collect())).unwrap_or_default();
     BuildCard {
