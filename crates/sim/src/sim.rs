@@ -187,6 +187,10 @@ impl Sim {
         }
         count_products(obj);
         drop_retired_buildings(obj);
+        // a save made with the game paused may hold an action this build no longer has
+        if let Some(pending) = obj.get_mut("pending").and_then(Value::as_array_mut) {
+            pending.retain(|a| a.get("kind").and_then(Value::as_str) != Some("rehire"));
+        }
         let mut state: GameState = serde_json::from_value(v).map_err(|e| e.to_string())?;
         if !had_company {
             state.company = new_company(&state); // saves from before valuation and growth

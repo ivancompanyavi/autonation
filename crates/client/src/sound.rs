@@ -35,7 +35,7 @@ pub enum Cue {
     Pick,
     MenuOpen,
     MenuClose,
-    /// a new model, a higher tier, a job automated or rehired
+    /// a new model, a higher tier, a job automated
     Improve,
     ClearJam,
     /// an upgrade bought

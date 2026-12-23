@@ -215,13 +215,13 @@ export interface LadderStep {
   approver?: boolean;
   /** the job's name at this step */
   title: string;
-  /** $ to automate into this step (campaign games); rehiring back down is free and refunds nothing */
+  /** $ to automate into this step (campaign games) */
   price?: number;
   /** said when a building climbs to this step; {name} is the person who worked there */
   arrive: string;
 }
 
-/** The jobs, from fully human to fully AI. `automate` climbs one step; `rehire` goes back down one. */
+/** The jobs, from fully human to fully AI. `automate` climbs one step; there is no way back down. */
 export const LADDERS: readonly (readonly LadderStep[])[] = C.LADDERS;
 
 // ------------------------------------------------------------------ tutorial and narrator

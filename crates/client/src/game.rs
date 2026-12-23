@@ -56,7 +56,6 @@ pub enum Command {
     Rotate,
     Upgrade,
     Automate,
-    Rehire,
     ClearJam,
     /// what the filter splitter sends to its filter port
     Filter(Option<ItemKind>),
@@ -953,11 +952,6 @@ impl Game {
             Command::Automate => {
                 if let Some((x, y)) = cell {
                     self.queue(ActionKind::Automate { x, y });
-                }
-            }
-            Command::Rehire => {
-                if let Some((x, y)) = cell {
-                    self.queue(ActionKind::Rehire { x, y });
                 }
             }
             Command::ClearJam => {

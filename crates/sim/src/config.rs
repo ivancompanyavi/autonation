@@ -1416,14 +1416,14 @@ pub struct LadderStep {
     pub approver: bool,
     /// the job's name at this step
     pub title: &'static str,
-    /// $ to automate into this step (campaign games); rehiring back down is free and refunds nothing
+    /// $ to automate into this step (campaign games)
     #[serde(skip_serializing_if = "Option::is_none")]
     pub price: Option<f64>,
-    /// said when a building climbs to this step; {name} is the person who worked there
+    /// said when a building climbs to this step (nothing climbs to a first one); {name} is the person who worked there
     pub arrive: &'static str,
 }
 
-/// The jobs, from fully human to fully AI. `automate` climbs one step; `rehire` goes back down one.
+/// The jobs, from fully human to fully AI. `automate` climbs one step, and there is no way back down (Ivan, 2026-12-23).
 pub const LADDERS: &[&[LadderStep]] = &[
     &[
         LadderStep {
@@ -1431,7 +1431,7 @@ pub const LADDERS: &[&[LadderStep]] = &[
             approver: false,
             title: "Office",
             price: None,
-            arrive: "The office is back to writing code by hand, like it is 2019.",
+            arrive: "",
         },
         LadderStep {
             ty: MachineType::CopilotDesk,
@@ -1461,7 +1461,7 @@ pub const LADDERS: &[&[LadderStep]] = &[
             approver: false,
             title: "Senior reviewer",
             price: None,
-            arrive: "{name} is reviewing every line again. Slowly. Correctly.",
+            arrive: "",
         },
         LadderStep {
             ty: MachineType::Reviewer,
@@ -1620,7 +1620,7 @@ pub fn stall_tip(reason: StallReason) -> &'static str {
 }
 
 /// Tip for an assembler jammed by a fake-green block, instead of the plain jam tip.
-pub const FAKE_GREEN_TIP: &str = "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or rehire a human.";
+pub const FAKE_GREEN_TIP: &str = "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or put a senior reviewer in its place.";
 
 // ------------------------------------------------------------------ inside the agent
 

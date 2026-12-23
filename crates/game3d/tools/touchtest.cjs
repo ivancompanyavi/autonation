@@ -20,7 +20,7 @@ const row = (i) => H - 70 - 12 - r - i * (s + gap);
 const small = s * 0.8;
 const topAt = (i) => [W - 12 - small / 2 - i * (small + gap), 70 + small / 2];
 const THUMB = { Build: [0, 0], Dismantle: [1, 0], Jump: [0, 1], Rotate: [1, 1], Next: [0, 2], Prev: [1, 2] };
-const TOP = { Research: 0, Close: 0, Map: 1, Walk: 1, Menu: 2, Hand: 3, Undo: 4, Upgrade: 5, Automate: 6, Rehire: 7, 'Clear jam': 8 };
+const TOP = { Research: 0, Close: 0, Map: 1, Walk: 1, Menu: 2, Hand: 3, Undo: 4, Upgrade: 5, Automate: 6, 'Clear jam': 7 };
 const where = (name) => (name in THUMB ? [col(THUMB[name][0]), row(THUMB[name][1])] : topAt(TOP[name]));
 
 (async () => {
