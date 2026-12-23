@@ -352,6 +352,45 @@ fn says(h: Hud) -> String {
 }
 
 #[test]
+fn who_has_something_to_agree_on_wears_a_mark() {
+    let hire = the("mr-hire");
+    assert_eq!(talk::givers(), [hire]);
+    let marked = |g: &mut Game| {
+        stand_before(g, hire, 4.0);
+        frame(g, Input::default());
+        talk::mark(g, hire).is_some()
+    };
+    assert!(!marked(&mut after(2)), "nothing to offer yet");
+    let mut g = after(3);
+    assert!(marked(&mut g), "a job to give");
+    // over his head, turned to the player, and larger from far away
+    let (m, at) = (talk::mark(&mut g, hire).unwrap(), g.crowd.place(hire, g.now(), g.deeds()).unwrap().0);
+    assert!((1.8..2.1).contains(&(m.pos.y - at.y)) && (m.yaw - yaw_to(at, g.player.feet)).sin().abs() < 0.05, "{m:?}");
+    g.player.feet = Vec3::new(-8.0, 0.0, 92.0);
+    assert!(talk::mark(&mut g, hire).unwrap().scale > 2.0 * m.scale);
+    // not while they talk, but again if nothing was agreed
+    stand_before(&mut g, hire, 1.5);
+    frame(&mut g, Input::default());
+    press(&mut g, Command::Interact);
+    assert!(talk::mark(&mut g, hire).is_none());
+    press(&mut g, Command::Close);
+    assert!(marked(&mut g));
+    // at work there is nothing to agree on, until it is time to sign
+    press(&mut g, Command::Interact);
+    stand_before(&mut g, hire, 1.5);
+    frame(&mut g, Input::default());
+    press(&mut g, Command::Interact);
+    say(&mut g, "I'll do it.");
+    wait(&mut g, 0.2);
+    press(&mut g, Command::Close);
+    assert!(!marked(&mut g), "the job is taken");
+    g.sim.state_mut().jobs[0].step = 3;
+    assert!(marked(&mut g), "ready to sign");
+    g.sim.state_mut().jobs[0].signed = true;
+    assert!(!marked(&mut g), "all is done");
+}
+
+#[test]
 fn mr_hire_offers_his_job_follows_it_and_signs() {
     let stage = |g: &mut Game| job_view(g.sim.world(), "agency").unwrap().stage;
     // where there are no back rooms, as on the web: not a word about a job
@@ -359,18 +398,16 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     g.back_rooms = false;
     stand_before(&mut g, the("mr-hire"), 1.5);
     frame(&mut g, Input::default());
-    assert!(!says(press(&mut g, Command::Interact)).contains("You automate things"));
+    assert!(!says(press(&mut g, Command::Interact)).contains("I have a job for you"));
 
     let mut g = after(3);
     g.back_rooms = true;
     stand_before(&mut g, the("mr-hire"), 1.5);
     frame(&mut g, Input::default());
-    // first how things are, then what he wants
-    assert!(says(press(&mut g, Command::Interact)).contains("nobody is needed"));
-    press(&mut g, Command::Interact);
-    frame(&mut g, Input::default());
+    // he offers it the first time they talk
     assert_eq!(stage(&mut g), JobStage::Offered);
-    assert!(says(press(&mut g, Command::Interact)).contains("You automate things"));
+    let c = press(&mut g, Command::Interact).conversation.unwrap();
+    assert!(c.says.contains("I have a job for you") && c.replies.iter().any(|r| r.label == "I'll do it."), "{c:?}");
     let asks = job_view(g.sim.world(), "agency").unwrap().asks;
     assert!(says(say(&mut g, "What do you need?")).contains(&asks), "he says what he wants in the sim's numbers");
     // leaving without an answer agrees to nothing
@@ -385,7 +422,7 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     press(&mut g, Command::Interact);
 
     // each step of the brief has its own talk, and he reads the meter aloud
-    for (step, opens) in ["First things first", "It's fast", "No more ghosts"].into_iter().enumerate() {
+    for (step, opens) in ["First things first", "It's fast", "No more invented people"].into_iter().enumerate() {
         g.sim.state_mut().jobs[0].step = step;
         frame(&mut g, Input::default());
         let h = press(&mut g, Command::Interact);
@@ -402,5 +439,5 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     wait(&mut g, 0.2);
     assert_eq!(stage(&mut g), JobStage::Done);
     press(&mut g, Command::Interact);
-    assert!(says(press(&mut g, Command::Interact)).starts_with("Mind the rope"));
+    assert!(says(press(&mut g, Command::Interact)).starts_with("Welcome to the Museum"));
 }
