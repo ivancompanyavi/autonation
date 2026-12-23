@@ -562,7 +562,10 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
     const LABELS: [Worker; 1] = at_desk(BARISTA, 1.1);
     const BUG_BASH: [Worker; 2] = [on_stool(INTERMEDIATE, 0.8, -0.05, 1.7), on_stool(BARISTA, -0.8, -0.05, 5.2)];
     const HACKATHON: [Worker; 2] = [on_stool(MANAGER, 0.9, 0.05, 1.7), on_stool(JUNIOR, -0.9, 0.05, 5.2)];
-    const STORIES: [Worker; 1] = on_foot(MANAGER, [-0.95, 0.36, 2.54], PI, Job::Board, 4.1);
+    const STORIES: [Worker; 2] = [
+        Worker { file: MANAGER, pos: Vec3::new(-0.95, 0.36, 2.65), yaw: PI, job: Job::Board, seed: 4.1 },
+        on_stool(BARISTA, 1.9, 0.25, 2.6),
+    ];
     const CAMPUS: [Worker; 1] = on_foot(GRADUATE, [-2.6, 0.3, -3.2], 0.0, Job::Stand(Carry::Laptop), 2.3);
     const BAR: [Worker; 1] = on_foot(BARISTA, [1.0, 0.36, 1.75], 0.0, Job::Stand(Carry::Mug), 0.8);
     const RESEARCH: [Worker; 1] = on_foot(SENIOR, [1.05, 0.36, -1.6], 0.0, Job::Stand(Carry::Mug), 1.3);

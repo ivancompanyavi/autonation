@@ -1,5 +1,5 @@
 //! Throughput views: rolling per-minute averages of what machines took in and put out, what they
-//! could do at best, and the slowest link on the way to Ship it.
+//! could do at best, and the slowest link on the way to the shipping dock.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -207,7 +207,7 @@ pub enum Limit {
     Compute,
 }
 
-/// One kind of machine on the way to Ship it, and how many features per minute it could feed.
+/// One kind of machine on the way to the shipping dock, and how many features per minute it could feed.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkView {
@@ -272,7 +272,7 @@ fn units_per_feature(machines: &[&MachineEntity], src: BlueprintSource) -> Index
     units
 }
 
-/// The production chain from raw data to Ship it, one entry per machine type, and the one that caps
+/// The production chain from raw data to the shipping dock, one entry per machine type, and the one that caps
 /// how many features per minute the line can ship.
 pub fn slowest_link(w: &mut World) -> SlowestLink {
     let ids: Vec<u32> = w

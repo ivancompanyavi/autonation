@@ -51,7 +51,7 @@ PEOPLE |= {desk: [(who, "type", (0, 0.04, 0.10), 0)]
            for desk, who in (("office", "junior"), ("copilot_desk", "graduate"), ("senior_desk", "senior"), ("label_desk", "barista"))}
 PEOPLE |= {"bug_bash": [("intermediate", "type_stool", (0.8, 0.36, -0.05), 0), ("barista", "type_stool", (-0.8, 0.36, -0.05), 0)],
            "hackathon": [("manager", "type_stool", (0.9, 0.36, 0.05), 0), ("junior", "type_stool", (-0.9, 0.36, 0.05), 0)],
-           "product_owner": [("manager", "write", (-0.95, 0.36, 2.54), math.pi)],
+           "product_owner": [("manager", "write", (-0.95, 0.36, 2.65), math.pi), ("barista", "type_stool", (1.9, 0.36, 0.25), 0)],
            "university": [("graduate", "stand_laptop", (-2.6, 0.3, -3.2), 0)],
            "ai_lab": [("senior", "stand_mug", (1.05, 0.36, -1.6), 0)],
            "integration_desk": [("graduate", "type_stool", (1.0, 0.36, -0.05), 0), ("intermediate", "type_stool", (-1.0, 0.36, -0.05), 0)],

@@ -84,7 +84,7 @@ fn the_tables_agree() {
         assert!(p.value > last, "{:?} is worth more than the one before", p.kind);
         last = p.value;
         let maker = BUILDINGS.iter().find(|b| makes(b, p.kind)).expect("something makes it");
-        // a building that sells what it makes has no use for Ship it
+        // a building that sells what it makes has no use for the shipping dock
         assert_eq!(accepts_kind(MachineType::ShipIt, p.kind), maker.sells.is_none(), "{:?}", p.kind);
         // it sells for more than what goes into it
         let parts: f64 = maker
@@ -95,7 +95,7 @@ fn the_tables_agree() {
             .sum();
         assert!(p.value > parts, "{:?}", p.kind);
     }
-    // Ship it takes nothing else
+    // the shipping dock takes nothing else
     for kind in ItemKind::ALL {
         assert!(!accepts_kind(MachineType::ShipIt, kind) || product(kind).is_some(), "{kind:?}");
     }

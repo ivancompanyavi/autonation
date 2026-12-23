@@ -158,7 +158,7 @@ describe('the job ladder', () => {
       sim.applyPending();
       titles.push(ladderView(sim, id)!.steps.find((s) => s.current)!.title);
     }
-    expect(titles).toEqual(['Copilot office', 'Human in the loop', 'Coder agent']);
+    expect(titles).toEqual(['Copilot office', 'Human in the loop', 'Coder pod']);
     const agent = sim.entity(id) as MachineEntity;
     expect(agent.type).toBe('coder');
     expect(agent.approver).toBeUndefined();

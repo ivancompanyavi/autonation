@@ -74,7 +74,7 @@ function chart(points: { x: number; y: number }[], label: (y: number) => string,
 
 function linksHtml(ctl: Controller): string {
   const { links, slowest } = slowestLink(ctl.sim);
-  if (!slowest) return '<p class="hint">Build a line to Ship it to see what holds it back.</p>';
+  if (!slowest) return '<p class="hint">Build a line to a shipping dock to see what holds it back.</p>';
   const top = links[0]!.featuresPerMinute || 1;
   const rows = links.map((l) => {
     const why = l.limitedBy === 'power' ? ' · short of power' : l.limitedBy === 'compute' ? ' · short of compute' : '';

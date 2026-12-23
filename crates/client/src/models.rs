@@ -157,6 +157,10 @@ const fn model(file: &'static str, height: f32, lamp: [f32; 3]) -> Model {
 }
 
 const DESK_LAMP: [f32; 3] = [1.8, 1.45, -0.9];
+/// On the window sill of a pod or a one-cell room.
+const SILL_LAMP: [f32; 3] = [-1.13, 1.16, -1.84];
+/// On top of the hatch in the front of a two-cell room.
+const HATCH_LAMP: [f32; 3] = [-2.05, 1.56, -3.55];
 const JUNCTION_LAMP: [f32; 3] = [1.55, 2.62, -1.55];
 const LIFT_LAMP: [f32; 3] = [1.6, 1.25, -1.55];
 const BRIDGE_LAMP: [f32; 3] = [1.2, 3.06, -1.6];
@@ -171,18 +175,18 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::Server => model("models/server.gltf", 4.98, [-2.9, 1.4, -3.55]),
         M::Office => model("models/office.gltf", 1.34, DESK_LAMP),
         M::CopilotDesk => model("models/copilot_desk.gltf", 1.34, DESK_LAMP),
-        M::SeniorDesk => model("models/senior_desk.gltf", 1.34, DESK_LAMP),
+        M::SeniorDesk => model("models/senior_desk.gltf", 3.38, SILL_LAMP),
         M::LabelDesk => model("models/label_desk.gltf", 1.34, DESK_LAMP),
-        M::Coder => model("models/coder.gltf", 1.65, DESK_LAMP),
-        M::Reviewer => model("models/reviewer.gltf", 1.65, DESK_LAMP),
+        M::Coder => model("models/coder.gltf", 4.05, SILL_LAMP),
+        M::Reviewer => model("models/reviewer.gltf", 4.31, SILL_LAMP),
         M::CoalMine => model("models/coal_mine.gltf", 9.38, [-2.05, 1.55, -2.05]),
         M::DataMine => model("models/data_mine.gltf", 9.20, [0.45, 2.2, -3.3]),
-        M::ShipIt => model("models/ship_it.gltf", 9.55, [-3.3, 1.7, -3.3]),
+        M::ShipIt => model("models/ship_it.gltf", 6.62, [-0.45, 0.9, -3.6]),
         M::Trash => model("models/trash.gltf", 1.97, [1.3, 1.0, -1.3]),
         M::University => model("models/university.gltf", 5.10, [-3.05, 1.52, -3.3]),
-        M::ProductOwner => model("models/product_owner.gltf", 3.92, [-2.8, 1.31, -0.05]),
-        M::BugBash => model("models/bug_bash.gltf", 4.85, [-1.05, 1.45, -1.8]),
-        M::Hackathon => model("models/hackathon.gltf", 4.85, [-1.05, 1.05, -0.8]),
+        M::ProductOwner => model("models/product_owner.gltf", 5.49, HATCH_LAMP),
+        M::BugBash => model("models/bug_bash.gltf", 5.49, HATCH_LAMP),
+        M::Hackathon => model("models/hackathon.gltf", 5.49, HATCH_LAMP),
         M::CoffeeMachine => model("models/coffee_machine.gltf", 4.85, [2.2, 1.41, 0.8]),
         M::Splitter => model("models/splitter.gltf", 2.90, JUNCTION_LAMP),
         M::Merger => model("models/merger.gltf", 3.11, JUNCTION_LAMP),

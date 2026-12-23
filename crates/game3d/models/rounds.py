@@ -1,4 +1,4 @@
-"""The buildings of the later rounds: the manager agent, the agent swarm, and the halls a public company buys.
+"""The buildings of the later rounds: the corner office, the coder hive, and the halls a public company buys.
 
 Front (the output side) towards -Y, as everywhere; build.py merges, paints and exports them.
 """
@@ -32,7 +32,7 @@ def tie(x, y):
 
 
 def manager():
-    """Manager agent: a corner office with a view of everybody else's work, 2x2 cells (8 m)."""
+    """Corner office: an AI manager with a view of everybody else's work, 2x2 cells (8 m)."""
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
     # glass all round, so that it can see them and they know it
@@ -49,7 +49,7 @@ def manager():
     box((0, 3.45, 2.2), (6.7, 0.16, 3.8), "wood", bevel=0.02)
     box((0, 0, 4.2), (7.4, 7.4, 0.28), "dark", bevel=0.06)
     box((0, -3.72, 4.2), (7.0, 0.04, 0.08), "glow_amber", bevel=0)
-    sign("MANAGER", -3.2, 4.86, 5.0, "case_green")
+    sign("CORNER OFFICE", -3.2, 4.86, 6.2, "case_green", size=0.68)
     with on_floor(0.36):
         # a desk twice as big as anybody else's, with one thing on it for show and one for work
         box((0, -0.55, 0.735), (3.0, 1.1, 0.07), "wood", bevel=0.02)
@@ -115,7 +115,7 @@ def manager():
 
 
 def swarm():
-    """Agent swarm: four agents around one table, all wired to the same thought, 2x2 cells (8 m)."""
+    """Coder hive: four agents around one table, all wired to the same thought, 2x2 cells (8 m)."""
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "rubber", bevel=0)
     for x in (-3.4, 3.4):
@@ -127,7 +127,7 @@ def swarm():
         box((0, 3.4 * s, 4.7), (7.1, 0.3, 0.36), "teal", bevel=0.04)
         box((3.4 * s, 0, 4.7), (0.3, 7.1, 0.36), "teal", bevel=0.04)
         limb((-3.3, 3.3 * s, 4.7), (3.3, -3.3 * s, 4.7), 0.11, "steel", seg=10, joint=False)
-    sign("SWARM", -3.4, 5.35, 3.8, "jacket_blue")
+    sign("CODER HIVE", -3.4, 5.35, 5.2, "jacket_blue")
     cyl((0, 0, 4.55), 0.8, 0.5, "dark", seg=32, bevel=0.03)
     cyl((0, 0, 4.1), 0.18, 0.6, "steel", seg=16, bevel=0)
     # the shared context
@@ -381,7 +381,7 @@ def agent_desk(x, y, glow, who="", wear=None):
 
 
 def finisher():
-    """Finisher agent: does what the model promised to do later, 2x2 cells (8 m)."""
+    """Finishing shop: does what the model promised to do later, 2x2 cells (8 m)."""
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "rubber", bevel=0)
     # the wall of promises: one note comes off the pile and onto it at a time
@@ -410,7 +410,7 @@ def finisher():
         for y in (-1.3, 0.7):
             cyl((x, y, 2.75), 0.1, 3.1, "steel", seg=16, bevel=0)
     box((0.9, -0.3, 4.4), (3.7, 2.6, 0.5), "yellow", bevel=0.06)
-    text("FINISHER", (0.9, -1.62, 4.4), 0.42, "black")
+    text("FINISHING SHOP", (0.9, -1.62, 4.4), 0.36, "black")
     box((0.9, -0.3, 1.55), (1.9, 1.4, 0.66), "case_green", bevel=0.06)
     box((0.9, -0.3, 1.89), (1.6, 1.1, 0.03), "black", bevel=0)
     for k in range(4):
@@ -436,7 +436,7 @@ def finisher():
 
 
 def compliance():
-    """Compliance agent: a very large rubber stamp, and a queue, 2x2 cells (8 m)."""
+    """Compliance office: a very large rubber stamp, and a queue, 2x2 cells (8 m)."""
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
     # the stamp in its portal: columns, a pediment, and two tonnes of approval
@@ -447,7 +447,7 @@ def compliance():
             box((x, y, 4.75), (0.72, 0.72, 0.24), "white", bevel=0.03)
     box((1.1, -0.1, 5.1), (5.2, 4.0, 0.5), "white", bevel=0.05)
     box((1.1, -2.12, 5.1), (5.0, 0.04, 0.1), "brass", bevel=0)
-    text("COMPLIANCE", (1.1, -2.13, 5.12), 0.5, "case_purple")
+    text("COMPLIANCE OFFICE", (1.1, -2.13, 5.12), 0.42, "case_purple")
     for k in range(4):
         box((1.1, -0.1, 5.45 + 0.2 * k), (4.4 - 1.1 * k, 3.4, 0.2), "white", bevel=0.02)
     box((1.1, -0.1, 0.75), (2.9, 2.3, 0.8), "wood", bevel=0.05)
@@ -494,7 +494,7 @@ def compliance():
 
 
 def simplifier():
-    """Simplifier agent: Occam's razor, full size, 2x2 cells (8 m)."""
+    """Refactoring shop: Occam's razor, full size, 2x2 cells (8 m)."""
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "concrete", bevel=0)
     # what comes in: a machine for making a machine that says hello
@@ -527,7 +527,7 @@ def simplifier():
         r = 0.18 + 0.05 * (k % 4)
         cyl((2.3 + 0.55 * math.cos(a), -2.3 + 0.45 * math.sin(a), 0.42 + 0.07 * (k // 3)), r, 0.09, ("brass", "steel", "yellow", "case_purple")[k % 4], seg=12, bevel=0.01)
     box((-0.6, -3.28, 1.2), (4.3, 0.14, 0.8), "teal", bevel=0.05)
-    text("SIMPLIFIER", (-0.6, -3.36, 1.2), 0.52, "white")
+    text("REFACTORING SHOP", (-0.6, -3.36, 1.2), 0.4, "white")
     for x in (-2.4, 1.2):
         box((x, -3.28, 0.6), (0.14, 0.14, 0.6), "steel", bevel=0)
     with on_floor(0.36):

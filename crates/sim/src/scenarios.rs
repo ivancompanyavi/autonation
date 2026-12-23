@@ -104,7 +104,7 @@ pub const BASIC_LINE: BasicLine = BasicLine {
 };
 
 /// The "first hour" line from the design doc: coal mine feeding 2 generators, data mine, server,
-/// coder, reviewer, assembler and Ship it.
+/// coder, reviewer, assembler and the shipping dock.
 pub fn basic_line_actions(opts: &BasicLineOptions) -> Vec<Action> {
     use MachineType as M;
     let l = &BASIC_LINE;
@@ -229,7 +229,7 @@ pub fn garage_line_actions(opts: &GarageLineOptions) -> Vec<Action> {
         (8, 6, N),
         (8, 5, N),
     ]));
-    // Code: east into the assembler, then Ship it.
+    // Code: east into the assembler, then the shipping dock.
     a.extend(belts(&[(9, 4, E), (10, 4, E)]));
     a.push(place(M::Assembler, g.assembler, E));
     a.extend(belts(&[(14, 4, E), (15, 4, E)]));
@@ -270,7 +270,7 @@ pub const AI_LAB: At = at(30, 4);
 const AI_SHIP_IT: At = at(34, 4);
 
 /// What a player adds to the Garage line after the Seed round, in the office hall next door: an AI lab
-/// between the assembler and Ship it, with a generator and a server of its own.
+/// between the assembler and the shipping dock, with a generator and a server of its own.
 pub fn seed_addition_actions() -> Vec<Action> {
     use MachineType as M;
     let mut a = vec![

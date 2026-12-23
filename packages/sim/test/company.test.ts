@@ -111,7 +111,7 @@ describe('growth history', () => {
 });
 
 describe('slowest link', () => {
-  it('lists the chain to Ship it and names the machine type that caps it', () => {
+  it('lists the chain to the shipping dock and names the machine type that caps it', () => {
     const sim = basicLine();
     sim.run(400);
     const { links, slowest } = slowestLink(sim);

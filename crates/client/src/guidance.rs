@@ -266,7 +266,7 @@ fn product_lesson(g: &mut Game) -> Option<Note> {
             ItemKind::App => "AI features that talk to other tools, behind one icon.",
             ItemKind::Platform => "Apps that share a login, with a report that says they are good.",
             ItemKind::AgentSuite => "A platform that uses itself. Customers only have to pay for it.",
-            ItemKind::Company => "The whole range, sold as one thing. It ships from the boardroom, without a Ship it.",
+            ItemKind::Company => "The whole range, sold as one thing. It ships from the boardroom, without a shipping dock.",
             _ => return None,
         };
         let needs: Vec<String> = slots_of(maker).iter().map(|s| format!("{} {}", js_num(s.per_cycle), lower(item_words(s.kind)))).collect();

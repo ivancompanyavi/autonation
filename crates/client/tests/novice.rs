@@ -263,7 +263,7 @@ impl Novice {
         self.act(words, lines);
     }
 
-    /// "Take the belt away from Ship it": what the plan removes.
+    /// "Take the belt away from the shipping dock": what the plan removes.
     fn clear_the_way(&mut self, words: &str) {
         if words.contains("Take the belt away") {
             let (gone, rest) = std::mem::take(&mut self.plan).into_iter().partition(|a| matches!(a.kind, ActionKind::Remove { .. }));

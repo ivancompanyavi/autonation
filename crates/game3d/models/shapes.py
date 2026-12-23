@@ -338,10 +338,11 @@ def monitor(x, y, z, glow, who="", w=0.62, h=0.37, facing=1):
             box((cx, f + 0.002 * facing, lz), (lw, 0.002, step * 0.42), "glow_" + glow, bevel=0)
 
 
-def desk(glow="cyan", top="white"):
-    """A 4 m cubicle: carpet, side and back panels, a desk at the front and a chair. `glow`: the screen's colour."""
+def desk(glow="cyan", top="white", panels=True):
+    """A 4 m cubicle: carpet, side and back panels, a desk at the front and a chair. `glow`: the screen's colour;
+    `panels=False` leaves the panels out, for a room with walls of its own."""
     box((0, 0, 0.02), (3.7, 3.7, 0.04), "carpet", bevel=0.01)
-    for (cx, cy, sx, sy) in ((-1.8, 0.4, 0.06, 2.6), (1.8, 0.4, 0.06, 2.6), (0, 1.7, 3.6, 0.06)):
+    for (cx, cy, sx, sy) in ((-1.8, 0.4, 0.06, 2.6), (1.8, 0.4, 0.06, 2.6), (0, 1.7, 3.6, 0.06)) if panels else ():
         box((cx, cy, 0.65), (sx, sy, 1.3), "fabric", bevel=0.02)
         box((cx, cy, 1.32), (sx + 0.03, sy + 0.03, 0.04), "dark", bevel=0.01)
     box((0, -0.45, 0.735), (1.6, 0.8, 0.04), top, bevel=0.01)

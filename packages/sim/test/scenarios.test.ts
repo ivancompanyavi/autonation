@@ -9,7 +9,7 @@ describe('the Series A sample line', () => {
     for (const [type, p] of Object.entries(SERIES_A_LINE)) expect(sim.entityAt(p.x, p.y)?.type).toBe(type);
   });
 
-  it('runs people and AI together: power, compute, seniors and reviewed code reach Ship it', () => {
+  it('runs people and AI together: power, compute, seniors and reviewed code reach the shipping dock', () => {
     const sim = seriesALine();
     sim.run(20 * 300);
     const s = sim.state.stats;

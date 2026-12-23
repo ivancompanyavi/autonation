@@ -127,7 +127,7 @@ fn a_cycle_only_runs_forward() {
 }
 
 #[test]
-fn deliveries_set_off_the_rocket() {
+fn deliveries_rock_the_truck() {
     let mut g = Game::new(Start::Garage);
     let mut m = Motion::default();
     let ship = id_of(&g.sim, MachineType::ShipIt);

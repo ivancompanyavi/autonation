@@ -210,8 +210,8 @@
         "count": 100
       },
       "unlocks": [
-        "Senior reviewer: from now on the assembler only takes reviewed code blocks",
-        "Coder agent: automate a Copilot office",
+        "Review room: from now on the assembler only takes reviewed code blocks",
+        "Coder pod: automate a Copilot office",
         "Data mine",
         "Integration desk and App studio: turn AI features into apps, which the next pitch asks for",
         "Filter splitter and overflow splitter",
@@ -235,10 +235,10 @@
         "count": 60
       },
       "unlocks": [
-        "Reviewer agent: automate a senior reviewer",
-        "Manager agent: speeds up the agents around it",
+        "Reviewer pod: automate a review room",
+        "Corner office: an AI manager that speeds up the agents around it",
         "Eval bench: tests code blocks, exposes fake-green ones and writes eval reports",
-        "Platform team: turns apps and eval reports into platforms, which the next pitch asks for"
+        "Platform deck: turns apps and eval reports into platforms, which the next pitch asks for"
       ],
       "narration": {
         "voice": 2,
@@ -278,8 +278,8 @@
       },
       "unlocks": [
         "Turbine hall and GPU hall: power and compute by the hall",
-        "Agent swarm: four coders in one building",
-        "Models 4.0 and on: each the smartest ever, each with a quirk, and an agent that makes up for it",
+        "Coder hive: four coder agents in one building",
+        "Models 4.0 and on: each the smartest ever, each with a quirk, and a building that makes up for it",
         "The benchmark: a leaderboard, and your own best on it",
         "Upgrades for shareholders: synthetic data, liquid cooling, a rubber stamp and more"
       ],
@@ -293,7 +293,7 @@
     {
       "id": "mentoring",
       "name": "Mentoring program",
-      "summary": "Unlocks the bug bash: a junior who fixes 2 bugs becomes an intermediate.",
+      "summary": "Unlocks the bug bash room: a junior who fixes 2 bugs becomes an intermediate.",
       "requiresMilestone": 0,
       "price": 10000.0,
       "effect": {
@@ -338,7 +338,7 @@
     {
       "id": "senior-track",
       "name": "Senior track",
-      "summary": "Unlocks the hackathon: an intermediate and 2 coffees make a senior.",
+      "summary": "Unlocks the hackathon hall: an intermediate and 2 coffees make a senior.",
       "requiresMilestone": 1,
       "price": 120000.0,
       "effect": {
@@ -691,7 +691,7 @@
       },
       {
         "type": "coder",
-        "title": "Coder agent",
+        "title": "Coder pod",
         "price": 20000.0,
         "arrive": "{name}'s role has been sunset. {name} is exploring new opportunities."
       }
@@ -699,7 +699,7 @@
     [
       {
         "type": "seniorDesk",
-        "title": "Senior reviewer",
+        "title": "Review room",
         "arrive": ""
       },
       {
@@ -711,7 +711,7 @@
       },
       {
         "type": "reviewer",
-        "title": "Reviewer agent",
+        "title": "Reviewer pod",
         "price": 95000.0,
         "arrive": "{name} has been thanked for their years of service."
       }
@@ -726,7 +726,7 @@
   "TUTORIAL": [
     {
       "goal": "code",
-      "objective": "Build a university, a product owner and an office, and belt juniors and user stories into the office.",
+      "objective": "Build a university, a product department and an office, and belt juniors and user stories into the office.",
       "unlocks": [
         "university",
         "productOwner",
@@ -735,24 +735,24 @@
       ],
       "narration": {
         "voice": 0,
-        "text": "HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). UNIVERSITY MAKES JUNIORS. PRODUCT OWNER MAKES USER STORIES. BOTH -> BELT -> OFFICE."
+        "text": "HELLO USER. I AM onboarding.exe :) I HELP. INVESTORS WANT SOFTWARE. SOFTWARE IS WRITTEN BY... HUMANS? (OUTDATED). UNIVERSITY MAKES JUNIORS. PRODUCT DEPARTMENT MAKES USER STORIES. BOTH -> BELT -> OFFICE."
       }
     },
     {
       "goal": "ship",
-      "objective": "Belt code blocks into an assembler, and its features into Ship it.",
+      "objective": "Belt code blocks into an assembler, and its features into a shipping dock.",
       "unlocks": [
         "assembler",
         "shipIt"
       ],
       "narration": {
         "voice": 1,
-        "text": "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and Ship it sends features to customers. Every feature brings in cash."
+        "text": "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and the shipping dock sends features to customers. Every feature brings in cash."
       }
     },
     {
       "goal": "bugs",
-      "objective": "Buy the Mentoring program in Research, then belt bugs and juniors into a bug bash.",
+      "objective": "Buy the Mentoring program in Research, then belt bugs and juniors into a bug bash room.",
       "unlocks": [
         "bugBash",
         "trash"
@@ -780,7 +780,7 @@
   },
   "FAKE_GREEN_NARRATION": {
     "voice": 2,
-    "text": "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior reviewer. Keep one around."
+    "text": "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior in a review room. Keep one around."
   },
   "VERBOSE_NARRATION": {
     "voice": 3,
@@ -791,10 +791,10 @@
     "no-power": "No power. Run a power line from a generator's power port to this machine's power port.",
     "no-compute": "Agents think in tokens. Run a compute line from a server to this agent's compute port.",
     "starved": "Nothing is arriving. Check that a belt brings the right items into its input port.",
-    "blocked": "Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash, bugs to a bug bash.",
+    "blocked": "Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash, bugs to a bug bash room.",
     "jammed": "A code block it cannot take jammed it: a defective one, or from Series A on one nobody reviewed. Use Clear jam, then put a reviewer before it."
   },
-  "FAKE_GREEN_TIP": "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or put a senior reviewer in its place.",
+  "FAKE_GREEN_TIP": "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or put a review room in its place.",
   "PIECES": {
     "tokenizer": {
       "name": "Tokenizer",
@@ -1018,8 +1018,8 @@
       ]
     },
     "coder": {
-      "name": "Coder agent",
-      "summary": "An AI agent that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach an assembler.",
+      "name": "Coder pod",
+      "summary": "A pod with an AI agent inside that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach an assembler.",
       "size": 1,
       "power": 0.0,
       "cycleTicks": 0.0,
@@ -1063,8 +1063,8 @@
       ]
     },
     "reviewer": {
-      "name": "Reviewer agent",
-      "summary": "An AI agent that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.",
+      "name": "Reviewer pod",
+      "summary": "A pod with an AI agent inside that checks code blocks. Validated blocks leave by its output port; defective ones by its reject port, towards a trash.",
       "size": 1,
       "power": 0.0,
       "cycleTicks": 0.0,
@@ -1139,8 +1139,8 @@
       ]
     },
     "shipIt": {
-      "name": "Ship it",
-      "summary": "Ships products: features, and what you build out of them. Each one adds to the valuation and brings in cash, later products more.",
+      "name": "Shipping dock",
+      "summary": "Where software is packed into boxes and leaves by truck: features, and what you build out of them. Each one adds to the valuation and brings in cash, later products more.",
       "size": 2,
       "power": 0.0,
       "cycleTicks": 0.0,
@@ -1208,7 +1208,7 @@
     },
     "university": {
       "name": "University",
-      "summary": "Graduates junior developers forever. Juniors are used up in offices and bug bashes. Needs nothing.",
+      "summary": "Graduates junior developers forever. Juniors are used up in offices and bug bash rooms. Needs nothing.",
       "size": 2,
       "power": 0.0,
       "cycleTicks": 120.0,
@@ -1231,8 +1231,8 @@
       ]
     },
     "productOwner": {
-      "name": "Product owner",
-      "summary": "Writes user stories forever: what offices turn into code. Needs nothing.",
+      "name": "Product department",
+      "summary": "Product owners write user stories here, forever: what offices turn into code. Needs nothing.",
       "size": 2,
       "power": 0.0,
       "cycleTicks": 80.0,
@@ -1309,7 +1309,7 @@
       ]
     },
     "bugBash": {
-      "name": "Bug bash",
+      "name": "Bug bash room",
       "summary": "A junior fixes 2 bugs and comes out an intermediate developer.",
       "size": 2,
       "power": 0.0,
@@ -1355,7 +1355,7 @@
       ]
     },
     "hackathon": {
-      "name": "Hackathon",
+      "name": "Hackathon hall",
       "summary": "An intermediate and 2 coffees, one long night: out comes a senior developer.",
       "size": 2,
       "power": 0.0,
@@ -1403,7 +1403,7 @@
     },
     "coffeeMachine": {
       "name": "Coffee machine",
-      "summary": "Brews coffee forever, for hackathons. Needs no power.",
+      "summary": "Brews coffee forever, for hackathon halls. Needs no power.",
       "size": 2,
       "power": 0.0,
       "cycleTicks": 80.0,
@@ -1498,8 +1498,8 @@
       ]
     },
     "seniorDesk": {
-      "name": "Senior reviewer",
-      "summary": "A senior reads every code block and rejects every defective one, fake-green blocks included. Belt seniors in with the code: each reviews 10 blocks, then is used up. Validated blocks leave by its output port, rejects by its reject port.",
+      "name": "Review room",
+      "summary": "A senior sits here, reads every code block and rejects every defective one, fake-green blocks included. Belt seniors in with the code: each reviews 10 blocks, then is used up. Validated blocks leave by its output port, rejects by its reject port.",
       "size": 1,
       "power": 0.0,
       "cycleTicks": 60.0,
@@ -1891,8 +1891,8 @@
       ]
     },
     "platformTeam": {
-      "name": "Platform team",
-      "summary": "Puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
+      "name": "Platform deck",
+      "summary": "The platform team puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
       "size": 3,
       "power": 3.0,
       "cycleTicks": 600.0,
@@ -1998,7 +1998,7 @@
     },
     "boardroom": {
       "name": "Boardroom",
-      "summary": "A bigger Ship it. Put 4 agent suites, 20 apps and 50 features on the table and the board votes to call it a company. It sells on the spot, for a thousand features.",
+      "summary": "A shipping dock with a view. Put 4 agent suites, 20 apps and 50 features on the table and the board votes to call it a company. It sells on the spot, for a thousand features.",
       "size": 3,
       "power": 2.0,
       "cycleTicks": 1200.0,
@@ -2394,7 +2394,7 @@
         "building": "manager",
         "atLeast": 1.0
       },
-      "text": "A manager agent. It has booked a meeting with every agent in reach, and one before it to prepare. Output is up. Even I can't explain it."
+      "text": "A manager agent, in a corner office. It has booked a meeting with every agent in reach, and one before it to prepare. Output is up. Even I can't explain it."
     },
     {
       "id": "manager-3",
