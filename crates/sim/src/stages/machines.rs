@@ -6,6 +6,7 @@ use crate::entities::{
 };
 use crate::grid::opposite;
 use crate::humans::{approver_catch_chance, end_shift, human_share_of, record_work, staff_cycle};
+use crate::jobs::{check, place_person};
 use crate::layout::Layout;
 use crate::links::stage_links;
 use crate::rng::next_random;
@@ -24,6 +25,8 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
         return vec![];
     }
     match m.ty {
+        _ if building(m.ty).checks.is_some() => check(w, m, building(m.ty).checks.unwrap(), consumed[0].clone()),
+        MachineType::MatchingDesk => place_person(w, consumed),
         _ if building(m.ty).treats.is_some() => consumed.iter().flat_map(|i| treat(w, building(m.ty).treats.unwrap(), i)).collect(),
         _ if building(m.ty).team.is_some() && building(m.ty).agent == Some(AgentRole::Coder) => {
             let mut made = vec![];

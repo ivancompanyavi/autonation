@@ -42,6 +42,7 @@ pub fn create_state(seed: u32, width: i32, height: i32) -> GameState {
         tutorial: finished_tutorial(),
         campaign: false,
         campus: false,
+        jobs: vec![],
         stats: Stats::default(),
         company: placeholder_company(),
     };

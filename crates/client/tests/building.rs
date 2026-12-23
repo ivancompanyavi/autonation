@@ -380,7 +380,7 @@ fn the_panel_shows_status_progress_needs_makes_and_stock() {
 fn every_building_has_a_panel_and_an_idle_one_says_what_is_missing() {
     let mut g = Game::new(Start::Sandbox(1));
     let mut spots = (0..5).flat_map(|row| (0..8).map(move |col| (23 + col * 4, row * 4)));
-    for (i, m) in MachineType::ALL.into_iter().enumerate() {
+    for (i, m) in MachineType::ALL.into_iter().filter(|&m| !building(m).small).enumerate() {
         let id = match building(m).link {
             None => {
                 let (x, y) = spots.next().expect("room in the hall");

@@ -7,6 +7,7 @@ use crate::config::{BELT_TIERS, FAKE_GREEN_NARRATION, PortKind, Sink, VERBOSE_NA
 use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes};
 use crate::grid::{DX, DY, opposite};
 use crate::humans::{accept_crew, crew_takes};
+use crate::jobs::deliver;
 use crate::layout::Layout;
 use crate::links::board;
 use crate::stages::routing::accept_in_turn;
@@ -136,6 +137,9 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
 /// waits: a jam). On success the item is moved into the machine (the caller's copy is stale).
 pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
     let def = building(m.ty);
+    if def.sink == Some(Sink::Destroy) && def.small {
+        return true; // not the factory's rubbish
+    }
     if def.sink == Some(Sink::Destroy) {
         // Bugs are a defective by-product: only a "won't fix" policy lets a trash take them.
         if item.kind == ItemKind::Bug && !trash_takes_bugs(&w.state) {
@@ -154,6 +158,10 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
             narrate_once(w, "verbose", |w| w.narrate(VERBOSE_NARRATION, EventLevel::Info));
         }
         return false;
+    }
+    if def.sink == Some(Sink::Deliver) {
+        deliver(w, m, item);
+        return true;
     }
     if def.sink == Some(Sink::Ship) {
         ship(w, item.kind);

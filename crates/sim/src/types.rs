@@ -33,9 +33,19 @@ pub enum ItemKind {
     Intermediate,
     Senior,
     Bug,
+    /// shop jobs: somebody who wants to work
+    Application,
+    /// shop jobs: somewhere they could
+    JobCard,
+    /// shop jobs: the two put together
+    Placement,
 }
 
 impl ItemKind {
+    /// What moves in the shops of Runway Row (`jobs`), never on the campus.
+    pub const PAPERS: [ItemKind; 3] = [ItemKind::Application, ItemKind::JobCard, ItemKind::Placement];
+
+    /// What moves on the campus.
     pub const ALL: [ItemKind; 18] = [
         ItemKind::Coal,
         ItemKind::Data,
@@ -78,11 +88,14 @@ impl ItemKind {
             ItemKind::Intermediate => "intermediate",
             ItemKind::Senior => "senior",
             ItemKind::Bug => "bug",
+            ItemKind::Application => "application",
+            ItemKind::JobCard => "jobCard",
+            ItemKind::Placement => "placement",
         }
     }
 
     pub fn from_key(key: &str) -> Option<ItemKind> {
-        ItemKind::ALL.into_iter().find(|k| k.key() == key)
+        ItemKind::ALL.into_iter().chain(ItemKind::PAPERS).find(|k| k.key() == key)
     }
 }
 
@@ -135,10 +148,21 @@ pub enum MachineType {
     Finisher,
     ComplianceDesk,
     Simplifier,
+    InTray,
+    CardWall,
+    OutTray,
+    PowerStrip,
+    Router,
+    MatchingDesk,
+    ScreeningBot,
+    ReferencePhone,
+    Shredder,
+    SortingTray,
+    JoiningTray,
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 45] = [
+    pub const ALL: [MachineType; 56] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -184,6 +208,17 @@ impl MachineType {
         MachineType::Finisher,
         MachineType::ComplianceDesk,
         MachineType::Simplifier,
+        MachineType::InTray,
+        MachineType::CardWall,
+        MachineType::OutTray,
+        MachineType::PowerStrip,
+        MachineType::Router,
+        MachineType::MatchingDesk,
+        MachineType::ScreeningBot,
+        MachineType::ReferencePhone,
+        MachineType::Shredder,
+        MachineType::SortingTray,
+        MachineType::JoiningTray,
     ];
 
     pub fn key(self) -> &'static str {
@@ -233,6 +268,17 @@ impl MachineType {
             MachineType::Finisher => "finisher",
             MachineType::ComplianceDesk => "complianceDesk",
             MachineType::Simplifier => "simplifier",
+            MachineType::InTray => "inTray",
+            MachineType::CardWall => "cardWall",
+            MachineType::OutTray => "outTray",
+            MachineType::PowerStrip => "powerStrip",
+            MachineType::Router => "router",
+            MachineType::MatchingDesk => "matchingDesk",
+            MachineType::ScreeningBot => "screeningBot",
+            MachineType::ReferencePhone => "referencePhone",
+            MachineType::Shredder => "shredder",
+            MachineType::SortingTray => "sortingTray",
+            MachineType::JoiningTray => "joiningTray",
         }
     }
 
@@ -393,6 +439,38 @@ pub struct Item {
     /// what a model's quirk, or the agent that makes up for it, left on it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
+    /// applications, and the placements made of them: who it is about
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<Person>,
+}
+
+/// Who an application is about. An honest and a fabricated one look the same until somebody checks.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Person {
+    /// nobody: a model wrote it (`Item.model` says which)
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub fabricated: bool,
+    /// honest, with something in the CV that a machine finds suspicious
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub unusual: bool,
+    /// which line of the CV gets quoted (into the job's table for that kind of person)
+    pub line: usize,
+    /// what the last check said
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Verdict {
+    /// a screening bot liked it
+    Liked,
+    /// a screening bot doubted it, rightly or not
+    Doubted,
+    /// somebody answered the phone: it is a real person
+    Confirmed,
+    /// nobody there has ever heard of them
+    Unknown,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -417,6 +495,7 @@ impl Item {
             validated: false,
             refused: false,
             mark: None,
+            person: None,
         }
     }
 }
@@ -588,6 +667,12 @@ pub struct MachineEntity {
     /// consecutive ticks with the same `stall` reason
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stall_ticks: Option<u32>,
+    /// in trays: the applications already shuffled, next one last
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deck: Vec<Person>,
+    /// checks in a shop: the last person it had something to say about
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen: Option<Person>,
 }
 
 /// An item on its way through a belt lift or bridge.
@@ -639,6 +724,8 @@ impl MachineEntity {
             flow: None,
             stall: None,
             stall_ticks: None,
+            deck: vec![],
+            last_seen: None,
         }
     }
 
@@ -830,6 +917,18 @@ pub enum ActionKind {
     },
     /// Buy the next funding round's pitch: it closes the round.
     Pitch,
+    /// Say yes to a shop that asked: its back room opens.
+    TakeJob {
+        job: String,
+    },
+    /// Sign a shop over once its line does all that was asked.
+    HandOver {
+        job: String,
+    },
+    /// Take everything the player built out of a shop's back room.
+    ClearRoom {
+        job: String,
+    },
     ClearJam {
         x: i32,
         y: i32,
@@ -1090,6 +1189,39 @@ pub struct Trial {
     pub seconds: u32,
 }
 
+/// A job for one of the shops that the company said yes to.
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct JobState {
+    /// its line in JOBS
+    pub id: String,
+    /// the step of the brief it is at, from 0; past the last one the owner can sign
+    pub step: usize,
+    /// ticks the line has met the step's target
+    pub held: u32,
+    /// what reached the out tray lately, oldest first
+    pub delivered: Vec<Delivered>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub signed: bool,
+    /// the best the line has earned so far
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub medal: Option<Medal>,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Delivered {
+    pub tick: u64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bad: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Medal {
+    Bronze,
+    Silver,
+    Gold,
+}
+
 /// The whole game state. Plain JSON.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1119,6 +1251,9 @@ pub struct GameState {
     /// Played on the campus: building only inside owned areas. Absent: one open map.
     #[serde(default, skip_serializing_if = "is_false")]
     pub campus: bool,
+    /// shops the company works or worked for
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<JobState>,
     pub stats: Stats,
     pub company: CompanyState,
 }

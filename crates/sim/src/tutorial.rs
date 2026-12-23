@@ -3,17 +3,18 @@
 //! this module holds the goal checks and the building lock.
 
 use crate::config::{TUTORIAL, TUTORIAL_SKIPPED, TutorialGoal, building, connection};
+use crate::jobs::small_types;
 use crate::links::link_of;
 use crate::types::{EntityType, GameState, LineType, MachineType, TutorialState};
 use crate::upgrades::upgrade_unlocked;
 use crate::world::{EventLevel, World};
 
-/// Every type the toolbar can build, in table order.
+/// Every type the campus toolbar can build, in table order.
 pub fn all_types() -> Vec<EntityType> {
     let mut v: Vec<EntityType> = MachineType::ALL
         .iter()
         // the far end of a link comes with its entrance
-        .filter(|&&m| building(m).link.is_none_or(|l| l.entrance))
+        .filter(|&&m| building(m).link.is_none_or(|l| l.entrance) && !building(m).small)
         .map(|&m| EntityType::Machine(m))
         .collect();
     v.extend([
@@ -61,8 +62,9 @@ pub fn unlocked_types(state: &GameState) -> Vec<EntityType> {
         .into_iter()
         .filter(|&ty| link_of(ty).is_none_or(|_| state.campus))
         .collect();
+    let small = small_types(state).into_iter().map(EntityType::Machine);
     if !state.campaign {
-        return shown;
+        return shown.into_iter().chain(small).collect();
     }
     shown
         .into_iter()
@@ -72,6 +74,7 @@ pub fn unlocked_types(state: &GameState) -> Vec<EntityType> {
             (needs == 0 || state.milestone_reached(needs))
                 && upgrade.is_none_or(|u| upgrade_unlocked(state, u))
         })
+        .chain(small)
         .collect()
 }
 

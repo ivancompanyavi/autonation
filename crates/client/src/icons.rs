@@ -1,6 +1,7 @@
 //! Which picture stands for what in the interface. The files are made by `crates/game3d/tools/icons.py`:
 //! small renders of the Blender models for buildings and items, and one-colour signs for the rest.
 
+use autonation_sim::config::building;
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 
 use crate::models::Look;
@@ -108,6 +109,16 @@ impl Icon {
                 M::ComputeRiser => "icons/compute_riser.png",
                 M::PowerTrunk => "icons/power_trunk.png",
                 M::ComputeTrunk => "icons/compute_trunk.png",
+                // Stand-ins until the back rooms have models of their own.
+                M::InTray | M::CardWall | M::OutTray => "icons/item_story.png",
+                M::PowerStrip => "icons/power_riser.png",
+                M::Router => "icons/compute_riser.png",
+                M::MatchingDesk => "icons/label_desk.png",
+                M::ScreeningBot => "icons/reviewer.png",
+                M::ReferencePhone => "icons/senior_desk.png",
+                M::Shredder => "icons/trash.png",
+                M::SortingTray => "icons/splitter.png",
+                M::JoiningTray => "icons/merger.png",
             },
             Icon::Item(k) => match k {
                 K::Coal => "icons/item_coal.png",
@@ -128,6 +139,7 @@ impl Icon {
                 K::Intermediate => "icons/item_intermediate.png",
                 K::Senior => "icons/item_senior.png",
                 K::Bug => "icons/item_bug.png",
+                K::Application | K::JobCard | K::Placement => "icons/item_story.png",
             },
             Icon::BadCode => "icons/item_code_bad.png",
             Icon::Sign(s) => match s {
@@ -156,9 +168,15 @@ impl Icon {
             Look::Bad => Some(Icon::BadCode),
             _ => None,
         });
-        let menu = crate::build_menu::menu_order();
+        let mut menu = crate::build_menu::menu_order();
+        menu.retain(|t| !in_a_back_room(*t));
         // the far ends of links are not on the menu, but have a panel
-        let ends: Vec<EntityType> = MachineType::ALL.iter().map(|&t| t.into()).filter(|t| !menu.contains(t)).collect();
+        let ends: Vec<EntityType> = MachineType::ALL.iter().map(|&t| t.into()).filter(|t| !menu.contains(t) && !in_a_back_room(*t)).collect();
         menu.into_iter().chain(ends).map(Icon::Type).chain(items).chain(Sign::ALL.map(Icon::Sign)).collect()
     }
+}
+
+/// What stands in the back rooms of shops borrows its pictures so far, so it has none to load.
+fn in_a_back_room(t: EntityType) -> bool {
+    t.machine().is_some_and(|m| building(m).small)
 }
