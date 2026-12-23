@@ -5,7 +5,7 @@ use autonation_client::capture::{INTERFACES, Params, start};
 use autonation_client::hud::{Hud, Tone, hud, ui_scale};
 use autonation_client::icons::Icon;
 use autonation_client::{Command, Game, Input, Panel, Start, View};
-use autonation_sim::config::{building, milestone};
+use autonation_sim::config::milestone;
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, ItemKind, MachineType};
 
@@ -24,7 +24,7 @@ fn every_icon_has_a_picture() {
     for ty in all_types() {
         assert!(all.contains(&Icon::Type(ty)), "{ty:?}");
     }
-    for t in MachineType::ALL.into_iter().filter(|&t| !building(t).small) {
+    for t in MachineType::ALL {
         assert!(all.contains(&Icon::Type(t.into())), "{:?} has a panel, so it needs its icon", t);
     }
     let mut files: Vec<_> = all.iter().map(|i| i.file()).collect();

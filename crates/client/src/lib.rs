@@ -29,6 +29,7 @@ pub mod run;
 pub mod saves;
 pub mod scene;
 pub mod settings;
+pub mod shop;
 pub mod soak;
 pub mod sound;
 pub mod library;

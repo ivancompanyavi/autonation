@@ -28,6 +28,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import backroom  # noqa: E402
 import campus  # noqa: E402
 import city  # noqa: E402
 import library  # noqa: E402
@@ -1918,6 +1919,7 @@ for _kind in LINE:
         MODELS[f"line_{_kind}_{_tier}_run"] = ((lambda k, t: lambda: line_run(k, t))(_kind, _tier), False)
 
 MODELS.update({name: (fn, True) for name, fn in links.MODELS.items()})
+MODELS.update({name: (fn, False) for name, fn in backroom.MODELS.items()})
 MODELS.update({name: (fn, False) for name, fn in {**room.MODELS, **campus.MODELS, **city.MODELS, **plants.MODELS}.items()})
 
 LIBRARY = {}  # library model -> what it is

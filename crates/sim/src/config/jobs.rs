@@ -92,6 +92,8 @@ pub struct JobDef {
     pub steps: &'static [JobStep],
     /// what one delivery is called, and several
     pub delivers: [&'static str; 2],
+    /// what a bad one is
+    pub bad: &'static str,
     pub hand: Hand,
     /// what a CV can say that makes a machine wonder; the people are real
     pub unusual: &'static [&'static str],
@@ -157,6 +159,7 @@ pub const JOBS: &[JobDef] = &[JobDef {
         },
     ],
     delivers: ["placement", "placements"],
+    bad: "fabricated",
     hand: Hand { ordinary: 2, unusual: 1, fabricated: 1 },
     unusual: &[
         "took a year off to look after their mother",

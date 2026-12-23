@@ -73,7 +73,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 62] = [
+pub const VIEWPOINTS: [&str; 64] = [
     "title",
     "garage",
     "garage-start",
@@ -133,6 +133,8 @@ pub const VIEWPOINTS: [&str; 62] = [
     "agency-room",
     "agency-line",
     "agency-shop",
+    "agency-meter",
+    "agency-bot",
     "map",
     "map-ground",
     "map-upper",
@@ -249,6 +251,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         // The employment agency: its back room from both ends, close to the line, and the way in through the shop.
         "agency-empty" | "agency-room" => walk(Vec3::new(-50.9, 0.0, 104.3), -2.35, -0.22),
         "agency-line" => walk(Vec3::new(-44.5, 0.0, 115.6), 0.35, -0.42),
+        "agency-meter" => walk(Vec3::new(-47.2, 0.0, 110.4), 2.95, 0.02),
+        "agency-bot" => walk(Vec3::new(-46.4, 0.0, 107.3), 2.58, -0.42),
         "agency-shop" => walk(Vec3::new(-45.4, 0.0, 98.6), std::f32::consts::PI, 0.0),
         "map-ground" | "map-upper" => {
             let y = if name == "map-upper" { LEVEL_HEIGHT } else { 0.0 };

@@ -13,7 +13,7 @@
 use autonation_sim::jobs::JobStage::{Done, Offered, Ready, Underway};
 use crate::people::FILES;
 use crate::talk::Deed::{HandOver, TakeJob};
-use crate::talk::If::{First, Job, Rounds, Step};
+use crate::talk::If::{First, Job, Rounds, Step, Tenant};
 use crate::talk::Talk;
 use crate::talk::Then::{Do, Say};
 use crate::talk::Reply as Ask;
@@ -133,7 +133,7 @@ pub static CAST: &[Character] = &[
             // ---- the job: automate the agency
             Talk {
                 when: &[First, Rounds(3, 3)],
-                says: "Forgive the boxes. After ninety-five years we're pleased to announce that nobody is needed. That's what the sign says. My youngest wrote it. He thought it was a slogan.",
+                says: "Good morning. After ninety-five years, nobody is needed. My youngest wants to put that on a sign. He thinks it's a slogan.",
                 replies: &[
                     Ask("What happened?", Say("Employers let one AI write the adverts, and people let another AI answer them. They get on very well. Nobody ever turns up on Monday.", &[])),
                     Ask("Could {company} help?", Say("Perhaps you could. I've cleared the back room, and there's space for a machine or two. Say good morning again and I'll ask you properly.", &[])),
@@ -170,7 +170,7 @@ pub static CAST: &[Character] = &[
                     Ask("How do I catch them?", Say("There's a screening bot that reads them all and pulls out the ones it doubts. Put it before the matching desk, and give the doubted ones the shredder.", &[
                         Ask("It says they're all excellent.", Say("Of course it does. A bot never doubts what its own model wrote. It's like asking me about my sons. Put an older model in it.", &[])),
                     ])),
-                    Ask("How is it going?", Say("It's on the meter: \"{does}.\" The bad ones are the ones who don't exist. They never complain, I'll say that for them.", &[])),
+                    Ask("How is it going?", Say("It's on the meter: \"{does}.\" The fabricated ones don't exist. They never complain, I'll say that for them.", &[])),
                 ],
             },
             Talk {
@@ -237,7 +237,7 @@ pub static CAST: &[Character] = &[
         at: &[("row_agency_people", 1), ("row_agency_closing", 1)],
         talks: &[
             Talk {
-                when: &[Rounds(0, 2)],
+                when: &[Tenant(AGENCY, 0)],
                 says: "Can I help you find a position? I found mine by being born.",
                 replies: &[
                     Ask("What are you good at?", Say("Filing. I have eight cabinets. I've read three of them.", &[])),
@@ -259,7 +259,7 @@ pub static CAST: &[Character] = &[
         at: &[("row_agency_people", 0), ("row_agency_closing", 0), ("row_agency_ai", 0)],
         talks: &[
             Talk {
-                when: &[Rounds(0, 2)],
+                when: &[Tenant(AGENCY, 0)],
                 says: "'Manager, no experience required.' Finally, somebody honest about it.",
                 replies: &[
                     Ask("What are you looking for?", Say("Something with a desk, a window, and no word on the card that ends in 'ninja'.", &[])),
@@ -267,7 +267,7 @@ pub static CAST: &[Character] = &[
                 ],
             },
             Talk {
-                when: &[Rounds(3, 3)],
+                when: &[Tenant(AGENCY, 1)],
                 says: "I'm on the bench. My CV was rejected in four milliseconds. I hadn't let go of the envelope.",
                 replies: &[
                     Ask("What did it say?", Say("That my career wasn't linear. I took two years off to look after my mother. It has filed her as a competitor.", &[])),

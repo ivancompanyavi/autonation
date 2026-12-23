@@ -528,18 +528,57 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             &SCREEN_A,
             &SCREEN_B,
         ],
-        // The back rooms have shapes only so far (models.rs), and those stand still.
-        M::InTray
-        | M::CardWall
-        | M::OutTray
-        | M::PowerStrip
-        | M::Router
-        | M::MatchingDesk
-        | M::ScreeningBot
-        | M::ReferencePhone
-        | M::Shredder
-        | M::SortingTray
-        | M::JoiningTray => &[],
+        // one more application lands on the pile
+        M::InTray => &[&[j("move_sheet", Move::Toss { by: Vec3::new(0.0, 0.14, 0.0) })]],
+        // cards leave the board one by one, and there are always more
+        M::CardWall => &[&[
+            j("move_note_0", Move::During { from: 0.0, to: 0.2 }),
+            j("move_note_1", Move::During { from: 0.0, to: 0.4 }),
+            j("move_note_2", Move::During { from: 0.0, to: 0.6 }),
+            j("move_note_3", Move::During { from: 0.0, to: 0.8 }),
+        ]],
+        M::OutTray => &[&[j("move_bell", Move::Aside { axis: Vec3::Z, angle: 0.3 }), j("move_beacon", Move::Alight)]],
+        M::PowerStrip => &[&[
+            blink("move_led_0", 0.4, 0.95, 0.0),
+            blink("move_led_1", 0.3, 0.9, 0.3),
+            blink("move_led_2", 0.5, 0.92, 0.6),
+            blink("move_led_3", 1.7, 0.5, 0.1),
+        ]],
+        M::Router => &[&[
+            blink("move_led_0", 0.3, 0.95, 0.0),
+            blink("move_led_1", 2.9, 0.6, 0.2),
+            blink("move_led_2", 4.1, 0.5, 0.4),
+            blink("move_led_3", 1.9, 0.7, 0.6),
+            blink("move_led_4", 3.3, 0.5, 0.8),
+        ]],
+        M::MatchingDesk => &[&[j("move_stamp", Move::Stroke { by: Vec3::new(0.0, -0.15, 0.0), cycles: 1.0 })]],
+        M::ScreeningBot => &[&[
+            j("move_body", Move::Body { seed: 0.4 }),
+            j("move_head", Move::Head { seed: 0.4 }),
+            j("move_eyes", Move::Lit),
+            blink("move_beacon", 0.8, 0.5, 0.0),
+            j("move_scan", Move::Stroke { by: Vec3::new(0.0, 0.0, 0.26), cycles: 1.0 }),
+        ]],
+        // it dials, and the receiver jumps while it rings
+        M::ReferencePhone => &[&[
+            j("move_dial", Move::Swing { axis: Vec3::Z, angle: 1.3, hz: 0.45 }),
+            j("move_receiver", Move::Swing { axis: Vec3::Z, angle: 0.035, hz: 7.0 }),
+            blink("move_led_0", 0.7, 0.5, 0.0),
+        ]],
+        M::Shredder => &[&[j("move_sheet", Move::Alight)]],
+        M::SortingTray => &[&[
+            j("move_pointer", Move::Spin { axis: Vec3::Y, hz: 0.5 }),
+            blink("move_led_0", 0.5, 0.33, 0.0),
+            blink("move_led_1", 0.5, 0.33, 0.67),
+            blink("move_led_2", 0.5, 0.33, 0.33),
+        ]],
+        M::JoiningTray => &[&[
+            j("move_roller_a", Move::Spin { axis: Vec3::X, hz: 0.6 }),
+            j("move_roller_b", Move::Spin { axis: Vec3::X, hz: -0.6 }),
+            blink("move_led_0", 0.5, 0.33, 0.0),
+            blink("move_led_1", 0.5, 0.33, 0.67),
+            blink("move_led_2", 0.5, 0.33, 0.33),
+        ]],
     };
     parts.concat()
 }

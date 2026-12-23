@@ -19,6 +19,7 @@ use crate::hud::{KeyHint, Note};
 use crate::icons::{Icon, Sign};
 use crate::keys::Bind;
 use crate::room;
+use crate::shop;
 use crate::sound::Cue;
 
 /// Seconds between two looks at the factory.
@@ -90,6 +91,8 @@ pub struct Objectives {
     /// how much of what it counts or costs is there ("7 / 20"), and as a share
     pub progress: Option<(String, f32)>,
     pub keys: Vec<KeyHint>,
+    /// numbers under the list: what, and how much
+    pub facts: Vec<(String, String)>,
 }
 
 pub(crate) fn objectives(g: &Game) -> Option<Objectives> {
@@ -115,6 +118,7 @@ pub(crate) fn objectives(g: &Game) -> Option<Objectives> {
         how: now.map(|o| o.how.clone()).unwrap_or_default(),
         progress: now.and_then(|o| progress(g, o)),
         keys: now.filter(|_| first_time).map(|o| keys_for(g, o.goal)).unwrap_or_default(),
+        facts: vec![],
     })
 }
 
@@ -221,6 +225,10 @@ fn link_in_hand(g: &Game) -> Option<Note> {
 
 /// What is new and not yet explained: an area, a product, or what a model does that nobody asked for.
 fn lesson(g: &mut Game) -> Option<Note> {
+    if shop::here(g).is_some() {
+        // the campus can wait outside
+        return shop::lesson(g);
+    }
     unvisited(g).map(area_lesson).or_else(|| product_lesson(g)).or_else(|| quirk_lesson(g))
 }
 

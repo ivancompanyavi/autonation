@@ -4,6 +4,7 @@
 use autonation_sim::actions::next_model;
 use autonation_sim::cash::money;
 use autonation_sim::entities::entity_name;
+use autonation_sim::jobs::{ReaderView, check_view, readers};
 use autonation_sim::config::{Unit, building};
 use autonation_sim::world::World;
 use autonation_sim::ItemKind;
@@ -15,10 +16,12 @@ use autonation_sim::inspect::{
 use crate::game::{Command, Game};
 use crate::hud::{Button, Row, Section, Tone, Weight, pct, row, tone_of};
 use crate::keys::Bind;
-use crate::icons::Icon;
+use crate::icons::{Icon, Sign};
 
 /// Title of a filter splitter's list.
 pub const FILTER: &str = "Straight on goes";
+/// Title of a screening bot's list.
+pub const READS_WITH: &str = "It reads with";
 
 /// What waits inside a machine, kind by kind.
 #[derive(Clone, Debug, PartialEq)]
@@ -156,6 +159,11 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     }
 
     facts.extend(link_facts(w, id));
+    let check = check_view(w, id);
+    let readers = readers(w, id);
+    if let Some(last) = check.as_ref().and_then(|c| c.last.clone()) {
+        facts.push(("The last one it wondered about".into(), last));
+    }
 
     let choice = filter_view(w, id).map(|options| Section {
         title: FILTER.into(),
@@ -169,6 +177,17 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
                 ..Button::new(o.name, Command::Filter((!o.chosen).then_some(o.kind)))
             })
             .collect(),
+    });
+    let choice = choice.or_else(|| {
+        let card = |r: &ReaderView| Button {
+            detail: if r.blind { "Trusts them all: it writes the fabricated ones" } else { "Doubts every fabricated one" }.into(),
+            icon: Some(Icon::Sign(Sign::Model)),
+            weight: if r.chosen { Weight::Primary } else { Weight::Normal },
+            ..Button::new(format!("Model {}", r.model), Command::Model(r.model))
+        };
+        // the last few: there is no end to models
+        let some = &readers[readers.len().saturating_sub(4)..];
+        (!some.is_empty()).then(|| Section { title: READS_WITH.into(), columns: 4, buttons: some.iter().map(card).collect() })
     });
 
     let mut buttons = Vec::new();
@@ -200,7 +219,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
             buttons.push(Button { key: key(Bind::Rehire), ..Button::new(format!("Rehire: {}", down.title), Command::Rehire) });
         }
     }
-    if let Some(next) = m.model.as_deref().and_then(|now| next_model(w, now)) {
+    if let Some(next) = m.model.as_deref().filter(|_| readers.is_empty()).and_then(|now| next_model(w, now)) {
         buttons.push(Button { key: key(Bind::Upgrade), ..Button::new(format!("Upgrade to model {next}"), Command::Upgrade) });
     }
     if let Some(next) = link_view(w, id).and_then(|l| l.next) {
@@ -233,7 +252,8 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         id,
         icon: Icon::Type(m.ty.into()),
         title: def.name.to_string(),
-        summary: def.summary.to_string(),
+        // what a check does depends on how it is set up
+        summary: check.map_or(def.summary.to_string(), |c| c.how),
         tone,
         status: status.message,
         progress,

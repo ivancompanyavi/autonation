@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use crate::cash::{charges, money};
 use crate::config::{
-    Check, FORGER, JOB_RULES, JOBS, JobDef, JobStep, TICKS_PER_MINUTE, building, job, milestone, model_order,
+    Check, FORGER, JOB_RULES, JOBS, JobDef, JobStep, MODELS, TICKS_PER_MINUTE, building, job, milestone, model_order,
 };
 use crate::grid::js_round;
 use crate::inspect::rate;
@@ -364,6 +364,8 @@ pub struct JobView {
     pub clean: bool,
     /// how much of the time it has to hold it has held, 0..1
     pub held: f64,
+    /// what the out tray counted lately, oldest first: true for a bad one
+    pub recent: Vec<bool>,
     pub budget: f64,
     pub spent: f64,
     pub cells: usize,
@@ -378,9 +380,9 @@ fn a_minute(def: &JobDef, n: f64) -> String {
     format!("{} {} a minute", rate(n), def.delivers[(rate(n) != "1") as usize])
 }
 
-/// "1 bad in 4", "none bad".
-fn bad_words(share: f64) -> String {
-    if share <= 0.0 { "none bad".into() } else { format!("1 bad in {}", js_round(1.0 / share)) }
+/// "1 in 4 fabricated", "none fabricated".
+fn bad_words(def: &JobDef, share: f64) -> String {
+    if share <= 0.0 { format!("none {}", def.bad) } else { format!("1 in {} {}", js_round(1.0 / share), def.bad) }
 }
 
 pub fn job_view(w: &World, id: &str) -> Option<JobView> {
@@ -405,9 +407,9 @@ pub fn job_view(w: &World, id: &str) -> Option<JobView> {
         step: j.step,
         steps: def.steps.len(),
         name: step.name,
-        asks: if step.bad >= 1.0 { a_minute(def, step.rate) } else { format!("{}, at most {}", a_minute(def, step.rate), bad_words(step.bad)) },
+        asks: if step.bad >= 1.0 { a_minute(def, step.rate) } else { format!("{}, at most {}", a_minute(def, step.rate), bad_words(def, step.bad)) },
         why: step.why,
-        does: if now > 0.0 { format!("{}, {}", a_minute(def, now), bad_words(bad)) } else { "Nothing has arrived yet".into() },
+        does: if now > 0.0 { format!("{}, {}", a_minute(def, now), bad_words(def, bad)) } else { "Nothing has arrived yet".into() },
         rate: now,
         rate_asked: step.rate,
         enough: now >= step.rate,
@@ -415,6 +417,7 @@ pub fn job_view(w: &World, id: &str) -> Option<JobView> {
         bad_allowed: step.bad,
         clean: bad <= step.bad,
         held: j.held as f64 / JOB_RULES.hold_ticks as f64,
+        recent: j.delivered.iter().map(|d| d.bad).collect(),
         budget: def.budget,
         spent,
         cells,
@@ -449,6 +452,23 @@ pub fn check_view(w: &World, id: u32) -> Option<CheckView> {
         Check::Call => "Somebody at their last job picks up, or nobody there has heard of them. It is never wrong.".into(),
     };
     Some(CheckView { how: text, blind: is_blind, last: m.last_seen.as_ref().and_then(|p| said_of(def, p)) })
+}
+
+/// A model that a check could read with.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReaderView {
+    pub model: &'static str,
+    pub chosen: bool,
+    /// it writes the fabricated applications itself, so it trusts everybody
+    pub blind: bool,
+}
+
+/// The models a check that reads can run, oldest first. Empty for any other machine.
+pub fn readers(w: &World, id: u32) -> Vec<ReaderView> {
+    let Some(m) = w.state.machine(id).filter(|m| building(m.ty).checks == Some(Check::Read)) else { return vec![] };
+    let ours = MODELS.iter().filter(|d| w.state.model_unlocked(d.id));
+    ours.map(|d| ReaderView { model: d.id, chosen: m.model.as_deref() == Some(d.id), blind: blind(w, d.id) }).collect()
 }
 
 /// What a check said about one person, in words. None while nobody has checked them, or nothing stood out.

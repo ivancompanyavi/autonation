@@ -147,7 +147,7 @@ fn the_whole_job() {
     apply(&mut sim, room_actions(SHOP, &MATCH_EVERYBODY, "1.0"));
     until(&mut sim, 1);
     // three in twelve were made up, and now somebody looks
-    assert!(view(&mut sim).does.ends_with("1 bad in 4"), "{}", view(&mut sim).does);
+    assert!(view(&mut sim).does.ends_with("1 in 4 fabricated"), "{}", view(&mut sim).does);
     apply(&mut sim, vec![clear()]);
     apply(&mut sim, room_actions(SHOP, &SHRED_THE_DOUBTED, "1.0"));
     until(&mut sim, 2);
@@ -377,7 +377,7 @@ fn the_machines_explain_themselves() {
     assert!(io(&mut sim, phone).contains("Fabricated applications"));
     let last = check_view(sim.world(), phone).unwrap().last.unwrap();
     assert!(last.starts_with("A real person: ") || last.starts_with("Fabricated: "), "{last}");
-    assert_eq!(view(&mut sim).asks, "8 placements a minute, at most 1 bad in 20");
+    assert_eq!(view(&mut sim).asks, "8 placements a minute, at most 1 in 20 fabricated");
     assert_eq!(sim.state().stats.produced_of(ItemKind::Placement) > 0, true);
     assert!(sim.networks(LineType::PowerLine)[0].ratio >= 1.0, "four sockets are enough for it");
 }

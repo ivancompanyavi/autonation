@@ -6,7 +6,7 @@ use std::f32::consts::TAU;
 
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
 use autonation_client::people::{self, Carry, Figure};
-use autonation_client::{room, row};
+use autonation_client::row;
 use autonation_sim::MachineType;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::GltfMaterialName;
@@ -171,7 +171,7 @@ fn pose_people(
     mut things: Query<(&Carried, &mut Visibility), Without<Person>>,
 ) {
     let row_in_sight = row::in_sight(camera.translation());
-    let closed = room::rounds_closed(game.0.sim.state());
+    let deeds = game.0.deeds();
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
             Person::Worker { machine, who } => motion.0.worker(machine, who),
@@ -181,7 +181,7 @@ fn pose_people(
                 *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));
                 Some(f.figure)
             }
-            Person::Passer(i) => game.0.crowd.passer(i, motion.0.now(), closed).filter(|_| row_in_sight).and_then(|p| {
+            Person::Passer(i) => game.0.crowd.passer(i, motion.0.now(), deeds).filter(|_| row_in_sight).and_then(|p| {
                 *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
                 p.figure
             }),
@@ -399,7 +399,7 @@ fn draw_fumes(
             }
             None => {
                 let blob = Mesh3d(fumes.blob.clone());
-                let e = commands.spawn((blob, MeshMaterial3d(material), place, Visibility::Inherited, NotShadowCaster, NotShadowReceiver, PuffSprite, OnFloor)).id();
+                let e = commands.spawn((blob, MeshMaterial3d(material), place, Visibility::Inherited, NotShadowCaster, NotShadowReceiver, PuffSprite, OnFloor(None))).id();
                 fumes.pool.push(e);
             }
         }

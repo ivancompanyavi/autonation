@@ -40,6 +40,8 @@ pub enum If {
     First,
     /// a shop's job (`autonation_sim::jobs`) is this far
     Job(&'static str, JobStage),
+    /// that shop has this tenant (`room::When::Tenant`)
+    Tenant(&'static str, u8),
     /// a shop's job is at this step of its brief, counted from 0
     Step(&'static str, usize),
 }
@@ -117,6 +119,7 @@ fn holds(g: &mut Game, c: &Character, cond: If) -> bool {
         If::Rounds(from, to) => (from..=to).contains(&room::rounds_closed(g.sim.state())),
         If::First => !g.sim.state().tutorial.tips_seen.contains(&met(c)),
         If::Job(id, stage) => g.back_rooms && job_view(g.sim.world(), id).is_some_and(|j| j.stage == stage),
+        If::Tenant(id, n) => g.deeds().holds(room::When::Tenant(id, n)),
         If::Step(id, step) => job_view(g.sim.world(), id).is_some_and(|j| j.step == step),
     }
 }
@@ -169,7 +172,7 @@ pub(crate) fn aimed(g: &Game) -> Option<Who> {
     let flat = Vec2::new(dir.x, dir.z);
     let slope = dir.y / flat.length().max(1e-3);
     let ahead = flat.normalize_or_zero();
-    let near = g.crowd.near(g.player.feet, REACH_INSIDE, g.now(), room::rounds_closed(g.sim.state()));
+    let near = g.crowd.near(g.player.feet, REACH_INSIDE, g.now(), g.deeds());
     let hit = near.into_iter().filter(|(who, _)| character(*who).is_some()).filter_map(|(who, at)| {
         let to = Vec2::new(at.x - eye.x, at.z - eye.z);
         let along = to.dot(ahead);
@@ -231,17 +234,17 @@ pub(crate) fn answer(g: &mut Game, i: usize) {
 
 /// Every frame: people stop, wait and turn round, and whoever talks looks at the other.
 pub(crate) fn follow(g: &mut Game, dt: f32) {
-    let (now, closed, feet) = (g.now(), room::rounds_closed(g.sim.state()), g.player.feet);
+    let (now, deeds, feet) = (g.now(), g.deeds(), g.player.feet);
     // another window opened over it, or a round closed and took them away
-    let who = g.talking.as_ref().map(|t| t.who).filter(|&who| g.panel == Some(Panel::Talk) && g.crowd.place(who, now, closed).is_some());
+    let who = g.talking.as_ref().map(|t| t.who).filter(|&who| g.panel == Some(Panel::Talk) && g.crowd.place(who, now, deeds).is_some());
     if who.is_none() {
         g.talking = None;
         if g.panel == Some(Panel::Talk) {
             g.panel = None;
         }
     }
-    g.crowd.step(dt, now, closed, feet, who);
-    if let Some((pos, _)) = who.and_then(|who| g.crowd.place(who, now, closed)) {
+    g.crowd.step(dt, now, deeds, feet, who);
+    if let Some((pos, _)) = who.and_then(|who| g.crowd.place(who, now, deeds)) {
         look_at(g, pos, 1.0 - (-HEAD_TURN * dt).exp());
     }
 }
@@ -259,13 +262,13 @@ fn look_at(g: &mut Game, feet: Vec3, share: f32) {
 
 /// Stand in front of somebody and talk to them, both turned to each other already: for pictures and tests.
 pub fn meet(g: &mut Game, who: Who) -> bool {
-    let (now, closed) = (g.now(), room::rounds_closed(g.sim.state()));
+    let (now, deeds) = (g.now(), g.deeds());
     if !begin(g, who) {
         return false;
     }
     let feet = g.player.feet;
-    g.crowd.settle(who, feet, now, closed);
-    if let Some((pos, _)) = g.crowd.place(who, now, closed) {
+    g.crowd.settle(who, feet, now, deeds);
+    if let Some((pos, _)) = g.crowd.place(who, now, deeds) {
         look_at(g, pos, 1.0);
     }
     true

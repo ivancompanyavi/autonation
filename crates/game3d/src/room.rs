@@ -5,7 +5,7 @@
 use autonation_client::models::Placed;
 use autonation_client::place::{floor_of, level_at};
 use autonation_client::room::When;
-use autonation_client::{View, room, row};
+use autonation_client::{View, room, row, shop};
 use bevy::gltf::GltfMaterialName;
 use bevy::light::{EnvironmentMapLight, NotShadowCaster};
 use bevy::prelude::*;
@@ -43,9 +43,9 @@ pub struct Part {
     pub detail: bool,
 }
 
-/// Something that comes and goes, on whatever storey it is now.
+/// Something that comes and goes, on whatever storey it is now, or in the back room with this number.
 #[derive(Component)]
-pub struct OnFloor;
+pub struct OnFloor(pub Option<usize>);
 
 /// A ceiling lamp, by its index in the campus's list.
 #[derive(Component)]
@@ -270,15 +270,18 @@ fn show_what_is_there(game: Res<GameRes>, mut parts: Query<(&Part, &mut Visibili
     }
 }
 
-/// Machines, belts, items and people upstairs are off the map of the ground floor too.
-fn show_the_storey(game: Res<GameRes>, mut things: Query<(&Transform, &mut Visibility), With<OnFloor>>, mut last: Local<Option<i32>>) {
+/// Machines, belts, items and people upstairs are off the map of the ground floor too. What stands in the back
+/// room of a shop is there only while it can be seen.
+fn show_the_storey(game: Res<GameRes>, mut things: Query<(&Transform, &OnFloor, &mut Visibility)>, mut last: Local<Option<i32>>) {
     let now = game.0.storey();
-    if now.is_none() && last.is_none() {
-        return;
-    }
+    let on_foot = now.is_none() && last.is_none();
     *last = now;
-    for (at, mut v) in &mut things {
-        let want = if now.is_some_and(|level| level_at(at.translation.y) > level) { Visibility::Hidden } else { Visibility::Inherited };
+    let shows: Vec<bool> = (0..row::BACK_ROOMS.len()).map(|i| shop::room_shows(&game.0, i)).collect();
+    for (at, &OnFloor(room), mut v) in &mut things {
+        if on_foot && room.is_none() {
+            continue;
+        }
+        let want = if now.is_some_and(|level| level_at(at.translation.y) > level) || room.is_some_and(|i| !shows[i]) { Visibility::Hidden } else { Visibility::Inherited };
         if *v != want {
             *v = want;
         }

@@ -286,6 +286,9 @@ fn draw_objectives(w: &mut ChildSpawnerCommands, skin: &Skin, o: &Objectives) {
                 });
             });
         }
+        for (what, much) in &o.facts {
+            skin.fact(c, what, much);
+        }
     });
 }
 
