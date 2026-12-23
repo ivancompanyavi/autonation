@@ -409,6 +409,77 @@ mod the_campus {
         assert_eq!(room(&g), Some("data-center"));
     }
 
+    /// Across the avenue, through the employment agency, to its back room: shut until its job is ours.
+    #[test]
+    fn the_back_room_of_a_shop_is_walked_into_once_the_job_is_taken() {
+        let way = [(-30.0, 92.0), (-39.0, 94.0), (-43.8, 98.6), (-45.4, 99.0), (-45.4, 102.0)];
+        let room = |g: &Game| room::room_at(g.player.feet + Vec3::Y).map(|i| room::campus().rooms[i].area.id);
+        let mut g = Game::new(Start::Agency);
+        assert_eq!(room(&g), Some("agency"), "it starts there");
+        g.player = Player::at(Vec3::new(-8.0, 0.0, 92.0), 0.0, 0.0);
+        follow(&mut g, &way);
+        assert_eq!(room(&g), None);
+        follow(&mut g, &[(-45.4, 105.0), (-50.7, 105.6), (-50.7, 115.4), (-37.6, 115.4)]);
+        assert_eq!(room(&g), Some("agency"));
+        // nobody has hired us yet
+        let mut g = Game::new(Start::Sandbox(1));
+        g.player = Player::at(Vec3::new(-8.0, 0.0, 92.0), 0.0, 0.0);
+        follow(&mut g, &way);
+        walk(&mut g, std::f32::consts::PI, 60);
+        assert!(g.player.feet.z < 103.5, "walked through the door: {}", g.player.feet);
+    }
+
+    /// The build tool in cells of a metre: a desk where the crosshair points, a belt from it, and both as small
+    /// as the room they stand in.
+    #[test]
+    fn a_back_room_is_built_in_by_the_metre() {
+        use autonation_client::place::{cell_at, cell_size};
+        use autonation_client::scene;
+        let mut g = Game::new(Start::Agency);
+        let look_at = |g: &mut Game, x: i32, y: i32| {
+            let to = corner(x, y) + Vec3::new(0.5, 0.0, 0.5);
+            let from = Vec3::new(to.x, 0.0, to.z + 2.0);
+            let eye = Player::at(from, 0.0, 0.0).eye().y;
+            g.player = Player::at(from, 0.0, -(eye / 2.0).atan());
+        };
+        let (x, y) = (69, 47);
+        look_at(&mut g, x, y);
+        pick(&mut g, EntityType::Machine(MachineType::MatchingDesk));
+        assert_eq!((g.target.anchor, g.target.blocked.clone()), (Some((x, y)), None));
+        let holo = scene::hologram(&mut g).unwrap();
+        assert_eq!((holo.cell, holo.centre), (1.0, corner(x, y) + Vec3::new(0.5, 0.0, 0.5)));
+        click(&mut g);
+        assert!(g.sim.entity_at(x, y, Layer::Building).is_some());
+        // a press at one cell and a release at another
+        pick(&mut g, EntityType::Belt);
+        look_at(&mut g, x - 3, y + 1);
+        click(&mut g);
+        look_at(&mut g, x + 1, y + 1);
+        click(&mut g);
+        let belts: Vec<_> = scene::drawn(&g.sim).into_iter().filter(|d| matches!(d.key, scene::ModelKey::Belt(_))).collect();
+        assert_eq!(belts.len(), 5, "{belts:?}");
+        for b in &belts {
+            assert_eq!((b.scale, cell_at(b.pos).map(|c| cell_size(c.0, c.1))), (0.25, Some(1.0)));
+        }
+        // the desk is as big as it looks: one walks up to it and no further
+        g.player = Player::at(corner(x, y) + Vec3::new(0.5, 0.0, 2.5), 0.0, 0.0);
+        for _ in 0..60 {
+            let on = Input { dt: 1.0 / 60.0, pointer_locked: true, wish: Vec2::new(0.0, 1.0), ..Input::default() };
+            g.frame(&on, &mut Memory::default());
+        }
+        let gap = g.player.feet.z - corner(x, y + 1).z;
+        assert!((0.3..0.5).contains(&gap), "{gap} m from the desk");
+    }
+
+    #[test]
+    fn nothing_is_aimed_at_through_the_walls_of_a_back_room() {
+        let mut g = Game::new(Start::Agency);
+        // from the avenue, looking west at it
+        g.player = Player::at(Vec3::new(-33.0, 0.0, 111.0), std::f32::consts::FRAC_PI_2, -0.1);
+        pick(&mut g, EntityType::Belt);
+        assert_eq!(g.target.cell, None);
+    }
+
     #[test]
     fn what_is_not_ours_is_shut() {
         let mut g = Game::new(Start::Tutorial(1));

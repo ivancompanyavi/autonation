@@ -8,8 +8,8 @@ use autonation_sim::config::{AREAS, ConnectionType, TICKS_PER_SECOND, Unit, buil
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{agents_in_reach, connection_tiers, dismantle_view, placement_view, unlock_hint};
 use autonation_sim::scenarios::{
-    GarageLineOptions, after_ipo_line, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, junction_line_actions, moved,
-    on_campus, seed_addition_actions, series_a_line_actions, trained_campus,
+    DOUBTED_TO_PHONES, GarageLineOptions, after_ipo_line, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, junction_line_actions, moved,
+    on_campus, room_actions, seed_addition_actions, series_a_line_actions, shop_job, trained_campus,
 };
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, RemoveLayer, Sim, SimEvent,
@@ -23,8 +23,9 @@ use crate::guidance::{self, Guide};
 use crate::menu::{Act, Company, Menu, Page};
 use crate::models::{CELL, height, solid};
 use crate::player::{Overhead, Player};
-use crate::place::{cell_at, corner, floor_of, level_at};
+use crate::place::{cell_at, cell_size, corner, floor_of, level_at};
 use crate::room::{self, Deeds, When};
+use crate::row::{self, BACK_ROOMS, BackRoom};
 use crate::run::{self, Aim, Run};
 use crate::saves::{Head, Storage, name_for};
 use crate::settings::Settings;
@@ -115,6 +116,10 @@ pub enum Start {
     AfterIpo,
     /// splitter, merger and filter splitter at work, in a sandbox
     Junctions,
+    /// right after Series B, in the back room of the employment agency, with its job just taken
+    Agency,
+    /// the same, with a line that solves it
+    AgencyLine,
 }
 
 impl Start {
@@ -130,6 +135,8 @@ impl Start {
             "halls" => Start::Halls,
             "after-ipo" => Start::AfterIpo,
             "junctions" => Start::Junctions,
+            "agency" => Start::Agency,
+            "agency-line" => Start::AgencyLine,
             _ => return None,
         })
     }
@@ -155,7 +162,21 @@ impl Start {
             Start::Halls => on_campus(42, halls_line_actions()),
             Start::AfterIpo => after_ipo_line(42, "6.0"),
             Start::Junctions => on_campus(42, in_the_hall(junction_line_actions())),
+            Start::Agency => shop_job(42, "agency"),
+            Start::AgencyLine => {
+                let mut sim = shop_job(42, "agency");
+                for a in room_actions("agency", &DOUBTED_TO_PHONES, "1.0") {
+                    sim.queue(a);
+                }
+                sim.step();
+                sim
+            }
         }
+    }
+
+    /// The shop whose back room it starts in.
+    fn shop(self) -> Option<&'static BackRoom> {
+        matches!(self, Start::Agency | Start::AgencyLine).then_some(&BACK_ROOMS[0]).filter(|_| row::OPEN)
     }
 }
 
@@ -309,7 +330,7 @@ pub struct Game {
     pub crowd: Crowd,
     /// the conversation under way
     pub talking: Option<Talking>,
-    /// owners of shops offer their jobs (`row::BACK_ROOMS`)
+    /// owners of shops offer their jobs: only where their back rooms are
     pub back_rooms: bool,
     /// what is heard
     pub sound: Sound,
@@ -355,7 +376,7 @@ pub fn bounds_of(sim: &Sim) -> Option<(Vec3, Vec3)> {
     for e in sim.state().entities.values() {
         let id = area_at(e.x(), e.y()).map(|a| a.id);
         let lo = corner(e.x(), e.y());
-        let hi = lo + Vec3::new(1.0, 0.0, 1.0) * (size_of(e.ty()) as f32 * CELL);
+        let hi = lo + Vec3::new(1.0, 0.0, 1.0) * (size_of(e.ty()) as f32 * cell_size(e.x(), e.y()));
         match areas.iter_mut().find(|a| a.0 == id) {
             Some(a) => (a.1, a.2, a.3) = (a.1 + 1, a.2.min(lo), a.3.max(hi)),
             None => areas.push((id, 1, lo, hi)),
@@ -372,6 +393,9 @@ pub fn is_run(ty: EntityType) -> bool {
 impl Game {
     pub fn new(start: Start) -> Game {
         let mut g = Game::with_sim(start.sim());
+        if let Some(shop) = start.shop() {
+            g.player = Player::at(shop.inside, std::f32::consts::PI, -0.3);
+        }
         let seed = match start {
             Start::Tutorial(seed) | Start::Sandbox(seed) => seed,
             _ => 42,
@@ -414,7 +438,7 @@ impl Game {
             guide: Guide::default(),
             crowd: Crowd::default(),
             talking: None,
-            back_rooms: crate::row::BACK_ROOMS,
+            back_rooms: row::OPEN,
             sound: Sound::default(),
             settings: Settings::default(),
             resolutions: Vec::new(),
@@ -461,6 +485,8 @@ impl Game {
             Start::Junctions => "Loaded the belt junctions in a sandbox.",
             Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
             Start::Products => "Loaded the product line, features to platforms, over the hall, the second floor and the annex. A sandbox.",
+            Start::Agency => "Loaded the job at Hire & Sons, just taken: you are in their back room.",
+            Start::AgencyLine => "Loaded the job at Hire & Sons with a line that solves it.",
             Start::Company => "Loaded the company line, from data to a company with nobody in it, over four areas. A sandbox.",
         };
         self.replace(Game::new(start), Some(say.into()));

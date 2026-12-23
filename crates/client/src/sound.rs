@@ -462,7 +462,7 @@ const YARD: &str = "sounds/yard.ogg";
 /// The air of the closed places: which areas share it, and how loud it is.
 const AIRS: [(&str, &[&str], f32); 4] = [
     (ROOM, &["garage"], 0.35),
-    ("sounds/office_air.ogg", &["office-hall", "second-floor"], 0.33),
+    ("sounds/office_air.ogg", &["office-hall", "second-floor", "agency"], 0.33),
     ("sounds/annex_air.ogg", &["annex"], 0.33),
     ("sounds/data_air.ogg", &["data-center"], 0.45),
 ];

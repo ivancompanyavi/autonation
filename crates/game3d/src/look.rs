@@ -177,7 +177,7 @@ fn laid(finish: Finish) -> Laid {
         seam: Color::srgb(0.33, 0.32, 0.30),
     };
     match finish {
-        Finish::Concrete => concrete,
+        Finish::Concrete | Finish::Built => concrete,
         Finish::Polished => Laid { tint: Color::srgb(1.0, 0.97, 0.92), rough: 0.42, ..concrete },
         Finish::Carpet => Laid {
             texture: "carpet",

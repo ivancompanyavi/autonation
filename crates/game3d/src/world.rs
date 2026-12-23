@@ -5,12 +5,12 @@
 
 use std::collections::HashMap;
 
-use autonation_client::models::{self, CELL, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
+use autonation_client::models::{self, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
 use autonation_client::people::{crew, hired};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark};
 use autonation_client::room;
 use autonation_client::surroundings::{self, Detail};
-use autonation_sim::config::PortKind;
+use autonation_sim::config::{PortKind, building};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
@@ -167,9 +167,11 @@ fn sync_entities(
             ModelKey::Belt(tier) => (Vec::new(), None, 0.0, whole(belt_model(tier).file)),
             ModelKey::Line(kind, tier, links) => (Vec::new(), None, 0.0, line_models(kind, tier, links)),
         };
+        // smaller over what stands on a desk
+        let sign = if matches!(d.key, ModelKey::Machine(t) if building(t).small) { 0.18 } else { 0.5 };
         let still = Still { within: TOGETHER, forever: false, flat: matches!(d.key, ModelKey::Line(..)), indoors: room::indoors(pos + Vec3::Y) };
         let root = commands
-            .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)), Visibility::default(), OnFloor))
+            .spawn((Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(d.yaw)).with_scale(Vec3::splat(d.scale)), Visibility::default(), OnFloor))
             .with_children(|p| {
                 for f in &files {
                     p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)), still));
@@ -183,7 +185,7 @@ fn sync_entities(
                     p.spawn((
                         Mesh3d(kit.mesh(Shape::Sphere)),
                         MeshMaterial3d(pal.ink(Ink::Red)),
-                        Transform::from_xyz(0.0, top + 0.7, 0.0).with_scale(Vec3::splat(0.5)),
+                        Transform::from_xyz(0.0, top + 1.4 * sign, 0.0).with_scale(Vec3::splat(sign)),
                         Visibility::Hidden,
                         AlertSign(id),
                     ));
@@ -220,7 +222,7 @@ fn sync_items(
         keep
     });
     for v in views {
-        let place = Transform::from_translation(v.pos).with_rotation(Quat::from_rotation_y(v.yaw));
+        let place = Transform::from_translation(v.pos).with_rotation(Quat::from_rotation_y(v.yaw)).with_scale(Vec3::splat(v.scale));
         if let Some(&(e, _)) = spawned.items.get(&v.id) {
             if let Ok(mut t) = placed.get_mut(e) {
                 *t = place;
@@ -337,13 +339,14 @@ fn draw_tool(
 
     // The ghosts: the models themselves, tinted by `tint_ghost`. One that shows the same model as
     // before only moves, so a run that grows doesn't flicker.
+    let size = holo.as_ref().map_or(1.0, |h| h.scale);
     let files: Vec<Placed> = holo.as_ref().map(ghost_places).unwrap_or_default();
     let keep = files.len().min(shown.ghosts.len());
     for old in shown.ghosts.drain(keep..) {
         commands.entity(old.1).despawn();
     }
     for (i, f) in files.into_iter().enumerate() {
-        let place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)).with_scale(Vec3::splat(GHOST_SCALE));
+        let place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)).with_scale(Vec3::splat(GHOST_SCALE * size));
         match shown.ghosts.get_mut(i) {
             Some((was, _)) if *was == f => {}
             Some((was, e)) if was.file == f.file => {
@@ -366,6 +369,7 @@ fn draw_tool(
     }
     shown.ok = holo.as_ref().is_some_and(|h| h.ok);
 
+    let holo_cell = holo.as_ref().map_or(0.0, |h| h.cell);
     let (ports, cells) = match (holo, aimed) {
         (Some(h), _) => (h.ports, h.cells),
         (None, Some(a)) => (a.ports, Vec::new()),
@@ -377,12 +381,13 @@ fn draw_tool(
     for e in &markers {
         commands.entity(e).despawn();
     }
+    let across = holo_cell * 0.94;
     for (pos, free) in &cells {
         let mat = if *free { &pal.ghost_ok } else { &pal.ghost_bad };
         commands.spawn((
             Mesh3d(kit.mesh(Shape::Cube)),
             MeshMaterial3d(mat.clone()),
-            Transform::from_translation(*pos + Vec3::Y * 0.03).with_scale(Vec3::new(CELL * 0.94, 0.04, CELL * 0.94)),
+            Transform::from_translation(*pos + Vec3::Y * 0.03).with_scale(Vec3::new(across, 0.04, across)),
             NotShadowCaster,
             Marker,
         ));
@@ -399,7 +404,7 @@ fn draw_tool(
         commands.spawn((
             Mesh3d(kit.mesh(shape)),
             MeshMaterial3d(pal.ink(port_ink(m.kind))),
-            Transform::from_translation(m.pos).with_rotation(if shape == Shape::Cone { rot } else { Quat::IDENTITY }).with_scale(scale),
+            Transform::from_translation(m.pos).with_rotation(if shape == Shape::Cone { rot } else { Quat::IDENTITY }).with_scale(scale * m.scale),
             Marker,
         ));
     }

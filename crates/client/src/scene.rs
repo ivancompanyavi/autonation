@@ -13,8 +13,8 @@ use glam::Vec3;
 
 use crate::game::{Game, View};
 use crate::motion::belt_held;
-use crate::models::{CELL, Look, Placed, belt_model, fittings, height, line_models, machine_model};
-use crate::place::corner;
+use crate::models::{Look, Placed, belt_model, fittings, height, line_models, machine_model};
+use crate::place::{cell_size, corner, scale_at};
 use crate::run::Run;
 
 /// Which model an entity uses; a change of key means a new model.
@@ -33,6 +33,8 @@ pub struct Drawn {
     /// centre of the footprint, on the ground
     pub pos: Vec3,
     pub yaw: f32,
+    /// belts and lines are smaller in the back room of a shop; machines are made in their real size
+    pub scale: f32,
 }
 
 /// Rotation (around +Y) that turns a model's front (-Z) to face `dir`.
@@ -42,7 +44,7 @@ pub fn yaw_of(dir: Dir) -> f32 {
 
 /// Centre of a size×size footprint whose top-left cell is (x, y), on the ground.
 pub fn footprint_centre(x: i32, y: i32, size: i32) -> Vec3 {
-    corner(x, y) + Vec3::new(1.0, 0.0, 1.0) * (size as f32 / 2.0 * CELL)
+    corner(x, y) + Vec3::new(1.0, 0.0, 1.0) * (size as f32 / 2.0 * cell_size(x, y))
 }
 
 const DX: [i32; 4] = [0, 1, 0, -1];
@@ -81,8 +83,15 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
                 key: ModelKey::Machine(m.ty),
                 pos: footprint_centre(m.x, m.y, size_of(e.ty())),
                 yaw: yaw_of(m.dir),
+                scale: 1.0,
             },
-            Entity::Belt(b) => Drawn { id: b.id, key: ModelKey::Belt(b.tier), pos: footprint_centre(b.x, b.y, 1), yaw: yaw_of(b.dir) },
+            Entity::Belt(b) => Drawn {
+                id: b.id,
+                key: ModelKey::Belt(b.tier),
+                pos: footprint_centre(b.x, b.y, 1),
+                yaw: yaw_of(b.dir),
+                scale: scale_at(b.x, b.y),
+            },
             Entity::Line(l) => {
                 let mut links = [false; 4];
                 for d in 0..4 {
@@ -91,7 +100,7 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
                 for &d in plugs.get(&(l.ty, l.x, l.y)).into_iter().flatten() {
                     links[d] = true;
                 }
-                Drawn { id: l.id, key: ModelKey::Line(l.ty, l.tier, links), pos: footprint_centre(l.x, l.y, 1), yaw: 0.0 }
+                Drawn { id: l.id, key: ModelKey::Line(l.ty, l.tier, links), pos: footprint_centre(l.x, l.y, 1), yaw: 0.0, scale: scale_at(l.x, l.y) }
             }
         })
         .collect()
@@ -108,6 +117,8 @@ pub struct ItemDrawn {
     pub yaw: f32,
     /// on its way across the belt, not waiting at its end
     pub moving: bool,
+    /// as small as its belt
+    pub scale: f32,
 }
 
 /// Height of a belt's surface, where items ride.
@@ -122,7 +133,7 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         {
             // what a filter splitter picks stands on its plinth
             let pos = footprint_centre(m.x, m.y, 1) + Vec3::Y * height(e.ty());
-            out.push(ItemDrawn { id: m.id, kind, look: Look::Plain, pos, yaw: yaw_of(m.dir), moving: false });
+            out.push(ItemDrawn { id: m.id, kind, look: Look::Plain, pos, yaw: yaw_of(m.dir), moving: false, scale: 1.0 });
         }
         let Entity::Belt(b) = e else { continue };
         let Some(item) = &b.item else { continue };
@@ -131,8 +142,9 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         let p = ((progress + if progress < tpc { alpha } else { 0.0 }) / tpc).min(1.0);
         let c = footprint_centre(b.x, b.y, 1);
         let d = b.dir as usize;
-        let pos = c + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * (p - 0.5) * CELL + Vec3::Y * ITEM_HEIGHT;
-        out.push(ItemDrawn { id: item.id, kind: item.kind, look: Look::of(item), pos, yaw: yaw_of(b.dir), moving: !belt_held(e) });
+        let scale = scale_at(b.x, b.y);
+        let pos = c + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * (p - 0.5) * cell_size(b.x, b.y) + Vec3::Y * ITEM_HEIGHT * scale;
+        out.push(ItemDrawn { id: item.id, kind: item.kind, look: Look::of(item), pos, yaw: yaw_of(b.dir), moving: !belt_held(e), scale });
     }
     out
 }
@@ -169,6 +181,12 @@ pub struct PortMark {
     pub pos: Vec3,
     /// faces out of the building
     pub yaw: f32,
+    pub scale: f32,
+}
+
+/// Markers on a small cell are small, but not so small that nobody sees them.
+fn mark_scale(x: i32, y: i32) -> f32 {
+    scale_at(x, y).max(0.35)
 }
 
 pub fn port_marks(sim: &Sim, id: u32) -> Vec<PortMark> {
@@ -184,7 +202,8 @@ pub fn ports_at(ty: MachineType, x: i32, y: i32, dir: Dir) -> Vec<PortMark> {
             let inner = footprint_centre(p.x, p.y, 1);
             let side = p.side as usize;
             let out = Vec3::new(DX[side] as f32, 0.0, DY[side] as f32);
-            PortMark { kind: p.kind, pos: inner + out * (CELL * 0.5 + 0.05) + Vec3::Y * 0.05, yaw: yaw_of(p.side) }
+            let half = cell_size(p.x, p.y) * 0.5;
+            PortMark { kind: p.kind, pos: inner + out * (half + 0.05) + Vec3::Y * 0.05, yaw: yaw_of(p.side), scale: mark_scale(p.x, p.y) }
         })
         .collect()
 }
@@ -198,14 +217,17 @@ pub fn footprint(sim: &Sim, id: u32) -> Option<(i32, i32, i32)> {
 /// The building in hand, drawn see-through where it would go.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Hologram {
-    /// model files, placed relative to `centre` and `yaw`
+    /// model files, placed relative to `centre` and `yaw`, and how big they are drawn
     pub files: Vec<Placed>,
+    pub scale: f32,
     pub centre: Vec3,
     pub yaw: f32,
     /// it can be built here now
     pub ok: bool,
     /// the floor under it: centre of each cell, and whether that cell is free
     pub cells: Vec<(Vec3, bool)>,
+    /// metres across each of them
+    pub cell: f32,
     /// where belts and lines will connect
     pub ports: Vec<PortMark>,
 }
@@ -231,6 +253,8 @@ pub fn hologram(g: &mut Game) -> Option<Hologram> {
     };
     Some(Hologram {
         files,
+        scale: 1.0,
+        cell: cell_size(x, y),
         centre,
         yaw,
         ok: g.target.blocked.is_none(),
@@ -242,7 +266,8 @@ pub fn hologram(g: &mut Game) -> Option<Hologram> {
 /// Every belt or line of a run, joined up, with an arrow at the end of a belt.
 fn run_hologram(g: &Game, ty: EntityType, tier: usize, run: &Run, aim: (i32, i32)) -> Hologram {
     let at = |(x, y): (i32, i32)| footprint_centre(x, y, 1);
-    let centre = at(run.pieces.first().map_or(aim, |p| p.0));
+    let from = run.pieces.first().map_or(aim, |p| p.0);
+    let (centre, scale) = (at(from), scale_at(from.0, from.1));
     let mut lines: HashSet<(i32, i32)> = HashSet::new();
     if ty.is_line() {
         lines.extend(run.pieces.iter().map(|p| p.0));
@@ -254,17 +279,19 @@ fn run_hologram(g: &Game, ty: EntityType, tier: usize, run: &Run, aim: (i32, i32
         match ty {
             EntityType::Line(kind) => {
                 let links = std::array::from_fn(|d| lines.contains(&(x + DX[d], y + DY[d])));
-                files.extend(line_models(kind, tier, links).into_iter().map(|f| Placed { pos: f.pos + pos, ..f }));
+                files.extend(line_models(kind, tier, links).into_iter().map(|f| Placed { pos: f.pos * scale + pos, ..f }));
             }
             _ => files.push(Placed { file: belt_model(tier).file, pos, yaw: yaw_of(dir) }),
         }
     }
     let arrow = run.pieces.last().filter(|_| !ty.is_line()).map(|&(cell, dir)| {
         let ahead = Vec3::new(DX[dir as usize] as f32, 0.0, DY[dir as usize] as f32);
-        PortMark { kind: PortKind::Out, pos: at(cell) + ahead * CELL * 0.5 + Vec3::Y * ITEM_HEIGHT, yaw: yaw_of(dir) }
+        PortMark { kind: PortKind::Out, pos: at(cell) + ahead * cell_size(cell.0, cell.1) * 0.5 + Vec3::Y * ITEM_HEIGHT * scale, yaw: yaw_of(dir), scale: mark_scale(cell.0, cell.1) }
     });
     Hologram {
         files,
+        scale,
+        cell: cell_size(from.0, from.1),
         centre,
         yaw: 0.0,
         ok: run.problem.is_none(),
@@ -293,8 +320,8 @@ pub fn highlight(g: &Game) -> Option<Highlight> {
     let (x, y, size) = footprint(&g.sim, id)?;
     Some(Highlight {
         centre: footprint_centre(x, y, size),
-        width: size as f32 * CELL,
-        height: height(g.sim.state().entities[&id].ty()).max(0.4),
+        width: size as f32 * cell_size(x, y),
+        height: height(g.sim.state().entities[&id].ty()).max(0.4 * scale_at(x, y)),
         dismantle: g.dismantling,
         ports: if g.dismantling { Vec::new() } else { port_marks(&g.sim, id) },
     })

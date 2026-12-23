@@ -11,6 +11,7 @@ fn shade(f: Finish) -> [f32; 3] {
         Finish::Carpet => [0.10, 0.13, 0.16],
         Finish::Epoxy => [0.40, 0.45, 0.45],
         Finish::Raised => [0.42, 0.43, 0.45],
+        Finish::Built => [0.45, 0.42, 0.36],
     }
 }
 

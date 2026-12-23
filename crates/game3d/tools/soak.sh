@@ -7,7 +7,7 @@
 # Without a screen it needs xvfb; without a graphics card, Mesa's software Vulkan (mesa-vulkan-drivers).
 set -uo pipefail
 cd "$(dirname "$0")/../../.."
-[ $# -gt 0 ] || set -- tutorial sandbox sample garage seed products company halls after-ipo junctions
+[ $# -gt 0 ] || set -- tutorial sandbox sample garage seed products company halls after-ipo junctions agency agency-line
 if [ -z "${BIN:-}" ]; then
   cargo build -p autonation-3d || exit 1
   BIN=target/debug/autonation-3d

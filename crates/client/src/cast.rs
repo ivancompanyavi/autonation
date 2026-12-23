@@ -132,6 +132,15 @@ pub static CAST: &[Character] = &[
         talks: &[
             // ---- the job: automate the agency
             Talk {
+                when: &[First, Rounds(3, 3)],
+                says: "Forgive the boxes. After ninety-five years we're pleased to announce that nobody is needed. That's what the sign says. My youngest wrote it. He thought it was a slogan.",
+                replies: &[
+                    Ask("What happened?", Say("Employers let one AI write the adverts, and people let another AI answer them. They get on very well. Nobody ever turns up on Monday.", &[])),
+                    Ask("Could {company} help?", Say("Perhaps you could. I've cleared the back room, and there's space for a machine or two. Say good morning again and I'll ask you properly.", &[])),
+                    Ask("I'm sorry.", Say("Don't be. Be useful. That's what we tell everybody.", &[])),
+                ],
+            },
+            Talk {
                 when: &[Job(AGENCY, Offered)],
                 says: "You're {company}, from across the avenue. You automate things. My sons and I match people to jobs, and since your last model came out we get more applications in an hour than my father got in a year.",
                 replies: &[
@@ -216,23 +225,6 @@ pub static CAST: &[Character] = &[
                 replies: &[
                     Ask("Isn't that good?", Say("I rang six of them. Nobody picked up. I've never known two hundred people without one bad telephone manner.", &[])),
                     Ask("Is that our doing?", Say("I'm not saying it is. I'm saying one of them thanked {company} in the hobbies.", &[])),
-                ],
-            },
-            Talk {
-                when: &[Rounds(3, 3)],
-                says: "Forgive the boxes. After ninety-five years we're pleased to announce that nobody is needed. That's what the sign says. My youngest wrote it. He thought it was a slogan.",
-                replies: &[
-                    Ask("What happened?", Say("Employers let one AI write the adverts, and people let another AI answer them. They get on very well. Nobody ever turns up on Monday.", &[])),
-                    Ask("Could {company} help?", Say("Perhaps you could. I'm clearing the back room, and when there's space for a machine or two, I'll have something to ask you.", &[])),
-                    Ask("I'm sorry.", Say("Don't be. Be useful. That's what we tell everybody.", &[])),
-                ],
-            },
-            Talk {
-                when: &[],
-                says: "It's a museum now. They kept me on for the door. 'Authentic', it says in the guide. I've got a contract, which makes me the rarest thing in there.",
-                replies: &[
-                    Ask("What do they show?", Say("An accountant, a stapler, a travel agent. At three o'clock a man sends a fax. Children scream.", &[])),
-                    Ask("Do you miss it?", Say("I miss the quarter of an hour. When they'd just sat down, and could still have been anything.", &[])),
                 ],
             },
         ],

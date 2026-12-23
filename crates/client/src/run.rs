@@ -17,8 +17,7 @@ use autonation_sim::world::World;
 use autonation_sim::{Dir, Entity, EntityType, Layer, MachineEntity};
 use glam::Vec2;
 
-use crate::models::CELL;
-use crate::place::corner;
+use crate::place::{cell_size, corner};
 
 pub type Cell = (i32, i32);
 
@@ -168,7 +167,7 @@ impl Planner<'_> {
         let mut free: Vec<Port> = all.iter().copied().filter(|p| self.obstacle((p.ox, p.oy)).is_none()).collect();
         let edge = |p: &Port| {
             let mid = (corner(p.x, p.y) + corner(p.ox, p.oy)) / 2.0;
-            Vec2::new(mid.x, mid.z) + CELL / 2.0
+            Vec2::new(mid.x, mid.z) + cell_size(p.x, p.y) / 2.0
         };
         free.sort_by(|a, b| edge(a).distance_squared(aim.at).total_cmp(&edge(b).distance_squared(aim.at)));
         (!all.is_empty(), free)

@@ -21,7 +21,7 @@ use crate::scene;
 use crate::talk;
 
 /// The scenarios (`Start::from_name`) that a soak test plays: all of them.
-pub const SCENARIOS: [&str; 10] = ["tutorial", "sandbox", "sample", "garage", "seed", "products", "company", "halls", "after-ipo", "junctions"];
+pub const SCENARIOS: [&str; 12] = ["tutorial", "sandbox", "sample", "garage", "seed", "products", "company", "halls", "after-ipo", "junctions", "agency", "agency-line"];
 
 pub struct Soak {
     seed: u64,
