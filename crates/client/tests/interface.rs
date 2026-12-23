@@ -110,7 +110,7 @@ fn the_keys_follow_what_the_player_is_doing() {
     run(&mut g, 0.0, vec![Command::ToggleDismantle, Command::ToggleKeys]);
     // every key is on the full list
     let all = now(&mut g);
-    for k in ["Q", "R", "F", "Z", "E", "U", "T", "Y", "J", "Tab", "P", "K", "L", "M", "H", "N", "[", "]", "Space", "Shift"] {
+    for k in ["Q", "R", "F", "Z", "E", "U", "T", "J", "Tab", "P", "K", "L", "M", "H", "N", "[", "]", "Space", "Shift"] {
         assert!(all.iter().any(|a| a == k), "{k}");
     }
     run(&mut g, 0.0, vec![Command::ToggleKeys, Command::ToggleResearch]);

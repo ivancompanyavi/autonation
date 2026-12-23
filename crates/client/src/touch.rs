@@ -154,7 +154,6 @@ impl TouchPad {
                     (cmd(Command::Undo), "Undo"),
                     (cmd(Command::Upgrade), "Upgrade"),
                     (cmd(Command::Automate), "Automate"),
-                    (cmd(Command::Rehire), "Rehire"),
                     (cmd(Command::ClearJam), "Clear jam"),
                 ]));
                 out

@@ -114,7 +114,6 @@ binds! {
         Open "Open a machine, or talk" "KeyE" OnFoot,
         Upgrade "Upgrade" "KeyU" Always,
         Automate "Automate" "KeyT" Always,
-        Rehire "Rehire" "KeyY" Always,
         ClearJam "Clear a jam" "KeyJ" Always,
     "Map":
         Map "Map, and back" "KeyM" Always,
@@ -173,7 +172,6 @@ impl Bind {
             Bind::Open => Command::Interact,
             Bind::Upgrade => Command::Upgrade,
             Bind::Automate => Command::Automate,
-            Bind::Rehire => Command::Rehire,
             Bind::ClearJam => Command::ClearJam,
             Bind::Map => Command::ToggleView,
             Bind::Storey => Command::OtherStorey,

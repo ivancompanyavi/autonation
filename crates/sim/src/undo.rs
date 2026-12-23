@@ -20,7 +20,6 @@ pub fn undoable(a: &ActionKind) -> bool {
             | ActionKind::SetModel { .. }
             | ActionKind::Upgrade { .. }
             | ActionKind::Automate { .. }
-            | ActionKind::Rehire { .. }
             | ActionKind::Move { .. }
             | ActionKind::SetFilter { .. }
             | ActionKind::ClearRoom { .. }

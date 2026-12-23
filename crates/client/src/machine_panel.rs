@@ -216,10 +216,6 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
                 ..Button::new(format!("Automate to {}", up.title), Command::Automate)
             });
         }
-        if let Some(down) = ladder.rehire {
-            let detail = "One step back towards people. Free, and nothing is paid back".into();
-            buttons.push(Button { detail, key: key(Bind::Rehire), ..Button::new(format!("Rehire: {}", down.title), Command::Rehire) });
-        }
     }
     if let Some(next) = m.model.as_deref().filter(|_| readers.is_empty()).and_then(|now| next_model(w, now)) {
         buttons.push(Button { key: key(Bind::Upgrade), ..Button::new(format!("Upgrade to model {next}"), Command::Upgrade) });

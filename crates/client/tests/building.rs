@@ -422,8 +422,8 @@ fn the_panel_buttons_act_on_its_machine_wherever_the_crosshair_is() {
     let at = step(&mut g);
     press(&mut g, "Automate");
     assert_eq!(step(&mut g), at + 1);
-    press(&mut g, "Rehire");
-    assert_eq!(step(&mut g), at);
+    // for good
+    assert!(look(&mut g).machine.unwrap().buttons.iter().all(|b| !b.label.contains("Rehire")));
     press(&mut g, "Dismantle");
     assert!(g.sim.entity(id).is_none());
     assert_eq!(g.panel, None);

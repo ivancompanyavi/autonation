@@ -205,7 +205,7 @@ impl Soak {
             _ => {
                 use Command as C;
                 let keys = [
-                    C::Upgrade, C::Automate, C::Rehire, C::ClearJam, C::Rotate, C::NextSlot, C::PrevSlot, C::Close, C::ToggleKeys, C::ToggleFrames,
+                    C::Upgrade, C::Automate, C::ClearJam, C::Rotate, C::NextSlot, C::PrevSlot, C::Close, C::ToggleKeys, C::ToggleFrames,
                     C::Slower, C::Faster, C::Pause, C::ToggleMute, C::Louder, C::Softer, C::Train, C::Pitch, C::SkipTutorial,
                 ];
                 vec![keys[self.below(keys.len())].clone()]

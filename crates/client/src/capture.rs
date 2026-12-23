@@ -191,7 +191,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         // The AI lab, and the AI features on their way to the shipping dock.
         "ai-lab" => walk(m(34.3, 7.5), 0.86, 0.04),
         // The buildings of Series A and B: the Integration desk and the App studio in the hall, the Eval bench
-        // over it, and the Platform team in the annex.
+        // over it, and the Platform deck in the annex.
         "products-desk" => walk(m(43.7, 14.9), 0.94, 0.05),
         "products-app" => walk(m(52.6, 11.0), 0.89, 0.09),
         "products-bench" => walk(up(43.6, 7.3), 0.86, 0.06),

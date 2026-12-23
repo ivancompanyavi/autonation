@@ -159,7 +159,6 @@ export type Action = (
   /** Climb one step of the human-to-AI ladder (LADDERS): the next step replaces this building in place. */
   | { kind: 'automate'; x: number; y: number }
   /** Go back down one step of the ladder: a human takes the job again. */
-  | { kind: 'rehire'; x: number; y: number }
   | { kind: 'startTraining'; research: string; x: number; y: number }
   /** Buy an upgrade in the Research view (UPGRADES). */
   | { kind: 'buy'; upgrade: string }

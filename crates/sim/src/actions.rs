@@ -120,8 +120,7 @@ pub fn apply_action(w: &mut World, a: &Action) {
                 format!("Upgraded {} to model {next}.", ty.key()),
             );
         }
-        ActionKind::Automate { x, y } => climb(w, *x, *y, 1),
-        ActionKind::Rehire { x, y } => climb(w, *x, *y, -1),
+        ActionKind::Automate { x, y } => automate(w, *x, *y),
         ActionKind::StartTraining { research, x, y } => start_training(w, research, *x, *y),
         ActionKind::Buy { upgrade } => buy_upgrade(w, upgrade),
         ActionKind::Pitch => buy_pitch(w),
@@ -239,30 +238,18 @@ fn blueprint_apply(w: &mut World, model: &str) {
     );
 }
 
-/// Move a building one step along its job ladder (Design doc: "From humans to AI"): up = automate,
-/// down = rehire. Steps unlock with the building they turn into.
-fn climb(w: &mut World, x: i32, y: i32, by: i32) {
+/// Move a building one step up its job ladder (Design doc: "From humans to AI"), for good: people come back
+/// to a job only in a new building. Steps unlock with the building they turn into.
+fn automate(w: &mut World, x: i32, y: i32) {
     let id = w.id_at(x, y, Layer::Building);
     let pos = id
         .and_then(|id| w.state.machine(id))
         .and_then(|m| ladder_position(m.ty, m.approver));
     let (Some(id), Some(pos)) = (id, pos) else {
-        return w.warn(if by > 0 {
-            "Only offices, human jobs and agents can be automated."
-        } else {
-            "Nobody can be rehired there."
-        });
+        return w.warn("Only offices, human jobs and agents can be automated.");
     };
-    let target = pos.index as i32 + by;
-    let Some(step) = (target >= 0)
-        .then(|| pos.ladder.get(target as usize))
-        .flatten()
-    else {
-        return w.warn(if by > 0 {
-            "Fully automated already. Nobody left to replace."
-        } else {
-            "That job is already done by a human."
-        });
+    let Some(step) = pos.ladder.get(pos.index + 1) else {
+        return w.warn("Fully automated already. Nobody left to replace.");
     };
     if !is_unlocked(&w.state, step.ty.into()) {
         return w.warn(format!(
@@ -270,21 +257,18 @@ fn climb(w: &mut World, x: i32, y: i32, by: i32) {
             step.title
         ));
     }
-    // Automating costs the next step's price; rehiring is free and refunds nothing.
-    if by > 0 {
-        let price = step.price.unwrap_or(0.0);
-        if !pay(w, price, &format!("automating to {}", step.title)) {
-            return;
-        }
-        if w.state.campaign && price > 0.0 {
-            let m = w.state.machine_mut(id).unwrap();
-            m.paid = Some(m.paid.unwrap_or(0.0) + price);
-        }
+    let price = step.price.unwrap_or(0.0);
+    if !pay(w, price, &format!("automating to {}", step.title)) {
+        return;
+    }
+    if w.state.campaign && price > 0.0 {
+        let m = w.state.machine_mut(id).unwrap();
+        m.paid = Some(m.paid.unwrap_or(0.0) + price);
     }
     become_step(w, id, step);
     // the last person out of a job gets a farewell, and not the same one every time
     let mut line = step.arrive;
-    if by > 0 && !step.approver && building(step.ty).agent.is_some() {
+    if !step.approver && building(step.ty).agent.is_some() {
         let gone = w.state.stats.laid_off.unwrap_or(0) as usize;
         w.state.stats.laid_off = Some(gone as u64 + 1);
         if gone >= LADDERS.len() {

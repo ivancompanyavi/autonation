@@ -247,15 +247,9 @@ pub struct AutomateView {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct RehireView {
-    pub title: &'static str,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct LadderView {
     pub steps: Vec<LadderStepView>,
     pub automate: Option<AutomateView>,
-    pub rehire: Option<RehireView>,
 }
 
 /// A building's place on its job ladder (Design doc: "From humans to AI"), or None if it has none.
@@ -264,11 +258,6 @@ pub fn ladder_view(w: &World, id: u32) -> Option<LadderView> {
     let pos = ladder_position(m.ty, m.approver)?;
     let buildable = unlocked_types(&w.state);
     let up = pos.ladder.get(pos.index + 1);
-    let down = if pos.index > 0 {
-        pos.ladder.get(pos.index - 1)
-    } else {
-        None
-    };
     Some(LadderView {
         steps: pos
             .ladder
@@ -290,7 +279,6 @@ pub fn ladder_view(w: &World, id: u32) -> Option<LadderView> {
                 payback_seconds,
             }
         }),
-        rehire: down.map(|d| RehireView { title: d.title }),
     })
 }
 

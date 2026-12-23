@@ -69,8 +69,6 @@ export interface LadderView {
    * and how many seconds of extra revenue pay that back at full speed (null: never)
    */
   automate: { title: string; unlocked: boolean; price: number; paybackSeconds: number | null } | null;
-  /** the next step down, if there is one: what Rehire turns it into */
-  rehire: { title: string } | null;
 }
 
 export interface WorkforceView {

@@ -674,7 +674,7 @@
       {
         "type": "office",
         "title": "Office",
-        "arrive": "The office is back to writing code by hand, like it is 2019."
+        "arrive": ""
       },
       {
         "type": "copilotDesk",
@@ -700,7 +700,7 @@
       {
         "type": "seniorDesk",
         "title": "Review room",
-        "arrive": "{name} is reviewing every line again. Slowly. Correctly."
+        "arrive": ""
       },
       {
         "type": "reviewer",
@@ -794,7 +794,7 @@
     "blocked": "Its output has nowhere to go. Belt it onward; reviewer rejects go to a trash, bugs to a bug bash room.",
     "jammed": "A code block it cannot take jammed it: a defective one, or from Series A on one nobody reviewed. Use Clear jam, then put a reviewer before it."
   },
-  "FAKE_GREEN_TIP": "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or rehire a human.",
+  "FAKE_GREEN_TIP": "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or put a review room in its place.",
   "PIECES": {
     "tokenizer": {
       "name": "Tokenizer",
