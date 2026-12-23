@@ -124,7 +124,7 @@ function buildingInfo(sim: Sim, type: EntityType, model: ModelId): string {
 
 /**
  * The person at a desk (or approving an agent), and the job's ladder from human to AI with its
- * Automate and Rehire buttons. Everything shown comes from the sim's views.
+ * Automate button. Everything shown comes from the sim's views.
  */
 function personCard(sim: Sim, m: MachineEntity): string {
   const v = describeMachine(sim, m.id)!;
@@ -163,8 +163,7 @@ function personCard(sim: Sim, m: MachineEntity): string {
           : '';
       up = `<button class="ladder" data-act="automate" ${xy} ${why ? `disabled title="${why}"` : ''}>🤖 Automate: ${a.title}${cost}</button>`;
     }
-    const down = ladder.rehire ? `<button class="ladder" data-act="rehire" ${xy}>🧑 Rehire: ${ladder.rehire.title}</button>` : '';
-    parts.push(`<p class="hint">${steps}</p><div class="row">${up}${down}</div>`);
+    parts.push(`<p class="hint">${steps}</p><div class="row">${up}</div>`);
   }
   return parts.join('');
 }
@@ -232,6 +231,6 @@ export function mountInspectorClicks(ctl: Controller): void {
     const b = (ev.target as HTMLElement).closest<HTMLElement>('button.openmodel');
     if (b?.dataset.model) ctl.openDesigner(b.dataset.model);
     const l = (ev.target as HTMLElement).closest<HTMLButtonElement>('button.ladder');
-    if (l && !l.disabled) ctl.act({ kind: l.dataset.act as 'automate' | 'rehire', x: Number(l.dataset.x), y: Number(l.dataset.y) });
+    if (l && !l.disabled) ctl.act({ kind: l.dataset.act as 'automate', x: Number(l.dataset.x), y: Number(l.dataset.y) });
   });
 }

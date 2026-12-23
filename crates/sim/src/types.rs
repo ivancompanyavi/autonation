@@ -901,11 +901,6 @@ pub enum ActionKind {
         x: i32,
         y: i32,
     },
-    /// Go back down one step of the ladder: a human takes the job again.
-    Rehire {
-        x: i32,
-        y: i32,
-    },
     StartTraining {
         research: String,
         x: i32,

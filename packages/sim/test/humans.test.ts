@@ -33,6 +33,16 @@ function loneOffice(seed = 1): { sim: Sim; office: MachineEntity } {
   return { sim, office: at(sim, { x: 5, y: 5 }) };
 }
 
+/** Dismantle what stands at `p`, place `type` there facing the same way and automate it `times` times. */
+function putInstead(sim: Sim, p: { x: number; y: number }, type: 'office' | 'seniorDesk', times = 0, model?: string): void {
+  const { dir } = at(sim, p);
+  sim.queue({ kind: 'remove', x: p.x, y: p.y });
+  sim.queue({ kind: 'place', type, x: p.x, y: p.y, dir });
+  for (let i = 0; i < times; i++) sim.queue({ kind: 'automate', x: p.x, y: p.y });
+  if (model) sim.queue({ kind: 'setModel', x: p.x, y: p.y, model });
+  sim.applyPending();
+}
+
 describe('the Garage: people only', () => {
   it('ships features with people only: no power, no compute, no AI', () => {
     const sim = garageLine();
@@ -139,7 +149,7 @@ describe('the Garage: people only', () => {
 });
 
 describe('the job ladder', () => {
-  it('automate climbs an office one step at a time, in place; rehire steps back', () => {
+  it('automate climbs an office one step at a time, in place, and there it ends', () => {
     const { sim, office } = loneOffice();
     const id = office.id;
     const titles: string[] = [];
@@ -156,10 +166,10 @@ describe('the job ladder', () => {
     sim.queue({ kind: 'automate', x: 5, y: 5 });
     expect(sim.applyPending()[0]!.level).toBe('warn');
 
-    sim.queue({ kind: 'rehire', x: 5, y: 5 });
-    sim.applyPending();
-    expect((sim.entity(id) as MachineEntity).approver).toBe(true);
-    expect(describeMachine(sim, id)!.human!.accepts).toEqual(['junior', 'intermediate', 'senior']);
+    // People come back only in a new building.
+    putInstead(sim, { x: 5, y: 5 }, 'office', 2);
+    expect(at(sim, { x: 5, y: 5 }).approver).toBe(true);
+    expect(describeMachine(sim, at(sim, { x: 5, y: 5 }).id)!.human!.accepts).toEqual(['junior', 'intermediate', 'senior']);
   });
 
   it('in a campaign, Copilot offices wait for Seed and the Copilot licences upgrade', () => {
@@ -188,8 +198,7 @@ describe('the job ladder', () => {
 
   it('a human approver is a developer belted in, and catches fewer defects the faster the agent', () => {
     const sim = basicLine({ unlock: ['2.0'] });
-    sim.queue({ kind: 'rehire', ...BASIC_LINE.coder });
-    sim.applyPending();
+    putInstead(sim, BASIC_LINE.coder, 'office', 2, '1.0');
     const coder = at(sim, BASIC_LINE.coder);
     expect(coder.approver).toBe(true);
     sim.run(300); // the generators need their first coal
@@ -208,9 +217,7 @@ describe('the job ladder', () => {
 
   it('a developer at a human job works its cycles, then is used up', () => {
     const sim = basicLine();
-    sim.queue({ kind: 'rehire', ...BASIC_LINE.reviewer });
-    sim.queue({ kind: 'rehire', ...BASIC_LINE.reviewer });
-    sim.applyPending();
+    putInstead(sim, BASIC_LINE.reviewer, 'seniorDesk');
     const senior = at(sim, BASIC_LINE.reviewer);
     expect(senior.type).toBe('seniorDesk');
     senior.crew = [item(sim, 'senior')];
@@ -222,9 +229,7 @@ describe('the job ladder', () => {
 
   it('a senior reviewer catches the fake-green blocks a same-model reviewer agent misses', () => {
     const sim = basicLine({ coderModel: '2.0', reviewerModel: '2.0', unlock: ['2.0'] });
-    sim.queue({ kind: 'rehire', ...BASIC_LINE.reviewer });
-    sim.queue({ kind: 'rehire', ...BASIC_LINE.reviewer });
-    sim.applyPending();
+    putInstead(sim, BASIC_LINE.reviewer, 'seniorDesk');
     const senior = at(sim, BASIC_LINE.reviewer);
     expect(senior.type).toBe('seniorDesk');
     const assembler = at(sim, BASIC_LINE.assembler);

@@ -490,7 +490,6 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                     b(&[Bind::Open], "Open, or talk"),
                     b(&[Bind::Upgrade], "Upgrade"),
                     b(&[Bind::Automate], "Automate"),
-                    b(&[Bind::Rehire], "Rehire"),
                     b(&[Bind::ClearJam], "Clear a jam"),
                 ],
             },

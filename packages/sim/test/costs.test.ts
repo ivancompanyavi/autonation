@@ -91,7 +91,7 @@ describe('prices', () => {
 });
 
 describe('automation and training', () => {
-  it('automating charges the next step; rehiring is free; removing refunds everything paid', () => {
+  it('automating charges the next step; removing refunds everything paid', () => {
     const sim = campaign(1_000_000);
     sim.state.milestonesReached = [1];
     sim.state.upgrades = ['copilot-licences'];
@@ -101,11 +101,6 @@ describe('automation and training', () => {
     const copilot = LADDERS[0]![1]!.price!;
     expect(cash(sim)).toBe(1_000_000 - BUILDINGS.office.price - copilot);
     expect(sim.entityAt(5, 5)!.paid).toBe(BUILDINGS.office.price + copilot);
-
-    sim.queue({ kind: 'rehire', x: 5, y: 5 });
-    sim.applyPending();
-    expect(sim.entityAt(5, 5)!.type).toBe('office');
-    expect(cash(sim)).toBe(1_000_000 - BUILDINGS.office.price - copilot);
 
     sim.queue({ kind: 'remove', x: 5, y: 5 });
     sim.applyPending();
