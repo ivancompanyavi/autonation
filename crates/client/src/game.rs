@@ -309,6 +309,8 @@ pub struct Game {
     pub crowd: Crowd,
     /// the conversation under way
     pub talking: Option<Talking>,
+    /// owners of shops offer their jobs (`row::BACK_ROOMS`)
+    pub back_rooms: bool,
     /// what is heard
     pub sound: Sound,
     /// what the player prefers, in every game
@@ -412,6 +414,7 @@ impl Game {
             guide: Guide::default(),
             crowd: Crowd::default(),
             talking: None,
+            back_rooms: crate::row::BACK_ROOMS,
             sound: Sound::default(),
             settings: Settings::default(),
             resolutions: Vec::new(),

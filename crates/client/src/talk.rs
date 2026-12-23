@@ -6,8 +6,8 @@
 
 use std::sync::OnceLock;
 
-use crate::jobs::{JobStage, job_view};
 use autonation_sim::ActionKind;
+use autonation_sim::jobs::{JobStage, job_view};
 use glam::{Vec2, Vec3};
 
 use crate::cast::{self, Character};
@@ -65,7 +65,8 @@ pub enum Then {
 
 /// One conversation: when it is had, how it opens, and what the player can say to that. Goodbye is always there,
 /// so it is not written down. In the words, `{company}` is the player's company; with a `Job` among the
-/// conditions, `{asks}` is what the shop wants now, `{rate}` what its line does and `{bad}` how much of that is bad.
+/// conditions, `{asks}` is what the shop wants now and `{does}` what its line does (a whole sentence when
+/// that is nothing, so quote it).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Talk {
     pub when: &'static [If],
@@ -115,7 +116,7 @@ fn holds(g: &mut Game, c: &Character, cond: If) -> bool {
     match cond {
         If::Rounds(from, to) => (from..=to).contains(&room::rounds_closed(g.sim.state())),
         If::First => !g.sim.state().tutorial.tips_seen.contains(&met(c)),
-        If::Job(id, stage) => job_view(g.sim.world(), id).is_some_and(|j| j.stage == stage),
+        If::Job(id, stage) => g.back_rooms && job_view(g.sim.world(), id).is_some_and(|j| j.stage == stage),
         If::Step(id, step) => job_view(g.sim.world(), id).is_some_and(|j| j.step == step),
     }
 }
@@ -222,8 +223,8 @@ pub(crate) fn answer(g: &mut Game, i: usize) {
         g.panel = None;
     }
     match deed {
-        Some(Deed::TakeJob(_)) => {}
-        Some(Deed::HandOver(_)) => {}
+        Some(Deed::TakeJob(job)) => g.queue(ActionKind::TakeJob { job: job.into() }),
+        Some(Deed::HandOver(job)) => g.queue(ActionKind::HandOver { job: job.into() }),
         None => {}
     }
 }
@@ -285,7 +286,7 @@ pub(crate) fn conversation(g: &mut Game) -> Option<Conversation> {
     let fill = |text: &str| {
         let text = text.replace("{company}", &company);
         match &job {
-            Some(j) => text.replace("{asks}", &j.asks).replace("{rate}", &j.rate).replace("{bad}", &j.bad),
+            Some(j) => text.replace("{asks}", &j.asks).replace("{does}", &j.does),
             None => text,
         }
     };

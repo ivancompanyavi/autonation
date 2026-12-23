@@ -18,6 +18,10 @@ use crate::room::{self, When};
 /// It is only there natively: its models would fill a phone's memory, and the web build is a demo.
 pub const OPEN: bool = cfg!(not(target_arch = "wasm32"));
 
+/// Whether the shops' back rooms can be walked into. Until they can, no owner asks for a job (`Game::back_rooms`):
+/// the money and the brief would be there, and the room to build in would not.
+pub const BACK_ROOMS: bool = false;
+
 /// The middle line of the street, and of the gate in the fence.
 pub const MIDDLE: f32 = 92.0;
 /// Half its width, from wall to middle.

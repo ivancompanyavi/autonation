@@ -10,7 +10,7 @@
 //! The tests see to it that everybody on the street is somebody, has something to say in every round they are
 //! there, and that it fits in the window.
 
-use crate::jobs::JobStage::{Done, Offered, Ready, Underway};
+use autonation_sim::jobs::JobStage::{Done, Offered, Ready, Underway};
 use crate::people::FILES;
 use crate::talk::Deed::{HandOver, TakeJob};
 use crate::talk::If::{First, Job, Rounds, Step};
@@ -150,7 +150,7 @@ pub static CAST: &[Character] = &[
                 says: "First things first: keep up. I need {asks}. How good they are, we'll see later. That's how my father hired me.",
                 replies: &[
                     Ask("What goes where?", Say("Applications come in at the tray. The matching desk puts each one with a job card. What comes out goes in the out tray, and that's a person with a job.", &[])),
-                    Ask("How is it going?", Say("The meter on the wall says {rate}. My eldest used to be the meter on the wall.", &[])),
+                    Ask("How is it going?", Say("The meter on the wall says: \"{does}.\" My eldest used to be the meter on the wall.", &[])),
                 ],
             },
             Talk {
@@ -161,7 +161,7 @@ pub static CAST: &[Character] = &[
                     Ask("How do I catch them?", Say("There's a screening bot that reads them all and pulls out the ones it doubts. Put it before the matching desk, and give the doubted ones the shredder.", &[
                         Ask("It says they're all excellent.", Say("Of course it does. A bot never doubts what its own model wrote. It's like asking me about my sons. Put an older model in it.", &[])),
                     ])),
-                    Ask("How is it going?", Say("Now it's {rate}, with {bad} who don't exist. The ones who don't exist never complain, I'll say that for them.", &[])),
+                    Ask("How is it going?", Say("It's on the meter: \"{does}.\" The bad ones are the ones who don't exist. They never complain, I'll say that for them.", &[])),
                 ],
             },
             Talk {
@@ -172,7 +172,7 @@ pub static CAST: &[Character] = &[
                     Ask("How can I tell who is real?", Say("The way we always did: ring their last boss. The phone is never wrong, but it's slow. Don't make it ring for everybody, only for the ones the bot doubts.", &[
                         Ask("And then?", Say("The real ones go back on the line, the others go in the shredder. It's nice to have a use for both.", &[])),
                     ])),
-                    Ask("How is it going?", Say("The meter says {rate}, and {bad} who don't exist. Getting there.", &[])),
+                    Ask("How is it going?", Say("The meter says: \"{does}.\" We'll get there.", &[])),
                 ],
             },
             Talk {
@@ -187,7 +187,7 @@ pub static CAST: &[Character] = &[
                 when: &[Job(AGENCY, Done)],
                 says: "Mind the rope, please. I'm the Last Employer, 1931 to last week. Don't feed me.",
                 replies: &[
-                    Ask("How is the line doing?", Say("{rate}. It places people while I stand here. I did ask it for a job. It said I was unusual.", &[])),
+                    Ask("How is the line doing?", Say("The meter says: \"{does}.\" It places people while I stand here. I did ask it for a job. It said I was unusual.", &[])),
                     Ask("Could it be better?", Say("You could always use less money, or less room. There's a medal in it, I hear. My sons never got one.", &[])),
                     Ask("And your sons?", Say("Placed, all three. One guards the shredder, one apologises to the lighthouse keeper, and one sells tickets to see me.", &[])),
                 ],

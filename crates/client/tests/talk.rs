@@ -13,6 +13,7 @@ use autonation_client::saves::Memory;
 use autonation_client::talk::{self, GOODBYE, If, Talk, Then};
 use autonation_client::{Command, Game, Input, Panel, Start};
 use autonation_sim::config::MILESTONES;
+use autonation_sim::jobs::{JobStage, job_view};
 use glam::{Vec2, Vec3};
 
 const DT: f32 = 1.0 / 60.0;
@@ -124,7 +125,7 @@ fn the_words_fit_in_the_window_and_the_font() {
         }
         replies(id, t.replies);
         assert!(!t.replies.is_empty(), "{id}: nothing to ask after: {}", t.says);
-        let asks_for_numbers = |s: &str| ["{asks}", "{rate}", "{bad}"].iter().any(|w| s.contains(w));
+        let asks_for_numbers = |s: &str| ["{asks}", "{does}"].iter().any(|w| s.contains(w));
         assert!(!asks_for_numbers(t.says) || t.when.iter().any(|w| matches!(w, If::Job(..))), "{id}: whose numbers?");
     }
     for c in CAST {
@@ -135,7 +136,7 @@ fn the_words_fit_in_the_window_and_the_font() {
     for (id, words) in talk::all_words() {
         assert!(words.len() <= 260, "{id}, {} letters: {words}", words.len());
         assert!(words.is_ascii(), "{id}: {words}");
-        assert!(words.matches('{').count() == ["{company}", "{asks}", "{rate}", "{bad}"].iter().map(|w| words.matches(w).count()).sum::<usize>(), "{id}: {words}");
+        assert!(words.matches('{').count() == ["{company}", "{asks}", "{does}"].iter().map(|w| words.matches(w).count()).sum::<usize>(), "{id}: {words}");
     }
 }
 
@@ -329,4 +330,65 @@ fn by_touch_a_tap_talks_and_the_replies_have_no_keys() {
     let h = frame(&mut g, Input { primary_pressed: true, ..Input::default() });
     let c = h.conversation.expect("a tap talks");
     assert!(c.replies.iter().all(|r| r.key.is_empty()));
+}
+
+/// Say the reply that starts like this.
+fn say(g: &mut Game, words: &str) -> Hud {
+    let c = hud(g, false).conversation.expect("a conversation");
+    let reply = c.replies.iter().find(|r| r.label.starts_with(words)).unwrap_or_else(|| panic!("no '{words}' in {c:?}"));
+    press(g, reply.command.clone())
+}
+
+fn says(h: Hud) -> String {
+    h.conversation.expect("a conversation").says
+}
+
+#[test]
+fn mr_hire_offers_his_job_follows_it_and_signs() {
+    let stage = |g: &mut Game| job_view(g.sim.world(), "agency").unwrap().stage;
+    // his back room is still shut: not a word about a job
+    let mut g = after(3);
+    g.back_rooms = false;
+    stand_before(&mut g, the("mr-hire"), 1.5);
+    frame(&mut g, Input::default());
+    assert!(!says(press(&mut g, Command::Interact)).contains("You automate things"));
+
+    let mut g = after(3);
+    g.back_rooms = true;
+    stand_before(&mut g, the("mr-hire"), 1.5);
+    frame(&mut g, Input::default());
+    assert_eq!(stage(&mut g), JobStage::Offered);
+    assert!(says(press(&mut g, Command::Interact)).contains("You automate things"));
+    let asks = job_view(g.sim.world(), "agency").unwrap().asks;
+    assert!(says(say(&mut g, "What do you need?")).contains(&asks), "he says what he wants in the sim's numbers");
+    // leaving without an answer agrees to nothing
+    press(&mut g, Command::Interact);
+    frame(&mut g, Input::default());
+    assert_eq!(stage(&mut g), JobStage::Offered);
+    press(&mut g, Command::Interact);
+    say(&mut g, "What do you need?");
+    say(&mut g, "I'll do it.");
+    wait(&mut g, 0.2);
+    assert_eq!(stage(&mut g), JobStage::Underway);
+    press(&mut g, Command::Interact);
+
+    // each step of the brief has its own talk, and he reads the meter aloud
+    for (step, opens) in ["First things first", "It's fast", "No more ghosts"].into_iter().enumerate() {
+        g.sim.state_mut().jobs[0].step = step;
+        frame(&mut g, Input::default());
+        let h = press(&mut g, Command::Interact);
+        assert!(says(h).starts_with(opens), "step {step}");
+        assert!(says(say(&mut g, "How is it going?")).contains("Nothing has arrived yet"));
+        press(&mut g, Command::Interact);
+    }
+
+    g.sim.state_mut().jobs[0].step = 3;
+    frame(&mut g, Input::default());
+    assert_eq!(stage(&mut g), JobStage::Ready);
+    press(&mut g, Command::Interact);
+    say(&mut g, "Then let's sign.");
+    wait(&mut g, 0.2);
+    assert_eq!(stage(&mut g), JobStage::Done);
+    press(&mut g, Command::Interact);
+    assert!(says(press(&mut g, Command::Interact)).starts_with("Mind the rope"));
 }

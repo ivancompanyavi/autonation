@@ -15,7 +15,6 @@ pub mod game;
 pub mod guidance;
 pub mod hud;
 pub mod icons;
-pub mod jobs;
 pub mod keys;
 pub mod loading;
 pub mod machine_panel;
