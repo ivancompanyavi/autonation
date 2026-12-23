@@ -89,7 +89,7 @@ pub fn plan(w: &mut World, ty: EntityType, tier: usize, from: Aim, to: Option<Ai
         problem: Some(problem),
         ..Run::default()
     });
-    let v = run_view(w, ty, run.pieces.len(), tier.min(ConnectionType::of(ty).map_or(0, |c| tiers_of(c).len() - 1)));
+    let v = run_view(w, ty, run.pieces.len(), tier.min(ConnectionType::of(ty).map_or(0, |c| tiers_of(c).len() - 1)), run.pieces.first().map_or((0, 0), |p| p.0));
     run.price = v.price;
     if run.problem.is_none() && !v.problems.is_empty() {
         run.problem = Some(v.problems.join(". "));

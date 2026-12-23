@@ -3,7 +3,8 @@
 use crate::config::{Unit, building};
 use crate::entities::is_extractor;
 use crate::layout::Layout;
-use crate::types::MachineType;
+use crate::jobs::next_application;
+use crate::types::{ItemKind, MachineType};
 use crate::upgrades::upgrade_speed;
 use crate::world::World;
 
@@ -21,7 +22,10 @@ pub fn stage_generation(w: &mut World, layout: &Layout) {
                 // Extractors need no power, so they run before the networks are balanced. Upgrades can speed them up.
                 let speed = upgrade_speed(&w.state, m.ty);
                 let out = def.output.expect("extractors have an output");
-                advance_cycle(w, m, speed, |w, _, _| vec![w.new_item(out)]);
+                advance_cycle(w, m, speed, |w, m, _| match out {
+                    ItemKind::Application => vec![next_application(w, m)],
+                    _ => vec![w.new_item(out)],
+                });
             } else if is_burner(m.ty) && m.burn <= 0.0 && !m.input.is_empty() {
                 // A generator burns one piece of input for `cycle_ticks`, supplying power meanwhile.
                 m.input.remove(0);
@@ -31,7 +35,7 @@ pub fn stage_generation(w: &mut World, layout: &Layout) {
     }
 }
 
-/// Buildings that supply power by burning their input (generators).
+/// Buildings that supply power by burning their input (generators; a power strip needs none).
 pub fn is_burner(t: MachineType) -> bool {
-    building(t).supplies.is_some_and(|s| s.unit == Unit::MW)
+    building(t).input.is_some() && building(t).supplies.is_some_and(|s| s.unit == Unit::MW)
 }

@@ -6,6 +6,7 @@ use crate::areas::Ground;
 use crate::config::{ConnectionType, PortKind};
 use crate::entities::size_of;
 use crate::grid::{DX, DY, opposite};
+use crate::jobs::{in_a_shop, is_fixture, job_at, room_changed};
 use crate::links::{partner, peer_of};
 use crate::ports::ports_of;
 use crate::types::{ActionKind, BeltEntity, BeltTag, Dir, Entity, Layer, LineEntity, LineType};
@@ -62,6 +63,11 @@ pub fn can_move(w: &mut World, x0: i32, y0: i32, x1: i32, y1: i32, dx: i32, dy: 
         let e = &w.state.entities[id];
         let size = size_of(e.ty());
         let layer = Layer::of(e.ty());
+        // what came with a shop's room stays, and nothing goes from one place to another
+        let site = |x: i32, y: i32| job_at(x, y).filter(|_| w.state.campus).map(|j| j.id);
+        if is_fixture(e) || site(e.x(), e.y()) != site(e.x() + dx, e.y() + dy) {
+            return false;
+        }
         // a link must still face its other end
         if let Entity::Machine(m) = e
             && let Some(other) = m.peer.and_then(|p| w.state.entities.get(&p))
@@ -132,6 +138,7 @@ pub fn do_move(w: &mut World, a: &ActionKind) {
         }
     }
     w.invalidate();
+    room_changed(w, x0 + dx, y0 + dy);
 
     let (mut belts, mut lines, mut failed) = (0, 0, 0);
     for link in &belt_links {
@@ -426,7 +433,7 @@ pub fn lay_belt_path(w: &mut World, link: &BeltLink) -> i32 {
                 y,
                 dir,
                 paid: None,
-                tier: best_tier(&w.state, ConnectionType::Belt),
+                tier: if in_a_shop(&w.state, x, y) { 0 } else { best_tier(&w.state, ConnectionType::Belt) },
                 item: None,
                 progress: 0,
                 passed: None,
@@ -538,7 +545,7 @@ pub fn lay_line_path(w: &mut World, link: &LineLink) -> i32 {
         if line_layer[c] == 0 {
             let id = w.state.next_id;
             let x = c as i32 % width;
-            let tier = best_tier(&w.state, ConnectionType::of(kind.into()).unwrap());
+            let tier = if in_a_shop(&w.state, x, c as i32 / width) { 0 } else { best_tier(&w.state, ConnectionType::of(kind.into()).unwrap()) };
             w.state.entities.insert(
                 id,
                 Entity::Line(LineEntity {

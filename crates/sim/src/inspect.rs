@@ -9,10 +9,11 @@ use crate::blueprint::{
     BlueprintCheck, applied_blueprint, blueprint_effect, check_blueprint, draft_blueprint,
     model_designer_unlocked, with_blueprint,
 };
-use crate::cash::{charges, money, price_of, research_price};
+use crate::cash::{charges, money, price_at, price_of, research_price};
+use crate::jobs::{in_a_shop, job_at, over_budget};
 use crate::company::{Standing, feature_value, hype_multiple, points_of, product_value, standings};
 use crate::config::{
-    AgentRole, AgentStats, BLUEPRINT_HEIGHT, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
+    AgentRole, AgentStats, BLUEPRINT_HEIGHT, Check, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
     FUTURE_ROUNDS, HISTORY, HUMANS, LadderStep, LinkDef, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
     PRODUCTS, PlacedPiece, PortKind, ProductGoal, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
     TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, milestone,
@@ -167,11 +168,11 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
     let boost = upgrade_supply(&w.state, m.ty) * compute_factor(&w.state, m.x, m.y);
     let supplies = def.supplies.map(|r| match r.unit {
         Unit::MW => SupplyView {
-            amount: if m.burn > 0.0 { r.amount * boost } else { 0.0 },
+            amount: if m.burn > 0.0 || !is_burner(m.ty) { r.amount * boost } else { 0.0 },
             unit: Unit::MW,
         },
         _ => SupplyView {
-            amount: r.amount * boost * p_net.as_ref().map_or(0.0, |n| n.ratio),
+            amount: r.amount * boost * p_net.as_ref().map_or(if needs_power(m.ty.into()) { 0.0 } else { 1.0 }, |n| n.ratio),
             unit: r.unit,
         },
     });
@@ -188,7 +189,7 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
         supplies,
         burning: def
             .supplies
-            .filter(|s| s.unit == Unit::MW)
+            .filter(|_| is_burner(m.ty))
             .map(|_| m.burn > 0.0),
         failure_rate: (def.agent == Some(AgentRole::Coder))
             .then(|| get_model(m.model.as_deref().unwrap()).defect_rate),
@@ -725,6 +726,9 @@ fn kind_names(k: ItemKind) -> &'static str {
         ItemKind::Intermediate => "intermediates",
         ItemKind::Senior => "seniors",
         ItemKind::Bug => "bugs",
+        ItemKind::Application => "applications",
+        ItemKind::JobCard => "job cards",
+        ItemKind::Placement => "placements",
     }
 }
 
@@ -773,7 +777,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     if def.sink == Some(Sink::Destroy) {
         let mut l = IoLine::new(
             IoWhat::Item,
-            "Anything a belt brings, from any side (bugs need the Won't fix policy)",
+            if def.small { "Any paper a belt brings, from any side" } else { "Anything a belt brings, from any side (bugs need the Won't fix policy)" },
         );
         l.port = Some(PortKind::In);
         needs.push(l);
@@ -932,7 +936,11 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
                 kind: Some(output),
                 amount: None,
                 port: Some(PortKind::Reject),
-                text: format!("Defective blocks it catches{}", port(PortKind::Reject)),
+                text: match def.checks {
+                    Some(Check::Read) => format!("People it doubts, fabricated or not{}", port(PortKind::Reject)),
+                    Some(Check::Call) => format!("Fabricated applications{}", port(PortKind::Reject)),
+                    None => format!("Defective blocks it catches{}", port(PortKind::Reject)),
+                },
             });
         }
     }
@@ -1003,6 +1011,9 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             port: None,
             text: format!("{}: sold on the spot, no belt needed", item_words(kind)),
         });
+    }
+    if def.sink == Some(Sink::Deliver) {
+        makes.push(IoLine::new(IoWhat::Nothing, "What the client asked for, counted"));
     }
     if def.sink == Some(Sink::Ship) {
         makes.push(IoLine::new(
@@ -1646,7 +1657,7 @@ pub fn active_tip(w: &mut World) -> Option<TipView> {
         .state
         .entities
         .values()
-        .filter_map(|e| e.as_machine().map(|m| m.id))
+        .filter_map(|e| e.as_machine().filter(|m| !building(m.ty).small).map(|m| m.id))
         .collect();
     for id in ids {
         let Some(status) = machine_status(w, id) else {
@@ -2068,7 +2079,7 @@ pub fn placement_view(w: &mut World, ty: EntityType, x: i32, y: i32, tier: usize
     if !in_the_way.is_empty() {
         problems.push(format!("In the way: {}", in_the_way.join(", ")));
     }
-    problems.extend(too_expensive(w, price_of(ty, tier)));
+    problems.extend(too_expensive(w, price_at(ty, tier, x, y), (x, y)));
     PlacementView { cells, problems }
 }
 
@@ -2082,19 +2093,22 @@ pub struct RunView {
 }
 
 /// The cost of a run of `cells` new cells of a belt or line at `tier`, and whether it can be paid
-/// for now. Where it can go is `placement_view`'s question, cell by cell.
-pub fn run_view(w: &World, ty: EntityType, cells: usize, tier: usize) -> RunView {
+/// for now, by the company or by the client whose room `at` is in. Where it can go is `placement_view`'s question, cell by cell.
+pub fn run_view(w: &World, ty: EntityType, cells: usize, tier: usize, at: (i32, i32)) -> RunView {
     let mut problems: Vec<String> = unlock_hint(w, ty).into_iter().collect();
-    let price = price_of(ty, tier) * cells as f64;
-    problems.extend(too_expensive(w, price));
+    let price = price_at(ty, tier, at.0, at.1) * cells as f64;
+    problems.extend(too_expensive(w, price, at));
     RunView {
-        price: charges(&w.state).then_some(price),
+        price: (charges(&w.state) || in_a_shop(&w.state, at.0, at.1)).then_some(price),
         problems,
     }
 }
 
-/// Why the bank can't pay `price` now, if it can't.
-fn too_expensive(w: &World, price: f64) -> Option<String> {
+/// Why the bank, or the client whose room it is, can't pay `price` now, if they can't.
+fn too_expensive(w: &World, price: f64, (x, y): (i32, i32)) -> Option<String> {
+    if let Some(job) = job_at(x, y).filter(|_| w.state.campus) {
+        return over_budget(&w.state, job, price);
+    }
     let cash = w.state.company.cash;
     (charges(&w.state) && cash < price).then(|| {
         format!(
@@ -2110,6 +2124,9 @@ pub fn unlock_hint(w: &World, ty: EntityType) -> Option<String> {
     let st = &w.state;
     if is_unlocked(st, ty) {
         return None;
+    }
+    if ty.machine().is_some_and(|m| building(m).small) {
+        return Some("For the back room of a shop that hires us".into());
     }
     if st.campaign {
         let needs = required_milestone(ty);
@@ -2165,7 +2182,7 @@ pub fn dismantle_view(w: &World, id: u32) -> Option<DismantleView> {
     let paid = e.paid().unwrap_or(0.0) + peer_of(w, id).and_then(|p| w.state.entities[&p].paid()).unwrap_or(0.0);
     Some(DismantleView {
         name: entity_name(e.ty()),
-        refund: charges(&w.state).then_some(paid),
+        refund: (charges(&w.state) || in_a_shop(&w.state, e.x(), e.y())).then_some(paid),
         items_lost,
     })
 }

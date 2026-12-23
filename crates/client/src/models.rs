@@ -210,6 +210,18 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::ComputeRiser => model("models/compute_riser.gltf", 4.99, CABINET_LAMP),
         M::PowerTrunk => model("models/power_trunk.gltf", 4.04, CABINET_LAMP),
         M::ComputeTrunk => model("models/compute_trunk.gltf", 4.04, CABINET_LAMP),
+        // The back rooms have shapes only so far.
+        M::InTray
+        | M::CardWall
+        | M::OutTray
+        | M::PowerStrip
+        | M::Router
+        | M::MatchingDesk
+        | M::ScreeningBot
+        | M::ReferencePhone
+        | M::Shredder
+        | M::SortingTray
+        | M::JoiningTray => return None,
     })
 }
 
@@ -297,6 +309,17 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
     let s = side(t);
     let mut o = Vec::new();
     match t {
+        M::InTray | M::CardWall | M::OutTray | M::MatchingDesk | M::ReferencePhone | M::SortingTray | M::JoiningTray => {
+            o.push(h(Shape::Cube, Ink::Wood, [0.0, 0.4, 0.0], [1.8, 0.8, 1.8]).mood());
+            o.push(h(Shape::Cube, Ink::Paper, [0.0, 0.85, 0.0], [1.2, 0.1, 1.2]).plain());
+        }
+        M::ScreeningBot => {
+            desk(&mut o, Ink::Cardboard);
+            robot(&mut o, [0.0, 0.0, 0.35], Ink::Blue);
+        }
+        M::PowerStrip | M::Router | M::Shredder => {
+            o.push(h(Shape::Cube, Ink::Dark, [0.0, 0.5, 0.0], [1.4, 1.0, 1.4]).mood());
+        }
         M::CoalMine => {
             base(&mut o, s, Ink::Grey);
             o.push(p(Shape::Cone, Ink::Dark, [0.4, 0.9, 0.4], [2.4, 1.6, 2.4]));
@@ -621,6 +644,7 @@ pub fn item_model(kind: ItemKind, look: Look) -> Model {
         K::Intermediate => ("models/person_intermediate.gltf", crate::people::HEIGHT),
         K::Senior => ("models/person_senior.gltf", crate::people::HEIGHT),
         K::Bug => ("models/item_bug.gltf", 0.37),
+        K::Application | K::JobCard | K::Placement => ("models/item_story.gltf", 0.08),
     };
     model(file, height, [0.0; 3])
 }

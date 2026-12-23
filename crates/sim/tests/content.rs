@@ -91,7 +91,8 @@ fn every_round_offers_buildings_and_upgrades() {
 fn everything_can_be_picked_from_the_menu() {
     for (t, def) in MachineType::ALL.into_iter().zip(&BUILDINGS) {
         let exit = def.link.is_some_and(|l: LinkDef| !l.entrance);
-        assert_eq!(PLACEABLE.contains(&t.into()), !exit, "{t:?}");
+        // what belongs in a shop is on the list of the shop (tests/jobs.rs)
+        assert_eq!(PLACEABLE.contains(&t.into()), !exit && !def.small, "{t:?}");
     }
     assert!(connection(EntityType::Belt).is_some());
 }

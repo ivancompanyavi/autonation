@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::cash::charges;
 use crate::config::{
     AFTER_IPO, BENCHMARK, BENCHMARK_NARRATION, CASH, HISTORY, MAIN_MODELS, Narration, REMARKS, RIVALS, RemarkTrigger, RivalDef,
-    TICKS_PER_MINUTE, TICKS_PER_SECOND, VALUATION, benchmark_points, milestone, model_order, product, remark_voice,
+    TICKS_PER_MINUTE, TICKS_PER_SECOND, VALUATION, benchmark_points, building, milestone, model_order, product, remark_voice,
 };
 use crate::entities::is_agent;
 use crate::tutorial::narrate_once;
@@ -96,6 +96,9 @@ pub fn update_company(w: &mut World) {
     // Power actually used this tick: what each network served, in MW, over one tick.
     for i in 0..w.nets[LineType::PowerLine as usize].len() {
         let n = &w.nets[LineType::PowerLine as usize][i];
+        if n.machines.iter().any(|&id| w.state.machine(id).is_some_and(|m| building(m.ty).small)) {
+            continue; // the shops of clients pay their own bills
+        }
         let add = n.supply.min(n.demand) / TICKS_PER_SECOND as f64;
         w.state.company.energy += add;
     }
@@ -194,7 +197,7 @@ fn best_at_full_speed(w: &mut World) -> Option<String> {
     let layout = w.layout();
     let mut best: Option<String> = None;
     for &id in &layout.machines {
-        let Some(model) = w.state.machine(id).filter(|m| m.stall_ticks.unwrap_or(0) < BENCHMARK.pause_ticks).and_then(|m| m.model.clone()) else { continue };
+        let Some(model) = w.state.machine(id).filter(|m| !building(m.ty).small && m.stall_ticks.unwrap_or(0) < BENCHMARK.pause_ticks).and_then(|m| m.model.clone()) else { continue };
         if best.as_ref().is_none_or(|b| model_order(&model) > model_order(b)) && w.fed(id) >= 1.0 {
             best = Some(model);
         }
@@ -258,7 +261,7 @@ fn measure(w: &mut World, t: &RemarkTrigger) -> f64 {
         RemarkTrigger::Valuation { .. } => st.company.valuation,
         RemarkTrigger::Shipped { .. } => st.stats.shipped as f64,
         RemarkTrigger::Trashed { .. } => st.stats.trashed as f64,
-        RemarkTrigger::Agents { .. } => count_machines(w, |ty| is_agent(ty.into())),
+        RemarkTrigger::Agents { .. } => count_machines(w, |ty| is_agent(ty.into()) && !building(ty).small),
         RemarkTrigger::Built { building, .. } => count_machines(w, |ty| ty == *building),
         RemarkTrigger::Product { product, .. } => st.stats.products_of(*product) as f64,
         RemarkTrigger::Area { area } => owns_upgrade(st, area) as u32 as f64,

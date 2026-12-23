@@ -288,13 +288,13 @@ fn they_open_with_the_rounds_that_say_so() {
 fn the_price_of_a_run_is_what_laying_it_takes() {
     let mut sim = Sim::create(1, CreateOptions { tutorial: false, campaign: true, campus: false });
     let cash = sim.state().company.cash;
-    let v = run_view(sim.world(), EntityType::Belt, 6, 0);
+    let v = run_view(sim.world(), EntityType::Belt, 6, 0, (0, 0));
     assert!(v.problems.is_empty());
     belts(&mut sim, 5, 5, E, 6, 0);
     assert_eq!(cash - sim.state().company.cash, v.price.unwrap());
-    let many = run_view(sim.world(), EntityType::Belt, 100_000, 0);
+    let many = run_view(sim.world(), EntityType::Belt, 100_000, 0, (0, 0));
     assert!(many.problems[0].contains("Not enough cash"));
-    assert_eq!(run_view(sandbox().world(), EntityType::Belt, 100_000, 0).price, None);
+    assert_eq!(run_view(sandbox().world(), EntityType::Belt, 100_000, 0, (0, 0)).price, None);
 }
 
 #[test]

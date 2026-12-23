@@ -9,6 +9,7 @@ use crate::config::{
 };
 use crate::entities::{has_filter, is_agent, size_of};
 use crate::grid::{opposite, rotate_cw};
+use crate::jobs::{clear_room, hand_over, in_a_shop, is_fixture, room_changed, take_job};
 use crate::humans::{become_step, human_name, ladder_position};
 use crate::links::{Partner, link_of, partner, peer_of};
 use crate::moves::do_move;
@@ -20,6 +21,8 @@ use crate::types::{
 };
 use crate::upgrades::{best_tier, buy_pitch, buy_upgrade, tier_open};
 use crate::world::{EventLevel, World};
+
+const CAME_WITH_THE_ROOM: &str = "That came with the room. It stays where it is.";
 
 pub fn apply_action(w: &mut World, a: &Action) {
     match &a.kind {
@@ -44,12 +47,16 @@ pub fn apply_action(w: &mut World, a: &Action) {
             let Some(id) = w.id_at(*x, *y, Layer::Building) else {
                 return w.warn("Nothing to rotate there.");
             };
+            if is_fixture(&w.state.entities[&id]) {
+                return w.warn(CAME_WITH_THE_ROOM);
+            }
             let e = w.state.entities.get_mut(&id).unwrap();
             if link_of(e.ty()).is_some_and(|l| !l.routes.contains(&LinkRoute::Floors)) {
                 return w.warn("It faces the building it leads to.");
             }
             e.set_dir(rotate_cw(e.dir()));
             w.invalidate();
+            room_changed(w, *x, *y);
         }
         ActionKind::SetModel { x, y, model } => {
             let id = w.id_at(*x, *y, Layer::Building);
@@ -60,9 +67,13 @@ pub fn apply_action(w: &mut World, a: &Action) {
                 return w.warn(format!("Model {model} is not available yet."));
             }
             w.state.machine_mut(id).unwrap().model = Some(model.clone());
+            room_changed(w, *x, *y);
         }
         ActionKind::Upgrade { x, y } => {
             let id = w.id_at(*x, *y, Layer::Building);
+            if in_a_shop(&w.state, *x, *y) && id.is_none_or(|id| !is_agent(w.state.entities[&id].ty())) {
+                return w.warn("Belts and lines in a shop come in one speed.");
+            }
             if let Some(bid) = id.filter(|id| w.state.entities[id].ty() == EntityType::Belt) {
                 return raise_tier(w, bid);
             }
@@ -103,6 +114,7 @@ pub fn apply_action(w: &mut World, a: &Action) {
                 ));
             };
             w.state.machine_mut(id).unwrap().model = Some(next.to_string());
+            room_changed(w, *x, *y);
             w.emit(
                 EventLevel::Info,
                 format!("Upgraded {} to model {next}.", ty.key()),
@@ -113,6 +125,9 @@ pub fn apply_action(w: &mut World, a: &Action) {
         ActionKind::StartTraining { research, x, y } => start_training(w, research, *x, *y),
         ActionKind::Buy { upgrade } => buy_upgrade(w, upgrade),
         ActionKind::Pitch => buy_pitch(w),
+        ActionKind::TakeJob { job } => take_job(w, job),
+        ActionKind::HandOver { job } => hand_over(w, job),
+        ActionKind::ClearRoom { job } => clear_room(w, job),
         ActionKind::ClearJam { x, y } => clear_jam(w, *x, *y),
         ActionKind::SetFilter { x, y, item } => {
             let id = w.id_at(*x, *y, Layer::Building);
@@ -357,6 +372,7 @@ pub fn place(
             tier as usize
         }
     };
+    let tier = if in_a_shop(&w.state, x, y) { 0 } else { tier };
     let id = w.state.next_id;
     w.state.next_id += 1;
     let mut entity = match ty {
@@ -396,7 +412,7 @@ pub fn place(
             Entity::Machine(MachineEntity::new(id, mt, x, y, dir, agent_model))
         }
     };
-    let Some(paid) = pay_to_build(w, ty, tier) else {
+    let Some(paid) = pay_to_build(w, ty, tier, x, y) else {
         return;
     };
     if paid > 0.0 {
@@ -407,6 +423,7 @@ pub fn place(
         pair_up(w, id, l, partner(mt, x, y).expect("can_place found it"), tier);
     }
     w.invalidate();
+    room_changed(w, x, y);
 }
 
 /// Put the other end of the link `id` where it belongs, and tie the two together.
@@ -497,6 +514,15 @@ pub fn remove(w: &mut World, x: i32, y: i32, layer: Option<RemoveLayer>) {
     };
     for l in layers {
         if let Some(id) = w.id_at(x, y, l) {
+            if is_fixture(&w.state.entities[&id]) {
+                return w.warn(CAME_WITH_THE_ROOM);
+            }
+            if in_a_shop(&w.state, x, y) {
+                // the client's budget is what doesn't stand in the room: nothing to pay back
+                w.state.entities.remove(&id);
+                w.invalidate();
+                return room_changed(w, x, y);
+            }
             // a link goes with its other end
             for end in [Some(id), peer_of(w, id)].into_iter().flatten() {
                 let paid = w.state.entities[&end].paid().unwrap_or(0.0);

@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
 
+use crate::jobs::room_changed;
 use crate::cash::money;
 use crate::config::UNDO_LIMIT;
 use crate::types::{Action, ActionKind, Entity, ItemKind};
@@ -22,6 +23,7 @@ pub fn undoable(a: &ActionKind) -> bool {
             | ActionKind::Rehire { .. }
             | ActionKind::Move { .. }
             | ActionKind::SetFilter { .. }
+            | ActionKind::ClearRoom { .. }
     )
 }
 
@@ -102,6 +104,11 @@ impl UndoHistory {
             ));
         }
         w.state.company.cash += step.spent;
+        let touched = step.before.iter().filter_map(|(id, old)| old.as_ref().or_else(|| w.state.entities.get(id)));
+        let touched: Vec<(i32, i32)> = touched.map(|e| (e.x(), e.y())).collect();
+        for (x, y) in touched {
+            room_changed(w, x, y);
+        }
         for (id, old) in step.before {
             let Some(old) = old else {
                 w.state.entities.remove(&id);

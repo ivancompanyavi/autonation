@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{NARRATOR_VOICES, Narration, Unit, building, model_order};
 use crate::entities::{needs_compute, needs_power};
+use crate::jobs::in_a_shop;
 use crate::layout::{Layout, build_layout};
 use crate::stages::networks::{stage_networks, training_network_index};
 use crate::types::{Entity, GameState, Item, ItemKind, Layer, LineType, MachineEntity};
@@ -158,8 +159,8 @@ impl World {
 
     /// The compute network identified by a compute-line cell or a server cell.
     pub fn compute_network_at(&mut self, x: i32, y: i32) -> Option<NetworkInfo> {
-        if !self.in_bounds(x, y) {
-            return None;
+        if !self.in_bounds(x, y) || in_a_shop(&self.state, x, y) {
+            return None; // nobody trains a model on a client's router
         }
         let layout = self.layout();
         let idx = layout.net_of_cell[LineType::ComputeLine as usize][layout.cell(x, y)];

@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::grid::js_round;
 use crate::types::{EntityType, ItemKind, LineType, MachineType, StallReason};
 
+mod jobs;
 mod objectives;
+pub use jobs::*;
 pub use objectives::*;
 
 pub const TICKS_PER_SECOND: u32 = 20;
@@ -194,6 +196,8 @@ pub type ModelId = String;
 pub enum AgentRole {
     Coder,
     Reviewer,
+    /// reads applications in a shop
+    Screener,
 }
 
 impl AgentRole {
@@ -201,12 +205,14 @@ impl AgentRole {
         match self {
             AgentRole::Coder => "coder",
             AgentRole::Reviewer => "reviewer",
+            AgentRole::Screener => "screener",
         }
     }
     pub fn machine(self) -> MachineType {
         match self {
             AgentRole::Coder => MachineType::Coder,
             AgentRole::Reviewer => MachineType::Reviewer,
+            AgentRole::Screener => MachineType::ScreeningBot,
         }
     }
 }
@@ -268,6 +274,7 @@ impl ModelDef {
         match role {
             AgentRole::Coder => self.coder.stats(),
             AgentRole::Reviewer => self.reviewer,
+            AgentRole::Screener => SCREENER,
         }
     }
 }
@@ -1962,6 +1969,8 @@ pub struct Supplies {
 pub enum Sink {
     Ship,
     Destroy,
+    /// a shop's out tray: counts what the job delivers
+    Deliver,
 }
 
 /// Buildings are data, like models: a new building is a new entry here (plus, only if it does
@@ -2054,7 +2063,26 @@ pub struct BuildingDef {
     /// what it does to the items it passes on
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treats: Option<Treatment>,
+    /// it checks people: some leave by the reject port
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub checks: Option<Check>,
+    /// desk-sized: it stands in the back room of a shop, and nowhere else
+    #[serde(skip_serializing_if = "is_false")]
+    pub small: bool,
+    /// it came with the room: nobody builds, moves or removes it
+    #[serde(skip_serializing_if = "is_false")]
+    pub fixture: bool,
     pub ports: &'static [PortDef],
+}
+
+/// How a machine in a shop tells an honest application from a fabricated one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Check {
+    /// by reading it: fast, taken in by its own model's writing, and suspicious of anybody unusual
+    Read,
+    /// by calling somebody who knew them: slow, and never wrong
+    Call,
 }
 
 /// What the counter to a quirk does to an item. Items that don't need it pass as they are.
@@ -2118,6 +2146,9 @@ const BASE: BuildingDef = BuildingDef {
     team: None,
     upgrades_as: None,
     treats: None,
+    checks: None,
+    small: false,
+    fixture: false,
     ports: &[],
 };
 
@@ -2136,7 +2167,7 @@ const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform, K::Agen
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 45] = [
+pub static BUILDINGS: [BuildingDef; 56] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -2943,6 +2974,18 @@ pub static BUILDINGS: [BuildingDef; 45] = [
         ports: COUNTER_PORTS,
         ..BASE
     },
+    // the back rooms of Runway Row (config/jobs.rs)
+    IN_TRAY,
+    CARD_WALL,
+    OUT_TRAY,
+    POWER_STRIP,
+    ROUTER,
+    MATCHING_DESK,
+    SCREENING_BOT,
+    REFERENCE_PHONE,
+    SHREDDER,
+    SORTING_TRAY,
+    JOINING_TRAY,
 ];
 
 /// The counters to the quirks after the IPO stand in a belt: in on one side, out on the other.
