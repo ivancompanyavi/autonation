@@ -4,10 +4,11 @@
 //! Design doc ("Phase 4"). `cargo test -p autonation-sim --test pacing -- --nocapture` prints the table.
 
 use autonation_sim::cash::price_of;
-use autonation_sim::config::{AREAS, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, milestone};
+use autonation_sim::config::{AREAS, JOBS, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, milestone};
 use autonation_sim::inspect::{agents_in_reach, leaderboard_view, research_view};
+use autonation_sim::jobs::{JobStage, job_view};
 use autonation_sim::scenarios::{
-    GarageLineOptions, after_ipo_line_actions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, seed_addition_actions,
+    DOUBTED_TO_PHONES, GarageLineOptions, after_ipo_line_actions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, room_actions, seed_addition_actions,
 };
 use autonation_sim::types::RemoveLayer;
 use autonation_sim::{Action, ActionKind, CreateOptions, EntityType, EventLevel, Layer, MachineType, Sim};
@@ -202,6 +203,31 @@ impl Player {
 
 #[test]
 fn every_round_takes_the_time_it_should() {
+    play(false);
+}
+
+/// The shops are optional: whoever takes their jobs still plays rounds of the same length.
+#[test]
+fn a_job_in_town_does_not_hurry_the_rounds() {
+    play(true);
+}
+
+/// The job of Hire & Sons from the handshake to the signature, while the campus earns by itself.
+fn do_the_job(p: &mut Player) {
+    let job = JOBS[0].id;
+    let from = p.sim.state().tick;
+    p.act(vec![Action::new(ActionKind::TakeJob { job: job.into() })]);
+    for stroke in strokes(room_actions(job, &DOUBTED_TO_PHONES, "1.0")) {
+        p.act(stroke);
+    }
+    p.wait("the shop's line", |s| job_view(s.world(), job).unwrap().stage == JobStage::Ready);
+    p.act(vec![Action::new(ActionKind::HandOver { job: job.into() })]);
+    p.sim.step();
+    assert_eq!(job_view(p.sim.world(), job).unwrap().stage, JobStage::Done);
+    println!("{:<10} {:>6.0} min", JOBS[0].shop, (p.sim.state().tick - from) as f64 / TICKS_PER_MINUTE as f64);
+}
+
+fn play(with_the_job: bool) {
     let mut p = Player::new(11);
     // Garage: people make features
     p.buy("mentoring");
@@ -226,6 +252,9 @@ fn every_round_takes_the_time_it_should() {
     p.buy("annex");
     p.build("the platform line", campus_platforms_actions());
     p.buy_the_rest();
+    if with_the_job {
+        do_the_job(&mut p);
+    }
     p.close_round(4);
 
     // Series C: the data center, model 3.0, and the whole factory rebuilt around it

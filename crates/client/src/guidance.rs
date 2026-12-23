@@ -472,7 +472,8 @@ fn look(g: &mut Game) {
     }
     g.guide.list = list;
     g.guide.lesson = lesson(g);
-    g.guide.hint = stalled(g).or_else(|| stuck(g));
+    // what is broken comes before an invitation
+    g.guide.hint = stalled(g).or_else(|| stuck(g)).or_else(|| shop::asking(g));
 }
 
 /// The player stands in the area they just bought: no need to say where it is.

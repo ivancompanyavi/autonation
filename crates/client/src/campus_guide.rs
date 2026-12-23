@@ -12,6 +12,7 @@ use crate::game::{Game, View};
 use crate::hud::Tone;
 use crate::models::CELL;
 use crate::place::{corner, floor_of, level_at};
+use crate::shop;
 
 /// The way to an area that was just bought, and what joins it to the rest.
 pub(crate) fn way_to(id: &str) -> &'static str {
@@ -70,6 +71,9 @@ pub(crate) fn labels(g: &mut Game) -> Vec<AreaLabel> {
         let north = corner(a.x, a.row());
         let at = Vec3::new(north.x + a.width as f32 * CELL / 2.0, floor_of(level), north.z - 2.0);
         out.push(AreaLabel { name: a.name.to_string(), detail, tone, at });
+    }
+    if level == 0 {
+        out.extend(shop::labels(g));
     }
     out
 }

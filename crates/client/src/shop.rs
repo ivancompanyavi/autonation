@@ -9,9 +9,10 @@ use autonation_sim::jobs::{JobStage, JobView, check_view, job_state, job_view, m
 use autonation_sim::{EntityType, LineType, MachineType};
 use glam::Vec3;
 
+use crate::campus_guide::AreaLabel;
 use crate::game::{Game, View};
 use crate::guidance::{Mark, Objective, Objectives};
-use crate::hud::Note;
+use crate::hud::{Note, Tone};
 use crate::icons::Icon;
 use crate::models::Placed;
 use crate::motion::Pose;
@@ -107,6 +108,39 @@ fn progress(v: &JobView) -> (String, f32) {
 
 fn note(tip: String, title: &str, icon: Option<Icon>, text: String) -> Note {
     Note { title: title.into(), icon, text, tip, ..Note::default() }
+}
+
+/// A shop has a question for us, and nobody has been to see its owner yet.
+pub(crate) fn asking(g: &mut Game) -> Option<Note> {
+    BACK_ROOMS.iter().filter(|_| row::OPEN).find_map(|r| {
+        let v = job_view(g.sim.world(), r.job)?;
+        let tip = format!("shop:{}:asks", r.job);
+        if v.stage != JobStage::Offered || g.sim.state().tutorial.tips_seen.contains(&tip) {
+            return None;
+        }
+        let text = format!(
+            "{} of {} has work that a machine could do. It is on Runway Row, across the avenue from the west gate. The job is there for whenever you like, and the shop pays for the machines.",
+            v.owner, v.shop
+        );
+        Some(note(tip, "Somebody in town is asking for you", None, text))
+    })
+}
+
+/// The shops that asked for us, on the map.
+pub(crate) fn labels(g: &mut Game) -> Vec<AreaLabel> {
+    let mut out = vec![];
+    for r in BACK_ROOMS.iter().filter(|_| row::OPEN) {
+        let Some(v) = job_view(g.sim.world(), r.job) else { continue };
+        let (detail, tone) = match v.stage {
+            JobStage::Closed => continue,
+            JobStage::Offered => (format!("{} has a job for you", v.owner), Tone::Warn),
+            JobStage::Underway => (format!("Step {} of {}: {}", v.step + 1, v.steps, v.asks), Tone::Warn),
+            JobStage::Ready => (format!("{} is ready to sign", v.owner), Tone::Warn),
+            JobStage::Done => (format!("Pays {} a minute", money(v.income)), Tone::Good),
+        };
+        out.push(AreaLabel { name: v.shop.into(), detail, tone, at: Vec3::new((r.lo.x + r.hi.x) / 2.0, 0.0, r.lo.z - 2.0) });
+    }
+    out
 }
 
 /// What the player needs to know in this room now and has not read yet, most urgent first.
