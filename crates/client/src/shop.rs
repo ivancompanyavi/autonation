@@ -119,7 +119,7 @@ pub(crate) fn asking(g: &mut Game) -> Option<Note> {
             return None;
         }
         let text = format!(
-            "{} of {} has work that a machine could do. It is on Runway Row, across the avenue from the west gate. The job is there for whenever you like, and the shop pays for the machines.",
+            "{} of {} has work that a machine could do. It is on Runway Row, across the avenue from the west gate: look for the exclamation mark. The job is there for whenever you like, and the shop pays for the machines.",
             v.owner, v.shop
         );
         Some(note(tip, "Somebody in town is asking for you", None, text))
