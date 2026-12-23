@@ -1,6 +1,7 @@
 //! The back room of the employment agency, headless: the brief, what the cards and panels explain, the shop's own
 //! hotbar and the meter on the wall.
 
+use autonation_client::game::View;
 use autonation_client::hud::{Hud, Weight, hud};
 use autonation_client::machine_panel::READS_WITH;
 use autonation_client::room::When;
@@ -170,4 +171,28 @@ fn the_shop_changes_hands_when_it_is_signed_and_not_with_the_rounds() {
     assert_eq!(tenant(&g), 1);
     g.sim.state_mut().jobs[0].signed = true;
     assert_eq!(tenant(&g), 2);
+}
+
+#[test]
+fn a_shop_that_asks_is_announced_and_on_the_map() {
+    let mut g = Game::new(Start::Agency);
+    g.sim.state_mut().jobs.clear();
+    g.player.feet.x += 120.0; // on the campus
+    let card = "Somebody in town is asking for you".to_string();
+    assert_eq!(cards(&mut g).iter().filter(|t| **t == card).count(), 1);
+    assert!(!cards(&mut g).contains(&card), "it is said once");
+    let label = |g: &mut Game| {
+        g.view = View::Overhead;
+        g.overhead.focus.y = 0.0;
+        hud(g, false).areas.into_iter().find(|a| a.name == "Hire & Sons")
+    };
+    assert_eq!(label(&mut g).unwrap().detail, "Mr Hire has a job for you");
+    let mut g = Game::new(Start::Agency);
+    assert!(label(&mut g).unwrap().detail.starts_with("Step 1 of 3"));
+    // nobody asks before the round closes
+    g.sim.state_mut().jobs.clear();
+    g.sim.state_mut().milestones_reached = vec![1, 2];
+    assert!(label(&mut g).is_none());
+    g.view = View::Walk;
+    assert!(!cards(&mut g).contains(&card));
 }
