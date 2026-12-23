@@ -296,6 +296,11 @@ fn a_phone_shows_the_objectives_unless_two_other_cards_take_the_room() {
     frame(&mut g, 0.05, vec![]);
     let h = hud(&mut g, false);
     assert!(h.inspector.is_some() && h.note.is_some() && h.objectives.is_none());
+    // while building, what to build and what it does matter more
+    frame(&mut g, 0.05, vec![Command::Hold(MachineType::University.into())]);
+    let h = hud(&mut g, false);
+    assert!(h.inspector.is_some() && h.note.is_none() && h.objectives.is_some());
+    frame(&mut g, 0.05, vec![Command::Slot(0)]);
     frame(&mut g, 0.05, vec![Command::GotIt]);
     frame(&mut g, 0.05, vec![]);
     let h = hud(&mut g, false);

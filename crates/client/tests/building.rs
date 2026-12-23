@@ -480,3 +480,76 @@ fn a_training_run_starts_on_a_gpu_hall_too() {
     run(&mut g, Command::Train);
     assert!(g.sim.state().training.is_some());
 }
+
+// ---- the card beside the view: what a building does, takes and supplies ----
+
+fn fact(h: &Hud, what: &str) -> Option<String> {
+    h.inspector.as_ref()?.facts.iter().find(|(w, _)| w == what).map(|(_, much)| much.clone())
+}
+
+#[test]
+fn the_card_of_the_building_in_hand_says_what_it_does_before_it_is_paid_for() {
+    let mut g = Game::new(Start::Tutorial(1));
+    stand(&mut g, 12.0, 8.0);
+    assert!(look(&mut g).inspector.is_none());
+    run(&mut g, Command::Hold(UNIVERSITY));
+    let h = look(&mut g);
+    let i = h.inspector.as_ref().expect("a card");
+    assert_eq!((i.title.as_str(), i.summary.as_str()), ("University", building(MachineType::University).summary));
+    assert!(fact(&h, "Cost").unwrap().starts_with('$'));
+    assert_eq!(fact(&h, "Supplies").unwrap(), "Juniors, up to 10/min");
+    assert_eq!(fact(&h, "Takes"), None, "it needs nothing");
+}
+
+#[test]
+fn the_card_in_hand_stays_while_the_crosshair_passes_over_other_buildings() {
+    let mut g = Game::new(Start::Sandbox(1));
+    put(&mut g, TRASH, 30, 28);
+    stand(&mut g, 30.5, 29.9);
+    assert_eq!(look(&mut g).inspector.unwrap().title, "Trash");
+    run(&mut g, Command::Hold(UNIVERSITY));
+    assert!(g.target.entity.is_some());
+    assert_eq!(look(&mut g).inspector.unwrap().title, "University");
+    // a belt is led to machines, so those tell what they take
+    run(&mut g, Command::Hold(EntityType::Belt));
+    assert_eq!(look(&mut g).inspector.unwrap().title, "Trash");
+}
+
+#[test]
+fn every_building_says_what_it_takes_and_supplies() {
+    let mut g = Game::new(Start::Sandbox(1));
+    stand(&mut g, 12.0, 8.0);
+    for ty in all_types() {
+        run(&mut g, Command::Hold(ty));
+        let h = look(&mut g);
+        let i = h.inspector.as_ref().unwrap();
+        assert!(!i.summary.is_empty(), "{ty:?}");
+        assert!(i.facts.iter().all(|(_, much)| !much.contains("port)") && !much.contains("othing")), "{:?}", i.facts);
+        let Some(m) = ty.machine() else { continue };
+        let def = building(m);
+        // a trash and a manager hand nothing over; a trunk or a riser says what it carries
+        let gives = def.output.is_some() || def.sells.is_some() || def.supplies.is_some() || def.routes || m == MachineType::ShipIt;
+        assert!(!gives || fact(&h, "Supplies").is_some(), "{ty:?}: {:?}", i.facts);
+        assert!(def.input.is_none() || fact(&h, "Takes").is_some(), "{ty:?}: {:?}", i.facts);
+    }
+}
+
+#[test]
+fn a_building_aimed_at_says_what_it_takes_and_supplies() {
+    let mut g = Game::new(Start::Sandbox(1));
+    let aimed = |g: &mut Game, ty: MachineType, x: i32| {
+        put(g, ty.into(), x, 28);
+        stand(g, x as f32 + 1.0, 30.6);
+        let h = look(g);
+        assert_eq!(h.inspector.as_ref().unwrap().title, building(ty).name);
+        assert!(fact(&h, "Speed").is_some());
+        (fact(&h, "Takes"), fact(&h, "Supplies"))
+    };
+    let some = |s: &str| Some(s.to_string());
+    assert_eq!(aimed(&mut g, MachineType::Assembler, 30), (some("Code blocks, up to 60/min"), some("Features, up to 12/min")));
+    // several things, one a line
+    assert_eq!(aimed(&mut g, MachineType::BugBash, 34), (some("Juniors, up to 6/min\nBugs, up to 12/min"), some("Intermediates, up to 6/min")));
+    // what it supplies right now: nothing without power
+    assert_eq!(aimed(&mut g, MachineType::Server, 38), (None, some("Compute, 0 tok/s")));
+    assert_eq!(aimed(&mut g, MachineType::ShipIt, 42), (some("Any product, as many as arrive"), some("Cash and valuation")));
+}
