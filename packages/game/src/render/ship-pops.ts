@@ -1,5 +1,5 @@
 /**
- * The payoff when a feature ships: a "+$" note floats up from that Ship it and fades. Reads the
+ * The payoff when a feature ships: a "+$" note floats up from that shipping dock and fades. Reads the
  * sim's counters only; the dollar amount comes from the sim's company view.
  */
 import Phaser from 'phaser';

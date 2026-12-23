@@ -158,7 +158,7 @@ export class Controller {
     this.say('Loaded the Series A sample line: juniors and user stories feed a Copilot office (coal → generator → server powers it); bugs make intermediates, a hackathon hall makes seniors, and seniors review every code block before the assembler and the shipping dock.');
   }
 
-  /** The people-run garage chain (university, product owner, office, bug bash, Ship it) in a sandbox. */
+  /** The people-run garage chain (university, product owner, office, bug bash, the shipping dock) in a sandbox. */
   loadGarageLine(): void {
     this.sim = Sim.create(42);
     for (const a of garageLineActions()) this.sim.queue(a);

@@ -720,7 +720,7 @@ pub fn research(id: &str) -> Option<&'static ResearchDef> {
     RESEARCH.iter().find(|r| r.id == id)
 }
 
-/// Something Ship it takes.
+/// Something the shipping dock takes.
 #[derive(Clone, Copy, PartialEq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductDef {
@@ -2045,7 +2045,7 @@ pub struct BuildingDef {
     /// it only works once this model is trained
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requires_model: Option<&'static str>,
-    /// a cycle ends in a sale: it ships one of these itself, with no belt to Ship it
+    /// a cycle ends in a sale: it ships one of these itself, with no belt to the shipping dock
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sells: Option<ItemKind>,
     /// one end of a pair that joins two areas (campus games only)
@@ -2161,7 +2161,7 @@ const COMPUTE_ALL_SIDES: &[PortDef] = &all_sides(PortKind::Compute);
 use ItemKind as K;
 use PortKind as P;
 
-/// What Ship it takes besides features (a test checks it against PRODUCTS). A company never sits on a belt.
+/// What the shipping dock takes besides features (a test checks it against PRODUCTS). A company never sits on a belt.
 const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform, K::AgentSuite];
 
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];

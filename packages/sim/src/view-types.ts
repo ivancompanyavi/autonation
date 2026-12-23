@@ -325,7 +325,7 @@ export interface Rates {
   seconds: number;
 }
 
-/** One kind of machine on the way to Ship it, and how many features per minute it could feed. */
+/** One kind of machine on the way to the shipping dock, and how many features per minute it could feed. */
 export interface LinkView {
   type: MachineType;
   name: string;

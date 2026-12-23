@@ -212,7 +212,7 @@ export function gearHat(g: G, cx: number, cy: number, s: number, seed: number, a
   g.lineStyle(1.3, INK, 1).strokeCircle(cx, cy, s * 0.25);
 }
 
-/** Rocket hat (Ship it), exhaust puffing while happy. */
+/** Rocket hat (shipping dock), exhaust puffing while happy. */
 export function rocketHat(g: G, cx: number, by: number, s: number, seed: number, firing: boolean, t: number): void {
   const top = by - 17 * s;
   const body: sk.Pt[] = [[cx, top], [cx + 4.5 * s, top + 6 * s], [cx + 4.5 * s, by - 3 * s], [cx - 4.5 * s, by - 3 * s], [cx - 4.5 * s, top + 6 * s]];
