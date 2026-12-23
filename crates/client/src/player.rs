@@ -89,12 +89,14 @@ impl Player {
         for axis in 0..2 {
             let mut next = p;
             next[axis] += step[axis];
-            if !blocked(next, feet_y, &solid) && !room::blocked(next, feet_y, RADIUS, deeds) {
+            if !blocked(next, feet_y, &solid) && !room::blocked(next, feet_y, RADIUS, deeds) && (room::within(next, RADIUS) || !room::within(p, RADIUS)) {
                 p = next;
             }
         }
-        let (lo, hi) = room::bounds();
-        p = p.clamp(lo + RADIUS, hi - RADIUS);
+        if !room::within(p, RADIUS) {
+            let (lo, hi) = room::bounds();
+            p = p.clamp(lo + RADIUS, hi - RADIUS);
+        }
         self.feet.x = p.x;
         self.feet.z = p.y;
         // Up and down stairs the feet stay on the steps.

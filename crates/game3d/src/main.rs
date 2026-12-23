@@ -22,6 +22,7 @@ mod motion;
 mod outdoors;
 mod panels;
 mod room;
+mod row;
 #[cfg(not(target_arch = "wasm32"))]
 mod shot;
 #[cfg(not(target_arch = "wasm32"))]
@@ -92,6 +93,7 @@ fn main() -> AppExit {
         .add_plugins((
             look::LookPlugin,
             room::RoomPlugin,
+            row::RowPlugin,
             outdoors::OutdoorsPlugin,
             still::StillPlugin,
             input::InputPlugin,

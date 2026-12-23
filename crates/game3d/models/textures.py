@@ -26,7 +26,8 @@ CACHE = os.path.expanduser("~/.cache/autonation-textures")
 SIZE = 1024
 QUALITY = 85
 # outdoors, never seen from near: half the size, to save memory (phones play the web build)
-HALF = {"asphalt", "paving", "bark"}
+HALF = {"asphalt", "paving", "bark", "stucco", "stucco_rose", "stucco_blue", "stucco_green", "stucco_dark", "cobble", "slabs", "checker",
+        "roof_tiles", "marble", "planks"}
 
 # surface: (scan, tint in sRGB or None to keep the scan's colour, how much of the scan's own hue to keep,
 #           roughness = a + b * scan roughness or None for
@@ -48,6 +49,21 @@ SURFACES = {
     "chair": ("rough_linen", (0.06, 0.06, 0.07), 0.0, (0.4, 0.5), 0.0),
     "asphalt": ("asphalt_02", (0.27, 0.27, 0.28), 0.15, (0.3, 0.7), 0.0),
     "paving": ("rectangular_paving", (0.55, 0.53, 0.50), 0.25, (0.3, 0.7), 0.0),
+    # walls, floors and roofs seen from the pavement (library/)
+    "stucco": ("white_stucco_02", (0.84, 0.77, 0.64), 0.0, (0.4, 0.6), 0.0),
+    "stucco_rose": ("white_stucco_02", (0.70, 0.42, 0.34), 0.0, (0.4, 0.6), 0.0),
+    "stucco_blue": ("white_stucco_02", (0.36, 0.49, 0.56), 0.0, (0.4, 0.6), 0.0),
+    "stucco_green": ("white_stucco_02", (0.45, 0.54, 0.42), 0.0, (0.4, 0.6), 0.0),
+    "stucco_dark": ("white_stucco_02", (0.17, 0.18, 0.20), 0.0, (0.4, 0.6), 0.0),
+    "brick_dark": ("dark_brick_wall", None, 1.0, (0.1, 0.9), 0.0),
+    "brick_pale": ("white_sandstone_bricks_03", (0.78, 0.72, 0.62), 0.35, (0.2, 0.8), 0.0),
+    "stone": ("large_sandstone_blocks_01", (0.74, 0.70, 0.62), 0.3, (0.2, 0.8), 0.0),
+    "planks": ("dark_planks", None, 1.0, (0.1, 0.8), 0.0),
+    "cobble": ("cobblestone_floor_08", (0.42, 0.41, 0.40), 0.3, (0.2, 0.8), 0.0),
+    "slabs": ("large_grey_tiles", (0.60, 0.58, 0.55), 0.3, (0.2, 0.8), 0.0),
+    "checker": ("checkered_pavement_tiles", None, 1.0, (0.1, 0.8), 0.0),
+    "roof_tiles": ("clay_roof_tiles_02", None, 1.0, (0.2, 0.8), 0.0),
+    "marble": ("marble_01", None, 1.0, (0.05, 0.6), 0.0),
     "bark": ("bark_brown_02", (0.33, 0.27, 0.22), 0.35, (0.4, 0.6), 0.0),
 }
 

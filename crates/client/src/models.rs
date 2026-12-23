@@ -231,6 +231,7 @@ pub fn model_files() -> Vec<&'static str> {
     files.extend(crate::people::FILES);
     files.extend(FITTINGS);
     files.extend(crate::room::model_files());
+    files.extend(crate::row::model_files());
     files
 }
 

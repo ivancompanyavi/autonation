@@ -16,8 +16,10 @@ use autonation_sim::GameState;
 use autonation_sim::config::{AREAS, AreaDef, GATES};
 use glam::{Vec2, Vec3};
 
+use crate::library;
 use crate::models::{CELL, Placed};
 use crate::place::{level_at, LEVEL_HEIGHT, corner, floor_of};
+use crate::row;
 
 /// Length of one bay: a wall panel, from column to column.
 pub const BAY: f32 = 8.0;
@@ -49,20 +51,30 @@ const BRIDGE_BAY: i32 = 5;
 
 /// Which areas the company owns, by their place in `AREAS`: a building that is not ours is shut.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Deeds([bool; AREAS.len()]);
+pub struct Deeds {
+    areas: [bool; AREAS.len()],
+    /// how many funding rounds have closed
+    closed: u8,
+}
 
 impl Deeds {
-    pub const ALL: Deeds = Deeds([true; AREAS.len()]);
+    pub const ALL: Deeds = Deeds { areas: [true; AREAS.len()], closed: 0 };
 
     pub fn of(state: &GameState) -> Deeds {
-        Deeds(std::array::from_fn(|i| owns_area(state, &AREAS[i])))
+        Deeds { areas: std::array::from_fn(|i| owns_area(state, &AREAS[i])), closed: rounds_closed(state) }
+    }
+
+    /// The same company with so many rounds closed.
+    pub fn after(self, closed: u8) -> Deeds {
+        Deeds { closed, ..self }
     }
 
     pub fn holds(&self, when: When) -> bool {
         match when {
             When::Always => true,
-            When::Owned(id) => self.0[index(id)],
-            When::ForSale(id) => !self.0[index(id)],
+            When::Owned(id) => self.areas[index(id)],
+            When::ForSale(id) => !self.areas[index(id)],
+            When::Rounds(..) => when.in_round(self.closed),
         }
     }
 }
@@ -73,6 +85,21 @@ pub enum When {
     Always,
     Owned(&'static str),
     ForSale(&'static str),
+    /// while so many funding rounds have closed: from the first number to the second
+    Rounds(u8, u8),
+}
+
+impl When {
+    pub fn in_round(self, closed: u8) -> bool {
+        match self {
+            When::Rounds(from, to) => (from..=to).contains(&closed),
+            _ => true,
+        }
+    }
+}
+
+pub fn rounds_closed(state: &GameState) -> u8 {
+    state.milestones_reached.len() as u8
 }
 
 fn index(id: &str) -> usize {
@@ -555,6 +582,7 @@ pub fn campus() -> &'static Campus {
         }
         c.join_them_up();
         c.grounds();
+        c.neighbours();
         c
     })
 }
@@ -725,6 +753,21 @@ impl Campus {
         self.blocks.push(Block { lo, hi, when });
     }
 
+    /// A model of the library, solid where its card says so.
+    fn put_solid(&mut self, at: Placed, when: When) {
+        self.put(at.file, at.pos, at.yaw, false, when);
+        for (lo, hi) in library::solids(at) {
+            self.wall_off(lo, hi, when);
+        }
+    }
+
+    /// The street across the avenue.
+    fn neighbours(&mut self) {
+        for (at, when) in row::pieces() {
+            self.put_solid(at, when);
+        }
+    }
+
     /// What stands outdoors: the fence, the yard and its trees.
     fn grounds(&mut self) {
         let (lo, hi) = bounds();
@@ -737,7 +780,12 @@ impl Campus {
         }
         for i in 0..nz {
             for x in [lo.x, hi.x] {
-                self.put("models/yard_fence.gltf", Vec3::new(x, 0.0, lo.y + (i as f32 + 0.5) * w), FRAC_PI_2, false, When::Always);
+                let at = Vec3::new(x, 0.0, lo.y + (i as f32 + 0.5) * w);
+                if row::OPEN && x == lo.x && at.z == row::MIDDLE {
+                    self.put_solid(Placed { file: "models/yard_fence_gate.gltf", pos: at, yaw: FRAC_PI_2 }, When::Always);
+                } else {
+                    self.put("models/yard_fence.gltf", at, FRAC_PI_2, false, When::Always);
+                }
             }
         }
         // hoarding round the yard until it is ours
@@ -796,7 +844,7 @@ impl Campus {
 }
 
 /// Trees and the rest, where nothing is ever built (metres).
-const TREES: [(f32, f32); 69] = [
+const TREES: [(f32, f32); 68] = [
     (0.0, -13.0),
     (26.0, -13.5),
     (55.0, -13.0),
@@ -832,7 +880,6 @@ const TREES: [(f32, f32); 69] = [
     (24.0, 220.0),
     (-14.0, 136.0),
     (31.0, 168.0),
-    (-14.0, 92.0),
     (-1.0, 215.0),
     (15.0, 76.0),
     (-15.0, 207.0),
@@ -888,6 +935,13 @@ pub fn model_files() -> Vec<&'static str> {
 pub fn bounds() -> (Vec2, Vec2) {
     let lo = Vec2::splat(-20.0);
     (lo, lo + Vec2::new(384.0, 256.0))
+}
+
+/// May somebody be here at all: inside the fence, or in the street outside its west gate?
+pub fn within(p: Vec2, radius: f32) -> bool {
+    let (lo, hi) = bounds();
+    let inside = |lo: Vec2, hi: Vec2| p.cmpge(lo).all() && p.cmple(hi).all();
+    inside(lo + radius, hi - radius) || row::OPEN && row::grounds().into_iter().any(|(lo, hi)| inside(lo, hi))
 }
 
 /// How high the stairs are at `x`.
@@ -1023,7 +1077,9 @@ pub struct Tile {
 }
 
 /// Ground cells that are paved, besides the ones under a room: columns and rows, from the first to the last.
-const PAVED: [(RangeInclusive<i32>, RangeInclusive<i32>); 5] = [
+const PAVED: [(RangeInclusive<i32>, RangeInclusive<i32>); 6] = [
+    // from there to the west gate
+    (-5..=9, 22..=23),
     // the yard, and the paths round it to the data center
     (19..=57, 21..=37),
     // from the Garage's south gate to them

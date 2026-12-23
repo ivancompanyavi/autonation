@@ -1,6 +1,8 @@
 //! Start-up options and named viewpoints, so CI can take the same screenshots on every change.
 //! The adapter reads `key=value` options from the page URL (web) or `--key=value` arguments.
 
+use std::f32::consts::FRAC_PI_2;
+
 use glam::{Vec2, Vec3};
 
 use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND};
@@ -13,6 +15,7 @@ use crate::models::CELL;
 use crate::place::LEVEL_HEIGHT;
 use crate::player::{Overhead, Player};
 use crate::room;
+use crate::row::MIDDLE;
 use crate::run::Aim;
 use crate::settings::Tab;
 
@@ -42,7 +45,7 @@ impl Params {
             // the company line stands on four areas
             Some(view) if view == "campus-lift" => "products".into(),
             Some(view) if view.starts_with("campus") || view.starts_with("map-") => "company".into(),
-            Some(view) if view.starts_with("garage") || view == "title" => "garage".into(),
+            Some(view) if view.starts_with("garage") || view.starts_with("row-") || view == "title" => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
             Some(view) if view.starts_with("product") => "products".into(),
             Some(view) if view.starts_with("company") => "company".into(),
@@ -66,7 +69,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 48] = [
+pub const VIEWPOINTS: [&str; 56] = [
     "title",
     "garage",
     "garage-start",
@@ -112,6 +115,14 @@ pub const VIEWPOINTS: [&str; 48] = [
     "campus-lawn",
     "campus-window",
     "campus-town",
+    "row-gate",
+    "row-street",
+    "row-street-5",
+    "row-square",
+    "row-square-5",
+    "row-shops",
+    "row-shops-5",
+    "row-shops-2",
     "map",
     "map-ground",
     "map-upper",
@@ -209,6 +220,20 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
         "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),
+        // Runway Row: from the campus's gate, down the street, on its square and at the shops. A number at the
+        // end is how many funding rounds have closed (none without it).
+        _ if name.starts_with("row-") => {
+            let (place, closed) = name.rsplit_once('-').and_then(|(place, n)| Some((place, n.parse().ok()?))).unwrap_or((name, 0));
+            g.sim.state_mut().milestones_reached = MILESTONES.iter().take(closed).map(|m| m.index).collect();
+            let at = |x: f32, z: f32| Vec3::new(x, 0.0, z);
+            match place {
+                "row-gate" => walk(at(-8.0, MIDDLE), FRAC_PI_2, 0.06),
+                "row-street" => walk(at(-37.0, 94.6), 1.47, 0.1),
+                "row-square" => walk(at(-97.0, 95.0), 1.42, 0.14),
+                "row-shops" => walk(at(-52.0, 95.0), 0.75, 0.06),
+                _ => return false,
+            }
+        }
         "map-ground" | "map-upper" => {
             let y = if name == "map-upper" { LEVEL_HEIGHT } else { 0.0 };
             g.overhead = Overhead::frame(Vec3::new(20.0, y, 0.0), Vec3::new(330.0, y, 210.0));

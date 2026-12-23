@@ -209,7 +209,7 @@ fn spawn_ground(
     // nothing here casts a shadow: it is what shadows fall on
     let flat = |c: Color, rough: f32| StandardMaterial { base_color: c, perceptual_roughness: rough, reflectance: 0.3, ..default() };
     let none = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
-    let part = |y: f32| Part { roof: false, level: level_at(y), when: When::Always, shutter: false };
+    let part = |y: f32| Part { roof: false, level: level_at(y), when: When::Always, shutter: false, detail: false };
     // one sheet for each kind of floor on each storey
     let tiles = room::tiles();
     let mut kinds: Vec<(Finish, i32)> = tiles.iter().map(|t| (t.finish, level_at(t.y))).collect();

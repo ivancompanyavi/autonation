@@ -783,6 +783,11 @@ impl Motion {
         people::founders(self.now)
     }
 
+    /// Seconds into the game, as everything that moves counts them.
+    pub fn now(&self) -> f32 {
+        self.now
+    }
+
     /// How far along the belts of a tier have run, as a share of a cell (0..1): their surface repeats
     /// once a cell.
     pub fn belt_run(&self, tier: usize) -> f32 {
