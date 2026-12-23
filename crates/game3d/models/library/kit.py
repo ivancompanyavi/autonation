@@ -34,8 +34,8 @@ class Card:
     people = []
 
 
-# a jump lifts the feet 1.06 m: whoever could jump over a thing would come down inside it
-OVER_A_JUMP = 1.2
+# a jump lifts the feet 1.5 m (player.rs): whoever could jump over a thing would come down inside it
+OVER_A_JUMP = 1.65
 
 
 def solid(x0, x1, y0, y1, top, bottom=0.0):

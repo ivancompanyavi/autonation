@@ -546,11 +546,101 @@ def sheet(c, size, m):
     return shapes._link(o, m, 0)
 
 
+def belt_surface(points, uvs):
+    """The running surface along a path: a left and a right point for each step of it, and how far along the
+    cell each step is. The picture follows the path, so that it runs the way the things on it do."""
+    bm = bmesh.new()
+    path = bm.loops.layers.uv.new("path")
+    rows = [[bm.verts.new((*p, BELT_Z + 0.08)) for p in row] for row in points]
+    for k in range(len(rows) - 1):
+        # (across, along) of each corner, as `merged` would give them to a straight belt
+        corners = [(rows[k][0], (-0.5, uvs[k])), (rows[k][1], (0.5, uvs[k])), (rows[k + 1][1], (0.5, uvs[k + 1])), (rows[k + 1][0], (-0.5, uvs[k + 1]))]
+        f = bm.faces.new([v for v, _ in corners])
+        for loop, (_, uv) in zip(f.loops, corners):
+            loop[path].uv = uv
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+    me = bpy.data.meshes.new("surface")
+    bm.to_mesh(me)
+    bm.free()
+    return shapes._link(bpy.data.objects.new("surface", me), "belt", 0)
+
+
+def arc_bar(side, inner, outer, z0, z1, m, steps=16):
+    """A bar bent around the corner of the cell between the side `side` (x) and the front."""
+    bm = bmesh.new()
+    rings = []
+    for k in range(steps + 1):
+        a = k / steps * math.pi / 2
+        rings.append([bm.verts.new((side * (2 - r * math.sin(a)), -2 + r * math.cos(a), z)) for (r, z) in ((inner, z0), (outer, z0), (outer, z1), (inner, z1))])
+    for a, b in zip(rings, rings[1:]):
+        for q in range(4):
+            bm.faces.new((a[q], a[(q + 1) % 4], b[(q + 1) % 4], b[q]))
+    bm.faces.new(rings[0])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("arc")
+    bm.to_mesh(me)
+    bm.free()
+    return shapes._link(bpy.data.objects.new("arc", me), m, 0)
+
+
+BELT_Z = 0.16
+RAILS = ["yellow", "teal", "red"]
+# the sides of a belt (x) as somebody riding it sees them: it runs towards -Y
+BELT_LEFT, BELT_RIGHT = 1, -1
+
+
+def belt_turn(tier, side):
+    """A belt cell that things come into from `side` only: a quarter of a circle from there to the front."""
+    z = BELT_Z
+    for r in (2 - 0.68, 2 + 0.68):
+        arc_bar(side, r - 0.05, r + 0.05, z - 0.1, z + 0.1, RAILS[tier])
+    arc_bar(side, 2 - BELT_WIDTH / 2, 2 + BELT_WIDTH / 2, z + 0.015, z + 0.075, "rubber")
+    steps = 16
+    edges = (2 + BELT_WIDTH / 2, 2 - BELT_WIDTH / 2) if side == BELT_RIGHT else (2 - BELT_WIDTH / 2, 2 + BELT_WIDTH / 2)
+    turn = [k / steps * math.pi / 2 for k in range(steps + 1)]
+    # the whole picture fits in the bend, which is shorter: a thing takes as long over it as over a straight cell
+    belt_surface([[(side * (2 - r * math.sin(a)), -2 + r * math.cos(a)) for r in edges] for a in turn], [k / steps - 0.5 for k in range(steps + 1)])
+    for q in (-0.6, 0.6):
+        box((side * 1.6, q, 0.03), (0.2, 0.2, 0.06), "steel", bevel=0.01)
+        box((q, -1.6, 0.03), (0.2, 0.2, 0.06), "steel", bevel=0.01)
+    cyl((side * 1.6, 0, z - 0.03), 0.05, 1.25, "steel", axis="Y", seg=10, bevel=0)
+    cyl((0, -1.6, z - 0.03), 0.05, 1.25, "steel", axis="X", seg=10, bevel=0)
+
+
+def belt_join(tier, sides):
+    """A straight belt cell that others run into from `sides`: the rail is open there, and a short belt brings
+    things across from the edge of the cell."""
+    z = BELT_Z
+    edge, gap = BELT_WIDTH / 2, 0.73
+    for x in (BELT_LEFT, BELT_RIGHT):
+        if x not in sides:
+            box((x * 0.68, 0, z), (0.1, 4.0, 0.2), RAILS[tier], bevel=0.02)
+            continue
+        for y in (-1, 1):
+            box((x * 0.68, y * (2 + gap) / 2, z), (0.1, 2 - gap, 0.2), RAILS[tier], bevel=0.02)
+            box((x * (2 + edge) / 2, y * 0.68, z), (2 - edge, 0.1, 0.2), RAILS[tier], bevel=0.02)
+            box((x * 1.6, y * 0.6, 0.03), (0.2, 0.2, 0.06), "steel", bevel=0.01)
+        box((x * (2 + edge) / 2, 0, z + 0.045), (2 - edge, BELT_WIDTH, 0.06), "rubber", bevel=0)
+        left = x * edge  # of somebody who comes in from there
+        belt_surface([[(x * d, left), (x * d, -left)] for d in (2, edge)], [-0.5, -0.5 + (2 - edge) / 4])
+        # the roller that hands things over
+        cyl((x * edge, 0, z + 0.05), 0.045, 1.24, "steel", axis="Y", seg=12, bevel=0)
+    box((0, 0, z + 0.045), (BELT_WIDTH, 4.0, 0.06), "rubber", bevel=0)
+    belt_surface([[(edge, y), (-edge, y)] for y in (2, -2)], [-0.5, 0.5])
+    for y in (-1.6, 1.6):
+        for x in (-0.6, 0.6):
+            box((x, y, 0.03), (0.2, 0.2, 0.06), "steel", bevel=0.01)
+        cyl((0, y, z - 0.03), 0.05, 1.25, "steel", axis="X", seg=10, bevel=0)
+
+
 def belt(tier):
     """One 4 m belt cell, low to the ground (items ride at 0.24 m). Rails show the tier."""
-    rail = ["yellow", "teal", "red"][tier]
+    rail = RAILS[tier]
     length = 4.0
-    z = 0.16
+    z = BELT_Z
     for x in (-0.68, 0.68):
         box((x, 0, z), (0.1, length, 0.2), rail, bevel=0.02)
     box((0, 0, z + 0.045), (BELT_WIDTH, length, 0.06), "rubber", bevel=0)
@@ -1893,6 +1983,9 @@ MODELS = {
     "belt_0": (lambda: belt(0), False),
     "belt_1": (lambda: belt(1), False),
     "belt_2": (lambda: belt(2), False),
+    **{f"belt_{t}_{name}": ((lambda t=t, side=side: belt_turn(t, side)), False) for t in range(3) for name, side in (("left", BELT_LEFT), ("right", BELT_RIGHT))},
+    **{f"belt_{t}_from_{name}": ((lambda t=t, sides=sides: belt_join(t, sides)), False)
+       for t in range(3) for name, sides in (("left", (BELT_LEFT,)), ("right", (BELT_RIGHT,)), ("both", (BELT_LEFT, BELT_RIGHT)))},
     "item_coal": (item_coal, False),
     "item_data": (item_data, False),
     "item_code": (lambda: item_code("case_green"), False),
@@ -1976,13 +2069,16 @@ def merged(objects, grimy):
         tile = TEXTURED.get(key, (1.0, None))[0]
         tile_u, tile_v = tile if isinstance(tile, tuple) else (tile, tile)
         uv = bm.loops.layers.uv.new("UVMap")
+        path = bm.loops.layers.uv.get("path")  # a belt that bends brings its own
         for f in bm.faces:
             n = f.normal
             ax = max(range(3), key=lambda i: abs(n[i]))
             for loop in f.loops:
                 c = loop.vert.co
                 u, v = {0: (c.y, c.z), 1: (c.x, c.z), 2: (c.x, c.y)}[ax]
-                loop[uv].uv = (u / tile_u, v / tile_v)
+                loop[uv].uv = loop[path].uv if path else (u / tile_u, v / tile_v)
+        if path:
+            bm.loops.layers.uv.remove(path)
         me = bpy.data.meshes.new(key)
         bm.to_mesh(me)
         bm.free()

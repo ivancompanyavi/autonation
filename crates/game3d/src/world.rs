@@ -164,7 +164,7 @@ fn sync_entities(
                 files.extend(fittings(t, pos, d.yaw));
                 (machine_parts(t), Some(d.id), models::height(t.into()), files)
             }
-            ModelKey::Belt(tier) => (Vec::new(), None, 0.0, whole(belt_model(tier).file)),
+            ModelKey::Belt(tier, shape) => (Vec::new(), None, 0.0, whole(belt_model(tier, shape).file)),
             ModelKey::Line(kind, tier, links) => (Vec::new(), None, 0.0, line_models(kind, tier, links)),
         };
         // smaller over what stands on a desk
@@ -196,7 +196,7 @@ fn sync_entities(
             ModelKey::Machine(t) => {
                 commands.entity(root).insert(Mover(d.id, t));
             }
-            ModelKey::Belt(tier) => {
+            ModelKey::Belt(tier, _) => {
                 commands.entity(root).insert(Belt { id: d.id, tier });
             }
             ModelKey::Line(..) => {}

@@ -235,7 +235,9 @@ fn leave(gone: On<Remove<Still>>, mut commands: Commands, time: Res<Time<Real>>,
         commands.entity(e).try_despawn();
     }
     for p in area.models.values().flatten() {
-        commands.entity(p.entity).try_insert(Mesh3d(p.mesh.clone()));
+        // The material as well, though it never left: the renderer forgot it along with the mesh, and only looks
+        // at it again when it changes. Without it the piece stays unseen until its area is joined again.
+        commands.entity(p.entity).try_insert((Mesh3d(p.mesh.clone()), MeshMaterial3d(p.material.clone())));
     }
 }
 
@@ -401,9 +403,13 @@ mod tests {
         rest(&mut app);
         assert_eq!(joined(&mut app), [36]);
 
+        let material_set = |app: &App| app.world().entity(b).get_change_ticks::<MeshMaterial3d<StandardMaterial>>().unwrap().changed;
+        let before = material_set(&app);
+        app.update();
         app.world_mut().entity_mut(first).despawn();
         app.world_mut().flush();
         assert!(joined(&mut app).is_empty() && shown(&mut app, b) && shown(&mut app, c), "what is left shows at once");
+        assert_ne!(material_set(&app), before, "the renderer draws a mesh that came back only once its material is set again");
         rest(&mut app);
         assert_eq!(joined(&mut app), [24]);
     }

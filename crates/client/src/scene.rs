@@ -6,14 +6,14 @@ use std::f32::consts::FRAC_PI_2;
 
 use autonation_sim::config::{BELT_TIERS, PortKind};
 use autonation_sim::entities::size_of;
-use autonation_sim::inspect::{LiveState, StatusState, machine_status};
+use autonation_sim::inspect::{LiveState, StatusState, belt_feeds, machine_status};
 use autonation_sim::ports::ports_of;
 use autonation_sim::{Dir, Entity, EntityType, ItemKind, LineType, MachineType, Sim};
 use glam::Vec3;
 
 use crate::game::{Game, View};
 use crate::motion::belt_held;
-use crate::models::{Look, Placed, belt_model, fittings, height, line_models, machine_model};
+use crate::models::{BeltShape, Look, Placed, belt_model, fittings, height, line_models, machine_model};
 use crate::place::{cell_size, corner, scale_at};
 use crate::run::Run;
 
@@ -21,7 +21,7 @@ use crate::run::Run;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum ModelKey {
     Machine(MachineType),
-    Belt(usize),
+    Belt(usize, BeltShape),
     /// kind, tier, and which neighbours (N, E, S, W) the cable runs to
     Line(LineType, usize, [bool; 4]),
 }
@@ -75,6 +75,7 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
             Entity::Belt(_) => {}
         }
     }
+    let feeds = belt_feeds(st, &[]);
     st.entities
         .values()
         .map(|e| match e {
@@ -87,7 +88,7 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
             },
             Entity::Belt(b) => Drawn {
                 id: b.id,
-                key: ModelKey::Belt(b.tier),
+                key: ModelKey::Belt(b.tier, BeltShape::of(feeds[&(b.x, b.y)])),
                 pos: footprint_centre(b.x, b.y, 1),
                 yaw: yaw_of(b.dir),
                 scale: scale_at(b.x, b.y),
@@ -124,9 +125,40 @@ pub struct ItemDrawn {
 /// Height of a belt's surface, where items ride.
 pub const ITEM_HEIGHT: f32 = 0.24;
 
+/// A step in a direction on the map.
+fn way(d: Dir) -> Vec3 {
+    Vec3::new(DX[d as usize] as f32, 0.0, DY[d as usize] as f32)
+}
+
+/// Where something is that has gone `p` (0..1) of the way across a belt cell: to the right of its middle, ahead
+/// of it (both in cells), and how far it is turned from the way the belt runs. `turned`: where belts meet, how
+/// the one it came from runs against this one (1 comes from the left, 3 from the right).
+fn ride(shape: BeltShape, turned: Option<Dir>, p: f32) -> (f32, f32, f32) {
+    use BeltShape::*;
+    // the bend is as wide as its model; where belts meet things turn late, on the belt they join
+    let (side, r) = match (shape, turned) {
+        (BendLeft, _) => (-1.0, 0.5),
+        (BendRight, _) => (1.0, 0.5),
+        (JoinLeft | JoinBoth, Some(1)) => (-1.0, 0.25),
+        (JoinRight | JoinBoth, Some(3)) => (1.0, 0.25),
+        _ => return (0.0, p - 0.5, 0.0),
+    };
+    let (lead, bend) = (0.5 - r, r * FRAC_PI_2);
+    let gone = p * (2.0 * lead + bend);
+    if gone < lead {
+        (side * (0.5 - gone), 0.0, side * FRAC_PI_2)
+    } else if gone < lead + bend {
+        let a = (gone - lead) / r;
+        (side * r * (1.0 - a.sin()), r * (1.0 - a.cos()), side * (FRAC_PI_2 - a))
+    } else {
+        (0.0, gone - lead - bend + r, 0.0)
+    }
+}
+
 /// Items on belts and on the filter splitters that pick them, `alpha` of the way into the next tick.
 pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
     let mut out = Vec::new();
+    let feeds = belt_feeds(sim.state(), &[]);
     for e in sim.state().entities.values() {
         if let Entity::Machine(m) = e
             && let Some(kind) = m.filter
@@ -141,10 +173,11 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         let progress = b.progress as f32;
         let p = ((progress + if progress < tpc { alpha } else { 0.0 }) / tpc).min(1.0);
         let c = footprint_centre(b.x, b.y, 1);
-        let d = b.dir as usize;
+        let (ahead, right) = (way(b.dir), way((b.dir + 1) % 4));
         let scale = scale_at(b.x, b.y);
-        let pos = c + Vec3::new(DX[d] as f32, 0.0, DY[d] as f32) * (p - 0.5) * cell_size(b.x, b.y) + Vec3::Y * ITEM_HEIGHT * scale;
-        out.push(ItemDrawn { id: item.id, kind: item.kind, look: Look::of(item), pos, yaw: yaw_of(b.dir), moving: !belt_held(e), scale });
+        let (x, z, turn) = ride(BeltShape::of(feeds[&(b.x, b.y)]), b.last_in.map(|from| (from + 4 - b.dir) % 4), p);
+        let pos = c + (right * x + ahead * z) * cell_size(b.x, b.y) + Vec3::Y * ITEM_HEIGHT * scale;
+        out.push(ItemDrawn { id: item.id, kind: item.kind, look: Look::of(item), pos, yaw: yaw_of(b.dir) + turn, moving: !belt_held(e), scale });
     }
     out
 }
@@ -274,6 +307,7 @@ fn run_hologram(g: &Game, ty: EntityType, tier: usize, run: &Run, aim: (i32, i32
         lines.extend(g.sim.state().entities.values().filter(|e| e.ty() == ty).map(|e| (e.x(), e.y())));
     }
     let mut files = Vec::new();
+    let belts = if ty.is_line() { HashMap::new() } else { run_shapes(g, run) };
     for &((x, y), dir) in &run.pieces {
         let pos = at((x, y)) - centre;
         match ty {
@@ -281,7 +315,7 @@ fn run_hologram(g: &Game, ty: EntityType, tier: usize, run: &Run, aim: (i32, i32
                 let links = std::array::from_fn(|d| lines.contains(&(x + DX[d], y + DY[d])));
                 files.extend(line_models(kind, tier, links).into_iter().map(|f| Placed { pos: f.pos * scale + pos, ..f }));
             }
-            _ => files.push(Placed { file: belt_model(tier).file, pos, yaw: yaw_of(dir) }),
+            _ => files.push(Placed { file: belt_model(tier, belts[&(x, y)]).file, pos, yaw: yaw_of(dir) }),
         }
     }
     let arrow = run.pieces.last().filter(|_| !ty.is_line()).map(|&(cell, dir)| {
@@ -298,6 +332,18 @@ fn run_hologram(g: &Game, ty: EntityType, tier: usize, run: &Run, aim: (i32, i32
         cells: g.target.cells.iter().map(|&(cell, free)| (at(cell), free)).collect(),
         ports: arrow.into_iter().collect(),
     }
+}
+
+/// How the belts of a run will look once they are laid, with what already feeds them.
+fn run_shapes(g: &Game, run: &Run) -> HashMap<(i32, i32), BeltShape> {
+    let mut laid = run.pieces.clone();
+    // the belt it continues turns to feed it
+    if let Some((cell, quarters)) = run.turned
+        && let Some(b) = g.sim.state().entities.values().find_map(|e| if let Entity::Belt(b) = e { Some(b).filter(|b| (b.x, b.y) == cell) } else { None })
+    {
+        laid.push((cell, (b.dir + quarters) % 4));
+    }
+    belt_feeds(g.sim.state(), &laid).into_iter().map(|(cell, f)| (cell, BeltShape::of(f))).collect()
 }
 
 /// The box around what the crosshair points at.

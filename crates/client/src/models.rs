@@ -10,6 +10,7 @@
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
+use autonation_sim::inspect::BeltFeeds;
 use autonation_sim::types::{Item, Mark, Verdict};
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 use glam::{Quat, Vec3};
@@ -225,19 +226,47 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
     })
 }
 
+/// How a belt cell looks, by where things come onto it: it bends when they only come from one side, and it is
+/// open at the side where others run into it. Left and right are those of somebody riding it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum BeltShape {
+    Straight,
+    BendLeft,
+    BendRight,
+    JoinLeft,
+    JoinRight,
+    JoinBoth,
+}
+
+impl BeltShape {
+    pub fn of(f: BeltFeeds) -> BeltShape {
+        match (f.behind, f.left, f.right) {
+            (_, false, false) => BeltShape::Straight,
+            (false, true, false) => BeltShape::BendLeft,
+            (false, false, true) => BeltShape::BendRight,
+            (true, true, false) => BeltShape::JoinLeft,
+            (true, false, true) => BeltShape::JoinRight,
+            (_, true, true) => BeltShape::JoinBoth,
+        }
+    }
+}
+
+/// By tier and `BeltShape`.
+const BELT_FILES: [[&str; 6]; 3] = [
+    ["models/belt_0.gltf", "models/belt_0_left.gltf", "models/belt_0_right.gltf", "models/belt_0_from_left.gltf", "models/belt_0_from_right.gltf", "models/belt_0_from_both.gltf"],
+    ["models/belt_1.gltf", "models/belt_1_left.gltf", "models/belt_1_right.gltf", "models/belt_1_from_left.gltf", "models/belt_1_from_right.gltf", "models/belt_1_from_both.gltf"],
+    ["models/belt_2.gltf", "models/belt_2_left.gltf", "models/belt_2_right.gltf", "models/belt_2_from_left.gltf", "models/belt_2_from_right.gltf", "models/belt_2_from_both.gltf"],
+];
+
 /// The Blender model of a belt cell of `tier`.
-pub fn belt_model(tier: usize) -> Model {
-    [
-        model("models/belt_0.gltf", 0.26, [0.0; 3]),
-        model("models/belt_1.gltf", 0.26, [0.0; 3]),
-        model("models/belt_2.gltf", 0.26, [0.0; 3]),
-    ][tier.min(2)]
+pub fn belt_model(tier: usize, shape: BeltShape) -> Model {
+    model(BELT_FILES[tier.min(2)][shape as usize], 0.26, [0.0; 3])
 }
 
 /// Every model file, for loading them up front.
 pub fn model_files() -> Vec<&'static str> {
     let mut files: Vec<&'static str> = MachineType::ALL.iter().filter_map(|&t| machine_model(t)).map(|m| m.file).collect();
-    files.extend((0..3).map(|t| belt_model(t).file));
+    files.extend(BELT_FILES.iter().flatten());
     files.extend(ITEM_MODELS.iter().map(|&(k, look)| item_model(k, look).file));
     files.extend(LINE_FILES.iter().flatten().flat_map(|&(hub, run)| [hub, run]));
     files.extend(crate::people::FILES);
