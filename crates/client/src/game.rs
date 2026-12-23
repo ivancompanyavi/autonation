@@ -9,7 +9,7 @@ use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{agents_in_reach, connection_tiers, dismantle_view, placement_view, unlock_hint};
 use autonation_sim::scenarios::{
     DOUBTED_TO_PHONES, GarageLineOptions, after_ipo_line, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, junction_line_actions, moved,
-    on_campus, room_actions, seed_addition_actions, series_a_line_actions, shop_job, trained_campus,
+    on_campus, room_actions, seed_addition_actions, series_a_line_actions, shop_asks, shop_job, trained_campus,
 };
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, RemoveLayer, Sim, SimEvent,
@@ -119,7 +119,9 @@ pub enum Start {
     AfterIpo,
     /// splitter, merger and filter splitter at work, in a sandbox
     Junctions,
-    /// right after Series B, in the back room of the employment agency, with its job just taken
+    /// at Series B, at the door of the employment agency, whose owner has a job
+    AgencyAsks,
+    /// at Series B, in the back room of the employment agency, with its job just taken
     Agency,
     /// the same, with a line that solves it
     AgencyLine,
@@ -138,6 +140,7 @@ impl Start {
             "halls" => Start::Halls,
             "after-ipo" => Start::AfterIpo,
             "junctions" => Start::Junctions,
+            "agency-asks" => Start::AgencyAsks,
             "agency" => Start::Agency,
             "agency-line" => Start::AgencyLine,
             _ => return None,
@@ -165,6 +168,7 @@ impl Start {
             Start::Halls => on_campus(42, halls_line_actions()),
             Start::AfterIpo => after_ipo_line(42, "6.0"),
             Start::Junctions => on_campus(42, in_the_hall(junction_line_actions())),
+            Start::AgencyAsks => shop_asks(42, "agency"),
             Start::Agency => shop_job(42, "agency"),
             Start::AgencyLine => {
                 let mut sim = shop_job(42, "agency");
@@ -399,6 +403,11 @@ impl Game {
         if let Some(shop) = start.shop() {
             g.player = Player::at(shop.inside, std::f32::consts::PI, -0.3);
         }
+        if start == Start::AgencyAsks && row::OPEN {
+            g.player = Player::at(row::BEFORE_MR_HIRE, std::f32::consts::PI, -0.05);
+        }
+        // a company, but not the player's own one: it must not write over that
+        g.company.ready_made = matches!(start, Start::AgencyAsks | Start::Agency | Start::AgencyLine);
         let seed = match start {
             Start::Tutorial(seed) | Start::Sandbox(seed) => seed,
             _ => 42,
@@ -488,6 +497,7 @@ impl Game {
             Start::Junctions => "Loaded the belt junctions in a sandbox.",
             Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
             Start::Products => "Loaded the product line, features to platforms, over the hall, the second floor and the annex. A sandbox.",
+            Start::AgencyAsks => "Loaded a company at Series B with nothing built. Mr Hire has a job for it.",
             Start::Agency => "Loaded the job at Hire & Sons, just taken: you are in their back room.",
             Start::AgencyLine => "Loaded the job at Hire & Sons with a line that solves it.",
             Start::Company => "Loaded the company line, from data to a company with nobody in it, over four areas. A sandbox.",

@@ -359,6 +359,9 @@ struct Staff {
     when: When,
 }
 
+/// Where to stand to talk to Mr Hire, at the door of the agency.
+pub const BEFORE_MR_HIRE: Vec3 = Vec3::new(-44.4, 0.0, 97.1);
+
 /// People with a place of their own, that no model's card gives them: who, where (x, z), which way, when.
 const POSTED: &[(&str, [f32; 2], f32, When)] = &[
     // beside the agency's door, whoever the tenant is

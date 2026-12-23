@@ -3,7 +3,7 @@
 use autonation_client::capture::Params;
 use autonation_client::hud::{Button, Weight, hud};
 use autonation_client::menu::{Act, Away, Block, Page, TITLE};
-use autonation_client::saves::{self, Memory, NAME_LENGTH, Place};
+use autonation_client::saves::{self, Memory, NAME_LENGTH, Place, Storage};
 use autonation_client::{Command, Game, Input, Panel, Start, View};
 use autonation_sim::{EntityType, MachineType};
 
@@ -216,4 +216,31 @@ fn a_menu_covers_an_open_window() {
     assert_eq!(g.panel, Some(Panel::Research));
     press(&mut g, &mut disk, vec![Command::OpenMenu]);
     assert!(g.panel.is_none() && g.covered());
+}
+
+#[test]
+fn a_shop_job_can_be_tried_without_losing_the_own_company() {
+    let mut disk = Memory { now: 1000, ..Memory::default() };
+    // a company of one's own, in the autosave only
+    let mut g = Game::new(Start::Tutorial(1));
+    for _ in 0..200 {
+        press(&mut g, &mut disk, vec![]);
+    }
+    press(&mut g, &mut disk, vec![Command::OpenMenu]);
+    click(&mut g, &mut disk, "Main menu");
+    let mine = disk.read(&Place::Auto.file()).expect("an autosave");
+
+    click(&mut g, &mut disk, "New game");
+    click(&mut g, &mut disk, "Hire & Sons");
+    assert!(g.menu.is_none() && g.sim.state().campaign && g.sim.state().jobs.is_empty());
+    press(&mut g, &mut disk, vec![]);
+    press(&mut g, &mut disk, vec![Command::Interact]);
+    assert_eq!(hud(&mut g, false).conversation.expect("he is right there").name, "Mr Hire");
+    g.sim.run(20 * 600);
+    g.closing(&mut disk);
+    assert_eq!(disk.read(&Place::Auto.file()).as_ref(), Some(&mine), "it is left alone");
+    // once it is kept it is a company like any other
+    g.company.slot = Some(1);
+    g.closing(&mut disk);
+    assert_ne!(disk.read(&Place::Auto.file()), Some(mine));
 }

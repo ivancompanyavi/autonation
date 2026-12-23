@@ -1241,8 +1241,8 @@ pub fn room_actions(shop: &str, plan: &RoomPlan, model: &str) -> Vec<Action> {
     out
 }
 
-/// The campus right after Series B, with the job at `shop` taken and nothing built for it.
-pub fn shop_job(seed: u32, shop: &str) -> Sim {
+/// The empty campus of a company that just got to where the owner of `shop` asks for it.
+pub fn shop_asks(seed: u32, shop: &str) -> Sim {
     let mut sim = Sim::create(seed, CreateOptions { tutorial: false, campaign: true, campus: true });
     let def = job(shop).expect("a shop in JOBS");
     let st = sim.state_mut();
@@ -1250,6 +1250,12 @@ pub fn shop_job(seed: u32, shop: &str) -> Sim {
     st.unlocked_models = vec!["1.0".into(), "2.0".into()];
     st.completed_research = vec!["train-2.0".into()];
     sim.step();
+    sim
+}
+
+/// The same, with the job taken and nothing built for it.
+pub fn shop_job(seed: u32, shop: &str) -> Sim {
+    let mut sim = shop_asks(seed, shop);
     sim.queue(ActionKind::TakeJob { job: shop.into() });
     sim.step();
     sim

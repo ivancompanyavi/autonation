@@ -10,6 +10,7 @@ use crate::game::{Command, Game, Start, View};
 use crate::hud::{Button, Section, Tone, Weight, play_time};
 use crate::icons::{Icon, Sign};
 use crate::keys::{Bind, CLEAR, ESCAPE, Key, Meant};
+use crate::row;
 use crate::saves::{self, AUTOSAVE_SECONDS, Found, Head, NAME_LENGTH, Place, Storage, ago};
 use crate::settings::{Dial, Reading, Tab};
 use crate::sound::Cue;
@@ -140,6 +141,8 @@ pub struct Company {
     pub saved: u64,
     /// seconds played since the last autosave
     pub since: f32,
+    /// it came with the game, for a look at something: it saves itself only once the player keeps it in a slot
+    pub ready_made: bool,
 }
 
 // ---------------------------------------------------------------- what is on the screens
@@ -272,17 +275,22 @@ fn home_page(g: &mut Game, m: &Menu) -> Vec<Block> {
     vec![buttons("", 1, list)]
 }
 
+/// Companies do, but for the ones that came with the game and nobody kept.
+fn saves_itself(g: &Game) -> bool {
+    g.sim.state().campaign && (!g.company.ready_made || g.company.slot.is_some())
+}
+
 fn new_page() -> Vec<Block> {
     let b = |label: &str, detail: &str, start: Start| Button { detail: detail.into(), ..act(label, Act::Start(start)) };
+    let mut play = vec![
+        Button { weight: Weight::Primary, ..b("New company", "From an empty Garage to the stock exchange, and what comes after", Start::Tutorial(0)) },
+        b("Sandbox", "The whole campus, empty. Everything is unlocked and free", Start::Sandbox(0)),
+    ];
+    if row::OPEN {
+        play.push(b("Hire & Sons", "The first job in town, from the moment its owner asks for you", Start::AgencyAsks));
+    }
     vec![
-        buttons(
-            "Play",
-            2,
-            vec![
-                Button { weight: Weight::Primary, ..b("New company", "From an empty Garage to the stock exchange, and what comes after", Start::Tutorial(0)) },
-                b("Sandbox", "The whole campus, empty. Everything is unlocked and free", Start::Sandbox(0)),
-            ],
-        ),
+        buttons("Play", play.len(), play),
         buttons(
             "Look around a finished factory (sandboxes)",
             4,
@@ -388,10 +396,11 @@ pub fn screen(g: &mut Game) -> Option<Screen> {
             s.title = "Save game".into();
             let cards = m.files().iter().filter(|(p, _)| *p != Place::Auto).map(|(p, f)| place_card(&m, *p, f, true)).collect();
             s.blocks = vec![buttons("", 3, cards)];
-            if g.sim.state().campaign {
+            if saves_itself(g) {
                 s.blocks.push(Block::Say(format!("The game also saves itself every {} minutes, and when you leave.", AUTOSAVE_SECONDS as u32 / 60), Tone::Plain));
             } else {
-                s.blocks.push(Block::Say("A sandbox does not save itself.".into(), Tone::Plain));
+                let what = if g.sim.state().campaign { "This company came with the game: it saves itself once you keep it in a slot." } else { "A sandbox does not save itself." };
+                s.blocks.push(Block::Say(what.into(), Tone::Plain));
             }
         }
         Page::Name(slot) => {
@@ -646,7 +655,7 @@ impl Game {
 
     /// Only companies save themselves: a look at a sandbox must not write over one.
     fn autosave(&mut self, storage: &mut dyn Storage) -> bool {
-        if !self.sim.state().campaign || self.frozen || self.at_title() {
+        if !saves_itself(self) || self.frozen || self.at_title() {
             return false;
         }
         self.company.since = 0.0;
@@ -698,6 +707,7 @@ impl Game {
             },
             saved: next.sim.state().tick,
             since: 0.0,
+            ready_made: false,
         };
         self.replace(next, Some(say));
     }
