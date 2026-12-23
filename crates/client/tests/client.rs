@@ -456,7 +456,7 @@ mod the_campus {
         click(&mut g);
         look_at(&mut g, x + 1, y + 1);
         click(&mut g);
-        let belts: Vec<_> = scene::drawn(&g.sim).into_iter().filter(|d| matches!(d.key, scene::ModelKey::Belt(_))).collect();
+        let belts: Vec<_> = scene::drawn(&g.sim).into_iter().filter(|d| matches!(d.key, scene::ModelKey::Belt(..))).collect();
         assert_eq!(belts.len(), 5, "{belts:?}");
         for b in &belts {
             assert_eq!((b.scale, cell_at(b.pos).map(|c| cell_size(c.0, c.1))), (0.25, Some(1.0)));
@@ -517,4 +517,27 @@ mod the_campus {
             assert!(!room::blocked(Vec2::new(f.x, f.z), f.y, 0.2, Deeds::ALL), "{name} is inside something");
         }
     }
+}
+
+#[test]
+fn a_jump_clears_a_metre_and_a_half() {
+    use autonation_client::player::Player;
+    use autonation_client::room::Deeds;
+    let mut p = Player::at(Vec3::new(76.0, 0.0, 20.0), 0.0, 0.0);
+    let floor = p.feet.y;
+    let mut top = 0.0f32;
+    for i in 0..120 {
+        p.walk(1.0 / 60.0, Vec2::ZERO, false, i == 0, Deeds::ALL, |_, _| None);
+        top = top.max(p.feet.y - floor);
+    }
+    assert!((1.35..1.6).contains(&top), "{top} m");
+    assert!(p.grounded());
+    // but nobody lands inside a desk
+    let mut p = Player::at(Vec3::new(76.0, 0.0, 20.0), 0.0, 0.0);
+    let ahead = autonation_client::place::cell_at(p.feet - Vec3::Z * CELL).unwrap();
+    for _ in 0..240 {
+        p.walk(1.0 / 60.0, Vec2::Y, true, true, Deeds::ALL, |x, y| ((x, y) == ahead).then_some(1.15));
+    }
+    assert_ne!(autonation_client::place::cell_at(p.feet.with_y(0.0)), Some(ahead));
+    assert!(p.feet.z > 20.0 - CELL, "it came through");
 }

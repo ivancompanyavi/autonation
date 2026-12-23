@@ -2,9 +2,9 @@
 
 use autonation_client::saves::Memory;
 use autonation_client::hud::{Tone, Weight, hud};
-use autonation_client::models::CELL;
+use autonation_client::models::{BeltShape, CELL};
 use autonation_client::run::{Aim, Cell, Run, plan};
-use autonation_client::scene::{hologram, items};
+use autonation_client::scene::{ModelKey, drawn, hologram, items};
 use autonation_client::{Command, Game, Input, Panel, Start};
 use autonation_sim::cash::price_of;
 use autonation_sim::{ActionKind, Dir, Entity, EntityType, ItemKind, Layer, LineType, MachineType, Sim};
@@ -319,4 +319,94 @@ fn the_panel_picks_what_the_filter_splitter_sends_straight_on() {
     let trash = put(&mut g.sim, MachineType::Trash, 34, 30, E);
     g.panel = Some(Panel::Machine(trash));
     assert!(hud(&mut g, false).machine.unwrap().choice.is_none());
+}
+
+// ---- corners ----
+
+fn look_of(sim: &Sim, (x, y): Cell) -> BeltShape {
+    let at = autonation_client::scene::footprint_centre(x, y, 1);
+    match drawn(sim).into_iter().find(|d| d.pos == at).expect("a belt there").key {
+        ModelKey::Belt(_, shape) => shape,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_belt_bends_or_opens_where_others_run_into_it() {
+    let mut sim = sandbox();
+    // east, then south: things come round from the right of somebody going south; and back east from the left
+    for (x, y, dir) in [(30, 30, E), (31, 30, S), (31, 31, S), (31, 32, E), (32, 32, E)] {
+        put(&mut sim, BELT, x, y, dir);
+    }
+    assert_eq!([(30, 30), (31, 30), (31, 31), (31, 32), (32, 32)].map(|c| look_of(&sim, c)), [
+        BeltShape::Straight,
+        BeltShape::BendRight,
+        BeltShape::Straight,
+        BeltShape::BendLeft,
+        BeltShape::Straight,
+    ]);
+    // one more from each side of a belt that already comes from behind
+    put(&mut sim, BELT, 32, 31, S);
+    assert_eq!(look_of(&sim, (32, 32)), BeltShape::JoinLeft);
+    put(&mut sim, BELT, 32, 33, N);
+    assert_eq!(look_of(&sim, (32, 32)), BeltShape::JoinBoth);
+    // head-on nothing passes, so nothing opens
+    put(&mut sim, BELT, 33, 32, 3);
+    assert_eq!(look_of(&sim, (33, 32)), BeltShape::Straight);
+    // a building that puts things on a belt from its side is a feeder like any other
+    put(&mut sim, MachineType::Splitter, 40, 30, E);
+    put(&mut sim, BELT, 41, 30, S);
+    assert_eq!(look_of(&sim, (41, 30)), BeltShape::BendRight);
+}
+
+#[test]
+fn the_hologram_of_a_run_bends_as_the_belts_will() {
+    let mut g = Game::new(Start::Sandbox(1));
+    command(&mut g, Command::Hold(BELT));
+    look_at(&mut g, (30, 30));
+    click(&mut g);
+    look_at(&mut g, (33, 33));
+    let shown: Vec<&str> = hologram(&mut g).unwrap().files.iter().map(|f| f.file).collect();
+    assert_eq!(shown.iter().filter(|f| f.ends_with("_left.gltf") || f.ends_with("_right.gltf")).count(), 1, "{shown:?}");
+    click(&mut g);
+    let mut laid: Vec<&str> = drawn(&g.sim)
+        .iter()
+        .filter_map(|d| if let ModelKey::Belt(t, s) = d.key { Some(autonation_client::models::belt_model(t, s).file) } else { None })
+        .collect();
+    let mut shown = shown;
+    shown.sort();
+    laid.sort();
+    assert_eq!(shown, laid);
+}
+
+#[test]
+fn things_go_round_corners_without_a_leap() {
+    for (label, joins) in [("a bend", false), ("a join", true)] {
+        let mut sim = sandbox();
+        let first = put(&mut sim, BELT, 30, 30, E);
+        for (x, y, dir) in [(31, 30, S), (31, 31, S), (31, 32, 3), (30, 32, 3), (29, 32, N), (29, 31, N)] {
+            put(&mut sim, BELT, x, y, dir);
+        }
+        if joins {
+            // the last corner is also where a belt from behind goes on
+            put(&mut sim, BELT, 29, 33, N);
+            assert_eq!(look_of(&sim, (29, 32)), BeltShape::JoinRight);
+        }
+        sim.state_mut().belt_mut(first).unwrap().item = Some(autonation_sim::types::Item::new(9000, ItemKind::Coal));
+        let mut last: Option<(Vec3, f32)> = None;
+        for _ in 0..60 {
+            for alpha in [0.0, 0.25, 0.5, 0.75] {
+                let i = items(&sim, alpha).into_iter().find(|i| i.id == 9000).expect("still there");
+                if let Some((pos, yaw)) = last {
+                    assert!(pos.distance(i.pos) < 0.35, "{label}: it leapt from {pos} to {}", i.pos);
+                    let turned = (i.yaw - yaw + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+                    assert!(turned.abs() < 0.45, "{label}: it swung round by {turned} at {}", i.pos);
+                }
+                last = Some((i.pos, i.yaw));
+            }
+            sim.run(1);
+        }
+        let end = autonation_client::scene::footprint_centre(29, 31, 1);
+        assert!(last.unwrap().0.distance(end) < CELL, "{label}: it got to the end");
+    }
 }

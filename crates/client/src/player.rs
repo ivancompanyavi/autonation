@@ -12,8 +12,12 @@ pub const EYE_HEIGHT: f32 = 1.7;
 pub const RADIUS: f32 = 0.35;
 const WALK_SPEED: f32 = 6.0;
 const SPRINT_SPEED: f32 = 12.0;
-const JUMP_SPEED: f32 = 6.5;
+/// It lifts the feet 1.5 m. What the library models note as solid is higher than that (`OVER_A_JUMP` in their
+/// `kit.py`): change both together.
+const JUMP_SPEED: f32 = 7.75;
 const GRAVITY: f32 = 20.0;
+/// A building this tall is not jumped onto, though the feet get higher: one would come down inside it.
+const TOO_TALL: f32 = 1.0;
 /// The highest step up that is taken without a jump, and down without a fall.
 const STEP: f32 = 0.6;
 /// Radians per pixel of mouse movement.
@@ -124,10 +128,10 @@ fn body_on(p: Vec2, feet_y: f32) -> Vec<(i32, i32)> {
     cells
 }
 
-/// Would a player standing at `p` overlap something solid taller than their feet?
+/// Would a player standing at `p` overlap something solid taller than their feet, or than they may jump over?
 pub fn blocked(p: Vec2, feet_y: f32, solid: &impl Fn(i32, i32) -> Option<f32>) -> bool {
     let over = feet_y - floor_of(level_at(feet_y));
-    body_on(p, feet_y).into_iter().any(|(x, y)| solid(x, y).is_some_and(|h| over < h))
+    body_on(p, feet_y).into_iter().any(|(x, y)| solid(x, y).is_some_and(|h| h >= TOO_TALL || over < h))
 }
 
 /// The overhead camera: it orbits `focus`, a point on the ground.

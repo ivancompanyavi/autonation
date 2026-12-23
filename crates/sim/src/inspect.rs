@@ -2,6 +2,8 @@
 //! network is computed here, so a new renderer only has to draw these, never re-derive game rules.
 //! The views serialize to the same JSON as the TypeScript sim's views did.
 
+use std::collections::HashMap;
+
 use indexmap::IndexMap;
 use serde::Serialize;
 
@@ -24,7 +26,7 @@ use crate::entities::{
     input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
     slot_capacity, slot_per_cycle, slot_takes, slots_of,
 };
-use crate::grid::{js_round, opposite};
+use crate::grid::{DX, DY, js_round, opposite};
 use crate::humans::{approver_catch_chance, human_name, ladder_position};
 use crate::areas::{area_at, compute_factor};
 use crate::layout::in_reach;
@@ -36,7 +38,7 @@ use crate::stages::machines::model_ready;
 use crate::stages::routing::out_port;
 use crate::tutorial::{is_unlocked, required_milestone, unlocked_types};
 use crate::types::{
-    Benchmark, BlueprintSource, Entity, EntityType, ItemKind, Layer, LineEntity, LineType,
+    Benchmark, BlueprintSource, Dir, Entity, EntityType, GameState, ItemKind, Layer, LineEntity, LineType,
     MachineEntity, MachineType, StallReason, src,
 };
 use crate::upgrades::{
@@ -2286,4 +2288,45 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
         });
     }
     Some(StockView { inputs, outputs })
+}
+
+/// The sides that things come onto a belt from, as somebody riding it sees them.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
+pub struct BeltFeeds {
+    pub behind: bool,
+    pub left: bool,
+    pub right: bool,
+}
+
+impl BeltFeeds {
+    /// Something moving in direction `way` comes onto a belt that runs in direction `dir`.
+    fn add(&mut self, way: Dir, dir: Dir) {
+        match (way + 4 - dir) % 4 {
+            0 => self.behind = true,
+            1 => self.left = true,
+            3 => self.right = true,
+            _ => {} // head-on: nothing passes
+        }
+    }
+}
+
+/// What feeds the belt on each cell: the belts that run into it and the buildings that put things on it. `laid`
+/// are belts about to be laid (or turned): cell and direction.
+pub fn belt_feeds(state: &GameState, laid: &[((i32, i32), Dir)]) -> HashMap<(i32, i32), BeltFeeds> {
+    let mut belts: HashMap<(i32, i32), Dir> =
+        state.entities.values().filter_map(|e| if let Entity::Belt(b) = e { Some(((b.x, b.y), b.dir)) } else { None }).collect();
+    belts.extend(laid.iter().copied());
+    let mut feeds: HashMap<(i32, i32), BeltFeeds> = belts.keys().map(|&cell| (cell, BeltFeeds::default())).collect();
+    let mut onto = |cell: (i32, i32), way: Dir| {
+        if let (Some(&dir), Some(f)) = (belts.get(&cell), feeds.get_mut(&cell)) {
+            f.add(way, dir);
+        }
+    };
+    for (&(x, y), &dir) in &belts {
+        onto((x + DX[dir as usize], y + DY[dir as usize]), dir);
+    }
+    for m in state.entities.values().filter_map(|e| e.as_machine()) {
+        ports_of(m.ty, m.x, m.y, m.dir).iter().filter(|p| p.kind.gives_items()).for_each(|p| onto((p.ox, p.oy), p.side));
+    }
+    feeds
 }
