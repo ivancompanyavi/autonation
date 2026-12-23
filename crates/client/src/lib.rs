@@ -29,6 +29,8 @@ pub mod scene;
 pub mod settings;
 pub mod soak;
 pub mod sound;
+pub mod library;
+pub mod row;
 pub mod surroundings;
 pub mod touch;
 pub mod version;

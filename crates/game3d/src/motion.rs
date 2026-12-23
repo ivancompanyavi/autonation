@@ -6,6 +6,7 @@ use std::f32::consts::TAU;
 
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
 use autonation_client::people::{self, Carry, Figure};
+use autonation_client::{room, row};
 use autonation_sim::MachineType;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::GltfMaterialName;
@@ -31,7 +32,7 @@ impl Plugin for MotionPlugin {
 }
 
 #[derive(Resource, Default)]
-struct MotionRes(Motion);
+pub struct MotionRes(pub Motion);
 
 /// On the root of a machine: whose moving parts are under it.
 #[derive(Component, Clone, Copy)]
@@ -45,6 +46,8 @@ pub enum Person {
     /// somebody on a belt, and what they bring
     Rider { item: u32, carry: Carry },
     Founder(usize),
+    /// somebody on Runway Row
+    Passer(usize),
 }
 
 /// How somebody stands now (nothing: they are not there).
@@ -160,12 +163,16 @@ fn find_bones(
 
 #[allow(clippy::type_complexity)]
 fn pose_people(
+    game: Res<GameRes>,
+    camera: Single<&GlobalTransform, With<MainCamera>>,
     motion: Res<MotionRes>,
     mut people: Query<(&Person, &mut Posed, &mut Transform, &mut Visibility), (Without<Bone>, Without<Carried>)>,
     mut bones: Query<(&Bone, &mut Transform), Without<Person>>,
     mut things: Query<(&Carried, &mut Visibility), Without<Person>>,
 ) {
     let founders = motion.0.founders();
+    let row_in_sight = row::in_sight(camera.translation());
+    let closed = room::rounds_closed(game.0.sim.state());
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
             Person::Worker { machine, who } => motion.0.worker(machine, who),
@@ -175,6 +182,10 @@ fn pose_people(
                 *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));
                 Some(f.figure)
             }
+            Person::Passer(i) => row::person(i, motion.0.now(), closed).filter(|_| row_in_sight).and_then(|p| {
+                *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
+                p.figure
+            }),
         };
         vis.set_if_neq(if posed.0.is_some() { Visibility::Inherited } else { Visibility::Hidden });
     }

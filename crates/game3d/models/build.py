@@ -16,6 +16,7 @@ A model's origin is the centre of its footprint on the ground; its front (the ou
 in glTF, as `crates/client/src/models.rs` expects. Parts are merged into one mesh per material, with
 box-projected UVs in metres so the shared textures tile at real size.
 """
+import fcntl
 import json
 import math
 import os
@@ -29,6 +30,8 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import campus  # noqa: E402
 import city  # noqa: E402
+import library  # noqa: E402
+import library.kit  # noqa: E402
 import links  # noqa: E402
 import plants  # noqa: E402
 import room  # noqa: E402
@@ -52,6 +55,12 @@ TEXTURED = {
     "carpet": (1.5, "dirty_carpet"), "fabric": (1.2, "rough_linen"), "chair": (0.6, "rough_linen"),
     "hazard": (0.6, None), "brick": (2.0, "red_brick_03"),
     "asphalt": (4.0, "asphalt_02"), "paving": (3.0, "rectangular_paving"), "bark": (1.0, "bark_brown_02"),
+    # what is seen from the pavement (library/)
+    "stucco": (3.0, "white_stucco_02"), "stucco_rose": (3.0, "white_stucco_02"), "stucco_blue": (3.0, "white_stucco_02"),
+    "stucco_green": (3.0, "white_stucco_02"), "stucco_dark": (3.0, "white_stucco_02"),
+    "brick_dark": (2.0, "dark_brick_wall"), "brick_pale": (2.0, "white_sandstone_bricks_03"), "stone": (2.4, "large_sandstone_blocks_01"),
+    "planks": (2.0, "dark_planks"), "cobble": (2.5, "cobblestone_floor_08"), "slabs": (3.0, "large_grey_tiles"),
+    "checker": (2.4, "checkered_pavement_tiles"), "roof_tiles": (3.0, "clay_roof_tiles_02"), "marble": (2.0, "marble_01"),
     # walls with windows (scenery_textures.py): four floors by eight bays; they have no scan
     "front_glass": ((12.0, 14.0), None), "front_ribbon": ((12.0, 14.0), None), "front_brick": ((12.0, 14.0), None),
     "front_flats": ((12.0, 14.0), None),
@@ -1911,6 +1920,14 @@ for _kind in LINE:
 MODELS.update({name: (fn, True) for name, fn in links.MODELS.items()})
 MODELS.update({name: (fn, False) for name, fn in {**room.MODELS, **campus.MODELS, **city.MODELS, **plants.MODELS}.items()})
 
+LIBRARY = {}  # library model -> what it is
+for _m in library.modules():
+    FLAT.update(getattr(_m, "FLAT", {}))
+    GLOW.update(getattr(_m, "GLOW", {}))
+    for _name, (_about, _fn) in _m.MODELS.items():
+        assert _name not in MODELS, f"{_name} is made twice"
+        MODELS[_name], LIBRARY[_name] = (_fn, False), (_m.__name__.split(".")[-1], _about)
+
 # ---------------------------------------------------------------- merge, UVs, grime, export
 
 TURN = Matrix.Rotation(math.pi, 4, "Z")  # front -Y here becomes -Z in glTF
@@ -2021,6 +2038,31 @@ def cut_out(path):
     json.dump(gltf, open(path, "w"), indent="\t", separators=(",", ":"))
 
 
+CARDS = os.path.normpath(os.path.join(HERE, "..", "..", "client", "src", "library.json"))
+
+
+def file_card(name, tris, parts):
+    """Note what the game must know of a library model, in its own directions (-Z is the front)."""
+    from library.kit import Card
+    module, about = LIBRARY[name]
+    corners = [o.matrix_world @ v.co for o in parts for v in o.data.vertices]
+    lo, hi = ([round(f(c[i] for c in corners), 2) for i in range(3)] for f in (min, max))
+    card = {
+        "about": about, "module": module, "triangles": tris,
+        "lo": [lo[0], lo[2], -hi[1]], "hi": [hi[0], hi[2], -lo[1]],
+        "solids": [[round(v, 3) for v in (-x1, z0, y0, -x0, z1, y1)] for (x0, x1, y0, y1, z0, z1) in Card.solids],
+        "people": [[round(v, 3) for v in (-x, z, y, facing)] for (x, y, z, facing) in Card.people],
+    }
+    with open(CARDS, "a+") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)  # several builds may run at once
+        f.seek(0)
+        cards = json.loads(f.read() or "{}")
+        cards[name] = card
+        f.seek(0)
+        f.truncate()
+        f.write("{\n" + ",\n".join(f'"{k}": {json.dumps(cards[k])}' for k in sorted(cards)) + "\n}\n")
+
+
 def build(name):
     fn, grimy = MODELS[name]
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -2032,7 +2074,13 @@ def build(name):
     Ctx.collection = work
     Ctx.material = material
     Ctx.part, Ctx.parts = None, {}
+    library.kit.Card.solids, library.kit.Card.people = [], []
     fn()
+    if name in LIBRARY:
+        # there are many of these in one view: one step round an edge is enough
+        for o in work.objects:
+            for mod in o.modifiers:
+                mod.segments = 1
     parts = merged(list(work.objects), grimy)
     for o in list(work.objects):
         bpy.data.objects.remove(o)
@@ -2062,6 +2110,8 @@ def build(name):
         cut_out(path)
     top = max((o.matrix_world @ v.co).z for o in parts for v in o.data.vertices)
     tris = sum(len(p.vertices) - 2 for o in parts for p in o.data.polygons)
+    if name in LIBRARY:
+        file_card(name, tris, parts)
     print(f"{name}: {len(parts)} meshes, {len(pivots)} moving parts, {tris} triangles, {top:.2f} m tall")
 
 

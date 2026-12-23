@@ -2,7 +2,8 @@
 //! viewpoint, waits until it has loaded and settled, saves the picture and quits. `tools/shots.sh`
 //! takes the whole set. `--film=<frames>` lets the world run from there and saves that many frames
 //! instead, 1/24 of a second of game time apart however long they take to draw: `<file>-000.png`...
-//! `--pan=<radians>` turns the head by that much each frame of the film, to see what shimmers.
+//! `--pan=<radians>` turns the head by that much each frame of the film, to see what shimmers;
+//! `--walk=<metres>` goes that far forward each frame.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -22,8 +23,9 @@ impl Plugin for ShotPlugin {
         if let Some(path) = crate::lookup("shot") {
             let film = crate::lookup("film").and_then(|n| n.parse().ok()).unwrap_or(0);
             let pan = crate::lookup("pan").and_then(|n| n.parse().ok()).unwrap_or(0.0);
+            let walk = crate::lookup("walk").and_then(|n| n.parse().ok()).unwrap_or(0.0);
             let settle = crate::settle(SETTLE);
-            app.insert_resource(ShotFile { path, film, pan, settle }).add_systems(Update, take);
+            app.insert_resource(ShotFile { path, film, pan, walk, settle }).add_systems(Update, take);
         }
     }
 }
@@ -34,6 +36,7 @@ struct ShotFile {
     /// frames of film to save; 0 takes one picture
     film: u32,
     pan: f32,
+    walk: f32,
     settle: u32,
 }
 
@@ -74,6 +77,8 @@ fn take(
     if file.film > 0 {
         game.0.frozen = false;
         game.0.player.yaw += file.pan;
+        let ahead = game.0.player.forward().with_y(0.0).normalize() * file.walk;
+        game.0.player.feet += ahead;
         commands.insert_resource(TimeUpdateStrategy::ManualDuration(FILM_STEP));
         path = format!("{}-{:03}.png", path.trim_end_matches(".png"), *frames - file.settle);
     }

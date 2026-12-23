@@ -104,6 +104,8 @@ struct Area {
     joined: Vec<Entity>,
     /// when something last came or went (none: nothing to do)
     changed: Option<f32>,
+    /// the models with parts that move by themselves: those parts stay when the rest is joined for good
+    moving: HashSet<Entity>,
 }
 
 #[derive(Resource, Default)]
@@ -147,10 +149,12 @@ fn gather<Ready: EntityEvent>(
         forever: still.forever,
     };
     let mut found = Vec::new();
+    let mut moving = false;
     let mut todo = vec![(model, at)];
     while let Some((e, t)) = todo.pop() {
         // it moves by itself, or changes its material
         if names.get(e).is_ok_and(|n| n.starts_with("move_")) {
+            moving = true;
             continue;
         }
         if let Ok((mesh, material, name)) = pieces.get(e)
@@ -163,6 +167,9 @@ fn gather<Ready: EntityEvent>(
     areas.of.insert(model, place);
     let area = areas.areas.entry(place).or_default();
     area.models.insert(model, found);
+    if moving {
+        area.moving.insert(model);
+    }
     area.changed = Some(time.elapsed_secs());
 }
 
@@ -250,7 +257,17 @@ fn join(
         for place in forever {
             let Some(area) = areas.areas.remove(&place) else { continue };
             put_together(&mut commands, &place, &area, &mut meshes, &materials);
-            models.extend(area.models.into_keys());
+            for (model, pieces) in area.models {
+                if area.moving.contains(&model) {
+                    areas.of.remove(&model);
+                    commands.entity(model).remove::<Still>();
+                    pieces.iter().for_each(|p| {
+                        commands.entity(p.entity).remove::<Mesh3d>();
+                    });
+                } else {
+                    models.insert(model);
+                }
+            }
         }
         for e in models {
             areas.of.remove(&e);

@@ -11,6 +11,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use crate::models::{CELL, Placed};
 use crate::room::{self, bounds};
+use crate::row;
 
 /// How much of the scenery a machine can afford.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Debug)]
@@ -93,10 +94,14 @@ impl Town {
     }
 
     fn tree(&mut self, kind: usize, x: f32, z: f32) {
+        self.tree_of(kind, x, z, 1.0);
+    }
+
+    fn tree_of(&mut self, kind: usize, x: f32, z: f32, size: f32) {
         let (a, b) = (x.round() as i32, z.round() as i32);
         let (near, far) = TREES[kind];
         let at = |file| Placed { file, pos: Vec3::new(x, 0.0, z), yaw: chance(a, b, 1) * 2.0 * PI };
-        let size = 0.8 + 0.4 * chance(a, b, 2);
+        let size = size * (0.8 + 0.4 * chance(a, b, 2));
         self.0.push(Scenery { model: at(near), size, from: 0.0, to: NEAR_TREE, detail: Detail::Rich });
         self.0.push(Scenery { model: at(far), size, from: NEAR_TREE, to: 600.0, detail: Detail::All });
     }
@@ -129,10 +134,15 @@ pub fn scenery() -> Vec<Scenery> {
             t.put(RUN_FILE, w + skip + (i as f32 + 0.5) * RUN, z, 0.0);
         }
     }
+    // where Runway Row meets the avenue it brings its own crossing
+    let at_row = |x: f32, z: f32, near: f32| row::OPEN && x == w && (z - row::MIDDLE).abs() < near;
     for x in [w, e] {
         for i in -OUT..down + OUT {
             let skip = if i < 0 { -KERB } else if i >= down { 3.0 * KERB } else { KERB };
-            t.put(RUN_FILE, x, n + skip + (i as f32 + 0.5) * RUN, FRAC_PI_2);
+            let z = n + skip + (i as f32 + 0.5) * RUN;
+            if !at_row(x, z, 1.0) {
+                t.put(RUN_FILE, x, z, FRAC_PI_2);
+            }
         }
     }
 
@@ -142,6 +152,9 @@ pub fn scenery() -> Vec<Scenery> {
         let count = (from.distance(to) / 16.0) as i32;
         for i in 0..=count {
             let at = from + way * (i as f32 * 16.0);
+            if at_row(at.x, at.y, 20.0) {
+                continue;
+            }
             for side in [-1.0, 1.0] {
                 let p = at + out * side * 6.0;
                 t.tree(1, p.x, p.y);
@@ -174,8 +187,23 @@ pub fn scenery() -> Vec<Scenery> {
     }
     for i in 0..5 {
         let z = lo.y + (i as f32 + 0.5) * (hi.y - lo.y) / 5.0;
-        t.put(WEST[i], w - front, z, -FRAC_PI_2);
+        // the Row takes two plots
+        if !(row::OPEN && (1..=2).contains(&i)) {
+            t.put(WEST[i], w - front, z, -FRAC_PI_2);
+        }
         t.put(EAST[i], e + front, z, FRAC_PI_2);
+    }
+    for p in row::trees() {
+        // young ones, so that they don't hide the shops
+        t.tree_of(1, p.x, p.y, 0.66);
+    }
+    // gardens behind its two rows of houses
+    if row::OPEN {
+        for i in 0..14 {
+            let (x, z) = (-44.0 - 6.0 * i as f32 - 3.0 * chance(i, 0, 60), chance(i, 0, 61));
+            t.tree(usize::from(i % 3 == 0), x, 38.0 + 20.0 * z);
+            t.tree(usize::from(i % 4 == 0), x, 123.0 + 7.0 * z);
+        }
     }
     t.put(BILLBOARD, w - 14.0, n - 14.0, -PI * 0.75);
     t.put(BILLBOARD, e + 14.0, s + 14.0, PI * 0.25);
@@ -204,7 +232,9 @@ pub fn scenery() -> Vec<Scenery> {
                     let along = (j as f32 - 4.0) * 10.5 + 6.0 * chance(i, k, 20 + j);
                     let off = out + out.normalize() * 22.0 * (chance(i, k, 40 + j) - 0.5);
                     let p = Vec2::new(x, z) + off + if beside { Vec2::X } else { Vec2::Y } * along;
-                    t.tree(usize::from(j % 3 == 0), p.x, p.y);
+                    if !row::takes(p) {
+                        t.tree(usize::from(j % 3 == 0), p.x, p.y);
+                    }
                 }
                 continue;
             }

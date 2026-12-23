@@ -5,7 +5,7 @@
 use autonation_client::models::Placed;
 use autonation_client::place::{floor_of, level_at};
 use autonation_client::room::When;
-use autonation_client::{View, room};
+use autonation_client::{View, room, row};
 use bevy::gltf::GltfMaterialName;
 use bevy::light::{EnvironmentMapLight, NotShadowCaster};
 use bevy::prelude::*;
@@ -39,6 +39,8 @@ pub struct Part {
     pub level: i32,
     pub when: When,
     pub shutter: bool,
+    /// one of the details of Runway Row, left out where they can't be seen
+    pub detail: bool,
 }
 
 /// Something that comes and goes, on whatever storey it is now.
@@ -65,10 +67,10 @@ fn spawn_rooms(mut commands: Commands, models: Res<Models>) {
         let mut e = commands.spawn((
             WorldAssetRoot(models.get(file)),
             Transform::from_translation(pos).with_rotation(Quat::from_rotation_y(yaw)),
-            Part { roof: p.roof, level: level_at(pos.y), when: p.when, shutter: p.shutter },
+            Part { roof: p.roof, level: level_at(pos.y), when: p.when, shutter: p.shutter, detail: row::is_detail(file) },
         ));
         if !p.shutter {
-            e.insert(Still { within: TOGETHER, forever: true, flat: false, indoors: p.indoors });
+            e.insert(crate::row::still(file, Still { within: TOGETHER, forever: true, flat: false, indoors: p.indoors }));
         }
     }
 }
@@ -254,9 +256,10 @@ fn looked_from(game: &GameRes) -> Vec3 {
 fn show_what_is_there(game: Res<GameRes>, mut parts: Query<(&Part, &mut Visibility, &mut Transform)>) {
     let g = &game.0;
     let from_above = g.storey();
+    let details = from_above.is_some() || row::details_show(g.camera().0);
     for (p, mut v, mut t) in &mut parts {
         let lifted = g.part(p.when, p.shutter);
-        let hidden = from_above.is_some_and(|level| p.roof || p.level > level) || lifted.is_none();
+        let hidden = from_above.is_some_and(|level| p.roof || p.level > level) || lifted.is_none() || p.detail && !details;
         let want = if hidden { Visibility::Hidden } else { Visibility::Inherited };
         if *v != want {
             *v = want;

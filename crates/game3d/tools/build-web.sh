@@ -14,4 +14,17 @@ if command -v wasm-opt >/dev/null; then
 fi
 cp crates/game3d/web/index.html "$out/"
 cp -r crates/game3d/assets "$out/assets"
+# Runway Row is native only (crates/client/src/row.rs), so its models and the textures only they use stay behind.
+python3 - "$out/assets/models" <<'PY'
+import json, pathlib, sys
+models = pathlib.Path(sys.argv[1])
+for name in json.load(open("crates/client/src/library.json")):
+    for end in ("gltf", "bin"):
+        (models / f"{name}.{end}").unlink()
+library = " ".join(p.read_text() for p in pathlib.Path("crates/game3d/assets/models").glob("*.gltf") if not (models / p.name).exists())
+kept = " ".join(p.read_text() for p in models.glob("*.gltf"))
+for picture in (models / "textures").iterdir():
+    if f"textures/{picture.name}" in library and f"textures/{picture.name}" not in kept:
+        picture.unlink()
+PY
 ls -l "$out"
