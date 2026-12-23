@@ -243,7 +243,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
                 "row-street" => walk(at(-37.0, 94.6), 1.47, 0.1),
                 "row-square" => walk(at(-97.0, 95.0), 1.42, 0.14),
                 // At the door of the agency, before Mr Hire; `ui=talk` talks to him.
-                "row-talk" => walk(at(-44.4, 97.1), PI, -0.05),
+                "row-talk" => walk(crate::row::BEFORE_MR_HIRE, PI, -0.05),
                 "row-shops" => walk(at(-52.0, 95.0), 0.75, 0.06),
                 _ => return false,
             }
