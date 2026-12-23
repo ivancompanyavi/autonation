@@ -19,6 +19,7 @@ use crate::input::UiCommands;
 use crate::look::WEB;
 use crate::menus;
 use crate::panels;
+use crate::talk;
 use crate::theme::{self, DIM, EDGE, FAINT, Face, GREEN, LIGHT, ON_YELLOW, PANEL, RAISED, RED, Skin, TEAL, WELL, YELLOW, bar, card, card_node, column, row};
 use crate::touch::Pad;
 use crate::{GameRes, MainCamera, ParamsRes};
@@ -29,13 +30,13 @@ impl Plugin for HudPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<panels::Latest>()
             .add_systems(PreStartup, theme::load)
-            .add_systems(Startup, (spawn_hud, panels::spawn_panels, menus::spawn_menus).chain())
+            .add_systems(Startup, (spawn_hud, panels::spawn_panels, talk::spawn_talk, menus::spawn_menus).chain())
             .add_systems(
                 Update,
                 (
                     fit_ui,
                     time_frames,
-                    (update_hud, menus::update_menus, panels::update_panels, panels::hover_entries, theme::light_up, place_areas).chain(),
+                    (update_hud, menus::update_menus, panels::update_panels, talk::update_talk, panels::hover_entries, theme::light_up, place_areas).chain(),
                     scroll_window,
                     capture_ready,
                 ),
@@ -543,7 +544,8 @@ fn update_hud(
     let window = g.covered();
     let menu = h.menu.is_some();
     parts.show(Part::Top, !menu);
-    parts.show(Part::Hotbar, !menu);
+    // the number keys pick replies then
+    parts.show(Part::Hotbar, !menu && h.conversation.is_none());
     let locked = cursor.grab_mode != CursorGrabMode::None || g.touch;
     parts.show(Part::Crosshair, h.crosshair);
     parts.show(Part::Target, !h.target.is_empty());

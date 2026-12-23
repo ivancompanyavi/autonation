@@ -1,13 +1,14 @@
 //! Start-up options and named viewpoints, so CI can take the same screenshots on every change.
 //! The adapter reads `key=value` options from the page URL (web) or `--key=value` arguments.
 
-use std::f32::consts::FRAC_PI_2;
+use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::{Vec2, Vec3};
 
 use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND};
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
+use crate::crowd::Who;
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
 use crate::keys::Bind;
 use crate::menu::{Home, Menu, Page};
@@ -18,6 +19,7 @@ use crate::room;
 use crate::row::MIDDLE;
 use crate::run::Aim;
 use crate::settings::Tab;
+use crate::talk;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
@@ -69,7 +71,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 56] = [
+pub const VIEWPOINTS: [&str; 58] = [
     "title",
     "garage",
     "garage-start",
@@ -123,6 +125,8 @@ pub const VIEWPOINTS: [&str; 56] = [
     "row-shops",
     "row-shops-5",
     "row-shops-2",
+    "row-talk",
+    "row-talk-3",
     "map",
     "map-ground",
     "map-upper",
@@ -230,6 +234,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
                 "row-gate" => walk(at(-8.0, MIDDLE), FRAC_PI_2, 0.06),
                 "row-street" => walk(at(-37.0, 94.6), 1.47, 0.1),
                 "row-square" => walk(at(-97.0, 95.0), 1.42, 0.14),
+                // At the door of the agency, before Mr Hire; `ui=talk` talks to him.
+                "row-talk" => walk(at(-44.4, 97.1), PI, -0.05),
                 "row-shops" => walk(at(-52.0, 95.0), 0.75, 0.06),
                 _ => return false,
             }
@@ -256,8 +262,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 20] = [
-    "play", "frames", "keys", "hand", "run", "build", "machine", "research", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 21] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "research", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -266,6 +272,11 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
     match name {
         "play" => {}
         "frames" => g.show_frames = true,
+        // to the person aimed at, or else to one of the founders
+        "talk" => {
+            g.aim();
+            talk::meet(g, g.target.person.unwrap_or(Who::Founder(0)));
+        }
         "keys" => g.all_keys = true,
         "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),
         // a belt from four cells to the right of what the player looks at, and one nearer

@@ -11,7 +11,8 @@ use glam::{Vec2, Vec3};
 
 use crate::library;
 use crate::models::Placed;
-use crate::people::{self, Carry, Figure, FILES, STRIDE, standing, walking};
+use crate::cast;
+use crate::people::{self, Carry, Figure, STRIDE, standing, walking};
 use crate::room::{self, When};
 
 /// It is only there natively: its models would fill a phone's memory, and the web build is a demo.
@@ -291,10 +292,36 @@ const FLEET_SPEED: f32 = 1.1;
 pub const DRONES: usize = 3;
 pub const DRONE: &str = "models/drone_parcel.gltf";
 
-/// Someone who has a place in a shop or stall: which of the people's models, where, which way, and when.
-fn staff() -> &'static [(Vec3, f32, When)] {
-    static STAFF: std::sync::OnceLock<Vec<(Vec3, f32, When)>> = std::sync::OnceLock::new();
-    STAFF.get_or_init(|| pieces().into_iter().flat_map(|(at, when)| library::people(at).into_iter().map(move |(p, yaw)| (p, yaw, when))).collect())
+/// Someone who has a place in a shop or stall, or at its door: where, which way they look, and when.
+struct Staff {
+    /// the model whose card gives them their place, and which of its people they are
+    spot: (&'static str, usize),
+    pos: Vec3,
+    yaw: f32,
+    when: When,
+}
+
+/// People with a place of their own, that no model's card gives them: who, where (x, z), which way, when.
+const POSTED: &[(&str, [f32; 2], f32, When)] = &[
+    // beside the agency's door, whoever the tenant is
+    ("mr-hire", [-44.2, 99.1], TO_NORTH, When::Always),
+];
+
+fn staff() -> &'static [Staff] {
+    static STAFF: std::sync::OnceLock<Vec<Staff>> = std::sync::OnceLock::new();
+    STAFF.get_or_init(|| {
+        let carded = pieces().into_iter().flat_map(|(at, when)| {
+            let name = at.file.trim_start_matches("models/").trim_end_matches(".gltf");
+            library::people(at).into_iter().enumerate().map(move |(n, (pos, yaw))| Staff { spot: (name, n), pos, yaw, when })
+        });
+        let posted = POSTED.iter().map(|&(who, [x, z], yaw, when)| Staff { spot: (who, 0), pos: Vec3::new(x, 0.0, z), yaw, when });
+        carded.chain(posted).collect()
+    })
+}
+
+/// Which place somebody of the street has: what `cast` knows them by. Who walks about has "stroller" and a number.
+pub fn spot(i: usize) -> (&'static str, usize) {
+    i.checked_sub(STROLLERS[0]).map_or(("stroller", i), |k| staff()[k].spot)
 }
 
 /// How many people the street ever has, and the model of each.
@@ -303,35 +330,68 @@ pub fn people_count() -> usize {
 }
 
 pub fn person_file(i: usize) -> &'static str {
-    FILES[(i * 3 + i / 7) % FILES.len()]
+    cast::at(spot(i)).look
 }
 
 fn stage(closed: u8) -> usize {
     closed.min(ROUNDS) as usize
 }
 
-/// Person `i` of the street, `t` seconds into the game; nobody, when machines have taken their place.
-pub fn person(i: usize, t: f32, closed: u8) -> Option<Passer> {
-    let clock = t + i as f32 * 5.3;
-    let carry = [Carry::Nothing, Carry::Mug, Carry::Nothing, Carry::Laptop][i % 4];
-    if i < STROLLERS[0] {
-        if i >= STROLLERS[stage(closed)] {
-            return None;
-        }
-        let spread = PEOPLE.length() / STROLLERS[0] as f32;
-        let gone = t * people::STROLL + i as f32 * spread + 2.0 * (i % 3) as f32;
-        let (at, yaw) = PEOPLE.at(gone);
-        let figure = walking(gone / STRIDE, clock, carry);
-        return Some(Passer { pos: Vec3::new(at.x, 0.0, at.y), yaw, figure: Some(figure) });
+/// Metres that stroller `i` has gone, `t` seconds after setting off.
+fn strolled(i: usize, t: f32) -> f32 {
+    t * people::STROLL + i as f32 * PEOPLE.length() / STROLLERS[0] as f32 + 2.0 * (i % 3) as f32
+}
+
+fn driven(i: usize, t: f32) -> f32 {
+    t * FLEET_SPEED + i as f32 * MACHINES.length() / FLEET.len() as f32
+}
+
+/// How many metres stroller `j` is ahead of stroller `i`, each with their own time on the way.
+pub fn strollers_apart((i, t): (usize, f32), (j, u): (usize, f32)) -> f32 {
+    (strolled(j, u) - strolled(i, t)).rem_euclid(PEOPLE.length())
+}
+
+/// The same for two machines.
+pub fn machines_apart((i, t): (usize, f32), (j, u): (usize, f32)) -> f32 {
+    (driven(j, u) - driven(i, t)).rem_euclid(MACHINES.length())
+}
+
+/// Does this one walk about?
+pub fn strolls(i: usize) -> bool {
+    i < STROLLERS[0]
+}
+
+/// Where person `i` of the street is, `t` seconds into the game, and which way they look; nowhere, when
+/// machines have taken their place.
+pub fn place(i: usize, t: f32, closed: u8) -> Option<(Vec3, f32)> {
+    if strolls(i) {
+        let (at, yaw) = PEOPLE.at(strolled(i, t));
+        return (i < STROLLERS[stage(closed)]).then_some((Vec3::new(at.x, 0.0, at.y), yaw));
     }
-    let &(pos, yaw, when) = staff().get(i - STROLLERS[0])?;
-    when.in_round(closed).then(|| Passer { pos, yaw, figure: Some(standing(clock, Carry::Nothing)) })
+    staff().get(i - STROLLERS[0]).filter(|s| s.when.in_round(closed)).map(|s| (s.pos, s.yaw))
+}
+
+/// How person `i` holds themselves: `t` is their time on the way, `clock` what the rest of them goes by, and
+/// `pace` is 1 at a walk and 0 when they stand.
+pub fn figure(i: usize, t: f32, clock: f32, pace: f32) -> Figure {
+    let clock = clock + i as f32 * 5.3;
+    if !strolls(i) {
+        return standing(clock, Carry::Nothing);
+    }
+    let carry = [Carry::Nothing, Carry::Mug, Carry::Nothing, Carry::Laptop][i % 4];
+    let walk = walking(strolled(i, t) / STRIDE, clock, carry);
+    if pace >= 1.0 { walk } else { standing(clock, carry).blend(&walk, pace) }
+}
+
+/// Person `i` of the street when nothing holds them up (`crowd` knows what does).
+pub fn person(i: usize, t: f32, closed: u8) -> Option<Passer> {
+    place(i, t, closed).map(|(pos, yaw)| Passer { pos, yaw, figure: Some(figure(i, t, t, 1.0)) })
 }
 
 /// Machine `i` of `FLEET`.
 pub fn machine(i: usize, t: f32, closed: u8) -> Option<Passer> {
     (i < OUT[stage(closed)]).then(|| {
-        let (at, yaw) = MACHINES.at(t * FLEET_SPEED + i as f32 * MACHINES.length() / FLEET.len() as f32);
+        let (at, yaw) = MACHINES.at(driven(i, t));
         Passer { pos: Vec3::new(at.x, 0.0, at.y), yaw, figure: None }
     })
 }

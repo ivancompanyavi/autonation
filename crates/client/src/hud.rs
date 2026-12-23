@@ -23,6 +23,7 @@ use crate::machine_panel::{MachinePanel, link_facts, machine_panel};
 use crate::menu;
 use crate::place::level_at;
 use crate::run::Run;
+use crate::talk::{self, Conversation};
 
 /// How good or bad something is, for its colour.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -257,6 +258,8 @@ pub struct Hud {
     pub build_menu: Option<BuildMenu>,
     /// the panel of one machine, when open
     pub machine: Option<MachinePanel>,
+    /// what somebody says, and what can be said to that
+    pub conversation: Option<Conversation>,
     /// the title screen or the pause menu, when open: nothing else shows then
     pub menu: Option<menu::Screen>,
     pub crosshair: bool,
@@ -361,6 +364,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
         Some(Panel::Research) => h.research = Some(research(g)),
         Some(Panel::Build) => h.build_menu = Some(build_menu(g)),
         Some(Panel::Machine(id)) => h.machine = machine_panel(g, id),
+        Some(Panel::Talk) => h.conversation = talk::conversation(g),
         None => {}
     }
     h.areas = campus_guide::labels(g);
@@ -380,13 +384,22 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
     if let Some(panel) = g.panel {
         let mut hints = Vec::new();
         if g.touch {
-            hints.push(k(&["Tap"], if panel == Panel::Build { "Build it" } else { "Use a button" }));
-            hints.push(k(&["Drag"], "Scroll"));
+            let tap = match panel {
+                Panel::Build => "Build it",
+                Panel::Talk => "Say it",
+                _ => "Use a button",
+            };
+            hints.push(k(&["Tap"], tap));
+            if panel != Panel::Talk {
+                hints.push(k(&["Drag"], "Scroll"));
+            }
             return one("", hints);
         }
         match panel {
             Panel::Build => hints.extend([k(&["Click"], "Build it"), hotbar("Put on the hotbar"), b(&[Bind::BuildMenu], "Close")]),
             Panel::Machine(_) => hints.push(b(&[Bind::Open], "Close")),
+            // the replies have their keys on them
+            Panel::Talk => hints.push(b(&[Bind::Open], "Leave")),
             Panel::Research => hints.push(b(&[Bind::Research], "Close")),
         }
         return one("", hints);
@@ -436,7 +449,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             KeyGroup {
                 title: "Machines",
                 hints: vec![
-                    b(&[Bind::Open], "Open"),
+                    b(&[Bind::Open], "Open, or talk"),
                     b(&[Bind::Upgrade], "Upgrade"),
                     b(&[Bind::Automate], "Automate"),
                     b(&[Bind::Rehire], "Rehire"),
@@ -489,6 +502,9 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
         );
     }
     let mut hints = Vec::new();
+    if g.target.person.is_some() {
+        hints.push(b(&[Bind::Open], "Talk"));
+    }
     let machine = g.target.entity.and_then(|id| g.sim.state().machine(id));
     if let Some(m) = machine {
         hints.push(b(&[Bind::Open], "Open"));
@@ -619,6 +635,9 @@ fn target(g: &mut Game, h: &mut Hud) {
     if g.dismantling {
         h.target = dismantle_text(g);
         h.target_tone = Tone::Warn;
+    }
+    if let Some(c) = g.target.person.filter(|_| h.target.is_empty()).and_then(talk::character) {
+        h.target = talk::prompt(c);
     }
     let Some(id) = g.target.entity else { return };
     let Some(e) = g.sim.state().entities.get(&id).cloned() else { return };

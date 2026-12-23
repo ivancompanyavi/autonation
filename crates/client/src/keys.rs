@@ -111,7 +111,7 @@ binds! {
         Dismantle "Dismantle" "KeyF" OnFoot,
         Undo "Undo" "KeyZ" Always,
     "Machines":
-        Open "Open a machine" "KeyE" OnFoot,
+        Open "Open a machine, or talk" "KeyE" OnFoot,
         Upgrade "Upgrade" "KeyU" Always,
         Automate "Automate" "KeyT" Always,
         Rehire "Rehire" "KeyY" Always,

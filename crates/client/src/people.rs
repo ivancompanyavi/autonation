@@ -88,6 +88,14 @@ impl Figure {
         }
     }
 
+    /// Eyes on somebody straight in front: the head stops wandering, all but a little.
+    pub fn attentive(mut self, share: f32) -> Figure {
+        for joint in [NECK, HEAD] {
+            self.turns[joint] = self.turns[joint].slerp(Quat::IDENTITY, 0.85 * share);
+        }
+        self
+    }
+
     /// Where every joint is, and how it is turned.
     pub fn joints(&self) -> [(Vec3, Quat); BONES] {
         let mut out = [(self.hips, self.turns[HIPS]); BONES];

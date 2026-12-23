@@ -8,11 +8,14 @@
 pub mod build_menu;
 pub mod campus_guide;
 pub mod capture;
+pub mod cast;
+pub mod crowd;
 pub mod frames;
 pub mod game;
 pub mod guidance;
 pub mod hud;
 pub mod icons;
+pub mod jobs;
 pub mod keys;
 pub mod loading;
 pub mod machine_panel;
@@ -32,6 +35,7 @@ pub mod sound;
 pub mod library;
 pub mod row;
 pub mod surroundings;
+pub mod talk;
 pub mod touch;
 pub mod version;
 

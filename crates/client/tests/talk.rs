@@ -1,0 +1,332 @@
+//! Conversations, headless: everybody can be walked up to, has something to say, and lets nobody walk through them.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+
+use autonation_client::cast::{self, CAST};
+use autonation_client::crowd::{Who, yaw_to};
+use autonation_client::hud::{Hud, hud};
+use autonation_client::player::{Player, RADIUS};
+use autonation_client::room::{self, Deeds};
+use autonation_client::row::{self, FLEET, ROUNDS};
+use autonation_client::saves::Memory;
+use autonation_client::talk::{self, GOODBYE, If, Talk, Then};
+use autonation_client::{Command, Game, Input, Panel, Start};
+use autonation_sim::config::MILESTONES;
+use glam::{Vec2, Vec3};
+
+const DT: f32 = 1.0 / 60.0;
+
+fn frame(g: &mut Game, input: Input) -> Hud {
+    g.frame(&Input { dt: DT, pointer_locked: !g.covered(), ..input }, &mut Memory::default());
+    hud(g, false)
+}
+
+fn press(g: &mut Game, c: Command) -> Hud {
+    frame(g, Input { commands: vec![c], ..Input::default() })
+}
+
+fn wait(g: &mut Game, seconds: f32) {
+    for _ in 0..(seconds / DT) as usize {
+        frame(g, Input::default());
+    }
+}
+
+fn walk(g: &mut Game, seconds: f32) {
+    for _ in 0..(seconds / DT) as usize {
+        frame(g, Input { wish: Vec2::Y, ..Input::default() });
+    }
+}
+
+/// A game with so many rounds closed.
+fn after(closed: u8) -> Game {
+    let mut g = Game::new(Start::Sandbox(1));
+    g.sim.state_mut().milestones_reached = MILESTONES.iter().take(closed as usize).map(|m| m.index).collect();
+    g
+}
+
+fn the(name: &str) -> Who {
+    (0..row::people_count()).map(Who::Passer).find(|&w| talk::character(w).unwrap().id == name).expect(name)
+}
+
+fn stand_before(g: &mut Game, who: Who, metres: f32) {
+    let closed = g.sim.state().milestones_reached.len() as u8;
+    let (pos, yaw) = g.crowd.place(who, g.now(), closed).unwrap();
+    let feet = pos + Vec3::new(-yaw.sin(), 0.0, -yaw.cos()) * metres;
+    g.player = Player::at(feet, yaw_to(feet, pos), 0.0);
+}
+
+fn everybody() -> Vec<Who> {
+    [Who::Founder(0), Who::Founder(1)].into_iter().chain((0..row::people_count()).map(Who::Passer)).collect()
+}
+
+#[test]
+fn everybody_there_has_something_to_say_in_every_round() {
+    let mut had = BTreeSet::new();
+    for closed in 0..=ROUNDS {
+        for who in everybody() {
+            for met in [false, true] {
+                let mut g = after(closed);
+                if g.crowd.place(who, g.now(), closed).is_none() {
+                    continue;
+                }
+                let c = talk::character(who).unwrap();
+                if met {
+                    g.sim.state_mut().tutorial.tips_seen.push(format!("met:{}", c.id));
+                }
+                let t = talk::topic(&mut g, c).unwrap_or_else(|| panic!("{} is mute with {closed} rounds closed", c.id));
+                had.insert((c.id, t.says));
+            }
+        }
+    }
+    // and nothing is written that nobody ever hears, but for what waits for a job
+    for c in CAST {
+        for t in c.talks.iter().filter(|t| !t.when.iter().any(|w| matches!(w, If::Job(..)))) {
+            assert!(had.contains(&(c.id, t.says)), "{} never says: {}", c.id, t.says);
+        }
+    }
+}
+
+#[test]
+fn the_cast_is_in_order() {
+    let mut ids = BTreeSet::new();
+    let mut spots = BTreeSet::new();
+    for c in CAST {
+        assert!(ids.insert(c.id), "two are called {}", c.id);
+        assert!(!c.name.is_empty() && !c.role.is_empty() && !c.role.starts_with(char::is_uppercase), "{}", c.id);
+        for spot in c.at {
+            assert!(spots.insert(spot), "{spot:?} is cast twice");
+        }
+    }
+    // everybody of the street is somebody (it panics otherwise), and nobody is cast for a place that isn't there
+    let there: BTreeSet<_> = (0..row::people_count()).map(row::spot).chain([("founder", 0), ("founder", 1)]).collect();
+    for i in 0..row::people_count() {
+        assert_eq!(cast::at(row::spot(i)).look, row::person_file(i));
+    }
+    assert!(spots.iter().all(|s| there.contains(*s)), "{spots:?}");
+    for i in 0..2 {
+        assert_eq!(cast::at(("founder", i)).look, autonation_client::people::FOUNDERS[i]);
+    }
+}
+
+#[test]
+fn the_words_fit_in_the_window_and_the_font() {
+    fn check(id: &str, t: &Talk) {
+        fn replies(id: &str, all: &[talk::Reply]) {
+            assert!(all.len() <= 3, "{id}: more replies than number keys at hand");
+            for talk::Reply(text, then) in all {
+                assert!(text.len() <= 60 && *text != GOODBYE, "{id}: {text}");
+                match then {
+                    Then::Say(_, more) => replies(id, more),
+                    Then::Do(..) => {}
+                }
+            }
+        }
+        replies(id, t.replies);
+        assert!(!t.replies.is_empty(), "{id}: nothing to ask after: {}", t.says);
+        let asks_for_numbers = |s: &str| ["{asks}", "{rate}", "{bad}"].iter().any(|w| s.contains(w));
+        assert!(!asks_for_numbers(t.says) || t.when.iter().any(|w| matches!(w, If::Job(..))), "{id}: whose numbers?");
+    }
+    for c in CAST {
+        c.talks.iter().for_each(|t| check(c.id, t));
+    }
+    let font = std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets/fonts/Barlow-Regular.ttf"));
+    assert!(font.is_ok(), "the font moved: look again at which letters it has");
+    for (id, words) in talk::all_words() {
+        assert!(words.len() <= 260, "{id}, {} letters: {words}", words.len());
+        assert!(words.is_ascii(), "{id}: {words}");
+        assert!(words.matches('{').count() == ["{company}", "{asks}", "{rate}", "{bad}"].iter().map(|w| words.matches(w).count()).sum::<usize>(), "{id}: {words}");
+    }
+}
+
+#[test]
+fn one_walks_up_to_mr_hire_talks_and_leaves() {
+    let mut g = after(0);
+    let hire = the("mr-hire");
+    stand_before(&mut g, hire, 6.0);
+    let h = frame(&mut g, Input::default());
+    assert!(g.target.person.is_none() && !h.target.contains("Talk"), "too far away to talk");
+    // walking into him doesn't lead through him
+    walk(&mut g, 2.0);
+    let (at, yaw) = g.crowd.place(hire, g.now(), 0).unwrap();
+    assert!(g.player.feet.distance(at) > 0.5, "stands in him");
+    stand_before(&mut g, hire, 1.5);
+    let h = frame(&mut g, Input::default());
+    assert_eq!(h.target, "Talk to Mr Hire, owner of Hire & Sons");
+    assert!(h.keys.iter().flat_map(|k| &k.hints).any(|k| k.does == "Talk" && k.keys == ["E"]));
+
+    let h = press(&mut g, Command::Interact);
+    let c = h.conversation.expect("he talks");
+    assert_eq!((c.name.as_str(), g.panel), ("Mr Hire", Some(Panel::Talk)));
+    assert!(c.says.starts_with("Hire & Sons") && h.target.is_empty());
+    assert_eq!(c.replies.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["1", "2", "3", "4"]);
+    assert_eq!(c.replies[3].label, GOODBYE);
+    // a number key asks, and what was asked is not offered again
+    let (asked, left) = (c.replies[1].label.clone(), c.replies.len());
+    let c = press(&mut g, Command::Slot(2)).conversation.unwrap();
+    assert!(c.says.contains(&g.company.name), "he knows whom he is talking to: {}", c.says);
+    assert!(c.replies.len() == left - 1 && c.replies.iter().all(|r| r.label != asked));
+    // meanwhile he has turned to the player, and the player to him
+    wait(&mut g, 1.0);
+    let turned = g.crowd.place(hire, g.now(), 0).unwrap().1;
+    assert!((turned - yaw_to(at, g.player.feet)).abs() < 0.05);
+    assert!((g.player.yaw - yaw_to(g.player.feet, at)).sin().abs() < 0.05);
+    // goodbye
+    let bye = c.replies.last().unwrap().command.clone();
+    assert!(press(&mut g, bye).conversation.is_none() && g.panel.is_none() && g.talking.is_none());
+    wait(&mut g, 1.0);
+    assert!((g.crowd.place(hire, g.now(), 0).unwrap().1 - yaw).abs() < 1e-3, "he looks at the street again");
+    // he remembers, also after a save
+    let c = press(&mut g, Command::Interact).conversation.unwrap();
+    assert!(c.says.starts_with("Back again?"), "{}", c.says);
+    assert!(g.sim.serialize().contains("met:mr-hire"));
+}
+
+#[test]
+fn a_conversation_ends_with_e_esc_another_window_or_when_they_leave() {
+    let mut g = after(0);
+    for end in [Command::Interact, Command::Close, Command::ToggleResearch] {
+        stand_before(&mut g, the("mr-hire"), 1.5);
+        frame(&mut g, Input::default());
+        assert!(press(&mut g, Command::Interact).conversation.is_some());
+        let h = press(&mut g, end.clone());
+        assert!(h.conversation.is_none() && g.talking.is_none(), "{end:?}");
+        assert_eq!(h.research.is_some(), end == Command::ToggleResearch);
+        g.panel = None;
+    }
+    // machines take the place of the last ones who walk about
+    let milo = the("stroller-milo");
+    assert!(talk::meet(&mut g, milo));
+    frame(&mut g, Input::default());
+    g.sim.state_mut().milestones_reached = MILESTONES.iter().map(|m| m.index).collect();
+    assert!(frame(&mut g, Input::default()).conversation.is_none() && g.panel.is_none());
+}
+
+#[test]
+fn who_walks_stops_to_talk_and_goes_on_from_there() {
+    let mut g = after(0);
+    let dana = the("stroller-dana");
+    let at = |g: &Game| g.crowd.place(dana, g.now(), 0).unwrap().0;
+    wait(&mut g, 2.0);
+    stand_before(&mut g, dana, 2.5);
+    frame(&mut g, Input::default());
+    assert_eq!(g.target.person, Some(dana));
+    press(&mut g, Command::Interact);
+    wait(&mut g, 1.0);
+    let stopped = at(&g);
+    wait(&mut g, 20.0);
+    assert!(at(&g).distance(stopped) < 0.01, "walked off in the middle of a sentence");
+    let figure = |g: &Game| g.crowd.passer(0, g.now(), 0).unwrap().figure.unwrap();
+    assert!(figure(&g).joints()[0].0.y > 0.94, "stands on straight legs");
+    press(&mut g, Command::Close);
+    g.player.feet = Vec3::new(-37.0, 0.0, 92.0);
+    // no jump to where they would have been
+    let mut last = at(&g);
+    for _ in 0..180 {
+        frame(&mut g, Input::default());
+        assert!(at(&g).distance(last) < 0.05, "jumped");
+        last = at(&g);
+    }
+    assert!(last.distance(stopped) > 2.0, "goes on");
+}
+
+#[test]
+fn those_behind_wait_and_nobody_walks_through_anybody() {
+    let mut g = after(1);
+    let first = the("stroller-dana");
+    stand_before(&mut g, first, 2.0);
+    assert!(talk::meet(&mut g, first));
+    let there: Vec<Who> = everybody().into_iter().filter(|w| matches!(w, Who::Passer(i) if row::strolls(*i))).collect();
+    let places = |g: &Game| there.iter().filter_map(|&w| g.crowd.place(w, g.now(), 1)).map(|p| p.0).collect::<Vec<_>>();
+    // long enough for everybody to come round
+    for step in 0..2400 {
+        g.frame(&Input { dt: 0.05, ..Input::default() }, &mut Memory::default());
+        if step % 4 == 0 {
+            let all = places(&g);
+            for (i, a) in all.iter().enumerate() {
+                assert!(all[..i].iter().all(|b| a.distance(*b) > 0.5), "two in one place after {} s", step as f32 * 0.05);
+            }
+        }
+    }
+    let queue = places(&g).iter().filter(|p| p.distance(g.player.feet) < 12.0).count();
+    assert!(queue >= 5, "a queue forms: {queue}");
+}
+
+#[test]
+fn robots_and_people_stop_for_who_stands_in_their_way() {
+    let mut g = after(5);
+    let on_the_way: Vec<Who> = (0..FLEET.len()).map(Who::Machine).chain([the("stroller-dana")]).collect();
+    for who in on_the_way {
+        wait(&mut g, 1.0);
+        // where it will be in three seconds
+        let (feet, _) = g.crowd.place(who, g.now() + 3.0, 5).unwrap();
+        g.player = Player::at(feet, 0.0, 0.0);
+        wait(&mut g, 6.0);
+        let (at, _) = g.crowd.place(who, g.now(), 5).unwrap();
+        let apart = Vec2::new(at.x - feet.x, at.z - feet.z).length();
+        assert!((0.5..2.5).contains(&apart), "{who:?} is {apart} m away");
+        assert!(g.player.feet.distance(feet) < 0.3, "{who:?} pushed the player");
+        // and one doesn't walk through it either
+        g.player.yaw = yaw_to(g.player.feet, at);
+        walk(&mut g, 1.0);
+        let (at, _) = g.crowd.place(who, g.now(), 5).unwrap();
+        assert!(Vec2::new(at.x - g.player.feet.x, at.z - g.player.feet.z).length() > 0.5, "{who:?} is walked through");
+        g.player.feet = Vec3::new(-37.0, 0.0, 92.0);
+    }
+}
+
+/// From where the player can stand: is there a place near this person from which the crosshair finds them?
+#[test]
+fn everybody_can_be_walked_up_to() {
+    for closed in 0..=ROUNDS {
+        let mut g = after(closed);
+        let deeds = Deeds::ALL.after(closed);
+        let mut out_of_reach = Vec::new();
+        for who in everybody() {
+            let Some((pos, _)) = g.crowd.place(who, g.now(), closed) else { continue };
+            let found = (0..32 * 8).any(|k| {
+                let (a, r) = ((k % 32) as f32 / 32.0 * std::f32::consts::TAU, 0.8 + 0.6 * (k / 32) as f32);
+                let feet = pos + Vec3::new(a.sin(), 0.0, a.cos()) * r;
+                let feet = feet.with_y(0.0);
+                let at = Vec2::new(feet.x, feet.z);
+                if room::blocked(at, 0.0, RADIUS, deeds) || !room::within(at, RADIUS) {
+                    return false;
+                }
+                g.player = Player::at(feet, yaw_to(feet, pos), 0.0);
+                frame(&mut g, Input::default());
+                g.target.person == Some(who)
+            });
+            if !found {
+                out_of_reach.push(talk::character(who).unwrap().id);
+            }
+        }
+        assert!(out_of_reach.is_empty(), "{closed} rounds closed: {out_of_reach:?}");
+    }
+}
+
+#[test]
+fn people_in_the_shops_are_heard_at_the_window_and_not_across_the_street() {
+    let mut g = after(0);
+    // the agency's middle son is behind the glass
+    let son = the("hire-son");
+    let (pos, _) = g.crowd.place(son, g.now(), 0).unwrap();
+    for (from, heard) in [(pos + Vec3::new(0.0, 0.0, -2.6), true), (pos + Vec3::new(0.0, 0.0, -5.6), false)] {
+        g.player = Player::at(from.with_y(0.0), yaw_to(from, pos), 0.0);
+        frame(&mut g, Input::default());
+        assert_eq!(g.target.person == Some(son), heard, "from {from}");
+    }
+}
+
+#[test]
+fn by_touch_a_tap_talks_and_the_replies_have_no_keys() {
+    let mut g = after(0);
+    g.touch = true;
+    stand_before(&mut g, Who::Founder(0), 1.5);
+    g.player.feet.z = -1.4;
+    g.player.yaw = 0.0;
+    frame(&mut g, Input::default());
+    assert_eq!(g.target.person, Some(Who::Founder(0)));
+    let h = frame(&mut g, Input { primary_pressed: true, ..Input::default() });
+    let c = h.conversation.expect("a tap talks");
+    assert!(c.replies.iter().all(|r| r.key.is_empty()));
+}

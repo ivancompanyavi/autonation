@@ -286,7 +286,7 @@ pub struct Highlight {
 }
 
 pub fn highlight(g: &Game) -> Option<Highlight> {
-    if g.view != View::Walk || g.hand.is_some() {
+    if g.view != View::Walk || g.hand.is_some() || g.talking.is_some() {
         return None;
     }
     let id = g.target.entity?;

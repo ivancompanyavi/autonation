@@ -18,7 +18,7 @@ use autonation_sim::{Entity, MachineType, Sim};
 use glam::{Quat, Vec3};
 
 use crate::room;
-use crate::people::{self, Carry, Figure, Founder, Job, bump, look_around, smooth};
+use crate::people::{self, Carry, Figure, Job, bump, look_around, smooth};
 use crate::scene::{self, footprint_centre, yaw_of};
 
 /// Where a moving part is, relative to how the model was made: turned around its pivot, shifted (metres,
@@ -776,11 +776,6 @@ impl Motion {
             Some(w) if w.pace > 0.0 => still.blend(&people::walking(w.cycle, t, carry), smooth(w.pace)),
             _ => still,
         }
-    }
-
-    /// The founders, at home in the Garage.
-    pub fn founders(&self) -> [Founder; 2] {
-        people::founders(self.now)
     }
 
     /// Seconds into the game, as everything that moves counts them.

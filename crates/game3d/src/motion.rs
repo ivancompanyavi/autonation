@@ -170,7 +170,6 @@ fn pose_people(
     mut bones: Query<(&Bone, &mut Transform), Without<Person>>,
     mut things: Query<(&Carried, &mut Visibility), Without<Person>>,
 ) {
-    let founders = motion.0.founders();
     let row_in_sight = row::in_sight(camera.translation());
     let closed = room::rounds_closed(game.0.sim.state());
     for (person, mut posed, mut place, mut vis) in &mut people {
@@ -178,11 +177,11 @@ fn pose_people(
             Person::Worker { machine, who } => motion.0.worker(machine, who),
             Person::Rider { item, carry } => Some(motion.0.rider(item, carry)),
             Person::Founder(i) => {
-                let f = &founders[i];
+                let f = game.0.crowd.founder(i, motion.0.now());
                 *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));
                 Some(f.figure)
             }
-            Person::Passer(i) => row::person(i, motion.0.now(), closed).filter(|_| row_in_sight).and_then(|p| {
+            Person::Passer(i) => game.0.crowd.passer(i, motion.0.now(), closed).filter(|_| row_in_sight).and_then(|p| {
                 *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
                 p.figure
             }),

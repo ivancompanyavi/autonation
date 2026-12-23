@@ -28,6 +28,7 @@ mod shot;
 #[cfg(not(target_arch = "wasm32"))]
 mod soak;
 mod still;
+mod talk;
 mod theme;
 mod touch;
 mod world;
