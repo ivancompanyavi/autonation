@@ -180,8 +180,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "copilot" => walk(hall(6.8, 8.2), 0.15, -0.3),
         // The people's corner: bug bash, coffee and hackathon.
         "people" => walk(hall(11.0, 7.6), 0.0, -0.06),
-        // Assembler and the shipping dock.
-        "ship" => walk(hall(20.0, 10.6), 0.0, -0.05),
+        // The shipping dock from its loading side, with the assembler behind it.
+        "ship" => walk(hall(26.6, 9.4), 0.95, 0.06),
         // The generator, its coal and its smoke.
         "power" => walk(hall(6.75, 11.2), 2.14, 0.22),
         // From the yard: the generator's smoke over the roof.
