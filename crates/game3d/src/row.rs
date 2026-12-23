@@ -89,7 +89,7 @@ fn move_machines(game: Res<GameRes>, motion: Res<MotionRes>, camera: Single<&Tra
     for (m, mut t, mut vis) in &mut machines {
         let there = match *m {
             _ if !near => None,
-            Machine::Rolling(i) => row::machine(i, now, closed),
+            Machine::Rolling(i) => game.0.crowd.machine(i, now, closed),
             Machine::Flying(i) => row::drone(i, now, closed),
         };
         vis.set_if_neq(if there.is_some() { Visibility::Inherited } else { Visibility::Hidden });

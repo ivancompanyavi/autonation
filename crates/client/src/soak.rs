@@ -12,10 +12,13 @@ use glam::Vec2;
 
 use crate::build_menu::menu_order;
 use crate::capture::{VIEWPOINTS, apply_viewpoint};
+use crate::crowd::Who;
 use crate::game::{Command, Game, Input, Panel, View};
 use crate::hud::{Button, Hud};
 use crate::menu::{Act, Away, Block, Page};
+use crate::row;
 use crate::scene;
+use crate::talk;
 
 /// The scenarios (`Start::from_name`) that a soak test plays: all of them.
 pub const SCENARIOS: [&str; 10] = ["tutorial", "sandbox", "sample", "garage", "seed", "products", "company", "halls", "after-ipo", "junctions"];
@@ -190,6 +193,12 @@ impl Soak {
                 }
                 Vec::new()
             }
+            // a word with whoever is about, near or far
+            16 if self.below(2) == 0 => {
+                let everybody: Vec<Who> = [Who::Founder(0), Who::Founder(1)].into_iter().chain((0..row::people_count()).map(Who::Passer)).collect();
+                talk::meet(g, everybody[self.below(everybody.len())]);
+                Vec::new()
+            }
             16 => vec![Command::ToggleView],
             // mostly saves: a load takes back what was built since
             17 => vec![if self.below(4) == 0 { Command::Load } else { Command::Save }],
@@ -222,6 +231,9 @@ impl Soak {
         let mut all: Vec<Command> = shown.research.iter().flatten().flat_map(|s| &s.buttons).filter_map(live).collect();
         if let Some(m) = &shown.machine {
             all.extend(m.buttons.iter().chain(m.choice.iter().flat_map(|c| &c.buttons)).filter_map(live));
+        }
+        if let Some(c) = &shown.conversation {
+            all.extend(c.replies.iter().filter_map(live));
         }
         if let Some(m) = &shown.build_menu {
             let entries = m.columns.iter().flat_map(|c| &c.entries);

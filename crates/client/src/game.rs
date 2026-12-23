@@ -17,11 +17,11 @@ use autonation_sim::{
 use glam::{Vec2, Vec3};
 
 use crate::build_menu::menu_order;
+use crate::crowd::{Crowd, Who};
 use crate::frames::{FrameMeter, Load, Screen};
 use crate::guidance::{self, Guide};
 use crate::menu::{Act, Company, Menu, Page};
 use crate::models::{CELL, height, solid};
-use crate::people;
 use crate::player::{Overhead, Player};
 use crate::place::{cell_at, corner, floor_of, level_at};
 use crate::room::{self, Deeds, When};
@@ -29,6 +29,7 @@ use crate::run::{self, Aim, Run};
 use crate::saves::{Head, Storage, name_for};
 use crate::settings::Settings;
 use crate::sound::{self, Cue, Marks, Sound};
+use crate::talk::{self, Talking};
 
 /// Things a key or a button asks for (the adapter maps keys and clicks to these).
 #[derive(Clone, Debug, PartialEq)]
@@ -42,8 +43,10 @@ pub enum Command {
     /// build menu: the type under the pointer, whose card is shown
     Hover(EntityType),
     ToggleDismantle,
-    /// open (or close) the panel of the building aimed at
+    /// talk to the person aimed at, or open the panel of the building there; or close that again
     Interact,
+    /// in a conversation: say the reply with this number, counted from 0; the last one is goodbye
+    Answer(usize),
     /// machine panel: dismantle the machine it shows
     DismantleOpen,
     NextSlot,
@@ -210,11 +213,15 @@ pub enum Panel {
     Build,
     /// one machine, by entity id
     Machine(u32),
+    /// a conversation (`Game::talking`)
+    Talk,
 }
 
 /// What the crosshair points at.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Target {
+    /// somebody near enough to talk to
+    pub person: Option<Who>,
     /// the grid cell hit (a building's cell, or the ground)
     pub cell: Option<(i32, i32)>,
     /// the entity there: a building, else a belt, else a line
@@ -298,6 +305,12 @@ pub struct Game {
     pub touch: bool,
     /// what helps the player along
     pub guide: Guide,
+    /// where the people one can meet are, and who has stopped for the player
+    pub crowd: Crowd,
+    /// the conversation under way
+    pub talking: Option<Talking>,
+    /// owners of shops offer their jobs (`row::BACK_ROOMS`)
+    pub back_rooms: bool,
     /// what is heard
     pub sound: Sound,
     /// what the player prefers, in every game
@@ -335,9 +348,6 @@ fn opening_view(sim: &Sim) -> (Player, Overhead) {
     let feet = Vec3::new(centre.x, lo.y, (hi.z + 3.0 * CELL).min(end));
     (Player::at(feet, 0.0, -0.25), Overhead::frame(lo, hi))
 }
-
-/// How close the player gets to a founder, in metres.
-const ELBOW_ROOM: f32 = 0.6;
 
 /// The rectangle on the floor (metres) holding everything built in the area with the most in it.
 pub fn bounds_of(sim: &Sim) -> Option<(Vec3, Vec3)> {
@@ -402,6 +412,9 @@ impl Game {
             notice: None,
             touch: false,
             guide: Guide::default(),
+            crowd: Crowd::default(),
+            talking: None,
+            back_rooms: crate::row::BACK_ROOMS,
             sound: Sound::default(),
             settings: Settings::default(),
             resolutions: Vec::new(),
@@ -627,21 +640,20 @@ impl Game {
         }
     }
 
-    /// Run one frame.
-    /// Keep the player out of the founders, who don't stop for anybody.
-    fn step_aside(&self, p: &mut Player) {
-        let now = (self.sim.state().tick as f32 + self.alpha()) / TICKS_PER_SECOND as f32;
-        for f in people::founders(now) {
-            let away = Vec2::new(p.feet.x - f.pos.x, p.feet.z - f.pos.z);
-            if away.length() < ELBOW_ROOM && (p.feet.y - f.pos.y).abs() < 1.0 {
-                let to = Vec2::new(f.pos.x, f.pos.z) + away.normalize_or(Vec2::Y) * ELBOW_ROOM;
-                if !room::blocked(to, p.feet.y, crate::player::RADIUS, self.deeds()) {
-                    (p.feet.x, p.feet.z) = (to.x, to.y);
-                }
-            }
-        }
+    /// Seconds into the game, as everything that moves counts them.
+    pub fn now(&self) -> f32 {
+        ((self.sim.state().tick as f64 + self.alpha() as f64) / TICKS_PER_SECOND as f64) as f32
     }
 
+    /// Keep the player out of the people and the machines about.
+    fn step_aside(&self, p: &mut Player) {
+        use crate::player::RADIUS;
+        let (y, deeds) = (p.feet.y, self.deeds());
+        let free = |to: Vec2| !room::blocked(to, y, RADIUS, deeds) && room::within(to, RADIUS);
+        p.feet = self.crowd.make_room(p.feet, self.now(), room::rounds_closed(self.sim.state()), free);
+    }
+
+    /// Run one frame.
     pub fn frame(&mut self, input: &Input, storage: &mut dyn Storage) {
         self.sound.begin_frame(input.dt);
         let (panel, tool, menu) = (self.panel, (self.hand, self.dismantling), self.menu.is_some());
@@ -727,6 +739,7 @@ impl Game {
             self.sound.play(Cue::Pick, None);
         }
         self.advance(input.dt);
+        talk::follow(self, input.dt);
         guidance::follow(self, input.dt, !input.commands.is_empty());
         if !self.frozen && self.speed > 0 {
             self.autosave_in_time(input.dt, storage);
@@ -830,6 +843,13 @@ impl Game {
             return;
         }
         match c {
+            // the number keys pick a reply
+            Command::Slot(i) if self.panel == Some(Panel::Talk) => {
+                if let Some(i) = i.checked_sub(1) {
+                    talk::answer(self, i);
+                }
+            }
+            Command::Answer(i) => talk::answer(self, i),
             Command::Slot(0) => self.hold(None),
             Command::Slot(i) => match (self.panel, self.hovered) {
                 (Some(Panel::Build), Some(ty)) if i <= HOTBAR_SLOTS => match unlock_hint(self.sim.world(), ty) {
@@ -1009,7 +1029,11 @@ impl Game {
 
     /// March along the view ray: the first solid building, or the ground, is the target.
     pub(crate) fn aim(&mut self) {
-        self.target = Target::default();
+        self.target = Target { person: talk::aimed(self), ..Target::default() };
+        if self.target.person.is_some() && self.hand.is_none() && !self.dismantling {
+            // they are what one is looking at, not the floor behind them
+            return;
+        }
         let origin = self.player.eye();
         let dir = self.player.forward();
         let deeds = self.deeds();
@@ -1095,10 +1119,12 @@ impl Game {
         }
     }
 
-    /// Open the panel of the machine aimed at, or close the one that is open.
+    /// Talk to the person or open the panel of the machine aimed at, or close what is open of the two.
     fn interact(&mut self) {
-        if let Some(Panel::Machine(_)) = self.panel {
+        if let Some(Panel::Machine(_) | Panel::Talk) = self.panel {
             self.panel = None;
+        } else if let Some(who) = self.target.person {
+            talk::begin(self, who);
         } else if let Some(id) = self.target.entity.filter(|&id| self.sim.state().machine(id).is_some()) {
             self.panel = Some(Panel::Machine(id));
         }
