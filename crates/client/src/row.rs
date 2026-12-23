@@ -18,10 +18,6 @@ use crate::room::{self, When};
 /// It is only there natively: its models would fill a phone's memory, and the web build is a demo.
 pub const OPEN: bool = cfg!(not(target_arch = "wasm32"));
 
-/// Whether the shops' back rooms can be walked into. Until they can, no owner asks for a job (`Game::back_rooms`):
-/// the money and the brief would be there, and the room to build in would not.
-pub const BACK_ROOMS: bool = false;
-
 /// The middle line of the street, and of the gate in the fence.
 pub const MIDDLE: f32 = 92.0;
 /// Half its width, from wall to middle.
@@ -189,6 +185,8 @@ pub fn pieces() -> Vec<(Placed, When)> {
             put("models/row_garden_wall.gltf", END + 4.0 + 8.0 * k as f32, 0.0, MIDDLE + side * SQUARE_HALF, yaw, When::Always);
         }
     }
+    put("models/row_agency_back.gltf", AGENCY.x, 0.0, AGENCY.z, TO_NORTH, When::Always);
+    put("models/row_agency_ceiling.gltf", AGENCY.x, 0.0, AGENCY.z, TO_NORTH, When::Always);
     for i in 0..4 {
         put("models/row_paving.gltf", EAST - 16.0 * (i as f32 + 0.5), 0.0, MIDDLE, 0.0, When::Always);
     }
@@ -213,6 +211,52 @@ pub fn pieces() -> Vec<(Placed, When)> {
     out
 }
 
+/// The back room of a shop that hires the company: the sim's cells are in it (`place.rs`), and one gets there
+/// through the shop. The room itself is a model like the houses.
+pub struct BackRoom {
+    /// the shop, by its id in the sim's `JOBS`
+    pub job: &'static str,
+    /// its inner corners: the floor at the north-west, the ceiling at the south-east
+    pub lo: Vec3,
+    pub hi: Vec3,
+    /// where its lamps hang, and those of the shop one comes through
+    pub lamps: [Vec3; 6],
+    pub shop_lamps: [Vec3; 2],
+    /// its door, shut until the job is taken and standing open after that, and where that goes
+    pub door: [&'static str; 2],
+    pub at: Vec3,
+    /// what the shut door closes
+    pub way: (Vec3, Vec3),
+    /// just inside the door, looking at the room
+    pub inside: Vec3,
+}
+
+const AGENCY: Vec3 = Vec3::new(EAST - 8.0, 0.0, MIDDLE + HALF);
+
+pub const BACK_ROOMS: [BackRoom; 1] = [BackRoom {
+    job: "agency",
+    lo: Vec3::new(AGENCY.x - 7.4, 0.0, AGENCY.z + 3.65),
+    hi: Vec3::new(AGENCY.x + 7.4, 4.1, AGENCY.z + 16.4),
+    lamps: [
+        Vec3::new(AGENCY.x - 4.8, 3.35, AGENCY.z + 6.9),
+        Vec3::new(AGENCY.x, 3.35, AGENCY.z + 6.9),
+        Vec3::new(AGENCY.x + 4.8, 3.35, AGENCY.z + 6.9),
+        Vec3::new(AGENCY.x - 4.8, 3.35, AGENCY.z + 13.1),
+        Vec3::new(AGENCY.x, 3.35, AGENCY.z + 13.1),
+        Vec3::new(AGENCY.x + 4.8, 3.35, AGENCY.z + 13.1),
+    ],
+    shop_lamps: [Vec3::new(AGENCY.x - 3.4, 3.15, AGENCY.z + 1.7), Vec3::new(AGENCY.x + 3.4, 3.15, AGENCY.z + 1.7)],
+    door: ["models/row_agency_door.gltf", "models/row_agency_door_open.gltf"],
+    at: AGENCY,
+    way: (Vec3::new(AGENCY.x - 2.0, 0.0, AGENCY.z + 3.5), Vec3::new(AGENCY.x - 0.8, 2.4, AGENCY.z + 3.7)),
+    inside: Vec3::new(AGENCY.x - 1.4, 0.0, AGENCY.z + 4.6),
+}];
+
+/// What is over the heads of whoever is in a back room: left out of the view from above, which looks into it.
+pub fn is_roof(file: &str) -> bool {
+    matches!(file, "models/row_agency.gltf" | "models/row_agency_ceiling.gltf")
+}
+
 /// Where the street's trees stand (in their iron guards).
 pub fn trees() -> Vec<Vec2> {
     THINGS.iter().filter(|t| OPEN && t.0.ends_with("tree_grate.gltf")).map(|t| Vec2::new(t.1[0], t.1[2])).collect()
@@ -220,12 +264,14 @@ pub fn trees() -> Vec<Vec2> {
 
 /// The ground outside the fence that can be walked on: corners on the plan. Walls and fences on it are solid
 /// by themselves; its edges stop whoever finds a gap between them.
-pub fn grounds() -> [(Vec2, Vec2); 3] {
+pub fn grounds() -> [(Vec2, Vec2); 4] {
     [
         // from inside the gate to between the houses
         (Vec2::new(EAST - 1.0, MIDDLE - 9.0), Vec2::new(-18.0, MIDDLE + 9.0)),
         (Vec2::new(SQUARE - 1.0, MIDDLE - HALF), Vec2::new(EAST, MIDDLE + HALF)),
         (Vec2::new(END, MIDDLE - SQUARE_HALF), Vec2::new(SQUARE, MIDDLE + SQUARE_HALF)),
+        // through the agency to its back room
+        (Vec2::new(AGENCY.x - 8.0, AGENCY.z - 1.0), Vec2::new(AGENCY.x + 8.0, AGENCY.z + 18.0)),
     ]
 }
 

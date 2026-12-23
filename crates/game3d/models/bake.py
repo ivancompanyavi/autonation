@@ -22,7 +22,8 @@ from mathutils import Matrix, Vector
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.normpath(os.path.join(HERE, "..", "assets"))
 OUT = os.path.join(ASSETS, "light")
-SPACING = 4.0  # metres between grid points along x and z
+SPACING = 4.0  # metres between grid points along x and z...
+SMALL, CLOSER = 20.0, 2.0  # ...and in a room shorter than this
 ROWS_UP = 5  # grid points from floor to ceiling
 SKY = (0.42, 0.62, 1.0)  # colour of the sky seen through the windows...
 AROUND = 45.0  # metres around a room whose walls and lamps count
@@ -133,7 +134,8 @@ SIDES = [np.array(s, float) for s in ((-1, 0, 0), (1, 0, 0), (0, -1, 0), (0, 1, 
 def bake_volume(layout, lights):
     """A tiny card per grid point and side; Cycles bakes the light each one receives into one pixel."""
     lo, hi = np.array(layout["lo"]), np.array(layout["hi"])
-    nx, ny, nz = round((hi[0] - lo[0]) / SPACING), ROWS_UP, round((hi[2] - lo[2]) / SPACING)
+    gap = CLOSER if hi[0] - lo[0] < SMALL else SPACING
+    nx, ny, nz = round((hi[0] - lo[0]) / gap), ROWS_UP, round((hi[2] - lo[2]) / gap)
     pts = [lo + (hi - lo) * np.array([(x + 0.5) / nx, (y + 0.5) / ny, (z + 0.5) / nz]) for z in range(nz) for y in range(ny) for x in range(nx)]
     n = len(pts) * 6
     w = 128
@@ -216,7 +218,7 @@ def panorama(layout, width=512, samples=96):
     o = bpy.data.objects.new("pano", cam)
     lo, hi = np.array(layout["lo"]), np.array(layout["hi"])
     c = (lo + hi) / 2
-    o.location = to_blender((c[0], lo[1] + 4.5, c[2]))
+    o.location = to_blender((c[0], lo[1] + min(4.5, (hi[1] - lo[1]) / 2), c[2]))
     o.rotation_euler = (math.pi / 2, 0, 0)  # looks along Blender +Y, the game's -Z
     scene.collection.objects.link(o)
     scene.camera = o

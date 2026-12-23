@@ -42,7 +42,10 @@ fn walk(g: &mut Game, seconds: f32) {
 /// A game with so many rounds closed.
 fn after(closed: u8) -> Game {
     let mut g = Game::new(Start::Sandbox(1));
-    g.sim.state_mut().milestones_reached = MILESTONES.iter().take(closed as usize).map(|m| m.index).collect();
+    let st = g.sim.state_mut();
+    // shops wait for their round in a company's own game; in a sandbox they ask at once
+    st.campaign = true;
+    st.milestones_reached = MILESTONES.iter().take(closed as usize).map(|m| m.index).collect();
     g
 }
 
@@ -308,13 +311,14 @@ fn everybody_can_be_walked_up_to() {
 #[test]
 fn people_in_the_shops_are_heard_at_the_window_and_not_across_the_street() {
     let mut g = after(0);
-    // the agency's middle son is behind the glass
-    let son = the("hire-son");
-    let (pos, _) = g.crowd.place(son, g.now(), 0).unwrap();
-    for (from, heard) in [(pos + Vec3::new(0.0, 0.0, -2.6), true), (pos + Vec3::new(0.0, 0.0, -5.6), false)] {
+    // the baker is behind the glass
+    let baker = the("baker");
+    let (pos, yaw) = g.crowd.place(baker, g.now(), 0).unwrap();
+    let out = Vec3::new(-yaw.sin(), 0.0, -yaw.cos()).round();
+    for (from, heard) in [(pos + out * 2.9, true), (pos + out * 5.6, false)] {
         g.player = Player::at(from.with_y(0.0), yaw_to(from, pos), 0.0);
         frame(&mut g, Input::default());
-        assert_eq!(g.target.person == Some(son), heard, "from {from}");
+        assert_eq!(g.target.person == Some(baker), heard, "from {from}");
     }
 }
 
@@ -346,7 +350,7 @@ fn says(h: Hud) -> String {
 #[test]
 fn mr_hire_offers_his_job_follows_it_and_signs() {
     let stage = |g: &mut Game| job_view(g.sim.world(), "agency").unwrap().stage;
-    // his back room is still shut: not a word about a job
+    // where there are no back rooms, as on the web: not a word about a job
     let mut g = after(3);
     g.back_rooms = false;
     stand_before(&mut g, the("mr-hire"), 1.5);
@@ -356,6 +360,10 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     let mut g = after(3);
     g.back_rooms = true;
     stand_before(&mut g, the("mr-hire"), 1.5);
+    frame(&mut g, Input::default());
+    // first how things are, then what he wants
+    assert!(says(press(&mut g, Command::Interact)).starts_with("Forgive the boxes"));
+    press(&mut g, Command::Interact);
     frame(&mut g, Input::default());
     assert_eq!(stage(&mut g), JobStage::Offered);
     assert!(says(press(&mut g, Command::Interact)).contains("You automate things"));

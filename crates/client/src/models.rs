@@ -309,16 +309,17 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
     let s = side(t);
     let mut o = Vec::new();
     match t {
+        // desk-sized, in cells of a metre
         M::InTray | M::CardWall | M::OutTray | M::MatchingDesk | M::ReferencePhone | M::SortingTray | M::JoiningTray => {
-            o.push(h(Shape::Cube, Ink::Wood, [0.0, 0.4, 0.0], [1.8, 0.8, 1.8]).mood());
-            o.push(h(Shape::Cube, Ink::Paper, [0.0, 0.85, 0.0], [1.2, 0.1, 1.2]).plain());
+            o.push(h(Shape::Cube, Ink::Wood, [0.0, 0.35, 0.0], [0.8, 0.7, 0.8]).mood());
+            o.push(h(Shape::Cube, Ink::Paper, [0.0, 0.73, 0.0], [0.5, 0.06, 0.5]).plain());
         }
         M::ScreeningBot => {
-            desk(&mut o, Ink::Cardboard);
-            robot(&mut o, [0.0, 0.0, 0.35], Ink::Blue);
+            o.push(h(Shape::Cube, Ink::Cardboard, [0.0, 0.35, 0.0], [0.8, 0.7, 0.8]).mood());
+            o.push(h(Shape::Capsule, Ink::Blue, [0.0, 0.95, 0.0], [0.4, 0.25, 0.4]));
         }
         M::PowerStrip | M::Router | M::Shredder => {
-            o.push(h(Shape::Cube, Ink::Dark, [0.0, 0.5, 0.0], [1.4, 1.0, 1.4]).mood());
+            o.push(h(Shape::Cube, Ink::Dark, [0.0, 0.3, 0.0], [0.6, 0.6, 0.6]).mood());
         }
         M::CoalMine => {
             base(&mut o, s, Ink::Grey);

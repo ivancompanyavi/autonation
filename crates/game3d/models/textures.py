@@ -136,7 +136,8 @@ def belt():
     w, h = 256, 1024
     rnd = np.random.default_rng(7)
     y, x = np.mgrid[0:h, 0:w].astype(np.float32)
-    u, v = x / w, 1 - y / h  # v grows forward
+    # v grows forward; the middle of a belt is where the picture's two sides meet
+    u, v = (x / w + 0.5) % 1, 1 - y / h
     across = np.interp(u[0], np.linspace(0, 1, 90), rnd.random(90))
     fine = np.interp(u[0], np.linspace(0, 1, w), rnd.random(w))
     lum = 0.030 + 0.022 * across[None, :] + 0.010 * fine[None, :] + 0.018 * np.exp(-((u - 0.5) / 0.28) ** 2)

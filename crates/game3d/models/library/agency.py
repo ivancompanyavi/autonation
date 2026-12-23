@@ -1,7 +1,9 @@
 """A corner house in Runway Row, of the years when jobs were for life: art deco, with a round tower on its corner.
 
 Its left side (x = -8) stands on the avenue and has windows, showcases and a door of its own. The tenants of its
-ground floor: a recruitment agency, the agency's last weeks, and the museum of what it used to recruit for.
+ground floor: a recruitment agency, the agency's last weeks, and the museum of what it used to recruit for. One can
+walk in: the street door stands open, and a door in the shop's back wall leads to the back room, which is where the
+company does its job for the agency. The sim's cells are in there (`crates/client/src/place.rs`), one a tile.
 
 `sweep` runs a moulding along any line on the ground, round corners too; `deco_window`, `sunburst`, `showcase`,
 `velvet_rope`, `filing_cabinet`, `mannequin` and `docent` can be used again elsewhere.
@@ -15,6 +17,7 @@ from shapes import Ctx, box, cable, cyl, limb, loft, part, sphere, taper
 FLAT = {
     "agency_cream": ((0.92, 0.86, 0.73), 0.0, 0.6),
     "agency_navy": ((0.07, 0.12, 0.21), 0.1, 0.3),
+    "agency_lino": ((0.33, 0.42, 0.36), 0.0, 0.45),
     "agency_coral": ((0.80, 0.33, 0.20), 0.0, 0.7),
 }
 CREAM, NAVY, CORAL, BLUE = "agency_cream", "agency_navy", "agency_coral", "stucco_blue"
@@ -27,6 +30,11 @@ BACK = 1.6  # how far the fifth floor stands back
 FRONT_BAYS = (-3.9, -0.5, 2.9, 6.3)
 SIDE_BAYS = (6.24, 3.12, 0.0, -3.12, -6.24)  # seen from the avenue; the one in the middle is the staircase
 SIDE_MID = 10.2
+DOOR, DOOR_W, DOOR_H = 1.4, 1.2, 2.35  # the street door and the one to the back room are in line
+WAY = (DOOR - DOOR_W / 2, DOOR + DOOR_W / 2)
+SHOP = 3.15  # from here on it is the back wall of the shop
+ROOM = (-7.4, 7.4, 3.65, 16.4, 4.1)  # the back room: x, y and its ceiling
+CELLS = (-6, 6, 6.6, 14.6)  # where things can be built in it, a metre a cell
 
 
 # ---------------------------------------------------------------- shapes of its own
@@ -429,7 +437,7 @@ def house():
         t = math.radians(a)
         box((-7.2 + 0.8 * math.cos(t), 0.8 + 0.8 * math.sin(t), 2.18), (0.1, 0.09, 2.5), CREAM, bevel=0, rot=(0, 0, t))
     box((-7.1, 1.9, 2.1), (0.1, 3.3, 4.2), "dark", bevel=0)
-    box((0.3, 3.6, 2.1), (15.2, 0.1, 4.2), "dark", bevel=0)
+    kit.wall(-7.3, 7.9, 0, 4.2, "dark", [(*WAY, 0, DOOR_H)], 3.55, 0.1)
     # the neighbour's side and the back
     box((W - 0.15, (D + 0.35) / 2, 7.4), (0.3, D - 0.35, 14.8), BLUE, bevel=0)
     box((W - 0.15, (BACK + 0.35 + D) / 2, (14.8 + UPPER + 0.4) / 2), (0.3, D - BACK - 0.35, UPPER + 0.4 - 14.8), BLUE, bevel=0)
@@ -449,7 +457,13 @@ def house():
     for (x, y) in ((-2.5, 9), (-2.5, 13)):
         cyl((x, y, UPPER + 0.6), 0.22, 1.0, "steel", seg=8, bevel=0)
         cyl((x, y, UPPER + 1.15), 0.36, 0.2, "steel", r2=0.08, seg=8, bevel=0)
-    kit.solid(-W, W, 0.0, D, 4)
+    # its walls; the shop and the back room are open
+    for s in (-1, 1):
+        kit.solid(s * 7, s * W, 0.0, SHOP, 4)
+        kit.solid(s * ROOM[1], s * W, SHOP, D, 4)
+    kit.solid(-W, W, ROOM[3], D, 4)
+    kit.solid(-W, WAY[0], SHOP, ROOM[2] + 0.05, 4)
+    kit.solid(WAY[1], W, SHOP, ROOM[2] + 0.05, 4)
     kit.solid(-W - 0.26, -W, SIDE_MID - 1.55, SIDE_MID + 1.55, 4)
 
 
@@ -578,10 +592,12 @@ def velvet_rope(points, posts=True):
 
 # ---------------------------------------------------------------- the tenants
 
-def front(paint, door, trim="brass"):
-    """The shop front all three share: thin frames, a panelled riser, a row of small panes on top."""
-    kit.shopfront(-7, 7, door=door, frame=paint, riser=paint, y=0.12, h=3.25, transom=2.6)
-    for (a, b) in ((-7, door - 0.7), (door + 0.7, 7)):
+def front(paint, trim="brass"):
+    """The shop front all three share: thin frames, a panelled riser, a row of small panes on top, an open door."""
+    kit.shopfront(-7, 7, door=DOOR, frame=paint, riser=paint, y=0.12, h=3.25, transom=2.6, door_w=DOOR_W, ajar=True)
+    kit.solid(WAY[0] - 0.09, WAY[0] + 0.02, 0.0, 1.4, 2.4)
+    for (a, b) in ((-7, WAY[0] - 0.08), (WAY[1] + 0.08, 7)):
+        kit.solid(a, b, 0.0, 0.25, 3.3)
         n = round((b - a) / 1.7)
         for k in range(n):  # stepped panels in the riser
             x = a + (k + 0.5) * (b - a) / n
@@ -590,22 +606,28 @@ def front(paint, door, trim="brass"):
 
 
 def agency_front(shut=False):
-    front(NAVY, 1.4)
+    front(NAVY)
     if not shut:
         name_board("HIRE & SONS", -7, 7, 3.3, NAVY, CREAM)
     for s in (-1, 1):  # suns at both ends of the sign
         sunburst(s * 5.6, 3.44, 0.5, -0.155, "brass", rays=7, inner=0.25)
 
 
+def wainscot():
+    """Along the shop's back wall, either side of the door."""
+    for (a, b) in ((-6.95, WAY[0] - 0.08), (WAY[1] + 0.08, 6.95)):
+        box(((a + b) / 2, 3.13, 0.5), (b - a, 0.06, 0.96), "wood", bevel=0)
+        box(((a + b) / 2, 3.11, 0.99), (b - a, 0.1, 0.05), "wood", bevel=0)
+
+
 def people():
-    kit.shop_room(-7, 7, floor="wood", walls=CREAM)
+    kit.shop_room(-7, 7, floor="wood", walls=CREAM, way=(*WAY, DOOR_H))
     agency_front()
     say("A POSITION FOR EVERYONE", (4.5, 0.095, 2.92), 0.3, NAVY, "tall", deep=0.004, wide=4.4)
     # the wall of jobs
     job_wall(-6.6, -0.9, 3.12)
     notice("TODAY'S POSITIONS", (-3.75, 3.1, 2.82), 3.6, 0.36, NAVY, CREAM, font="serif", size=0.26)
-    box((0, 3.13, 0.5), (13.9, 0.06, 0.96), "wood", bevel=0)
-    box((0, 3.11, 0.99), (13.9, 0.1, 0.05), "wood", bevel=0)
+    wainscot()
     # the desks, each with a chair for who is looking for something
     for x, sign in ((-4.0, "HIRE"), (4.7, "SONS")):
         office_desk(x, 1.2)
@@ -616,9 +638,14 @@ def people():
         typewriter(x - 0.15, 1.25)
         notice(sign, (x, 0.81, 0.88), 0.6, 0.2, NAVY, "brass", font="serif", size=0.16, y_deep=0.03)
         office_chair(x + 1.35, 1.0, -1.9)
+        kit.solid(x - 0.8, x + 0.8, 0.75, 1.62, 1.2)
+        kit.solid(x - 0.3, x + 0.3, 1.62, 2.28, 1.1)
+        kit.solid(x + 1.05, x + 1.65, 0.7, 1.3, 1.1)
     # filing cabinets, and over them the founder
     for k in range(8):
         filing_cabinet(2.6 + k * 0.49, 2.85, open_=(2,) if k == 1 else ())
+    kit.solid(2.35, 6.3, 2.5, SHOP, 1.5)
+    kit.solid(2.86, 3.32, 2.12, 2.5, 1.5)
     for k in range(3):
         papers(3.1 + k * 1.2, 2.85, 1.42, 2 + k, 0.2)
     box((3.4, 3.13, 2.25), (0.9, 0.05, 1.1), "brass", bevel=0.01)
@@ -646,7 +673,7 @@ def people():
 
 
 def closing():
-    kit.shop_room(-7, 7, floor="wood", walls=CREAM, rows=1)
+    kit.shop_room(-7, 7, floor="wood", walls=CREAM, rows=1, way=(*WAY, DOOR_H))
     agency_front(shut=True)
     # the sign is on its way out
     name_board("", -7, 7, 3.3, NAVY, CREAM)
@@ -655,33 +682,40 @@ def closing():
     sons.rotation_euler[1] = 0.13
     job_wall(-6.6, -0.9, 3.12, left=(8, 51, 73))
     notice("TODAY'S POSITIONS", (-3.75, 3.1, 2.82), 3.6, 0.36, NAVY, CREAM, font="serif", size=0.26)
-    box((0, 3.13, 0.5), (13.9, 0.06, 0.96), "wood", bevel=0)
+    wainscot()
     office_desk(5.1, 1.2)
     telephone(5.3, 1.1)
     papers(4.6, 1.25, n=2)
     for k in range(5):
         filing_cabinet(2.6 + k * 0.49 + (0.3 if k > 2 else 0), 2.85, open_=((3, 1), (), (2,), (0, 3), (1,))[k])
+    kit.solid(2.35, 5.1, 2.5, SHOP, 1.5)
+    kit.solid(2.37, 2.83, 2.12, 2.5, 1.5)
+    kit.solid(3.36, 5.1, 2.12, 2.5, 1.5)
+    kit.solid(4.3, 5.9, 0.75, 1.65, 1.2)
     office_chair(-4.4, 1.6, 2.3)
+    kit.solid(-4.75, -4.05, 1.25, 1.95, 1.1)
     # the news, on paper and on the panes
     for (x, w) in ((-4.68, 1.42), (6.16, 1.5)):
         box((x, 0.1, 1.55), (w, 0.01, 1.95), "cardboard", bevel=0)
     notice("CLOSING DOWN\nALL POSITIONS TERMINATED", (4.1, 0.03, 2.05), 2.7, 0.95, "tape_red", "white", font="tall")
     job_card("LAST VACANCY|PERSON TO CLOSE\nTHE AGENCY", -6.22, 1.75, 0.095, 1.2, 0.74, "sticky")
     paper_notice("AFTER 95 YEARS\nWE ARE PLEASED\nTO ANNOUNCE THAT\nNOBODY IS NEEDED", -1.58, 1.65, 1.15, 1.1, "paper", "black", y=0.095, size=0.15)
-    paper_notice("BACK\nNEVER", 1.4, 1.65, 0.42, 0.5, "paper", "tape_red", y=0.085)
+    paper_notice("BACK\nNEVER", 2.45, 1.95, 0.42, 0.5, "paper", "tape_red", y=0.085)
     # what goes with the family, and what goes in the skip
-    for i, (x, y, z, s, t) in enumerate(((-0.6, -0.65, 0, 0.55, 0.1), (-1.25, -0.75, 0, 0.5, -0.2), (-0.85, -0.68, 0.55, 0.42, 0.4), (-2.0, 1.2, 0, 0.6, 0.3), (0.2, 1.7, 0, 0.55, 0.8))):
+    for i, (x, y, z, s, t) in enumerate(((-0.6, -0.65, 0, 0.55, 0.1), (-1.25, -0.75, 0, 0.5, -0.2), (-0.85, -0.68, 0.55, 0.42, 0.4), (-2.0, 1.2, 0, 0.6, 0.3), (-0.7, 1.8, 0, 0.55, 0.8))):
         box((x, y, z + s / 2 + 0.002), (s, s, s), "cardboard", bevel=0.008, rot=(0, 0, t))
         box((x, y, z + s + 0.004), (s, 0.07, 0.004), "sticky", bevel=0, rot=(0, 0, t))
     say("SONS", (-1.25, -1.04, 0.27), 0.15, "black", "narrow").rotation_euler[2] = -0.2
     kit.solid(-1.55, -0.3, -1.05, -0.35, 1)
+    kit.solid(-2.4, -1.6, 0.8, 1.6, 1)
+    kit.solid(-1.1, -0.3, 1.4, 2.2, 1)
     bench(-5.0, -0.7)
     filing_cabinet(5.9, -0.75, 3, open_=(1,))
     notice("FREE\n(LIKE US)", (5.9, -1.09, 0.92), 0.4, 0.3, "paper", "black", font="narrow", size=0.1, y_deep=0.01)
     kit.solid(5.66, 6.14, -1.44, -0.44, 1.1)
     chalk_board(3.0, -1.0, "WE FOUND\nEVERYONE\nA JOB\n(ALMOST)")
     kit.person(-5.0, -1.3, 0.2)
-    kit.person(2.3, 1.5)
+    kit.person(3.3, 1.5)
 
 
 def mannequin(x, y, z=0.0, turn=0.0, suit=NAVY, shirt="paper", tie="tape_red", skin="plaster"):
@@ -776,8 +810,8 @@ def agent_poster(x, z, w, h, y):
 
 
 def ai():
-    kit.shop_room(-7, 7, floor="marble", walls="white", light="glow_cool", rows=3)
-    front("black", 1.4)
+    kit.shop_room(-7, 7, floor="marble", walls="white", light="glow_cool", rows=3, way=(*WAY, DOOR_H))
+    front("black")
     name_board("THE MUSEUM OF JOBS", -7, 7, 3.3, "white", NAVY)
     box((-4.1, 0.05, 2.92), (5.0, 0.05, 0.44), "black", bevel=0)
     say("SEE A REAL ACCOUNTANT", (-4.1, 0.02, 2.92), 0.34, "glow_cyan", "tech", deep=0.01, wide=4.7)
@@ -806,8 +840,11 @@ def ai():
     for k in range(6):
         box((x - 1.78 + k * 0.17, 2.71, 1.67 + 0.03 * k), (0.11, 0.02, 0.12 + 0.08 * k), "case_green" if k < 5 else "tape_red", bevel=0)
     velvet_rope([(-6.5, 0.42), (-5.0, 0.4), (-3.5, 0.4), (-1.75, 0.42)])
+    kit.solid(-6.42, -1.78, 0.6, 2.8, 2.5)
+    kit.solid(-6.65, -1.6, 0.27, 0.6, 1.1)
     # those who came to see him
     docent(-0.7, 1.0, "guide", 1.7, -0.35)
+    kit.solid(-1.1, -0.42, 0.68, 1.25, 1.7)
     docent(-5.7, -0.75, "visitor", 1.05, math.pi - 0.3, cap=True)
     kit.solid(-5.9, -5.5, -0.95, -0.55, 1.05)
     # the stapler
@@ -821,10 +858,11 @@ def ai():
         box((x + sx * 0.395, 0.7 + sy * 0.345, 1.33), (0.015, 0.015, 0.6), "brass", bevel=0)
     box((x, 0.7, 1.64), (0.82, 0.72, 0.03), "brass", bevel=0)
     notice("STAPLER\nPURPOSE\nUNKNOWN", (x, 0.34, 0.72), 0.56, 0.4, CREAM, "black", font="narrow", size=0.12, y_deep=0.02)
+    kit.solid(x - 0.43, x + 0.43, 0.32, 1.08, 1.7)
     # the travel agent, larger than in life
     box((5.6, 3.1, 1.7), (2.5, 0.08, 2.5), "brass", bevel=0.01)
-    box((2.6, 3.12, 2.1), (2.6, 0.06, 0.9), "black", bevel=0)
-    say("NEXT SHOW: 3 PM\nA MAN SENDS A FAX", (2.6, 3.08, 2.1), 0.26, "glow_cyan", "tech", wide=2.3)
+    box((3.2, 3.12, 2.1), (2.0, 0.06, 0.9), "black", bevel=0)
+    say("NEXT SHOW: 3 PM\nA MAN SENDS A FAX", (3.2, 3.08, 2.1), 0.26, "glow_cyan", "tech", wide=1.8)
     agent_poster(5.6, 1.7, 2.35, 2.35, 3.05)
     box((4.5, 0.05, 2.92), (4.7, 0.05, 0.44), "black", bevel=0)
     say("EXIT THROUGH THE JOB MARKET", (4.5, 0.02, 2.92), 0.28, "glow_cyan", "plain", deep=0.004, wide=4.3)
@@ -850,9 +888,197 @@ def ai():
     kit.person(-3.6, -0.8, math.pi)
 
 
+# ---------------------------------------------------------------- the back room
+
+def lining(m, z0, z1, out=0.0):
+    """Something along all four walls of the back room, except in its doorway: `out` metres into the room."""
+    x0, x1, y0, y1, _ = ROOM
+    t, z, h = 0.08 + out, (z0 + z1) / 2, z1 - z0
+    for s in (-1, 1):
+        box((s * (x1 + 0.08 - t / 2), (y0 + y1) / 2, z), (t, y1 - y0, h), m, bevel=0)
+    box((0, y1 + 0.08 - t / 2, z), (x1 - x0, t, h), m, bevel=0)
+    way = [(*WAY, 0, DOOR_H)] if z0 < DOOR_H else []
+    kit.wall(x0, x1, z0, z1, m, way, y0, 0.04 + out)
+
+
+def tiles():
+    """Linoleum in two colours, a tile a cell; round the part where things are built runs a brass strip."""
+    x0, x1, y0, y1, _ = ROOM
+    kinds = {CREAM: ([], []), "agency_lino": ([], [])}
+    xs = [x0, *range(-7, 8), x1]
+    ys = [y0 - 0.1, *(CELLS[2] + k for k in range(-2, 10)), y1]
+    for i, (a, b) in enumerate(zip(xs, xs[1:])):
+        for k, (c, d) in enumerate(zip(ys, ys[1:])):
+            verts, faces = kinds[CREAM if (i + k) % 2 else "agency_lino"]
+            n = len(verts)
+            verts += [(a, c, 0.012), (b, c, 0.012), (b, d, 0.012), (a, d, 0.012)]
+            faces.append((n, n + 1, n + 2, n + 3))
+    for m, (verts, faces) in kinds.items():
+        mesh(verts, faces, m)
+    a, b, c, d = CELLS
+    for (cx, cy, w, l) in (((a + b) / 2, c, b - a, 0.04), ((a + b) / 2, d, b - a, 0.04), (a, (c + d) / 2, 0.04, d - c), (b, (c + d) / 2, 0.04, d - c)):
+        box((cx, cy, 0.012), (w, l, 0.008), "brass", bevel=0)
+
+
+def shelf_unit(w, h, d=0.42, shelves=5):
+    """Steel shelves full of binders and boxes, their back to +Y at y = 0."""
+    for s in (-1, 1):
+        for y in (-d + 0.02, -0.02):
+            box((s * (w / 2 - 0.02), y, h / 2), (0.04, 0.04, h), "dark", bevel=0)
+    colours = ("tape_red", NAVY, "case_green", "cardboard", CREAM)
+    for k in range(shelves):
+        z = 0.1 + k * (h - 0.2) / (shelves - 1)
+        box((0, -d / 2, z), (w, d, 0.03), "steel", bevel=0)
+        if k == shelves - 1:
+            continue
+        x, n = -w / 2 + 0.08, k * 7
+        while x < w / 2 - 0.4:
+            n += 1
+            if n % 5 == 0:  # a box
+                box((x + 0.17, -d / 2, z + 0.145), (0.32, 0.32, 0.26), "cardboard", bevel=0)
+                sheet(x + 0.17, z + 0.15, 0.16, 0.09, -d / 2 - 0.163, "paper")
+                x += 0.38
+                continue
+            many = 3 + n % 3  # binders of one colour stand together
+            box((x + many * 0.04, -d / 2, z + 0.17), (many * 0.08 - 0.01, 0.28, 0.31), colours[n % 5], bevel=0)
+            sheet(x + many * 0.04, z + 0.2, many * 0.08 - 0.05, 0.1, -d / 2 - 0.142, "paper")
+            x += many * 0.08 + 0.02
+
+
+def coat(x, m, cap):
+    """On a hook at 1.7 m, against a wall at y = 0."""
+    limb((x, 0, 1.72), (x, -0.1, 1.72), 0.012, "brass", seg=6, joint=False)
+    loft((x, -0.1, 0), ((0, 0.72, 0.21, 0.07), (0, 1.1, 0.19, 0.08), (0, 1.5, 0.2, 0.08), (0, 1.64, 0.07, 0.05)), m, 10)
+    cyl((x, -0.11, 1.8), 0.17, 0.025, cap, seg=14, bevel=0)
+    cyl((x, -0.11, 1.86), 0.1, 0.11, cap, seg=14, bevel=0)
+
+
+def back():
+    """Where the sons did what the shop promises. The aisle round the cells is theirs, for now."""
+    x0, x1, y0, y1, top = ROOM
+    tiles()
+    lining(CREAM, 0, top + 0.02)
+    lining(NAVY, 0, 1.0, 0.02)
+    lining("brass", 1.0, 1.04, 0.035)
+    lining("white", top - 0.16, top, 0.06)
+    # the doorway, through both walls
+    for x in (WAY[0] - 0.03, WAY[1] + 0.03):
+        box((x, (SHOP + y0) / 2, DOOR_H / 2), (0.06, y0 - SHOP + 0.16, DOOR_H), "wood", bevel=0)
+    box((DOOR, (SHOP + y0) / 2, DOOR_H + 0.03), (DOOR_W + 0.12, y0 - SHOP + 0.16, 0.06), "wood", bevel=0)
+    box((DOOR, (3.2 + y0) / 2, 0.02), (DOOR_W, y0 - 3.2, 0.05), "wood", bevel=0)
+    # along the wall to the shop: three desks for three sons, who face it
+    for k in range(3):
+        x = -1.5 - 2.05 * k
+        with kit.placed(x, 4.12, 0, math.pi):
+            notice("SON", (0, -0.42, 0.9), 0.44, 0.2, NAVY, "brass", font="serif", size=0.15, y_deep=0.03)
+        office_desk(x, 4.12, 1.4)
+        office_chair(x, 4.85, (0.3, -0.2, 0.9)[k])
+        bankers_lamp(x - 0.5, 4.05)
+        ((lambda: typewriter(x + 0.1, 4.15)), (lambda: papers(x + 0.1, 4.15, n=6)), (lambda: telephone(x + 0.1, 4.1)))[k]()
+        papers(x + 0.5, 4.15, n=2 + k)
+        kit.solid(x - 0.7, x + 0.7, y0, 4.54, 1.1)
+        kit.solid(x - 0.3, x + 0.3, 4.54, 5.12, 1.1)
+    with kit.placed(-3.55, y0 + 0.09, 0, math.pi):
+        notice("DON'T THINK. MATCH.", (0, 0, 2.2), 3.0, 0.5, NAVY, CREAM, font="serif", size=0.3)
+    # the other side of the door: everybody they ever placed
+    for k in range(8):
+        with kit.placed(2.85 + k * 0.5, 4.02, 0, math.pi):
+            filing_cabinet(0, 0, open_=(3,) if k == 5 else ())
+    kit.solid(2.6, 6.6, y0, 4.36, 1.5)
+    kit.solid(5.1, 5.6, 4.36, 4.75, 1.5)
+    for (x, s) in ((3.1, 0.5), (3.7, 0.42), (6.1, 0.46)):
+        box((x, 4.0, 1.42 + s / 2), (s, s, s), "cardboard", bevel=0.008, rot=(0, 0, 0.2 - x * 0.05))
+    with kit.placed(4.6, y0 + 0.09, 0, math.pi):
+        notice("PEOPLE, A - Z", (0, 0, 2.4), 2.0, 0.34, CREAM, NAVY, font="serif", size=0.22)
+    # shelves on the neighbour's side
+    with kit.placed(x1 - 0.03, 10.6, 0, -math.pi / 2):
+        for k in (-1, 0, 1):
+            with kit.placed(k * 2.0, 0, 0):
+                shelf_unit(1.96, 2.3)
+    kit.solid(x1 - 0.47, x1, 7.6, 13.6, 2.3)
+    # on the avenue's side: coats, a board nobody has touched since it filled up, a radiator
+    with kit.placed(x0 + 0.03, 10.6, 0, math.pi / 2):
+        box((-2.6, -0.02, 1.72), (1.7, 0.03, 0.14), "wood", bevel=0)
+        for k, (m, cap) in enumerate((("leather", "black"), (NAVY, NAVY), ("case_green", "leather"))):
+            coat(-3.15 + k * 0.55, m, cap)
+        job_wall(-1.0, 1.9, -0.04, 1.25, 2.6)
+        notice("POSITIONS FILLED BY HAND", (0.45, -0.04, 2.86), 2.7, 0.26, NAVY, CREAM, font="serif", size=0.17)
+        for k in range(12):
+            box((2.6 + k * 0.1, -0.1, 0.5), (0.07, 0.12, 0.7), "white", bevel=0)
+        for z in (0.2, 0.8):
+            box((3.15, -0.1, z), (1.2, 0.05, 0.05), "white", bevel=0)
+    kit.solid(x0, x0 + 0.22, 7.1, 8.8, 1.9)
+    kit.solid(x0, x0 + 0.22, 13.1, 14.4, 1.0)
+    # the end wall: who they are; the founder watches
+    say("HIRE & SONS", (0, y1 - 0.03, 3.3), 0.62, NAVY, "serif", deep=0.03)
+    say("A PERSON FOR EVERY PLACE SINCE 1931", (0, y1 - 0.01, 2.82), 0.2, NAVY, "tall")
+    box((-5.4, y1 - 0.04, 2.35), (1.0, 0.05, 1.3), "brass", bevel=0.01)
+    sheet(-5.4, 2.35, 0.86, 1.16, y1 - 0.07, "leather")
+    flat([(-5.76, 1.78), (-5.04, 1.78), (-5.14, 2.18), (-5.29, 2.28), (-5.51, 2.28), (-5.66, 2.18)], y1 - 0.074, NAVY)
+    disc(-5.4, 2.48, 0.19, y1 - 0.078, "cardboard", 14)
+    box((5.4, y1 - 0.04, 2.5), (0.74, 0.05, 0.74), "wood", bevel=0.01)
+    disc(5.4, 2.5, 0.32, y1 - 0.07, "paper", 20)
+    limb((5.4, y1 - 0.08, 2.5), (5.4, y1 - 0.08, 2.74), 0.014, "black", seg=4, joint=False)
+    limb((5.4, y1 - 0.08, 2.5), (5.25, y1 - 0.08, 2.44), 0.016, "black", seg=4, joint=False)
+    # tea, and what is thrown away
+    box((-5.4, y1 - 0.3, 0.45), (2.0, 0.5, 0.9), "wood", bevel=0.01)
+    box((-5.4, y1 - 0.3, 0.92), (2.1, 0.56, 0.05), "marble", bevel=0)
+    cyl((-5.9, y1 - 0.3, 1.06), 0.1, 0.2, "steel", r2=0.07, seg=12, bevel=0)
+    limb((-5.99, y1 - 0.3, 1.02), (-6.1, y1 - 0.3, 1.12), 0.018, "steel", seg=6, joint=False)
+    for k, m in enumerate((NAVY, "tape_red", CREAM, "case_green")):
+        cyl((-5.45 + k * 0.17, y1 - 0.32, 0.99), 0.04, 0.09, m, seg=10, bevel=0)
+    kit.solid(-6.45, -4.35, y1 - 0.6, y1, 1.0)
+    for (x, y, z, s, t) in ((5.0, 15.98, 0, 0.6, 0.1), (5.75, 15.95, 0, 0.66, -0.12), (5.35, 15.98, 0.63, 0.5, 0.3), (6.6, 15.9, 0, 0.7, 0.05)):
+        box((x, y, z + s / 2 + 0.014), (s, s, s), "cardboard", bevel=0.008, rot=(0, 0, t))
+        box((x, y, z + s + 0.017), (s, 0.07, 0.004), "sticky", bevel=0, rot=(0, 0, t))
+    kit.solid(4.65, 7.0, 15.55, y1, 1.2)
+
+
+def ceiling():
+    """The ceiling of the back room, with its beams and six enamel lamps."""
+    x0, x1, y0, y1, top = ROOM
+    box((0, (y0 + y1) / 2, top + 0.03), (x1 - x0 + 0.1, y1 - y0 + 0.1, 0.06), "plaster", bevel=0)
+    for x in (-7.1, -2.4, 2.4, 7.1):
+        box((x, (y0 + y1) / 2, top - 0.12), (0.24, y1 - y0, 0.24), CREAM, bevel=0)
+    for x in (-4.8, 0, 4.8):
+        for y in (6.9, 13.1):
+            cyl((x, y, top - 0.02), 0.09, 0.04, "brass", seg=10, bevel=0)
+            limb((x, y, top), (x, y, 3.66), 0.014, "brass", seg=6, joint=False)
+            cyl((x, y, 3.58), 0.36, 0.2, "case_green", r2=0.09, seg=20, bevel=0)
+            cyl((x, y, 3.465), 0.3, 0.03, "glow_lamp", seg=20, bevel=0)
+
+
+def door_leaf(front):
+    """The leaf of the door to the back room, its middle at x = 0. `front`: the shop sees it."""
+    w, h = DOOR_W - 0.02, DOOR_H - 0.02
+    box((0, 0, h / 2), (w, 0.05, h), "wood", bevel=0.006)
+    for s in (-1, 1):
+        box((0, s * 0.03, 0.62), (w - 0.3, 0.012, 0.85), "leather", bevel=0)
+        box((0, s * 0.03, 1.68), (w - 0.3, 0.012, 0.9), "paper", bevel=0)
+        sphere((w / 2 - 0.09, s * 0.07, 1.08), 0.035, "brass", seg=8)
+    if front:
+        say("PRIVATE", (0, -0.04, 1.72), 0.2, NAVY, "serif", wide=0.75)
+        say("SONS ONLY", (0, -0.04, 1.48), 0.11, NAVY, "narrow", wide=0.75)
+
+
+def door():
+    with kit.placed(DOOR, 3.6):
+        door_leaf(True)
+
+
+def door_open():
+    with kit.placed(WAY[0] - 0.05, ROOM[2] + 0.08 + DOOR_W / 2, 0, math.pi / 2):
+        door_leaf(True)
+    kit.solid(WAY[0] - 0.12, WAY[0] + 0.02, ROOM[2], ROOM[2] + 0.1 + DOOR_W, 2.3)
+
+
 MODELS = {
     "row_agency": ("five-storey art deco corner house, blue with cream bands, a round tower and a flagpole; windows on the avenue side (left) too, 16 m wide", house),
     "row_agency_people": ("shop floor: a recruitment agency with desks, filing cabinets, a wall of job cards and a waiting bench", people),
     "row_agency_closing": ("shop floor: the recruitment agency's last weeks, its sign coming down", closing),
     "row_agency_ai": ("shop floor: the Museum of Jobs, with an accountant behind velvet ropes, a stapler in a case and a ticket machine", ai),
+    "row_agency_back": ("the agency's back room: floor, walls and what stands along them; 14.8 x 12.75 m, 12 x 8 m of it free", back),
+    "row_agency_ceiling": ("the ceiling of the agency's back room, with its lamps", ceiling),
+    "row_agency_door": ("the door between the agency's shop and its back room, shut", door),
+    "row_agency_door_open": ("the same door, standing open into the back room", door_open),
 }

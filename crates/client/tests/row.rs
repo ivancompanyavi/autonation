@@ -16,7 +16,7 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 
 /// The street and the corner of the campus behind its gate: all the robot knows of the world.
 const LO: Vec2 = Vec2::new(-118.0, 70.0);
-const HI: Vec2 = Vec2::new(36.0, 114.0);
+const HI: Vec2 = Vec2::new(36.0, 119.0);
 /// Where it comes from, inside the campus.
 const HOME: Vec2 = Vec2::new(30.0, 92.0);
 /// Metres between two places where it thinks of standing.
@@ -217,7 +217,7 @@ fn follow(p: &mut Player, way: &[Vec2], closed: u8) -> Result<(), Vec2> {
     Ok(())
 }
 
-/// Before every shop door, the Accelerator's and the monument. The doors are where the shops' scripts put them,
+/// Before every shop door, the Accelerator's and the monument, and to the far end of the agency's back room. The doors are where the shops' scripts put them,
 /// metres from the middle of the house, to the right for whoever comes out.
 fn places_to_go(closed: u8) -> Vec<(&'static str, Vec2)> {
     let pets = if closed < 5 { 0.9 } else { 4.6 };
@@ -226,7 +226,8 @@ fn places_to_go(closed: u8) -> Vec<(&'static str, Vec2)> {
     let north = [("the cafe", -0.2), ("the bookshop", -2.3), ("the bakery", 3.4), ("the bank", 0.0)];
     let south = [("the agency", -1.4), ("the gym", 3.4), ("the laundry", -3.7), ("the pet shop", pets)];
     let house = |i: usize| -44.0 - 16.0 * i as f32;
-    let mut out = vec![("the square", Vec2::new(-104.0, row::MIDDLE)), ("the Accelerator", Vec2::new(-115.1, row::MIDDLE))];
+    let back = Vec2::new(-40.5, 115.6);
+    let mut out = vec![("the back room", back), ("the square", Vec2::new(-104.0, row::MIDDLE)), ("the Accelerator", Vec2::new(-115.1, row::MIDDLE))];
     out.extend(north.iter().enumerate().map(|(i, &(name, x))| (name, Vec2::new(house(i) - x, row::MIDDLE - step(name)))));
     out.extend(south.iter().enumerate().map(|(i, &(name, x))| (name, Vec2::new(house(i) + x, row::MIDDLE + step(name)))));
     out

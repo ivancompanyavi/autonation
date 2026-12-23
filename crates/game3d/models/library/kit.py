@@ -209,8 +209,9 @@ def glass_door(x, w=1.0, h=2.25, y=0.1, frame="dark", handle="brass", panel=None
     limb((x + w * 0.36, y - 0.08, 0.9), (x + w * 0.36, y - 0.08, 1.3), 0.016, handle, seg=8, joint=False)
 
 
-def shopfront(x0, x1, door=0.0, y=0.1, h=3.2, frame="dark", riser="dark", door_w=1.0, panes=None, transom=2.45):
-    """Panes of clear glass from a low riser up to h, with a glass door whose middle is at x = door."""
+def shopfront(x0, x1, door=0.0, y=0.1, h=3.2, frame="dark", riser="dark", door_w=1.0, panes=None, transom=2.45, ajar=False):
+    """Panes of clear glass from a low riser up to h, with a glass door whose middle is at x = door. `ajar`: the door
+    stands wide open, inwards, for a shop one can walk into (its solids are up to the shop)."""
     d0, d1 = door - door_w / 2 - 0.08, door + door_w / 2 + 0.08
     t = 0.08
     for a, b in ((x0, d0), (d1, x1)):
@@ -224,7 +225,11 @@ def shopfront(x0, x1, door=0.0, y=0.1, h=3.2, frame="dark", riser="dark", door_w
         for k in range(n + 1):
             box((a + t / 2 + k * (w - t) / n, y, (0.5 + h) / 2), (t, 0.1, h - 0.5), frame, bevel=0.006)
         box((c, y, transom), (w, 0.09, 0.06), frame, bevel=0)
-    glass_door(door, door_w, 2.35, y, frame)
+    if ajar:
+        with placed(d0 + 0.05, y + door_w / 2 + 0.04, 0, math.pi / 2):
+            glass_door(0, door_w, 2.35, 0, frame)
+    else:
+        glass_door(door, door_w, 2.35, y, frame)
     box((door, y + 0.01, (transom + h) / 2), (door_w, 0.014, h - transom), "glass", bevel=0)
     for x in (d0 + 0.04, d1 - 0.04):
         box((x, y, h / 2), (t, 0.1, h), frame, bevel=0.006)
@@ -232,12 +237,16 @@ def shopfront(x0, x1, door=0.0, y=0.1, h=3.2, frame="dark", riser="dark", door_w
     box((door, y + 0.02, transom), (door_w, 0.09, 0.06), frame, bevel=0)
 
 
-def shop_room(x0, x1, y0=0.2, y1=3.2, h=3.3, floor="wood", walls="plaster", ceiling="white", light="glow_lamp", rows=2):
-    """What one sees through the glass: a shallow room with its lights on. Put the counter and the goods in it."""
+def shop_room(x0, x1, y0=0.2, y1=3.2, h=3.3, floor="wood", walls="plaster", ceiling="white", light="glow_lamp", rows=2, way=None):
+    """What one sees through the glass: a shallow room with its lights on. Put the counter and the goods in it.
+    `way`: from which x to which, and how high, there is an opening in its back wall."""
     w, c, d, m = x1 - x0, (x0 + x1) / 2, y1 - y0, (y0 + y1) / 2
     box((c, m, 0.02), (w, d, 0.05), floor, bevel=0)
     box((c, m, h), (w, d, 0.06), ceiling, bevel=0)
-    box((c, y1, h / 2), (w, 0.08, h), walls, bevel=0)
+    if way:
+        wall(x0, x1, 0, h, walls, [(way[0], way[1], 0, way[2])], y1 - 0.04, 0.08)
+    else:
+        box((c, y1, h / 2), (w, 0.08, h), walls, bevel=0)
     for x in (x0, x1):
         box((x, m, h / 2), (0.08, d, h), walls, bevel=0)
     for k in range(rows):

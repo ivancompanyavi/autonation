@@ -62,4 +62,6 @@ scenarios! {
     halls: "halls",
     after_ipo: "after-ipo",
     junctions: "junctions",
+    agency: "agency",
+    agency_line: "agency-line",
 }

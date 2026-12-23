@@ -13,7 +13,7 @@ use std::sync::OnceLock;
 
 use autonation_sim::areas::{area, owns_area};
 use autonation_sim::GameState;
-use autonation_sim::config::{AREAS, AreaDef, GATES};
+use autonation_sim::config::{AREAS, AreaDef, GATES, JOBS, job};
 use glam::{Vec2, Vec3};
 
 use crate::library;
@@ -49,19 +49,25 @@ const STAIRWELL: f32 = 2.8;
 /// The skybridge crosses to the annex through this bay of both walls (counted from the north).
 const BRIDGE_BAY: i32 = 5;
 
-/// Which areas the company owns, by their place in `AREAS`: a building that is not ours is shut.
+/// Which areas the company owns, by their place in `AREAS`, and which shops it works for, by theirs in `JOBS`:
+/// a building or a back room that is not ours is shut.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Deeds {
     areas: [bool; AREAS.len()],
+    jobs: [bool; JOBS.len()],
     /// how many funding rounds have closed
     closed: u8,
 }
 
 impl Deeds {
-    pub const ALL: Deeds = Deeds { areas: [true; AREAS.len()], closed: 0 };
+    pub const ALL: Deeds = Deeds { areas: [true; AREAS.len()], jobs: [true; JOBS.len()], closed: 0 };
 
     pub fn of(state: &GameState) -> Deeds {
-        Deeds { areas: std::array::from_fn(|i| owns_area(state, &AREAS[i])), closed: rounds_closed(state) }
+        Deeds {
+            areas: std::array::from_fn(|i| owns_area(state, &AREAS[i])),
+            jobs: std::array::from_fn(|i| state.jobs.iter().any(|j| j.id == JOBS[i].id)),
+            closed: rounds_closed(state),
+        }
     }
 
     /// The same company with so many rounds closed.
@@ -72,14 +78,21 @@ impl Deeds {
     pub fn holds(&self, when: When) -> bool {
         match when {
             When::Always => true,
-            When::Owned(id) => self.areas[index(id)],
-            When::ForSale(id) => !self.areas[index(id)],
+            When::Owned(id) => self.ours(id),
+            When::ForSale(id) => !self.ours(id),
             When::Rounds(..) => when.in_round(self.closed),
+        }
+    }
+
+    fn ours(&self, id: &str) -> bool {
+        match JOBS.iter().position(|j| j.id == id) {
+            Some(i) => self.jobs[i],
+            None => self.areas[index(id)],
         }
     }
 }
 
-/// When something is there: always, once an area is ours, or until then. Areas go by their id.
+/// When something is there: always, once an area is ours (or a job taken), or until then. Both go by their id.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum When {
     Always,
@@ -166,9 +179,11 @@ pub enum Finish {
     Epoxy,
     /// the data center: raised tiles with the cables under them
     Raised,
+    /// the back room of a shop: its floor is part of its model
+    Built,
 }
 
-/// One closed room, around the cells of its area.
+/// One closed room, around the cells of its area (or of a job).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Room {
     pub area: &'static AreaDef,
@@ -571,6 +586,10 @@ const DUCT: &str = "models/room_duct.gltf";
 
 /// Lamps hang in rows of this many or more, north to south, this far apart.
 const LAMP_GAP: f32 = 16.0;
+/// Lumens of a lamp in a back room: it hangs low.
+const BACK_ROOM_LAMP: f32 = 420_000.0;
+/// The shop in front of it is seen by an eye that is used to daylight.
+const SHOP_LAMP: f32 = 1_300_000.0;
 
 /// The campus (put together once).
 pub fn campus() -> &'static Campus {
@@ -583,6 +602,7 @@ pub fn campus() -> &'static Campus {
         c.join_them_up();
         c.grounds();
         c.neighbours();
+        c.back_rooms();
         c
     })
 }
@@ -765,6 +785,24 @@ impl Campus {
     fn neighbours(&mut self) {
         for (at, when) in row::pieces() {
             self.put_solid(at, when);
+            let piece = self.pieces.last_mut().expect("just put there");
+            piece.roof = row::is_roof(at.file);
+        }
+    }
+
+    /// The rooms behind the shops that hire the company: their lamps and their doors. (`row` has their walls.)
+    fn back_rooms(&mut self) {
+        for b in row::BACK_ROOMS.iter().filter(|_| row::OPEN) {
+            let lamp = |pos: Vec3, lumens: f32| Lamp { pos, lumens, reach: 9.0, angle: 1.2, rgb: [1.0, 0.93, 0.82], even: true };
+            self.lamps.extend(b.shop_lamps.map(|pos| lamp(pos, SHOP_LAMP)));
+            let first = self.lamps.len();
+            self.lamps.extend(b.lamps.map(|pos| lamp(pos, BACK_ROOM_LAMP)));
+            let shut = When::ForSale(b.job);
+            self.put(b.door[0], b.at, 0.0, false, shut);
+            self.wall_off(b.way.0, b.way.1, shut);
+            self.put_solid(Placed { file: b.door[1], pos: b.at, yaw: 0.0 }, When::Owned(b.job));
+            let area = &job(b.job).expect("back rooms are for jobs").room;
+            self.rooms.push(Room { area, lo: b.lo, hi: b.hi, lamps: (first, self.lamps.len()), finish: Finish::Built });
         }
     }
 
@@ -1008,7 +1046,7 @@ pub fn hides(p: Vec3, deeds: Deeds) -> bool {
         if !inside(WALL) || !(0.0..LEVEL_HEIGHT).contains(&h) {
             continue;
         }
-        let ceiling = h > ROOF && !(on_stairs(at, 0.4) && p.x > STAIRS_TOP - BAY);
+        let ceiling = h > r.hi.y - r.lo.y && !(on_stairs(at, 0.4) && p.x > STAIRS_TOP - BAY);
         if ceiling || !inside(0.0) && !(h < GATE_HEIGHT && !blocked(at, r.lo.y, 0.0, deeds)) {
             return true;
         }
@@ -1107,7 +1145,7 @@ pub fn tiles() -> Vec<Tile> {
         let (a, b) = ((lo / CELL).floor(), (hi / CELL).ceil());
         (a.y as i32..b.y as i32).flat_map(move |z| (a.x as i32..b.x as i32).map(move |x| (x, z)))
     };
-    for r in &c.rooms {
+    for r in c.rooms.iter().filter(|r| r.finish != Finish::Built) {
         let (lo, hi) = (Vec2::new(r.lo.x, r.lo.z) - WALL, Vec2::new(r.hi.x, r.hi.z) + WALL);
         for (x, z) in cells(lo, hi) {
             if r.area.id != "second-floor" {

@@ -40,7 +40,7 @@ impl Params {
     pub fn read(get: impl Fn(&str) -> Option<String>) -> Params {
         let seed = get("seed").and_then(|s| s.parse().ok()).unwrap_or(1);
         let capture = get("capture");
-        let scenario = get("scenario").unwrap_or_else(|| match &capture {
+        let scenario = get("scenario").unwrap_or_else(|| match capture.as_deref() {
             // the garage viewpoints look at the people-run Garage line
             // the empty Garage of a new game
             Some(view) if view == "garage-start" || view == "campus-shut" => "tutorial".into(),
@@ -54,6 +54,8 @@ impl Params {
             Some(view) if view.starts_with("halls") => "halls".into(),
             Some(view) if view.starts_with("after-ipo") => "after-ipo".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
+            Some("agency-empty") => "agency".into(),
+            Some(view) if view.starts_with("agency") => "agency-line".into(),
             Some(_) => "sample".into(),
             None => "tutorial".into(),
         });
@@ -71,7 +73,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 58] = [
+pub const VIEWPOINTS: [&str; 62] = [
     "title",
     "garage",
     "garage-start",
@@ -127,6 +129,10 @@ pub const VIEWPOINTS: [&str; 58] = [
     "row-shops-2",
     "row-talk",
     "row-talk-3",
+    "agency-empty",
+    "agency-room",
+    "agency-line",
+    "agency-shop",
     "map",
     "map-ground",
     "map-upper",
@@ -240,6 +246,10 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
                 _ => return false,
             }
         }
+        // The employment agency: its back room from both ends, close to the line, and the way in through the shop.
+        "agency-empty" | "agency-room" => walk(Vec3::new(-50.9, 0.0, 104.3), -2.35, -0.22),
+        "agency-line" => walk(Vec3::new(-44.5, 0.0, 115.6), 0.35, -0.42),
+        "agency-shop" => walk(Vec3::new(-45.4, 0.0, 98.6), std::f32::consts::PI, 0.0),
         "map-ground" | "map-upper" => {
             let y = if name == "map-upper" { LEVEL_HEIGHT } else { 0.0 };
             g.overhead = Overhead::frame(Vec3::new(20.0, y, 0.0), Vec3::new(330.0, y, 210.0));
