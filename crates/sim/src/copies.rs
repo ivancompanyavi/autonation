@@ -3,11 +3,12 @@
 //! is not copied, and neither is anybody who works there.
 
 use crate::cash::{charges, price_at};
-use crate::config::{ModelId, building};
+use crate::config::{ModelId, RecipeDef, building};
 use crate::entities::{entity_name, size_of};
 use crate::grid::rotate_cw;
 use crate::inspect::{PlacementCell, too_expensive, unlock_hint};
 use crate::jobs::job_at;
+use crate::recipes::recipe_hint;
 use crate::types::{ActionKind, Dir, Entity, EntityType, ItemKind, Layer};
 use crate::world::World;
 
@@ -27,6 +28,8 @@ pub struct Piece {
     /// what an agent runs, and what a filter splitter picks
     pub model: Option<ModelId>,
     pub filter: Option<ItemKind>,
+    /// what a building with several recipes is set to, unless it is its first
+    pub recipe: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -77,12 +80,12 @@ pub fn copy_from(w: &World, a: (i32, i32), b: (i32, i32)) -> Result<Copy, String
 }
 
 fn piece(e: &Entity, x: i32, y: i32) -> Piece {
-    let (tier, model, filter) = match e {
-        Entity::Belt(b) => (Some(b.tier), None, None),
-        Entity::Line(l) => (Some(l.tier), None, None),
-        Entity::Machine(m) => (None, m.model.clone(), m.filter),
+    let (tier, model, filter, recipe) = match e {
+        Entity::Belt(b) => (Some(b.tier), None, None, None),
+        Entity::Line(l) => (Some(l.tier), None, None, None),
+        Entity::Machine(m) => (None, m.model.clone(), m.filter, m.recipe.clone()),
     };
-    Piece { ty: e.ty(), x: e.x() - x, y: e.y() - y, dir: e.dir(), tier, model, filter }
+    Piece { ty: e.ty(), x: e.x() - x, y: e.y() - y, dir: e.dir(), tier, model, filter, recipe }
 }
 
 impl Copy {
@@ -100,11 +103,16 @@ impl Copy {
 }
 
 impl Piece {
+    fn recipe_def(&self) -> Option<&'static RecipeDef> {
+        building(self.ty.machine()?).recipes.iter().find(|r| Some(r.id) == self.recipe.as_deref())
+    }
+
     fn actions(&self, x: i32, y: i32) -> Vec<ActionKind> {
         let (x, y) = (x + self.x, y + self.y);
         let place = ActionKind::Place { ty: self.ty, x, y, dir: Some(self.dir), model: self.model.clone(), tier: self.tier.map(|t| t as i64) };
+        let recipe = self.recipe.clone().map(|recipe| ActionKind::SetRecipe { x, y, recipe });
         let filter = self.filter.map(|item| ActionKind::SetFilter { x, y, item: Some(item) });
-        std::iter::once(place).chain(filter).collect()
+        std::iter::once(place).chain(recipe).chain(filter).collect()
     }
 }
 
@@ -124,6 +132,9 @@ pub fn copy_view(w: &mut World, copy: &Copy, x: i32, y: i32) -> CopyView {
         let (px, py) = (x + p.x, y + p.y);
         price += price_at(p.ty, p.tier.unwrap_or(0), px, py);
         if let Some(why) = unlock_hint(w, p.ty) {
+            note(why);
+        }
+        if let Some(why) = p.recipe_def().and_then(|r| recipe_hint(&w.state, r)) {
             note(why);
         }
         let size = size_of(p.ty);
