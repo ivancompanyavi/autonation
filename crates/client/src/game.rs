@@ -78,6 +78,13 @@ pub enum Command {
     Model(&'static str),
     Undo,
     ToggleResearch,
+    ToggleClients,
+    /// take the order of a client, by id
+    TakeOrder(&'static str),
+    /// learn a recipe from a client: whose, and which
+    Learn(&'static str, &'static str),
+    /// buy a piece of gear with stock options
+    BuyGear(&'static str),
     /// close the open window; with none open, put away what is in hand; with an empty hand, pause
     Close,
     /// the pause menu
@@ -253,6 +260,8 @@ pub enum View {
 pub enum Panel {
     /// upgrades, the pitch, the training run, and game options
     Research,
+    /// orders, what clients teach, and the founder's gear
+    Clients,
     /// everything that can be built, by category
     Build,
     /// one machine, by entity id
@@ -1056,6 +1065,10 @@ impl Game {
             Command::ToggleResearch => {
                 self.toggle(Panel::Research);
             }
+            Command::ToggleClients => self.toggle(Panel::Clients),
+            Command::TakeOrder(client) => self.queue(ActionKind::TakeOrder { client: client.into() }),
+            Command::Learn(client, recipe) => self.queue(ActionKind::LearnRecipe { client: client.into(), recipe: recipe.into() }),
+            Command::BuyGear(id) => self.queue(ActionKind::BuyGear { id: id.into() }),
             Command::Close => {
                 if self.panel.is_some() {
                     self.close_panel();

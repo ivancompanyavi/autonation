@@ -18,6 +18,7 @@ use crate::build_menu::{BuildMenu, build_menu, in_hand};
 use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::guidance::{self, Objectives};
 use crate::game::{Command, Game, Panel, View, is_run};
+use crate::clients;
 use crate::gear::{self, Copier, Gear};
 use crate::icons::{Icon, Sign};
 use crate::keys::Bind;
@@ -406,6 +407,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     h.frames = frames(g);
     match g.panel {
         Some(Panel::Research) => h.research = Some(research(g)),
+        Some(Panel::Clients) => h.list = Some((clients::TITLE, clients::window(g))),
         Some(Panel::Build) => h.build_menu = Some(build_menu(g)),
         Some(Panel::Machine(id)) => h.machine = machine_panel(g, id),
         Some(Panel::Laptop) => h.list = Some((gear::LAPTOP_TITLE, gear::laptop(g))),
@@ -447,6 +449,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             // the replies have their keys on them
             Panel::Talk => hints.push(b(&[Bind::Open], "Leave")),
             Panel::Research => hints.push(b(&[Bind::Research], "Close")),
+            Panel::Clients => hints.push(b(&[Bind::Clients], "Close")),
             Panel::Laptop => hints.push(b(&[Bind::Laptop], "Close")),
             Panel::Car => hints.push(b(&[Bind::CompanyCar], "Close")),
         }
@@ -464,6 +467,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             b(&[Bind::TurnLeft, Bind::TurnRight], "Turn"),
             k(&["Wheel"], "Zoom"),
             b(&[Bind::Research], "Research"),
+            b(&[Bind::Clients], "Clients"),
             b(&[Bind::Map], "Back on foot"),
         ];
         let drone = gear::owns(g, Gear::Drone);
@@ -518,6 +522,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                 title: "Game",
                 hints: vec![
                     b(&[Bind::Research], "Research"),
+                    b(&[Bind::Clients], "Clients and gear"),
                     b(&[Bind::Pause], "Pause"),
                     b(&[Bind::Slower, Bind::Faster], "Speed"),
                     b(&[Bind::Mute], "Sound on or off"),
@@ -580,7 +585,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             hints.push(b(&[Bind::ClearJam], "Clear the jam"));
         }
     }
-    hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), all]);
+    hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), b(&[Bind::Clients], "Clients"), all]);
     one("", hints)
 }
 

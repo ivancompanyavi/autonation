@@ -9,6 +9,7 @@ pub mod build_menu;
 pub mod campus_guide;
 pub mod capture;
 pub mod cast;
+pub mod clients;
 pub mod crowd;
 pub mod frames;
 pub mod game;

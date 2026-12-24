@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 
 use autonation_sim::cash::research_price;
+use autonation_sim::clients::{OrderStage, clients_view};
 use autonation_sim::config::{AREAS, ObjectiveGoal, SPRINTS, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, milestone};
 use autonation_sim::inspect::{UpgradeStatus, machine_status, posts_view, research_view};
 use autonation_sim::objectives::list_of;
@@ -24,6 +25,8 @@ pub struct Player {
     pub busy: u64,
     /// minutes into the round when each of its sprints was done
     pub sprints: Vec<(&'static str, f64)>,
+    /// clients served: who, in which round, and the minutes into it
+    pub orders: Vec<(&'static str, usize, f64)>,
     /// objectives that a sprint asked for and that nothing here ever did
     pub undone: Vec<String>,
 }
@@ -54,7 +57,7 @@ pub fn strokes(actions: Vec<Action>) -> Vec<Vec<Action>> {
 impl Player {
     pub fn new(seed: u32, hands: u32) -> Player {
         let sim = Sim::create(seed, CreateOptions { tutorial: false, campaign: true, campus: true });
-        Player { sim, hands, round_start: 0, busy: 0, sprints: vec![], undone: vec![] }
+        Player { sim, hands, round_start: 0, busy: 0, sprints: vec![], orders: vec![], undone: vec![] }
     }
 
     pub fn cash(&self) -> f64 {
@@ -102,6 +105,7 @@ impl Player {
             self.sim.step();
             if self.sim.state().tick % 200 == 0 {
                 self.study();
+                self.serve();
             }
             self.lose_patience(what, from);
         }
@@ -125,6 +129,22 @@ impl Player {
             self.sim.queue(ActionKind::Buy { upgrade: id.into() });
             self.sim.apply_pending();
         }
+    }
+
+    /// Takes every order there is, and learns the first thing a client offers.
+    fn serve(&mut self) {
+        for c in clients_view(self.sim.world()) {
+            let client = c.id.to_string();
+            match c.stage {
+                OrderStage::Offered => self.sim.queue(ActionKind::TakeOrder { client }),
+                OrderStage::Teaching => {
+                    self.orders.push((c.name, self.sim.state().milestones_reached.len(), self.minutes()));
+                    self.sim.queue(ActionKind::LearnRecipe { client, recipe: c.lessons[0].id.into() });
+                }
+                _ => {}
+            }
+        }
+        self.sim.apply_pending();
     }
 
     pub fn buy(&mut self, upgrade: &str) {
@@ -266,11 +286,12 @@ impl Player {
         let sprints: Vec<String> = self.sprints.drain(..).map(|(id, at)| format!("{id} {at:.0}")).collect();
         let s = self.sim.state();
         println!(
-            "{round:<10} {minutes:>5.0} min, {:>4.0} of them building; sprints: {}; {} studies, {:.0} points, cash {:.0}",
+            "{round:<10} {minutes:>5.0} min, {:>4.0} of them building; sprints: {}; {} studies, {:.0} points, {} stock options in all, cash {:.0}",
             self.busy as f64 / TICKS_PER_MINUTE as f64,
             sprints.join(", "),
             s.upgrades.iter().filter(|u| UPGRADES.iter().any(|d| d.id == *u && d.research.is_some())).count(),
             s.points,
+            s.stock.earned,
             s.company.cash,
         );
         self.round_start = self.sim.state().tick;

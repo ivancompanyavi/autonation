@@ -193,7 +193,7 @@ impl Soak {
             }
             12 => vec![Command::Undo],
             13 | 14 => {
-                let window = [Command::ToggleBuildMenu, Command::ToggleResearch, Command::Interact, Command::Use(Gear::Laptop), Command::Use(Gear::CompanyCar)][self.below(5)].clone();
+                let window = [Command::ToggleBuildMenu, Command::ToggleResearch, Command::ToggleClients, Command::Interact, Command::Use(Gear::Laptop), Command::Use(Gear::CompanyCar)][self.below(6)].clone();
                 vec![Command::Slot(0), window]
             }
             // the panel of any machine, near or far

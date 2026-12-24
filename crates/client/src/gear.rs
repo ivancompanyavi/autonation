@@ -15,6 +15,7 @@ use autonation_sim::copies::{Copy, copy_from, copy_view};
 use autonation_sim::entities::{entity_name, size_of};
 use autonation_sim::inspect::machine_status;
 use autonation_sim::jobs::job_at;
+use autonation_sim::stock::owns_gear;
 use glam::{Vec2, Vec3};
 
 use crate::game::{Command, Game, Panel, REACH, View};
@@ -66,10 +67,9 @@ impl Gear {
     }
 }
 
-/// Is it the player's? The one place that is asked. Until the sim sells gear for stock options, a sandbox has all
-/// of it and a company none.
-pub fn owns(g: &Game, _gear: Gear) -> bool {
-    !g.sim.state().campaign
+/// Is it the player's? The one place that is asked. A company buys it with stock options, a sandbox has all of it.
+pub fn owns(g: &Game, gear: Gear) -> bool {
+    owns_gear(g.sim.state(), gear.id())
 }
 
 /// How far the crosshair reaches with what is in hand, in metres.

@@ -10,10 +10,14 @@ use serde::{Deserialize, Serialize};
 use crate::grid::js_round;
 use crate::types::{EntityType, ItemKind, LineType, MachineType, StallReason};
 
+mod clients;
+mod gear;
 mod jobs;
 mod objectives;
 mod people;
 mod sprints;
+pub use clients::*;
+pub use gear::*;
 pub use jobs::*;
 pub use objectives::*;
 pub use people::*;
@@ -1775,6 +1779,8 @@ pub const STORY_BLOCKS: f64 = 4.0;
 pub struct WritesCode {
     /// code blocks from one story
     pub blocks: f64,
+    /// how many times the usual bugs
+    pub bugs: f64,
 }
 
 /// What becomes of a batch of tickets.
@@ -1860,6 +1866,12 @@ pub struct BuildingDef {
     /// it writes down what a client says, and may get it wrong
     #[serde(skip_serializing_if = "is_false")]
     pub misreads: bool,
+    /// it designs from a stock of screens: now and then the client asked for another one
+    #[serde(skip_serializing_if = "is_false")]
+    pub same_design: bool,
+    /// how many of its output one cycle makes (absent: one)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub batch: Option<usize>,
     /// one cycle makes this many research points
     #[serde(skip_serializing_if = "Option::is_none")]
     pub points: Option<f64>,
@@ -2002,6 +2014,8 @@ const BASE: BuildingDef = BuildingDef {
     posts: None,
     answers: None,
     misreads: false,
+    same_design: false,
+    batch: None,
     points: None,
     storage: None,
     wants_review: false,
@@ -2230,31 +2244,9 @@ pub static BUILDINGS: [BuildingDef; 53] = [
     // office
     OFFICE,
     // designStudio
-    BuildingDef {
-        name: "Design studio",
-        price: 3_000.0,
-        summary: "Turns a user story into a designed story: what it looks like, and why the button is round. Offices only write code for stories that have been designed.",
-        size: 2,
-        cycle_ticks: 120.0,
-        input: Some(slot(K::Story, 1.0)),
-        output: Some(K::DesignedStory),
-        posts: anybody(1),
-        ports: THROUGH,
-        ..BASE
-    },
+    BuildingDef { recipes: DESIGN_RECIPES, ..DESIGN },
     // demoRoom
-    BuildingDef {
-        requires_milestone: Some(2),
-        name: "Demo room",
-        price: 150_000.0,
-        summary: "The client sees every feature before paying for it. What they asked for leaves accepted. What they didn't leaves by the reject port as a corrected story: belt that to an office and write it again.",
-        size: 2,
-        cycle_ticks: 100.0,
-        input: Some(slot(K::Feature, 1.0)),
-        output: Some(K::AcceptedFeature),
-        ports: &[TWO_IN[0], TWO_IN[1], port(P::Out, 1, 0, 1), port(P::Reject, 1, 1, 2)],
-        ..BASE
-    },
+    BuildingDef { recipes: DEMO_RECIPES, ..DEMO },
     // lab
     BuildingDef {
         name: "R&D lab",
@@ -2270,24 +2262,7 @@ pub static BUILDINGS: [BuildingDef; 53] = [
     // copilotDesk
     COPILOT_OFFICE,
     // seniorDesk
-    BuildingDef {
-        requires_milestone: Some(2),
-        name: "Review room",
-        price: 5_000.0,
-        summary: "Somebody reads every code block here and rejects every defective one, fake-green blocks included. It takes a senior or better. Good blocks leave reviewed by the output port, the others by the reject port: to a trash, or to an office that fixes them.",
-        size: 1,
-        cycle_ticks: 60.0,
-        input: Some(slot(K::Code, 1.0)),
-        output: Some(K::Code),
-        posts: seniors(1),
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::In, 0, 0, 0),
-            port(P::Out, 0, 0, 1),
-            port(P::Reject, 0, 0, 2),
-        ],
-        ..BASE
-    },
+    BuildingDef { recipes: REVIEW_RECIPES, ..REVIEW },
     // labelDesk
     BuildingDef {
         requires_milestone: Some(4),
@@ -2353,34 +2328,7 @@ pub static BUILDINGS: [BuildingDef; 53] = [
     // aiLab
     AI_LAB,
     // evalBench
-    BuildingDef {
-        requires_milestone: Some(3),
-        name: "Eval bench",
-        price: 1_200_000.0,
-        summary: "Runs every code block through a test it hasn't seen before. Good blocks go on by the pass port; defective ones leave by the reject port, fake-green ones too, now plainly red. Writes an eval report every 20 blocks.",
-        size: 2,
-        power: 2.0,
-        compute: Some(20.0),
-        cycle_ticks: 10.0,
-        input: Some(InputSlot {
-            kind: K::Code,
-            per_cycle: 1.0,
-            buffer: Some(4.0),
-            also_accepts: &[],
-        }),
-        output: Some(K::EvalReport),
-        tests_code: Some(20.0),
-        storage: Some(4),
-        ports: &[
-            port(P::In, 0, 1, 3),
-            port(P::Out, 0, 0, 0),
-            port(P::Pass, 1, 1, 1),
-            port(P::Reject, 0, 1, 2),
-            port(P::Power, 1, 0, 0),
-            port(P::Compute, 1, 1, 2),
-        ],
-        ..BASE
-    },
+    BuildingDef { recipes: EVAL_RECIPES, ..EVALS },
     // boardroom
     BuildingDef {
         requires_milestone: Some(4),
@@ -2596,20 +2544,7 @@ pub static BUILDINGS: [BuildingDef; 53] = [
         ..BASE
     },
     // supportDesk
-    BuildingDef {
-        requires_milestone: Some(3),
-        name: "Support desk",
-        price: 1_000_000.0,
-        summary: "Everything you deliver comes back as tickets, and here two people answer them. Of every 10, 6 customers renew and pay, 3 have found a bug, for the trash, and 1 has a request, for a product department. Tickets that nobody answers cost nothing.",
-        size: 2,
-        cycle_ticks: 60.0,
-        answers: Some(AnswersDef { batch: 10.0, renewals: 6.0, bugs: 3, requests: 1, back: 0.0 }),
-        output: Some(K::Request),
-        storage: Some(4),
-        posts: anybody(2),
-        ports: &[port(P::Out, 1, 0, 1), port(P::Bug, 1, 1, 1)],
-        ..BASE
-    },
+    BuildingDef { recipes: SUPPORT_RECIPES, ..SUPPORT },
     // supportChatbot
     BuildingDef {
         requires_milestone: Some(5),
@@ -2708,6 +2643,17 @@ const PRODUCT_RECIPES: &[RecipeDef] = &[
             ..PRODUCT
         },
     },
+    RecipeDef {
+        id: "twoPager",
+        name: "Two-pager",
+        work: BuildingDef {
+            summary: "Makes 2 user stories out of one request, half again as slow. It misreads as often as quick notes do, on both pages.",
+            cycle_ticks: 120.0,
+            batch: Some(2),
+            storage: Some(2),
+            ..QUICK_NOTES
+        },
+    },
 ];
 
 /// Where somebody writes code.
@@ -2730,7 +2676,7 @@ const WRITE_CODE: BuildingDef = BuildingDef {
     cycle_ticks: 180.0,
     input: Some(InputSlot { also_accepts: READY_STORIES, ..slot(K::DesignedStory, 1.0) }),
     output: Some(K::Code),
-    writes_code: Some(WritesCode { blocks: 2.0 }),
+    writes_code: Some(WritesCode { blocks: 2.0, bugs: 1.0 }),
     storage: Some(4),
     human_share: Some(1.0),
     ..DESK
@@ -2773,6 +2719,58 @@ const OFFICE_RECIPES: &[RecipeDef] = &[
     RecipeDef { id: "researchReview", name: "Research review", work: RESEARCH_REVIEW },
     RecipeDef { id: "research", name: "Research", work: RESEARCH_WORK },
     RecipeDef { id: "fix", name: "Fix", work: FIX },
+    RecipeDef {
+        id: "crunch",
+        name: "Crunch",
+        work: BuildingDef {
+            summary: "Writes code half again as fast, with twice the bugs. Pizza is included.",
+            cycle_ticks: 120.0,
+            writes_code: Some(WritesCode { blocks: 2.0, bugs: 2.0 }),
+            ..WRITE_CODE
+        },
+    },
+    RecipeDef {
+        id: "pairOfEyes",
+        name: "Pair of eyes",
+        work: BuildingDef {
+            summary: "Writes code with somebody looking over your shoulder: a quarter of the bugs, and a quarter slower.",
+            cycle_ticks: 240.0,
+            writes_code: Some(WritesCode { blocks: 2.0, bugs: 0.25 }),
+            ..WRITE_CODE
+        },
+    },
+    RecipeDef {
+        id: "copyPaste",
+        name: "Copy and paste",
+        work: BuildingDef {
+            summary: "Writes 3 code blocks out of a story instead of 2, in the same time. Half again the bugs, because those are copied too.",
+            writes_code: Some(WritesCode { blocks: 3.0, bugs: 1.5 }),
+            storage: Some(6),
+            ..WRITE_CODE
+        },
+    },
+    RecipeDef {
+        id: "preprint",
+        name: "Preprint",
+        work: BuildingDef {
+            summary: "Turns a paper into a research point with no review at all. Slower, since somebody has to work out what it says.",
+            cycle_ticks: 300.0,
+            input: Some(slot(K::Paper, 1.0)),
+            points: Some(1.0),
+            ..DESK
+        },
+    },
+    RecipeDef {
+        id: "metaAnalysis",
+        name: "Meta-analysis",
+        work: BuildingDef {
+            summary: "Compares 3 reviewed papers with each other and gets 4 research points out of them, in the time of 4.",
+            cycle_ticks: 480.0,
+            input: Some(slot(K::ReviewedPaper, 3.0)),
+            points: Some(4.0),
+            ..DESK
+        },
+    },
 ];
 
 /// The same office with an autocomplete in it.
@@ -2784,7 +2782,7 @@ const COPILOT_OFFICE: BuildingDef = BuildingDef {
     power: 1.0,
     compute: Some(10.0),
     cycle_ticks: 240.0,
-    writes_code: Some(WritesCode { blocks: STORY_BLOCKS }),
+    writes_code: Some(WritesCode { blocks: STORY_BLOCKS, bugs: 1.0 }),
     storage: Some(8),
     human_share: Some(0.6),
     ports: &[
@@ -2873,6 +2871,54 @@ const STUDIO_RECIPES: &[RecipeDef] = &[
             ..STUDIO
         },
     },
+    RecipeDef {
+        id: "leanFeature",
+        name: "Lean feature",
+        work: BuildingDef {
+            summary: "Makes a feature out of 4 code blocks instead of 5, half as fast. Most of the time goes into deciding what to leave out.",
+            cycle_ticks: 200.0,
+            input: Some(slot(K::Code, 4.0)),
+            ..FEATURE
+        },
+    },
+    RecipeDef {
+        id: "bigRelease",
+        name: "Big release",
+        work: BuildingDef {
+            summary: "Puts 20 code blocks together into 4 features, in the time of 3. Nobody sees anything until release day.",
+            input: Some(slot(K::Code, 4.0 * FEATURE_BLOCKS)),
+            cycle_ticks: 300.0,
+            batch: Some(4),
+            storage: Some(4),
+            ..FEATURE
+        },
+    },
+    RecipeDef {
+        id: "monolith",
+        name: "Monolith",
+        work: BuildingDef {
+            requires_milestone: Some(2),
+            summary: "Makes an app out of 5 AI features and no integration. It talks to nobody, and nobody dares to touch it.",
+            power: 2.0,
+            cycle_ticks: 300.0,
+            input: Some(slot(K::AiFeature, 5.0)),
+            output: Some(K::App),
+            ..STUDIO
+        },
+    },
+    RecipeDef {
+        id: "trustUs",
+        name: "Trust us",
+        work: BuildingDef {
+            requires_milestone: Some(3),
+            summary: "Makes a platform out of 3 apps and no eval report. Where the proof should be there is a photo of the team.",
+            power: 3.0,
+            cycle_ticks: 600.0,
+            input: Some(slot(K::App, 3.0)),
+            output: Some(K::Platform),
+            ..STUDIO
+        },
+    },
 ];
 
 /// Where AI goes into what the company sells.
@@ -2903,21 +2949,50 @@ const AI_FEATURE: BuildingDef = BuildingDef {
 
 const AI_LAB: BuildingDef = BuildingDef { recipes: LAB_RECIPES, ..AI_FEATURE };
 
+const AGENT_SUITE: BuildingDef = BuildingDef {
+    requires_milestone: Some(4),
+    summary: "Trains model 3.0 on everything a platform's customers ever typed: out comes an agent suite, worth 75 features. It never stops training, so it takes its compute from whatever shares its network.",
+    power: 4.0,
+    compute: Some(60.0),
+    cycle_ticks: 1200.0,
+    input: Some(slot(K::Platform, 1.0)),
+    output: Some(K::AgentSuite),
+    requires_model: Some("3.0"),
+    ..LAB
+};
+
 const LAB_RECIPES: &[RecipeDef] = &[
     RecipeDef { id: "aiFeature", name: "AI feature", work: AI_FEATURE },
     RecipeDef {
         id: "agentSuite",
         name: "Agent suite",
+        work: AGENT_SUITE,
+    },
+    RecipeDef {
+        id: "thinWrapper",
+        name: "Thin wrapper",
         work: BuildingDef {
-            requires_milestone: Some(4),
-            summary: "Trains model 3.0 on everything a platform's customers ever typed: out comes an agent suite, worth 75 features. It never stops training, so it takes its compute from whatever shares its network.",
-            power: 4.0,
+            summary: "Puts a chat box on a feature instead of AI in it. Twice as fast, for three times the compute: it asks the model everything.",
             compute: Some(60.0),
-            cycle_ticks: 1200.0,
-            input: Some(slot(K::Platform, 1.0)),
-            output: Some(K::AgentSuite),
-            requires_model: Some("3.0"),
-            ..LAB
+            cycle_ticks: 100.0,
+            ..AI_FEATURE
+        },
+    },
+    RecipeDef {
+        id: "distillation",
+        name: "Distillation",
+        work: BuildingDef { summary: "Makes an agent suite in half the time, for three times the compute.", compute: Some(180.0), cycle_ticks: 600.0, ..AGENT_SUITE },
+    },
+    RecipeDef {
+        id: "suiteOfSuites",
+        name: "Suite of suites",
+        work: BuildingDef {
+            summary: "Makes 3 agent suites out of 2 platforms, in the time of 4. Most of it is one agent introducing another.",
+            cycle_ticks: 4800.0,
+            input: Some(slot(K::Platform, 2.0)),
+            batch: Some(3),
+            storage: Some(3),
+            ..AGENT_SUITE
         },
     },
 ];
@@ -2996,6 +3071,191 @@ const ALIGNMENT_RECIPES: &[RecipeDef] = &[
             storage: Some(4),
             treats: Some(Treatment::Simplify),
             ..COUNTER
+        },
+    },
+    RecipeDef {
+        id: "executiveSummary",
+        name: "Executive summary",
+        work: BuildingDef {
+            summary: "Boils 4 docs down to 3 data instead of 2, half as fast. Every page of it says the same in larger letters.",
+            cycle_ticks: 80.0,
+            input: Some(slot(K::Docs, 4.0)),
+            batch: Some(3),
+            storage: Some(3),
+            ..SUMMARIZE
+        },
+    },
+];
+
+// ---------------------------------------------------------------- recipes that clients teach (config/clients.rs)
+
+const DESIGN: BuildingDef = BuildingDef {
+    name: "Design studio",
+    price: 3_000.0,
+    summary: "Turns a user story into a designed story: what it looks like, and why the button is round. Offices only write code for stories that have been designed.",
+    size: 2,
+    cycle_ticks: 120.0,
+    input: Some(slot(K::Story, 1.0)),
+    output: Some(K::DesignedStory),
+    posts: anybody(1),
+    ports: THROUGH,
+    ..BASE
+};
+
+const DEMO: BuildingDef = BuildingDef {
+    requires_milestone: Some(2),
+    name: "Demo room",
+    price: 150_000.0,
+    summary: "The client sees every feature before paying for it. What they asked for leaves accepted. What they didn't leaves by the reject port as a corrected story: belt that to an office and write it again.",
+    size: 2,
+    cycle_ticks: 100.0,
+    input: Some(slot(K::Feature, 1.0)),
+    output: Some(K::AcceptedFeature),
+    ports: &[TWO_IN[0], TWO_IN[1], port(P::Out, 1, 0, 1), port(P::Reject, 1, 1, 2)],
+    ..BASE
+};
+
+const REVIEW: BuildingDef = BuildingDef {
+    requires_milestone: Some(2),
+    name: "Review room",
+    price: 5_000.0,
+    summary: "Somebody reads every code block here and rejects every defective one, fake-green blocks included. It takes a senior or better. Good blocks leave reviewed by the output port, the others by the reject port: to a trash, or to an office that fixes them.",
+    size: 1,
+    cycle_ticks: 60.0,
+    input: Some(slot(K::Code, 1.0)),
+    output: Some(K::Code),
+    posts: seniors(1),
+    ports: &[
+        port(P::In, 0, 0, 3),
+        port(P::In, 0, 0, 0),
+        port(P::Out, 0, 0, 1),
+        port(P::Reject, 0, 0, 2),
+    ],
+    ..BASE
+};
+
+const EVALS: BuildingDef = BuildingDef {
+    requires_milestone: Some(3),
+    name: "Eval bench",
+    price: 1_200_000.0,
+    summary: "Runs every code block through a test it hasn't seen before. Good blocks go on by the pass port; defective ones leave by the reject port, fake-green ones too, now plainly red. Writes an eval report every 20 blocks.",
+    size: 2,
+    power: 2.0,
+    compute: Some(20.0),
+    cycle_ticks: 10.0,
+    input: Some(InputSlot {
+        kind: K::Code,
+        per_cycle: 1.0,
+        buffer: Some(4.0),
+        also_accepts: &[],
+    }),
+    output: Some(K::EvalReport),
+    tests_code: Some(20.0),
+    storage: Some(4),
+    ports: &[
+        port(P::In, 0, 1, 3),
+        port(P::Out, 0, 0, 0),
+        port(P::Pass, 1, 1, 1),
+        port(P::Reject, 0, 1, 2),
+        port(P::Power, 1, 0, 0),
+        port(P::Compute, 1, 1, 2),
+    ],
+    ..BASE
+};
+
+const SUPPORT: BuildingDef = BuildingDef {
+    requires_milestone: Some(3),
+    name: "Support desk",
+    price: 1_000_000.0,
+    summary: "Everything you deliver comes back as tickets, and here two people answer them. Of every 10, 6 customers renew and pay, 3 have found a bug, for the trash, and 1 has a request, for a product department. Tickets that nobody answers cost nothing.",
+    size: 2,
+    cycle_ticks: 60.0,
+    answers: Some(AnswersDef { batch: 10.0, renewals: 6.0, bugs: 3, requests: 1, back: 0.0 }),
+    output: Some(K::Request),
+    storage: Some(4),
+    posts: anybody(2),
+    ports: &[port(P::Out, 1, 0, 1), port(P::Bug, 1, 1, 1)],
+    ..BASE
+};
+
+const DESIGN_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "design", name: "Design", work: DESIGN },
+    RecipeDef {
+        id: "designSystem",
+        name: "Design system",
+        work: BuildingDef {
+            summary: "Designs a story out of screens you already have, twice as fast. One in ten is not the one the client asked for.",
+            cycle_ticks: 60.0,
+            same_design: true,
+            ..DESIGN
+        },
+    },
+];
+
+const DEMO_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "demo", name: "Demo", work: DEMO },
+    RecipeDef {
+        id: "demoDay",
+        name: "Demo day",
+        work: BuildingDef {
+            summary: "Shows the client 5 features in one meeting, in the time of 3. Nothing leaves until all 5 are there.",
+            cycle_ticks: 300.0,
+            input: Some(slot(K::Feature, 5.0)),
+            storage: Some(5),
+            ..DEMO
+        },
+    },
+];
+
+const REVIEW_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "review", name: "Review", work: REVIEW },
+    RecipeDef {
+        id: "bigPullRequest",
+        name: "Big pull request",
+        work: BuildingDef {
+            summary: "Reads 6 code blocks in one sitting, in the time of 4. Nothing leaves until all 6 are read.",
+            cycle_ticks: 240.0,
+            input: Some(slot(K::Code, 6.0)),
+            storage: Some(6),
+            ..REVIEW
+        },
+    },
+];
+
+const EVAL_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "evals", name: "Evals", work: EVALS },
+    RecipeDef {
+        id: "shortReport",
+        name: "Short report",
+        work: BuildingDef {
+            summary: "Writes an eval report every 10 blocks instead of 20, and tests them a third slower. The report has fewer charts.",
+            cycle_ticks: 15.0,
+            tests_code: Some(10.0),
+            ..EVALS
+        },
+    },
+];
+
+const SUPPORT_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "answers", name: "Answers", work: SUPPORT },
+    RecipeDef {
+        id: "cannedAnswers",
+        name: "Canned answers",
+        work: BuildingDef {
+            summary: "Answers tickets twice as fast, with one of three texts. Of every 10, 4 customers renew instead of 6, 3 have found a bug, and nobody has a request.",
+            cycle_ticks: 30.0,
+            answers: Some(AnswersDef { batch: 10.0, renewals: 4.0, bugs: 3, requests: 0, back: 0.0 }),
+            ..SUPPORT
+        },
+    },
+    RecipeDef {
+        id: "escalation",
+        name: "Escalation",
+        work: BuildingDef {
+            summary: "Deals with the bug while the customer waits. Half again as slow, and no bug ever leaves the building.",
+            cycle_ticks: 90.0,
+            answers: Some(AnswersDef { batch: 10.0, renewals: 6.0, bugs: 0, requests: 1, back: 0.0 }),
+            ..SUPPORT
         },
     },
 ];

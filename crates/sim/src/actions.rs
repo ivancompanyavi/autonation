@@ -4,6 +4,7 @@ use crate::blueprint::{
     check_blueprint, editable_blueprint, in_blueprint, model_designer_unlocked,
 };
 use crate::cash::{pay, pay_to_build, price_of, refund};
+use crate::clients::{learn_recipe, take_order};
 use crate::config::{
     ConnectionType, LinkDef, LinkRoute, MODELS, PieceType, PortKind, building, milestone, model_order, piece, research, tiers_of,
 };
@@ -16,6 +17,7 @@ use crate::moves::do_move;
 use crate::ports::ports_of;
 use crate::recipes::set_recipe;
 use crate::staff::{assign, free_all, hire, let_go, name_of, relieve};
+use crate::stock::buy_gear;
 use crate::tutorial::{is_unlocked, skip_tutorial};
 use crate::types::{
     Action, ActionKind, BeltEntity, BeltTag, Dir, Entity, EntityType, Layer, LineEntity,
@@ -144,6 +146,9 @@ pub fn apply_action(w: &mut World, a: &Action) {
             };
             m.filter = *item;
         }
+        ActionKind::TakeOrder { client } => take_order(w, client),
+        ActionKind::LearnRecipe { client, recipe } => learn_recipe(w, client, recipe),
+        ActionKind::BuyGear { id } => buy_gear(w, id),
         ActionKind::SetRecipe { x, y, recipe } => set_recipe(w, *x, *y, recipe),
         ActionKind::Move { .. } => do_move(w, &a.kind),
         ActionKind::BlueprintPlace { model, piece, x, y } => {

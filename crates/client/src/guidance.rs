@@ -239,6 +239,19 @@ fn lesson(g: &mut Game) -> Option<Note> {
     unvisited(g).map(area_lesson).or_else(|| product_lesson(g)).or_else(|| quirk_lesson(g))
 }
 
+/// Something waits in the Clients window.
+fn client_news(g: &mut Game) -> Option<Note> {
+    if !g.sim.state().tutorial.done || shop::here(g).is_some() {
+        return None;
+    }
+    let told = g.sim.state().tutorial.tips_seen.clone();
+    let mut note = crate::clients::news(g, |tip| told.iter().any(|t| t == tip))?;
+    if !g.touch {
+        note.keys.push(hint(g, Bind::Clients, "Clients"));
+    }
+    Some(note)
+}
+
 /// The area just bought, until they have been there.
 fn unvisited(g: &Game) -> Option<&'static AreaDef> {
     let st = g.sim.state();
@@ -493,7 +506,7 @@ fn look(g: &mut Game) {
     g.guide.list = list;
     g.guide.lesson = lesson(g);
     // what is broken comes before an invitation
-    g.guide.hint = stalled(g).or_else(|| stuck(g)).or_else(|| shop::asking(g));
+    g.guide.hint = stalled(g).or_else(|| stuck(g)).or_else(|| shop::asking(g)).or_else(|| client_news(g));
 }
 
 /// The player stands in the area they just bought: no need to say where it is.

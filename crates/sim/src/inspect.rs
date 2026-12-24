@@ -33,6 +33,7 @@ use crate::layout::in_reach;
 use crate::links::{interval, link_of, link_tier, partner, peer_of};
 use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
+use crate::clients::has_learned;
 use crate::recipes::{open_recipes, recipe_hint, recipe_of};
 use crate::research::{known, subject};
 use crate::sprints::opens_when;
@@ -1120,12 +1121,19 @@ pub struct RecipeView {
 pub fn recipes_view(w: &World, id: u32) -> Option<Vec<RecipeView>> {
     let m = machine_of(w, id)?;
     let now = recipe_of(m)?.id;
-    Some(building(m.ty).recipes.iter().map(|r| recipe_view(w, m.ty, r, r.id == now)).collect())
+    let all: Vec<_> = known_recipes(w, m.ty).map(|r| recipe_view(w, m.ty, r, r.id == now)).collect();
+    (all.len() > 1).then_some(all)
 }
 
 /// The recipes a building type will offer, before it is placed (none for most).
 pub fn recipes_of_type(w: &World, ty: MachineType) -> Vec<RecipeView> {
-    building(ty).recipes.iter().map(|r| recipe_view(w, ty, r, false)).collect()
+    let all: Vec<_> = known_recipes(w, ty).map(|r| recipe_view(w, ty, r, false)).collect();
+    if all.len() > 1 { all } else { vec![] }
+}
+
+/// Those that a client could teach and has not are left out: a panel is about what is to come by itself.
+pub fn known_recipes(w: &World, ty: MachineType) -> impl Iterator<Item = &'static RecipeDef> + '_ {
+    building(ty).recipes.iter().filter(move |r| has_learned(&w.state, ty, r.id))
 }
 
 fn recipe_view(w: &World, ty: MachineType, r: &'static RecipeDef, chosen: bool) -> RecipeView {

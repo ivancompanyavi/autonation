@@ -958,6 +958,19 @@ pub enum ActionKind {
         x: i32,
         y: i32,
     },
+    /// Take the order of a client with a name.
+    TakeOrder {
+        client: String,
+    },
+    /// Learn one of the recipes of a client whose order is done.
+    LearnRecipe {
+        client: String,
+        recipe: String,
+    },
+    /// Buy a piece of the founder's gear with stock options.
+    BuyGear {
+        id: String,
+    },
     /// Choose what a building with several recipes makes. What was in it is lost.
     SetRecipe {
         x: i32,
@@ -1079,6 +1092,9 @@ pub struct Stats {
     /// products shipped since each model was unlocked
     pub shipped_since: IndexMap<ModelId, u64>,
     pub trashed: u64,
+    /// code blocks among them
+    #[serde(default)]
+    pub scrapped: u64,
     pub rejected: u64,
     pub fake_green_produced: u64,
     pub defective_produced: u64,
@@ -1275,6 +1291,38 @@ pub struct SprintState {
     pub since: Option<u64>,
 }
 
+/// An order of a client with a name (the NAMED_CLIENTS table).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct ClientOrder {
+    pub client: String,
+    /// what its goal had counted when it was taken, or when something last spoiled it
+    pub since: u64,
+    /// how often what spoils it had happened by then
+    #[serde(default)]
+    pub seen: u64,
+    pub done: bool,
+    /// the recipe that they taught us
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub learned: Option<String>,
+}
+
+/// The founder's stock options.
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub struct StockState {
+    /// how many have vested in all
+    pub earned: u32,
+    /// features' worth delivered towards the next one
+    pub bar: f64,
+    /// ids of the gear they bought
+    pub gear: Vec<String>,
+}
+
+impl StockState {
+    fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The whole game state. Plain JSON.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1311,6 +1359,12 @@ pub struct GameState {
     pub findings: Vec<Finding>,
     #[serde(default)]
     pub sprints: SprintState,
+    /// orders of the clients with a name, in the order they were taken
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub orders: Vec<ClientOrder>,
+    /// stock options and what they bought
+    #[serde(default, skip_serializing_if = "StockState::is_empty")]
+    pub stock: StockState,
     /// blueprints the player has edited, by model; a model missing here runs the default blueprint
     #[serde(default)]
     pub blueprints: IndexMap<ModelId, ModelBlueprint>,
