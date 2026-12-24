@@ -199,11 +199,15 @@ fn terms(g: &mut Game, ty: EntityType, v: &BuildingTypeView) -> Vec<(String, Str
         }
     }
     if let Some(m) = ty.machine() {
-        // those of rounds to come say so
-        let all = recipes_of_type(g.sim.world(), m).into_iter().map(|r| if r.locked.is_some() { format!("{} (later)", r.name) } else { r.name.to_string() });
-        let all: Vec<_> = all.collect();
-        if !all.is_empty() {
-            facts.push(("Recipes".into(), all.join("\n")));
+        let all = recipes_of_type(g.sim.world(), m);
+        let mut open: Vec<_> = all.iter().filter(|r| r.locked.is_none()).map(|r| r.name.to_string()).collect();
+        // those of rounds to come are only counted
+        let later = all.len() - open.len();
+        if later > 0 {
+            open.push(format!("{later} more later"));
+        }
+        if !open.is_empty() {
+            facts.push(("Recipes".into(), open.join(", ")));
         }
     }
     facts

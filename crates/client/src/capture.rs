@@ -172,16 +172,16 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "garage-floor" => walk(m(9.9, 1.5), -0.95, 0.0),
         // The east gate, with daylight on the floor.
         "garage-gate" => walk(m(12.5, 8.6), -1.1, 0.04),
-        // Beside the belts, looking at the people, the machines and the sign.
-        "garage-sign" => walk(m(4.4, 5.45), -0.72, 0.03),
+        // South of the line, looking at the buildings, who works in them and the sign.
+        "garage-sign" => walk(m(9.0, 9.2), 0.12, 0.03),
         // The same place, turned so that the sign stands clear of the title's column at the left.
-        "title" => walk(m(4.4, 5.45), -0.42, 0.03),
+        "title" => walk(m(9.4, 9.2), 0.3, 0.03),
         // Outside, looking back at the building and its east gate.
         "garage-yard" => walk(m(30.0, 8.5), 1.25, 0.08),
         // Over the shoulder of whoever sits in the office, at their screen.
-        "garage-desk" => walk(m(8.17, 4.13), -2.22, -0.33),
+        "garage-desk" => walk(m(9.17, 3.13), -2.22, -0.33),
         // Along the belts of the line, from one of its ends.
-        "garage-riders" => walk(m(4.4, 3.35), 0.95, -0.1),
+        "garage-riders" => walk(m(12.5, 4.6), 1.05, -0.1),
         // From the south end, looking north over the whole line.
         "line" => walk(hall(12.0, 14.0), 0.0, -0.08),
         // At the Copilot office: a person and a robot helper at one desk.
