@@ -42,6 +42,8 @@ pub fn create_state(seed: u32, width: i32, height: i32) -> GameState {
         points: 0.0,
         findings: vec![],
         sprints: Default::default(),
+        orders: vec![],
+        stock: Default::default(),
         blueprints: IndexMap::new(),
         tutorial: finished_tutorial(),
         campaign: false,

@@ -148,6 +148,7 @@ impl TouchPad {
                 ];
                 out.extend(top(vec![
                     (cmd(Command::ToggleResearch), "Research"),
+                    (cmd(Command::ToggleClients), "Clients"),
                     (cmd(Command::ToggleView), "Map"),
                     (cmd(Command::ToggleBuildMenu), "Menu"),
                     (cmd(Command::Slot(0)), "Hand"),

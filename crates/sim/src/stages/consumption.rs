@@ -2,6 +2,7 @@
 //! company (valuation, history, benchmarks, remarks, sprints, findings) catches up with the tick. Funding rounds close
 //! when the player buys their pitch (upgrades.rs), not here.
 
+use crate::clients::update_orders;
 use crate::company::update_company;
 use crate::config::research;
 use crate::jobs::update_jobs;
@@ -60,4 +61,5 @@ pub fn stage_consumption(w: &mut World) {
     update_sprints(w);
     look_for_findings(w);
     update_jobs(w);
+    update_orders(w);
 }

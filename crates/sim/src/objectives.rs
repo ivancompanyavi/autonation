@@ -4,7 +4,7 @@
 use crate::areas::{area, area_at};
 use crate::cash::{charges, price_of, research_price};
 use crate::config::{MILESTONES, OBJECTIVES, ObjectiveDef, ObjectiveGoal, RESEARCH, STARTING_ROUND, Unit, building, upgrade_def};
-use crate::recipes::recipe_of;
+use crate::recipes::does;
 use crate::sprints::{SprintView, of_round, sprint_view};
 use crate::staff::unstaffed;
 use crate::types::{ItemKind, LineType, MachineEntity, MachineType};
@@ -137,8 +137,8 @@ fn standing(w: &World, ty: MachineType) -> impl Iterator<Item = &MachineEntity> 
 fn staffed(w: &World, ty: MachineType, recipe: Option<&str>) -> usize {
     let copilot = recipe == Some(building(ty).recipes.first().map_or("", |r| r.id)) && ty == MachineType::Office;
     let all = w.state.entities.values().filter_map(|e| e.as_machine());
-    let does = |m: &&MachineEntity| m.ty == ty && recipe.is_none_or(|id| recipe_of(m).is_some_and(|r| r.id == id));
-    all.filter(|m| !unstaffed(m) && (does(m) || copilot && m.ty == MachineType::CopilotDesk)).count()
+    let set = |m: &&MachineEntity| m.ty == ty && recipe.is_none_or(|id| does(m, id));
+    all.filter(|m| !unstaffed(m) && (set(m) || copilot && m.ty == MachineType::CopilotDesk)).count()
 }
 
 fn made(w: &World, item: ItemKind) -> u64 {
@@ -154,7 +154,7 @@ fn met(w: &mut World, goal: ObjectiveGoal) -> bool {
             standing(w, building).any(|m| area_at(m.x, m.y).is_some_and(|at| at.id == a.id))
         }
         ObjectiveGoal::Feed { item, to } => standing(w, to).any(|m| m.flow.as_ref().and_then(|f| f.inp.get(item.key())).is_some_and(|n| *n > 0)),
-        ObjectiveGoal::Run { building, recipe } => standing(w, building).any(|m| recipe_of(m).is_some_and(|r| r.id == recipe)),
+        ObjectiveGoal::Run { building, recipe } => standing(w, building).any(|m| does(m, recipe)),
         ObjectiveGoal::Hire { building, recipe, count } => staffed(w, building, recipe) >= count,
         // a sprint that is done makes way for the next one's list
         ObjectiveGoal::Sprint => false,
@@ -173,7 +173,7 @@ fn met(w: &mut World, goal: ObjectiveGoal) -> bool {
 /// Whether one of these is on a network that something supplies, whatever it is short of right now: running
 /// out of coal for a moment does not undo the work.
 fn supplied(w: &mut World, ty: MachineType, recipe: Option<&str>, line: LineType, unit: Unit) -> bool {
-    let ids: Vec<u32> = standing(w, ty).filter(|m| recipe.is_none_or(|id| recipe_of(m).is_some_and(|r| r.id == id))).map(|m| m.id).collect();
+    let ids: Vec<u32> = standing(w, ty).filter(|m| recipe.is_none_or(|id| does(m, id))).map(|m| m.id).collect();
     ids.into_iter().any(|id| {
         let on = w.network_of(id, line).map(|n| n.machines).unwrap_or_default();
         on.iter().any(|m| w.state.machine(*m).and_then(|m| building(m.ty).supplies).is_some_and(|s| s.unit == unit))

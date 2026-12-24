@@ -5,7 +5,6 @@ use crate::cash::{charges, money};
 use crate::config::{DEMOS_SINCE, Narration, Opens, REVIEWS_SINCE, SPRINTS, SprintDef, SprintGoal, Unit, building, remark_voice};
 use crate::entities::work;
 use crate::inspect::describe_machine;
-use crate::recipes::recipe_of;
 use crate::staff::unstaffed;
 use crate::types::{Entity, GameState, Item, ItemKind, MachineEntity, MachineType};
 use crate::world::{EventLevel, World};
@@ -121,7 +120,7 @@ fn machines(w: &World) -> impl Iterator<Item = &MachineEntity> {
 
 /// Buildings of a type that have somebody in them, doing what the type is for.
 fn working(w: &World, ty: MachineType) -> impl Iterator<Item = &MachineEntity> {
-    machines(w).filter(move |m| (m.ty == ty || ty == MachineType::Office && m.ty == MachineType::CopilotDesk) && !unstaffed(m) && recipe_of(m).is_none_or(|r| r.id == building(m.ty).recipes[0].id))
+    machines(w).filter(move |m| (m.ty == ty || ty == MachineType::Office && m.ty == MachineType::CopilotDesk) && !unstaffed(m) && work(m).output == building(m.ty).output && work(m).writes_code.is_some() == building(m.ty).writes_code.is_some())
 }
 
 /// A place between the client's request and the reviewed code where people would sit.

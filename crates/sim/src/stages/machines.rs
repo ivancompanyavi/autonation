@@ -22,7 +22,7 @@ use super::routing::{out_is_stuck, out_port};
 use super::status::track_stalls;
 
 /// What a cycle makes. Buildings with no special producer make one item of their output kind.
-fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
+pub fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
     if building(m.ty).agent == Some(AgentRole::Coder) && refuses(w, m, consumed) {
         return vec![];
     }
@@ -89,7 +89,12 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
             let hard = !w.state.campaign || w.state.milestone_reached(CLIENTS.from_milestone);
             let chance = CLIENTS.misread * misread_factor(&w.state);
             let misread = work(m).misreads && hard && next_random(&mut w.state) < chance;
-            vec![Item { misread, ..story }]
+            let mut stories = vec![Item { misread, ..story }];
+            for _ in 1..work(m).batch.unwrap_or(1) {
+                let next = w.new_item(ItemKind::Story);
+                stories.push(Item { misread, ..next });
+            }
+            stories
         }
         // An agent never gets it wrong, and has an idea of its own to go with it.
         MachineType::ProductAgent => {
@@ -103,27 +108,36 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
             let story = w.new_item(ItemKind::DesignedStory);
             vec![Item { misread: consumed[0].misread || same, ..story }]
         }
+        MachineType::DesignStudio if work(m).same_design => {
+            let same = next_random(&mut w.state) < CLIENTS.same_design;
+            let story = w.new_item(ItemKind::DesignedStory);
+            vec![Item { misread: consumed[0].misread || same, ..story }]
+        }
         MachineType::WhiteboardRoom if consumed[0].misread => {
             w.state.stats.trashed += 1;
             vec![]
         }
-        // The client looks at it before paying.
-        MachineType::DemoRoom if consumed[0].misread => {
-            w.state.stats.sent_back += 1;
-            let again = w.new_item(ItemKind::CorrectedStory);
-            m.rejects.push(again);
-            vec![]
+        // The client looks at each before paying.
+        MachineType::DemoRoom => {
+            let mut accepted = vec![];
+            for feature in consumed {
+                if feature.misread {
+                    w.state.stats.sent_back += 1;
+                    let again = w.new_item(ItemKind::CorrectedStory);
+                    m.rejects.push(again);
+                } else {
+                    accepted.push(w.new_item(ItemKind::AcceptedFeature));
+                }
+            }
+            accepted
         }
         // A reviewer reads every line: every defective block is rejected, fake-green ones included.
         MachineType::SeniorDesk => {
-            let block = consumed[0].clone();
-            if block.defective {
-                return reject(w, m, block);
+            let (bad, good): (Vec<_>, Vec<_>) = consumed.iter().cloned().partition(|b| b.defective);
+            for block in bad {
+                reject(w, m, block);
             }
-            vec![Item {
-                validated: true,
-                ..block
-            }]
+            good.into_iter().map(|block| Item { validated: true, ..block }).collect()
         }
         _ if work(m).sells.is_some() => {
             let kind = work(m).sells.unwrap();
@@ -133,8 +147,8 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
         }
         _ => {
             let misread = misread_like(w, consumed);
-            let item = w.new_item(work(m).output.expect("producers have an output"));
-            vec![Item { misread, ..item }]
+            let kind = work(m).output.expect("producers have an output");
+            (0..work(m).batch.unwrap_or(1)).map(|_| Item { misread, ..w.new_item(kind) }).collect()
         }
     }
 }
@@ -226,10 +240,11 @@ fn reject(w: &mut World, m: &mut MachineEntity, block: Item) -> Vec<Item> {
 
 /// An office turns a story into code blocks, and each block may also make a bug, which leaves by the bug port.
 fn write_code(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
-    let rate = BUGS.rate * bug_factor(&w.state) * if planned(consumed) { BUGS.planned } else { 1.0 };
+    let how = work(m).writes_code.expect("offices write code");
+    let rate = BUGS.rate * how.bugs * bug_factor(&w.state) * if planned(consumed) { BUGS.planned } else { 1.0 };
     let misread = misread_like(w, consumed);
     let mut blocks = vec![];
-    for _ in 0..work(m).writes_code.expect("offices write code").blocks as usize {
+    for _ in 0..how.blocks as usize {
         let block = w.new_item(ItemKind::Code);
         blocks.push(Item { misread, ..block });
         record_work(&mut w.state, human_share_of(m));
@@ -245,7 +260,7 @@ fn write_code(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<It
 /// fake-green one stops looking good. It writes a report when it has tested enough blocks; with nowhere
 /// to put it, it keeps testing and the report waits.
 fn test_code(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item> {
-    let def = building(m.ty);
+    let def = work(m);
     let per_report = def.tests_code.expect("eval benches test code");
     let mut block = consumed[0].clone();
     if block.defective {

@@ -5,6 +5,7 @@
 //! The models are `library/lobby.py` and `lobby_board.py`; the board's parts are named there and posed here.
 
 use autonation_sim::Entity;
+use autonation_sim::clients::{OrderStage, clients_view};
 use autonation_sim::config::building;
 use autonation_sim::inspect::{company_view, leaderboard_view, workforce};
 use autonation_sim::jobs::job_state;
@@ -33,8 +34,8 @@ pub(crate) const LAMPS: [Vec3; 3] = [Vec3::new(-4.6, 3.4, 5.6), Vec3::new(0.0, 3
 
 /// How many clients there is a frame for (`CLIENTS` in `lobby_board.py`).
 pub const FRAMES: usize = 10;
-/// The shops whose jobs make them a client, by their frame. The other frames wait for the client list of the sim.
-const SERVED_BY_JOB: [&str; 1] = ["agency"];
+/// The shop whose job makes it a client too, with the first frame, and earns the medal.
+const FIRST_JOB: &str = "agency";
 
 /// Is there a lobby in this build? The web leaves it out, like the street it looks to.
 pub const OPEN: bool = row::OPEN;
@@ -65,10 +66,11 @@ pub struct Reading {
 
 pub fn reading(g: &mut Game) -> Reading {
     let mut served = [false; FRAMES];
-    for (frame, job) in SERVED_BY_JOB.iter().enumerate() {
-        served[frame] = medal_of(g, job).is_some();
+    for (frame, client) in served.iter_mut().zip(clients_view(g.sim.world())) {
+        *frame = matches!(client.stage, OrderStage::Teaching | OrderStage::Served);
     }
-    let medal = medal_of(g, SERVED_BY_JOB[0]);
+    let medal = medal_of(g, FIRST_JOB);
+    served[0] |= medal.is_some();
     let w = g.sim.world();
     Reading {
         people: workforce(w).at_work,
@@ -193,6 +195,7 @@ mod tests {
                 assert!((0..7).all(|s| names.contains(&format!("move_{figure}_{k}_{s}").as_str())), "{figure} {k}");
             }
         }
-        assert!((0..SERVED_BY_JOB.len()).all(|k| names.contains(&format!("move_logo_{k}").as_str())));
+        assert_eq!(autonation_sim::config::NAMED_CLIENTS.len(), FRAMES);
+        assert!((0..FRAMES).all(|k| names.contains(&format!("move_logo_{k}").as_str())));
     }
 }

@@ -298,8 +298,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 26] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 27] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -352,6 +352,28 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             g.sim.step();
         }
         "research" => g.panel = Some(Panel::Research),
+        // a company at Series A, with an order on its way and one to learn from
+        "clients" => {
+            use autonation_sim::config::NAMED_CLIENTS;
+            g.sim.queue(ActionKind::SkipTutorial);
+            g.sim.apply_pending();
+            let st = g.sim.state_mut();
+            st.milestones_reached = vec![1, 2];
+            st.stock.earned = 6;
+            st.stock.gear = vec!["long-tape".into()];
+            for c in NAMED_CLIENTS.iter().take(3) {
+                g.sim.queue(ActionKind::TakeOrder { client: c.id.into() });
+            }
+            g.sim.step();
+            let orders = &mut g.sim.state_mut().orders;
+            for o in orders.iter_mut().take(2) {
+                o.done = true;
+            }
+            if let Some(first) = orders.first_mut() {
+                first.learned = Some(NAMED_CLIENTS[0].recipes[1].1.into());
+            }
+            g.panel = Some(Panel::Clients);
+        }
         "laptop" => g.panel = Some(Panel::Laptop),
         "car" => g.panel = Some(Panel::Car),
         // all that stands there, in the copy machine

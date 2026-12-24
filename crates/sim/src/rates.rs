@@ -12,6 +12,7 @@ use crate::config::{
 use crate::entities::{
     cycle_ticks, needs_compute, needs_power, slot_per_cycle, slots_of, team_size, work,
 };
+use crate::inspect::known_recipes;
 use crate::recipes::recipe_of;
 use crate::types::{BlueprintSource, Entity, GameState, ItemKind, LineType, MachineEntity, MachineType};
 use crate::world::World;
@@ -176,7 +177,7 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
     let mut makes = PerMinute::new();
     if let Some(writes) = def.writes_code {
         makes.insert(def.output.unwrap().key().to_string(), per(cycle, writes.blocks));
-        makes.insert("bug".into(), per(cycle, writes.blocks * BUGS.rate));
+        makes.insert("bug".into(), per(cycle, writes.blocks * writes.bugs * BUGS.rate));
     } else if let Some(points) = def.points {
         makes.insert("points".into(), per(cycle, points));
     } else if let Some(a) = def.answers {
@@ -188,7 +189,7 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
         makes.insert(ItemKind::Code.key().to_string(), per(cycle, 1.0));
     } else if let Some(out) = def.output.or(def.sells) {
         // a product agent has an idea of its own to go with every request
-        let each = if m.ty == MachineType::ProductAgent { 2.0 } else { team_size(m.ty) };
+        let each = if m.ty == MachineType::ProductAgent { 2.0 } else { team_size(m.ty) * def.batch.unwrap_or(1) as f64 };
         makes.insert(out.key().to_string(), per(cycle, each));
         let docs = m.model.as_deref().filter(|_| def.agent == Some(AgentRole::Coder)).map_or(0.0, |id| get_model(id).docs_per_block);
         if docs > 0.0 {
@@ -308,7 +309,7 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
         };
         let ty = m.ty;
         let def = work(m);
-        let recipe = recipe_of(m);
+        let recipe = recipe_of(m).filter(|_| known_recipes(w, ty).nth(1).is_some());
         // A machine's place in the chain is what it makes, or for a checker like the reviewer, what it takes.
         let kind = match (def.output, def.input) {
             (Some(o), _) if units.contains_key(o.key()) => o.key(),

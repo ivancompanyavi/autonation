@@ -105,7 +105,7 @@ fn a_recipe_opens_with_its_round() {
 #[test]
 fn a_building_with_one_job_says_so() {
     let mut sim = sandbox();
-    let id = put(&mut sim, MachineType::EvalBench);
+    let id = put(&mut sim, MachineType::WhiteboardRoom);
     assert!(choose(&mut sim, "app")[0].contains("one thing only"));
     assert!(recipes_view(sim.world(), id).is_none());
     let mut sim = sandbox();

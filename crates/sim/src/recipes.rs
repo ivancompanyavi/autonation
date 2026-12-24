@@ -1,7 +1,8 @@
 //! Buildings that can do several jobs (`recipes` in the BUILDINGS table): which one a machine is set to,
 //! which ones are open, and choosing another. `entities::work` gives the numbers of the one chosen.
 
-use crate::config::{Opens, RecipeDef, building, milestone, upgrade_def};
+use crate::clients::has_learned;
+use crate::config::{BuildingDef, Opens, RecipeDef, building, milestone, upgrade_def};
 use crate::jobs::room_changed;
 use crate::sprints::opens_when;
 use crate::types::{GameState, Layer, MachineEntity, MachineType};
@@ -19,6 +20,9 @@ pub fn recipe_of(m: &MachineEntity) -> Option<&'static RecipeDef> {
 pub fn recipe_hint(state: &GameState, ty: MachineType, r: &RecipeDef) -> Option<String> {
     if !state.campaign {
         return None;
+    }
+    if !has_learned(state, ty, r.id) {
+        return Some("A client can teach it".into());
     }
     if let Some(round) = r.work.requires_milestone.filter(|&i| i > 0 && !state.milestone_reached(i)) {
         return Some(format!("Opens at {}", milestone(round).map_or("next", |m| m.round)));
@@ -68,4 +72,12 @@ pub fn empty(m: &mut MachineEntity) {
     m.progress = 0.0;
     m.bugs = None;
     m.jammed = false;
+}
+
+/// Whether a machine does the job of a recipe, by that recipe or by another that comes to the same: a crunch writes
+/// code too.
+pub fn does(m: &MachineEntity, recipe: &str) -> bool {
+    let Some(asked) = building(m.ty).recipes.iter().find(|r| r.id == recipe).map(|r| &r.work) else { return false };
+    let job = |d: &BuildingDef| (d.output, d.writes_code.is_some(), d.points.is_some(), d.treats.is_some());
+    recipe_of(m).is_some_and(|r| job(&r.work) == job(asked))
 }

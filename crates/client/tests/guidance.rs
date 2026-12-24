@@ -7,7 +7,7 @@ use autonation_client::keys::{Bind, Key};
 use autonation_client::place::corner;
 use autonation_client::player::Player;
 use autonation_client::saves::Memory;
-use autonation_sim::config::{JOBS, MILESTONES, MODELS, PRODUCTS, SPRINTS, building};
+use autonation_sim::config::{JOBS, MILESTONES, MODELS, NAMED_CLIENTS, PRODUCTS, SPRINTS, building};
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
 fn frame(g: &mut Game, dt: f32, commands: Vec<Command>) {
@@ -54,6 +54,7 @@ fn campaign(closed: usize) -> Game {
     st.sprints.done = sprints_before(closed);
     let known = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
     st.tutorial.tips_seen.extend(known);
+    st.tutorial.tips_seen.extend(NAMED_CLIENTS.iter().map(|c| format!("order:{}", c.id)));
     st.tutorial.tips_seen.extend(JOBS.iter().map(|j| format!("shop:{}:asks", j.id)));
     // the narrator has said all there is to say
     st.tutorial.narrated.extend(autonation_sim::config::REMARKS.iter().map(|r| format!("remark:{}", r.id)));

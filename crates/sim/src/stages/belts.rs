@@ -13,6 +13,7 @@ use crate::stages::routing::accept_in_turn;
 use crate::tutorial::narrate_once;
 use crate::types::{Entity, GameState, Item, ItemKind, MachineEntity, MachineType, Mark};
 use crate::sprints::is_over;
+use crate::stock::vest;
 use crate::upgrades::ticket_factor;
 use crate::world::{EventLevel, FlowDir, World};
 
@@ -162,6 +163,7 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
     }
     if def.sink == Some(Sink::Destroy) {
         w.state.stats.trashed += 1;
+        w.state.stats.scrapped += (item.kind == ItemKind::Code) as u64;
         return true;
     }
     if !accepts_kind(def, item.kind) {
@@ -243,7 +245,9 @@ fn wants_a_demo(w: &World, m: &MachineEntity, item: &Item) -> bool {
 /// A product leaves the company: count it and sell it. What the client didn't ask for earns less.
 pub fn ship(w: &mut World, kind: ItemKind, misread: bool) {
     let kind = if kind == ItemKind::AcceptedFeature { ItemKind::Feature } else { kind };
-    value_shipment(&mut w.state, kind, if misread { CLIENTS.misread_worth } else { 1.0 });
+    let share = if misread { CLIENTS.misread_worth } else { 1.0 };
+    value_shipment(&mut w.state, kind, share);
+    vest(w, share * product(kind).map_or(0.0, |p| p.value));
     w.state.stats.misread += misread as u64;
     bring_tickets(&mut w.state, kind);
     let s = &mut w.state.stats;

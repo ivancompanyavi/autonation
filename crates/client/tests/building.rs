@@ -565,7 +565,7 @@ fn the_panel_sets_a_building_to_another_recipe() {
     let choice = panel(&mut g).choice.unwrap();
     assert_eq!(choice.title, autonation_client::machine_panel::RECIPES);
     let labels: Vec<_> = choice.buttons.iter().map(|b| b.label.as_str()).collect();
-    assert_eq!(labels, ["Feature", "Integration", "App", "Platform"]);
+    assert_eq!(labels, ["Feature", "Integration", "App", "Platform", "Lean feature", "Big release", "Monolith", "Trust us"]);
     assert_eq!(choice.buttons[1].detail, "From code blocks and data");
     let before = panel(&mut g).summary;
     run(&mut g, choice.buttons[2].command.clone());

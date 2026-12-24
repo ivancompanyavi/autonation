@@ -72,6 +72,9 @@ fn play(with_the_job: bool) {
     p.wait("a score", |s| leaderboard_view(s.world()).is_some_and(|v| v.bests.iter().any(|b| b.0 == "4.0")));
     rows.push(p.next_round("IPO"));
 
+    for (client, round, minutes) in &p.orders {
+        println!("{client:<28} {} +{minutes:.0} min", TARGETS[*round].0);
+    }
     assert_eq!(rows.len(), TARGETS.len());
     let off = |(minutes, (_, target)): &(&f64, &(&str, f64))| ((*minutes - target) / target).abs() > TOLERANCE;
     let bad: Vec<String> = rows.iter().zip(TARGETS).filter(off).map(|(m, (round, target))| format!("{round}: {m:.0} minutes, the target is {target}")).collect();
