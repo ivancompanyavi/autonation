@@ -11,7 +11,8 @@ use autonation_sim::ports::ports_of;
 use autonation_sim::{Dir, Entity, EntityType, ItemKind, LineType, MachineType, Sim};
 use glam::Vec3;
 
-use crate::game::{Game, View};
+use crate::game::Game;
+use crate::gear::{self, Copier};
 use crate::motion::belt_held;
 use crate::models::{BeltShape, Look, Placed, belt_model, fittings, height, line_models, machine_model};
 use crate::place::{cell_size, corner, scale_at};
@@ -266,8 +267,11 @@ pub struct Hologram {
 }
 
 pub fn hologram(g: &mut Game) -> Option<Hologram> {
-    if g.view != View::Walk {
+    if !gear::at_work(g) {
         return None;
+    }
+    if g.target.copying.is_some() {
+        return copy_hologram(g);
     }
     let (ty, (x, y)) = (g.hand?, g.target.anchor?);
     let tier = g.lay_tier(ty).unwrap_or(0);
@@ -294,6 +298,40 @@ pub fn hologram(g: &mut Game) -> Option<Hologram> {
         cells: g.target.cells.iter().map(|&((x, y), free)| (footprint_centre(x, y, 1), free)).collect(),
         ports,
     })
+}
+
+/// What the copy machine holds, where it would be laid; or the cells it is about to copy.
+fn copy_hologram(g: &Game) -> Option<Hologram> {
+    let at = |(x, y): (i32, i32)| footprint_centre(x, y, 1);
+    let first = g.target.cells.first()?.0;
+    let mut h = Hologram {
+        files: Vec::new(),
+        scale: scale_at(first.0, first.1),
+        cell: cell_size(first.0, first.1),
+        centre: at(g.target.cell?),
+        yaw: 0.0,
+        ok: g.target.copying.as_ref()?.ok,
+        cells: g.target.cells.iter().map(|&(cell, free)| (at(cell), free)).collect(),
+        ports: Vec::new(),
+    };
+    let (Some(Copier::Holding(copy)), Some((x, y))) = (&g.copier, g.target.anchor) else { return Some(h) };
+    let belts: Vec<_> = copy.pieces.iter().filter(|p| p.ty == EntityType::Belt).map(|p| ((x + p.x, y + p.y), p.dir)).collect();
+    let feeds = belt_feeds(g.sim.state(), &belts);
+    let mut lines: HashSet<(EntityType, i32, i32)> = copy.pieces.iter().filter(|p| p.ty.is_line()).map(|p| (p.ty, x + p.x, y + p.y)).collect();
+    lines.extend(g.sim.state().entities.values().filter(|e| e.ty().is_line()).map(|e| (e.ty(), e.x(), e.y())));
+    for p in &copy.pieces {
+        let (px, py) = (x + p.x, y + p.y);
+        let pos = footprint_centre(px, py, size_of(p.ty)) - h.centre;
+        match p.ty {
+            EntityType::Machine(m) => h.files.extend(machine_model(m).map(|m| Placed { file: m.file, pos, yaw: yaw_of(p.dir) })),
+            EntityType::Belt => h.files.push(Placed { file: belt_model(p.tier.unwrap_or(0), BeltShape::of(feeds[&(px, py)])).file, pos, yaw: yaw_of(p.dir) }),
+            EntityType::Line(kind) => {
+                let links = std::array::from_fn(|d| lines.contains(&(p.ty, px + DX[d], py + DY[d])));
+                h.files.extend(line_models(kind, p.tier.unwrap_or(0), links).into_iter().map(|f| Placed { pos: f.pos * h.scale + pos, ..f }));
+            }
+        }
+    }
+    Some(h)
 }
 
 /// Every belt or line of a run, joined up, with an arrow at the end of a belt.
@@ -359,7 +397,7 @@ pub struct Highlight {
 }
 
 pub fn highlight(g: &Game) -> Option<Highlight> {
-    if g.view != View::Walk || g.hand.is_some() || g.talking.is_some() {
+    if !gear::at_work(g) || g.hand.is_some() || g.copier.is_some() || g.talking.is_some() {
         return None;
     }
     let id = g.target.entity?;

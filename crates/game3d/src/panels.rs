@@ -1,5 +1,5 @@
-//! Draws the windows that `autonation_client` describes: the build menu, the machine panel and the
-//! Research window. Their lists are rebuilt when they change; what moves all the time (a machine's
+//! Draws the windows that `autonation_client` describes: the build menu, the machine panel, the Research
+//! window and the lists of the founder's gear. Their lists are rebuilt when they change; what moves all the time (a machine's
 //! progress) only changes in place, and nothing is rebuilt during a click.
 
 use autonation_client::Command;
@@ -22,6 +22,8 @@ pub enum Window {
     Build,
     Machine,
     Research,
+    /// the laptop's or the car's
+    List,
 }
 
 /// The parts of the windows that are refilled.
@@ -35,6 +37,8 @@ pub enum Part {
     MachineBody,
     MachineButtons,
     Research,
+    ListHead,
+    List,
 }
 
 #[derive(Component)]
@@ -58,6 +62,7 @@ pub struct Shown {
     /// without its progress, which changes in place
     machine: Option<MachinePanel>,
     research: Vec<Section>,
+    list: Option<(&'static str, Vec<Section>)>,
 }
 
 /// The HUD as last drawn, for the windows here (`update_hud` writes it).
@@ -112,7 +117,7 @@ fn window(commands: &mut Commands, skin: &Skin, which: Window, title: Option<&st
                 .with_children(|t| {
                     match title {
                         Some(s) => t.spawn(skin.text(s.to_uppercase(), 24.0, Face::Sign, LIGHT)),
-                        None => t.spawn((row(0.0), Part::MachineHead)),
+                        None => t.spawn((row(0.0), if which == Window::List { Part::ListHead } else { Part::MachineHead })),
                     };
                     t.spawn((Node { flex_shrink: 0.0, ..row(16.0) }, Part::Keys(which)));
                 });
@@ -157,6 +162,9 @@ pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
     });
     window(&mut commands, &skin, Window::Research, Some(client_hud::RESEARCH_TITLE), 1120.0, |b| {
         b.spawn((still(column(20.0)), Part::Research));
+    });
+    window(&mut commands, &skin, Window::List, None, 1120.0, |b| {
+        b.spawn((still(column(20.0)), Part::List));
     });
 }
 
@@ -437,10 +445,11 @@ pub fn update_panels(
 ) {
     let h = &latest.0;
     let skin = &*skin;
-    let open = match (&h.build_menu, &h.machine, &h.research) {
-        (Some(_), _, _) => Some(Window::Build),
-        (_, Some(_), _) => Some(Window::Machine),
-        (_, _, Some(_)) => Some(Window::Research),
+    let open = match (&h.build_menu, &h.machine, &h.research, &h.list) {
+        (Some(_), ..) => Some(Window::Build),
+        (_, Some(_), ..) => Some(Window::Machine),
+        (_, _, Some(_), _) => Some(Window::Research),
+        (.., Some(_)) => Some(Window::List),
         _ => None,
     };
     for (w, mut v) in &mut windows {
@@ -516,6 +525,16 @@ pub fn update_panels(
     {
         fill_part(Part::Research, &mut |c| draw_sections(c, skin, sections));
         shown.research = sections.clone();
+    }
+    if h.list.is_some() && shown.list != h.list {
+        let (title, sections) = h.list.as_ref().expect("just checked");
+        if shown.list.as_ref().map(|l| l.0) != Some(title) {
+            fill_part(Part::ListHead, &mut |c| {
+                c.spawn(skin.text(title.to_uppercase(), 24.0, Face::Sign, LIGHT));
+            });
+        }
+        fill_part(Part::List, &mut |c| draw_sections(c, skin, sections));
+        shown.list = h.list.clone();
     }
 }
 

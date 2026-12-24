@@ -6,10 +6,12 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use glam::{Vec2, Vec3};
 
 use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND};
+use autonation_sim::copies::copy_from;
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
 use crate::crowd::Who;
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
+use crate::gear::{self, Copier};
 use crate::keys::Bind;
 use crate::menu::{Home, Menu, Page};
 use crate::models::CELL;
@@ -73,7 +75,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 64] = [
+pub const VIEWPOINTS: [&str; 69] = [
     "title",
     "garage",
     "garage-start",
@@ -135,9 +137,14 @@ pub const VIEWPOINTS: [&str; 64] = [
     "agency-shop",
     "agency-meter",
     "agency-bot",
+    "lobby",
+    "lobby-wall",
+    "gear-scooter",
+    "gear-copier",
     "map",
     "map-ground",
     "map-upper",
+    "map-drone",
 ];
 
 /// Metres from cell coordinates.
@@ -254,6 +261,20 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "agency-meter" => walk(Vec3::new(-47.2, 0.0, 110.4), 2.95, 0.02),
         "agency-bot" => walk(Vec3::new(-46.4, 0.0, 107.3), 2.58, -0.42),
         "agency-shop" => walk(Vec3::new(-45.4, 0.0, 98.6), std::f32::consts::PI, 0.0),
+        // The company's lobby from the road, and the board on its wall.
+        "lobby" => walk(Vec3::new(27.0, 0.0, 87.5), 2.45, 0.08),
+        "lobby-wall" => walk(Vec3::new(17.4, 0.0, 99.6), PI, 0.03),
+        // On the scooter, by the yard; a line in the copy machine's hands (`ui=copy`), over free floor.
+        "gear-scooter" => {
+            g.riding = true;
+            walk(Vec3::new(52.0, 0.0, 94.0), FRAC_PI_2, -0.28)
+        }
+        "gear-copier" => walk(hall(15.5, 14.2), 0.25, -0.2),
+        // Close over the hall: what the drone builds from.
+        "map-drone" => {
+            g.overhead = Overhead { distance: 75.0, pitch: 0.95, ..Overhead::frame(hall(4.0, 0.0), hall(20.0, 14.0)) };
+            (View::Overhead, None)
+        }
         "map-ground" | "map-upper" => {
             let y = if name == "map-upper" { LEVEL_HEIGHT } else { 0.0 };
             g.overhead = Overhead::frame(Vec3::new(20.0, y, 0.0), Vec3::new(330.0, y, 210.0));
@@ -276,8 +297,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 21] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "research", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 25] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "research", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -311,6 +332,26 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             g.panel = g.target.entity.filter(machine).or_else(first).map(Panel::Machine);
         }
         "research" => g.panel = Some(Panel::Research),
+        "laptop" => g.panel = Some(Panel::Laptop),
+        "car" => g.panel = Some(Panel::Car),
+        // all that stands there, in the copy machine
+        "copy" => {
+            let machines = || g.sim.state().entities.values().filter_map(|e| e.as_machine());
+            let corner = |pick: fn(i32, i32) -> i32| (machines().map(|m| m.x).reduce(pick), machines().map(|m| m.y).reduce(pick));
+            if let ((Some(x), Some(y)), (Some(tx), Some(ty))) = (corner(i32::min), corner(i32::max)) {
+                let to = (tx.min(x + 7), ty.min(y + 5));
+                g.copier = copy_from(g.sim.world(), (x, y), to).ok().map(Copier::Holding);
+            }
+            match g.view {
+                View::Walk => g.aim(),
+                View::Overhead => g.aim_from_above(gear::ray(g, Vec2::new(0.35, 0.1), 1.6)),
+            }
+        }
+        // a building in the hands of the drone
+        "drone" => {
+            g.hand = Some(EntityType::Machine(MachineType::Office));
+            g.aim_from_above(gear::ray(g, Vec2::new(0.1, -0.35), 1.6));
+        }
         // the first fake-green block has just been sold
         "quirk" => {
             in_round(g, 4);

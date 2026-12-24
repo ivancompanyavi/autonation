@@ -207,16 +207,16 @@ fn a_key_is_changed_by_pressing_the_new_one() {
 
     // the key that is pressed does nothing else, not even its own job
     let muted = g.settings.sound.muted;
-    tap(&mut g, &mut disk, "KeyV");
-    assert_eq!(row(&mut g, "Build menu").cap, "V");
+    tap(&mut g, &mut disk, "F6");
+    assert_eq!(row(&mut g, "Build menu").cap, "F6");
     assert_eq!(g.settings.sound.muted, muted);
-    assert_eq!(Settings::read(&disk).keys.of(Bind::BuildMenu), Key::named("KeyV"));
+    assert_eq!(Settings::read(&disk).keys.of(Bind::BuildMenu), Key::named("F6"));
 
     tap(&mut g, &mut disk, "Escape");
     tap(&mut g, &mut disk, "Escape");
     assert!(g.menu.is_none(), "Esc goes back, then resumes");
     assert_eq!(tap(&mut g, &mut disk, "KeyQ"), []);
-    assert_eq!(tap(&mut g, &mut disk, "KeyV"), [Command::ToggleBuildMenu]);
+    assert_eq!(tap(&mut g, &mut disk, "F6"), [Command::ToggleBuildMenu]);
 }
 
 #[test]

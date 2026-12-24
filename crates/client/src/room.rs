@@ -17,6 +17,7 @@ use autonation_sim::config::{AREAS, AreaDef, GATES, JOBS, job};
 use glam::{Vec2, Vec3};
 
 use crate::library;
+use crate::lobby;
 use crate::models::{CELL, Placed};
 use crate::place::{level_at, LEVEL_HEIGHT, corner, floor_of};
 use crate::row;
@@ -606,8 +607,14 @@ pub fn campus() -> &'static Campus {
         c.grounds();
         c.neighbours();
         c.back_rooms();
+        c.lobby();
         c
     })
+}
+
+/// A small lamp of a shop or a back room.
+fn lamp(pos: Vec3, lumens: f32) -> Lamp {
+    Lamp { pos, lumens, reach: 9.0, angle: 1.2, rgb: [1.0, 0.93, 0.82], even: true }
 }
 
 impl Campus {
@@ -796,7 +803,6 @@ impl Campus {
     /// The rooms behind the shops that hire the company: their lamps and their doors. (`row` has their walls.)
     fn back_rooms(&mut self) {
         for b in row::BACK_ROOMS.iter().filter(|_| row::OPEN) {
-            let lamp = |pos: Vec3, lumens: f32| Lamp { pos, lumens, reach: 9.0, angle: 1.2, rgb: [1.0, 0.93, 0.82], even: true };
             self.lamps.extend(b.shop_lamps.map(|pos| lamp(pos, SHOP_LAMP)));
             let first = self.lamps.len();
             self.lamps.extend(b.lamps.map(|pos| lamp(pos, BACK_ROOM_LAMP)));
@@ -807,6 +813,17 @@ impl Campus {
             let area = &job(b.job).expect("back rooms are for jobs").room;
             self.rooms.push(Room { area, lo: b.lo, hi: b.hi, lamps: (first, self.lamps.len()), finish: Finish::Built });
         }
+    }
+
+    /// The company's lobby; its roof is off in the view from above.
+    fn lobby(&mut self) {
+        if !lobby::OPEN {
+            return;
+        }
+        self.put_solid(lobby::HOUSE, When::Always);
+        self.put_solid(lobby::ROOF, When::Always);
+        self.pieces.last_mut().expect("just put there").roof = true;
+        self.lamps.extend(lobby::LAMPS.map(|at| lamp(lobby::AT + at, SHOP_LAMP)));
     }
 
     /// What stands outdoors: the fence, the yard and its trees.
@@ -1118,7 +1135,9 @@ pub struct Tile {
 }
 
 /// Ground cells that are paved, besides the ones under a room: columns and rows, from the first to the last.
-const PAVED: [(RangeInclusive<i32>, RangeInclusive<i32>); 6] = [
+const PAVED: [(RangeInclusive<i32>, RangeInclusive<i32>); 7] = [
+    // under the lobby
+    (2..=6, 24..=26),
     // from there to the west gate
     (-5..=9, 22..=23),
     // the yard, and the paths round it to the data center

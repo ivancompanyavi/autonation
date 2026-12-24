@@ -478,7 +478,7 @@ pub fn in_sight(eye: Vec3) -> bool {
 /// Is this one of the street's details: a shop's inside, furniture, what hangs over it? From most of the campus
 /// the houses hide them all.
 pub fn is_detail(file: &str) -> bool {
-    let bones = ["row_paving", "row_square", "row_crossing", "row_arch", "row_garden_wall", "yard_fence_gate"];
+    let bones = ["row_paving", "row_square", "row_crossing", "row_arch", "row_garden_wall", "yard_fence_gate", "campus_lobby", "campus_lobby_roof"];
     let name = file.trim_start_matches("models/").trim_end_matches(".gltf");
     let house = NORTH.iter().chain(&SOUTH).any(|h| h.files[0] == file) || name == "row_accelerator";
     library::card(file).is_some() && !house && !bones.contains(&name)

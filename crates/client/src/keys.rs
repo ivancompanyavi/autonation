@@ -12,6 +12,7 @@ use glam::Vec2;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::game::{Command, View};
+use crate::gear::Gear;
 
 /// A key by its place on the keyboard: its code (as browsers and Bevy call it) and what its cap says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -108,8 +109,13 @@ binds! {
     "Build":
         BuildMenu "Build menu" "KeyQ" OnFoot,
         Rotate "Rotate" "KeyR" Always,
-        Dismantle "Dismantle" "KeyF" OnFoot,
+        Dismantle "Dismantle" "KeyF" Always,
         Undo "Undo" "KeyZ" Always,
+    "Gear":
+        Scooter "Scooter: on and off" "KeyV" OnFoot,
+        Laptop "Laptop: any building" "KeyI" Always,
+        CopyMachine "Copy a line" "KeyC" Always,
+        CompanyCar "Company car" "KeyY" Always,
     "Machines":
         Open "Open a machine, or talk" "KeyE" OnFoot,
         Upgrade "Upgrade" "KeyU" Always,
@@ -120,6 +126,7 @@ binds! {
         Storey "Other storey" "KeyX" OnMap,
         TurnLeft "Turn left" "KeyQ" OnMap,
         TurnRight "Turn right" "KeyE" OnMap,
+        DroneMenu "Build menu, with the drone" "KeyB" OnMap,
     "Game":
         Research "Research" "Tab" Always,
         GotIt "Got it: put a card away" "KeyG" Always,
@@ -165,10 +172,14 @@ impl Bind {
     fn command(self) -> Option<Command> {
         Some(match self {
             Bind::Forward | Bind::Back | Bind::Left | Bind::Right | Bind::Run | Bind::Jump | Bind::TurnLeft | Bind::TurnRight => return None,
-            Bind::BuildMenu => Command::ToggleBuildMenu,
+            Bind::BuildMenu | Bind::DroneMenu => Command::ToggleBuildMenu,
             Bind::Rotate => Command::Rotate,
             Bind::Dismantle => Command::ToggleDismantle,
             Bind::Undo => Command::Undo,
+            Bind::Scooter => Command::Use(Gear::Scooter),
+            Bind::Laptop => Command::Use(Gear::Laptop),
+            Bind::CopyMachine => Command::Use(Gear::CopyMachine),
+            Bind::CompanyCar => Command::Use(Gear::CompanyCar),
             Bind::Open => Command::Interact,
             Bind::Upgrade => Command::Upgrade,
             Bind::Automate => Command::Automate,

@@ -421,6 +421,21 @@ mod the_campus {
         assert_eq!(room(&g), Some("data-center"));
     }
 
+    /// In from the west gate, through the open front of the lobby, round the rope to the wall of clients and out.
+    #[test]
+    fn the_lobby_is_open_to_whoever_walks_by() {
+        let mut g = Game::new(Start::Tutorial(1));
+        g.player = Player::at(Vec3::new(-8.0, 0.0, 92.0), 0.0, 0.0);
+        follow(&mut g, &[(18.0, 92.0), (18.0, 99.0), (18.0, 103.9), (18.0, 105.2), (13.0, 105.2), (18.0, 105.2)]);
+        walk(&mut g, std::f32::consts::PI, 60);
+        assert!(g.player.feet.z < 106.0, "walked through the wall: {}", g.player.feet);
+        follow(&mut g, &[(18.0, 103.0), (13.0, 101.5)]);
+        // its walls are of glass, not of air
+        walk(&mut g, std::f32::consts::FRAC_PI_2, 120);
+        assert!(g.player.feet.x > 11.0, "walked through the glass: {}", g.player.feet);
+        follow(&mut g, &[(13.0, 101.5), (18.0, 100.0), (18.0, 92.0)]);
+    }
+
     /// Across the avenue, through the employment agency, to its back room: shut until its job is ours.
     #[test]
     fn the_back_room_of_a_shop_is_walked_into_once_the_job_is_taken() {

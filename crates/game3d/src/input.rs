@@ -6,6 +6,7 @@ use autonation_client::menu::Act;
 use autonation_client::{Command, Game, Input, Storage, View};
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions};
 
@@ -114,7 +115,7 @@ fn run_frame(
     scroll: Res<AccumulatedMouseScroll>,
     params: Res<ParamsRes>,
     touches: Res<bevy::input::touch::Touches>,
-    window: Single<&Window>,
+    (window, buttons): (Single<&Window>, Query<&Hovered>),
     mut pad: ResMut<Pad>,
     mut cursor: Single<&mut CursorOptions>,
     mut ui: ResMut<UiCommands>,
@@ -181,8 +182,16 @@ fn run_frame(
         primary_pressed: locked && mouse.just_pressed(MouseButton::Left),
         secondary_pressed: locked && mouse.just_pressed(MouseButton::Right),
         pointer_locked: locked,
+        pointer: None,
         commands,
     };
+    // On the map the pointer is free, and points at the ground for the drone, unless it is over a button.
+    if g.view == View::Overhead && !open && !recording && !touch && !buttons.iter().any(|b| b.get()) {
+        input.pointer = window.cursor_position().map(|at| ((at / screen * 2.0 - 1.0) * Vec2::new(1.0, -1.0), screen.x / screen.y));
+        input.primary_held = mouse.pressed(MouseButton::Left);
+        input.primary_pressed = mouse.just_pressed(MouseButton::Left);
+        input.secondary_pressed = mouse.just_pressed(MouseButton::Right);
+    }
     pad.pad.apply(&tf, g.view, open, &mut input);
     g.frame(&input, &mut *store);
     if g.quit {

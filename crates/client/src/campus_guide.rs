@@ -10,6 +10,7 @@ use glam::Vec3;
 
 use crate::game::{Game, View};
 use crate::hud::Tone;
+use crate::lobby;
 use crate::models::CELL;
 use crate::place::{corner, floor_of, level_at};
 use crate::shop;
@@ -74,6 +75,7 @@ pub(crate) fn labels(g: &mut Game) -> Vec<AreaLabel> {
     }
     if level == 0 {
         out.extend(shop::labels(g));
+        out.extend(lobby::label(g));
     }
     out
 }
