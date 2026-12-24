@@ -1,6 +1,6 @@
 //! Autonation's game simulation: every rule and every number the player sees. Pure Rust, no
-//! renderer, deterministic (fixed 20 ticks/s, seeded RNG, no clock). The 2D game (through
-//! WebAssembly) and the 3D client only draw what it reports and queue actions.
+//! renderer, deterministic (fixed 20 ticks/s, seeded RNG, no clock). The client only draws
+//! what it reports and queues actions.
 
 pub mod actions;
 pub mod areas;
@@ -9,7 +9,6 @@ pub mod cash;
 pub mod company;
 pub mod config;
 pub mod entities;
-pub mod export;
 pub mod grid;
 pub mod humans;
 pub mod inspect;
