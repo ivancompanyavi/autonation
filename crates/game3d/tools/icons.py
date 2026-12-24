@@ -34,9 +34,11 @@ BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "seni
              "overflow_splitter", "manager", "turbine_hall", "gpu_hall", "swarm", "finisher", "compliance", "simplifier",
              "belt_lift", "belt_lift_exit", "belt_bridge", "belt_bridge_exit", "power_riser", "compute_riser", "power_trunk", "compute_trunk",
              "in_tray", "card_wall", "out_tray", "power_strip", "router", "matching_desk", "screening_bot", "reference_phone",
-             "shredder", "sorting_tray", "joining_tray", "reception", "design_studio", "rnd_lab", "product_studio"]
+             "shredder", "sorting_tray", "joining_tray", "reception", "design_studio", "rnd_lab", "product_studio",
+             "demo_room", "support_desk", "whiteboard_room", "alignment_office", "product_pod", "design_pod", "support_chatbot"]
 ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "agent_suite", "company", "docs",
-         "story", "coffee", "bug", "application", "job_card", "placement", "request", "designed_story", "paper", "reviewed_paper"]
+         "story", "coffee", "bug", "application", "job_card", "placement", "request", "designed_story", "paper", "reviewed_paper",
+         "planned_story", "corrected_story", "accepted_feature", "ticket"]
 
 # icon name -> its models, each turned by some quarter turns
 SCENES = {name: [(name, 0)] for name in BUILDINGS}
@@ -55,6 +57,9 @@ PEOPLE |= {"bug_bash": [("intermediate", "type_stool", (0.8, 0.36, -0.05), 0), (
            "reception": [("barista", "stand_mug", (0.95, 0.36, 0.85), 0)],
            "design_studio": [("barista", "type_stool", (-1.35, 0.36, -0.35), 0)],
            "rnd_lab": [("graduate", "type_stool", (1.95, 0.36, -0.75), 0), ("intermediate", "type_stool", (-1.95, 0.36, -0.75), 0)],
+           "demo_room": [("manager", "stand_mug", (1.15, 0.36, 0.3), math.pi)],
+           "support_desk": [("barista", "type_stool", (1.9, 0.36, -0.35), 0), ("intermediate", "type_stool", (-1.9, 0.36, -0.35), 0)],
+           "whiteboard_room": [("senior", "write", (-0.95, 0.36, 2.55), math.pi)],
            "university": [("graduate", "stand_laptop", (-2.6, 0.3, -3.2), 0)],
            "ai_lab": [("senior", "stand_mug", (1.05, 0.36, -1.6), 0)],
            "integration_desk": [("graduate", "type_stool", (1.0, 0.36, -0.05), 0), ("intermediate", "type_stool", (-1.0, 0.36, -0.05), 0)],

@@ -9,8 +9,8 @@ use std::f32::consts::PI;
 use glam::Vec3;
 
 use crate::models::{HATCH_LAMP, Model, model};
-use crate::motion::{Joint, Move, SCREEN, SCREEN_A, SCREEN_B, blink, j};
-use crate::people::{BARISTA, Carry, GRADUATE, INTERMEDIATE, Job, MANAGER, Worker, on_stool};
+use crate::motion::{Joint, LEDS, Move, ROBOT, SCREEN, SCREEN_A, SCREEN_B, blink, j};
+use crate::people::{BARISTA, Carry, GRADUATE, INTERMEDIATE, Job, MANAGER, SENIOR, Worker, on_stool};
 
 /// Everything the client needs to show a building.
 #[derive(Clone, Copy, Debug)]
@@ -113,12 +113,135 @@ pub const PRODUCT_STUDIO: Workplace = Workplace {
     icon: "icons/product_studio.png",
 };
 
-pub const ALL: [Workplace; 4] = [RECEPTION, DESIGN_STUDIO, RND_LAB, PRODUCT_STUDIO];
+/// The curtain goes up as the client gets to see the feature. No post: the two on their feet are the client and
+/// the client's nephew.
+pub const DEMO_ROOM: Workplace = Workplace {
+    cells: 2,
+    model: model("models/demo_room.gltf", 6.22, HATCH_LAMP),
+    rig: &[&[
+        j("move_show", Move::Lit),
+        j("move_curtain", Move::Shutter),
+        spin("move_feature", 0.12),
+        blink("move_applause", 0.8, 0.6, 0.0),
+        blink("move_bulbs_0", 0.9, 0.67, 0.0),
+        blink("move_bulbs_1", 0.9, 0.67, 0.33),
+        blink("move_bulbs_2", 0.9, 0.67, 0.67),
+    ]],
+    crew: &[
+        Worker { file: MANAGER, pos: Vec3::new(1.15, 0.36, 0.3), yaw: PI, job: Job::Stand(Carry::Mug), seed: 2.2 },
+        Worker { file: GRADUATE, pos: Vec3::new(-1.15, 0.36, 0.1), yaw: PI, job: Job::Stand(Carry::Nothing), seed: 5.3 },
+    ],
+    icon: "icons/demo_room.png",
+};
+
+/// Two posts. Both phones ring at all times, and the tickets go up faster than they come down.
+pub const SUPPORT_DESK: Workplace = Workplace {
+    cells: 2,
+    model: model("models/support_desk.gltf", 7.20, HATCH_LAMP),
+    rig: &[&SCREEN_A, &SCREEN_B, &[
+        j("move_phone_a", Move::Swing { axis: Vec3::Z, angle: 0.09, hz: 5.0 }),
+        j("move_phone_b", Move::Swing { axis: Vec3::Z, angle: 0.09, hz: 4.3 }),
+        from("move_ticket_0", 0.2),
+        from("move_ticket_1", 0.5),
+        from("move_ticket_2", 0.8),
+        spin("move_record", 0.55),
+        blink("move_on_air", 0.7, 0.6, 0.0),
+    ]],
+    crew: &[on_stool(BARISTA, 1.9, -0.35, 3.3), on_stool(INTERMEDIATE, -1.9, -0.35, 0.4)],
+    icon: "icons/support_desk.png",
+};
+
+/// The plan grows on the board, and with it what can go wrong.
+pub const WHITEBOARD_ROOM: Workplace = Workplace {
+    cells: 2,
+    model: model("models/whiteboard_room.gltf", 7.60, HATCH_LAMP),
+    rig: &[&[
+        from("move_plan_0", 0.12),
+        from("move_plan_1", 0.3),
+        from("move_plan_2", 0.48),
+        from("move_plan_3", 0.66),
+        from("move_plan_4", 0.84),
+    ]],
+    crew: &[Worker { file: SENIOR, pos: Vec3::new(-0.95, 0.36, 2.55), yaw: PI, job: Job::Board, seed: 1.7 }],
+    icon: "icons/whiteboard_room.png",
+};
+
+/// No post: a robot listens to a robot. The spirit level on the roof is never quite level.
+pub const ALIGNMENT_OFFICE: Workplace = Workplace {
+    cells: 2,
+    model: model("models/alignment_office.gltf", 6.55, HATCH_LAMP),
+    rig: &[&ROBOT, &SCREEN, &[
+        blink("move_patient", 0.5, 0.5, 0.0),
+        blink("move_say_0", 0.12, 0.42, 0.0),
+        blink("move_say_1", 0.12, 0.42, 0.5),
+        j("move_stamp", Move::Stroke { by: Vec3::new(0.0, -0.12, 0.0), cycles: 1.0 }),
+        j("move_pendulum", Move::Swing { axis: Vec3::Z, angle: 0.09, hz: 0.5 }),
+        j("move_bubble", Move::Stroke { by: Vec3::new(0.55, 0.0, 0.0), cycles: 0.5 }),
+    ]],
+    crew: &[],
+    icon: "icons/alignment_office.png",
+};
+
+/// The pods stand where a place of people stood, so they are as big. They run without anybody.
+pub const PRODUCT_POD: Workplace = Workplace {
+    cells: 2,
+    model: model("models/product_pod.gltf", 7.32, HATCH_LAMP),
+    rig: &[&ROBOT, &SCREEN, &LEDS, &FANS, &[
+        from("move_idea_0", 0.1),
+        from("move_idea_1", 0.35),
+        from("move_idea_2", 0.6),
+        from("move_idea_3", 0.85),
+        blink("move_idea", 0.6, 0.6, 0.0),
+    ]],
+    crew: &[],
+    icon: "icons/product_pod.png",
+};
+
+/// All the screens show the same design, a row at a time.
+pub const DESIGN_POD: Workplace = Workplace {
+    cells: 2,
+    model: model("models/design_pod.gltf", 8.05, HATCH_LAMP),
+    rig: &[&ROBOT, &SCREEN, &LEDS, &FANS, &[
+        from("move_same_0", 0.15),
+        from("move_same_1", 0.55),
+        j("move_cursor", Move::Stroke { by: Vec3::new(0.0, 0.18, 0.0), cycles: 1.0 }),
+    ]],
+    crew: &[],
+    icon: "icons/design_pod.png",
+};
+
+/// It is always typing, and has three things to say.
+pub const SUPPORT_CHATBOT: Workplace = Workplace {
+    cells: 2,
+    model: model("models/support_chatbot.gltf", 7.12, HATCH_LAMP),
+    rig: &[&ROBOT, &SCREEN, &LEDS, &FANS, &[
+        blink("move_say_0", 0.3, 0.6, 0.0),
+        blink("move_say_1", 0.3, 0.6, 0.33),
+        blink("move_say_2", 0.3, 0.6, 0.67),
+        blink("move_dot_0", 0.8, 0.7, 0.0),
+        blink("move_dot_1", 0.8, 0.7, 0.8),
+        blink("move_dot_2", 0.8, 0.7, 0.6),
+    ]],
+    crew: &[],
+    icon: "icons/support_chatbot.png",
+};
+
+/// What cools the pods.
+const FANS: [Joint; 2] = [spin("move_fan_0", 1.2), spin("move_fan_1", 1.3)];
+
+pub const ALL: [Workplace; 11] = [
+    RECEPTION, DESIGN_STUDIO, RND_LAB, PRODUCT_STUDIO, DEMO_ROOM, SUPPORT_DESK, WHITEBOARD_ROOM, ALIGNMENT_OFFICE,
+    PRODUCT_POD, DESIGN_POD, SUPPORT_CHATBOT,
+];
 
 /// What rides the belts between them: the model and the icon of each new item.
-pub const ITEMS: [(&str, &str); 4] = [
+pub const ITEMS: [(&str, &str); 8] = [
     ("models/item_request.gltf", "icons/item_request.png"),
     ("models/item_designed_story.gltf", "icons/item_designed_story.png"),
     ("models/item_paper.gltf", "icons/item_paper.png"),
     ("models/item_reviewed_paper.gltf", "icons/item_reviewed_paper.png"),
+    ("models/item_planned_story.gltf", "icons/item_planned_story.png"),
+    ("models/item_corrected_story.gltf", "icons/item_corrected_story.png"),
+    ("models/item_accepted_feature.gltf", "icons/item_accepted_feature.png"),
+    ("models/item_ticket.gltf", "icons/item_ticket.png"),
 ];
