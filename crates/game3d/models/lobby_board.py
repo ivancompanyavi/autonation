@@ -75,7 +75,7 @@ def lobby_board():
     first = -5.5
     for k in range(CLIENTS):
         frame(k, first + k % 5 * 1.5, 1.68 - k // 5 * 1.06)
-    medals(first + 0.52, 1.34)
+    medals(first + 0.66, 1.3)
     box((1.45, FACE - 0.004, TALL / 2), (0.02, 0.004, TALL - 0.4), "steel", bevel=0)
 
     # people against agents
