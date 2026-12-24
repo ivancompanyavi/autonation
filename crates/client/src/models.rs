@@ -152,7 +152,7 @@ pub struct Model {
     pub lamp: [f32; 3],
 }
 
-const fn model(file: &'static str, height: f32, lamp: [f32; 3]) -> Model {
+pub(crate) const fn model(file: &'static str, height: f32, lamp: [f32; 3]) -> Model {
     Model { file, height, lamp }
 }
 
@@ -160,7 +160,7 @@ const DESK_LAMP: [f32; 3] = [1.8, 1.45, -0.9];
 /// On the window sill of a pod or a one-cell room.
 const SILL_LAMP: [f32; 3] = [-1.13, 1.16, -1.84];
 /// On top of the hatch in the front of a two-cell room.
-const HATCH_LAMP: [f32; 3] = [-2.05, 1.56, -3.55];
+pub(crate) const HATCH_LAMP: [f32; 3] = [-2.05, 1.56, -3.55];
 const JUNCTION_LAMP: [f32; 3] = [1.55, 2.62, -1.55];
 const LIFT_LAMP: [f32; 3] = [1.6, 1.25, -1.55];
 const BRIDGE_LAMP: [f32; 3] = [1.2, 3.06, -1.6];

@@ -30,6 +30,7 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import backroom  # noqa: E402
 import campus  # noqa: E402
+import chain  # noqa: E402
 import city  # noqa: E402
 import library  # noqa: E402
 import library.kit  # noqa: E402
@@ -87,6 +88,7 @@ FLAT = {
     "road_white": ((0.78, 0.78, 0.75), 0.0, 0.7), "gravel": ((0.42, 0.40, 0.37), 0.0, 0.95),
     "paint_red": ((0.55, 0.07, 0.05), 0.1, 0.3), "paint_blue": ((0.07, 0.16, 0.36), 0.1, 0.3), "paint_green": ((0.10, 0.25, 0.16), 0.1, 0.3),
     "paint_silver": ((0.62, 0.64, 0.66), 0.4, 0.3), "tyre": ((0.05, 0.05, 0.05), 0.0, 0.8),
+    "pink": ((0.88, 0.24, 0.46), 0.0, 0.5), "chalkboard": ((0.07, 0.14, 0.11), 0.0, 0.85),
     "plaster": ((0.86, 0.85, 0.82), 0.0, 0.85), "brass": ((0.80, 0.58, 0.22), 1.0, 0.25),
 }
 # plants and hills: their colour is in the mesh, corner by corner (plants.py); roughness
@@ -1870,6 +1872,10 @@ MODELS = {
     "filter_splitter": (filter_splitter, True),
     "university": (university, True),
     "product_owner": (lambda: places.product_department(canopy), True),
+    "reception": (lambda: chain.reception(canopy), True),
+    "design_studio": (lambda: chain.design_studio(canopy), True),
+    "rnd_lab": (lambda: chain.rnd_lab(canopy), True),
+    "product_studio": (lambda: chain.product_studio({"feature": item_feature, "integration": item_integration, "app": item_app, "platform": item_platform}), True),
     "bug_bash": (bug_bash, True),
     "hackathon": (hackathon, True),
     "coffee_machine": (coffee_machine, True),
@@ -1912,6 +1918,7 @@ MODELS = {
     "item_company": (item_company, False),
     "item_docs": (item_docs, False),
     "item_story": (item_story, False),
+    **{f"item_{name}": (getattr(chain, f"item_{name}"), False) for name in ("request", "designed_story", "paper", "reviewed_paper")},
     "item_coffee": (item_coffee, False),
     "item_bug": (item_bug, False),
 }

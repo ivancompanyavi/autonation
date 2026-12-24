@@ -38,6 +38,7 @@ pub mod surroundings;
 pub mod talk;
 pub mod touch;
 pub mod version;
+pub mod workplaces;
 
 pub use game::{Command, Game, Input, Panel, Start, View};
 pub use saves::Storage;

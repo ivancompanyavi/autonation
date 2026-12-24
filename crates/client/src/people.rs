@@ -519,13 +519,13 @@ pub struct Worker {
     pub seed: f32,
 }
 
-const JUNIOR: &str = "models/person_junior.gltf";
-const GRADUATE: &str = "models/person_graduate.gltf";
-const INTERMEDIATE: &str = "models/person_intermediate.gltf";
-const SENIOR: &str = "models/person_senior.gltf";
-const MANAGER: &str = "models/person_manager.gltf";
-const BARISTA: &str = "models/person_barista.gltf";
-const FOUNDER: &str = "models/person_founder.gltf";
+pub(crate) const JUNIOR: &str = "models/person_junior.gltf";
+pub(crate) const GRADUATE: &str = "models/person_graduate.gltf";
+pub(crate) const INTERMEDIATE: &str = "models/person_intermediate.gltf";
+pub(crate) const SENIOR: &str = "models/person_senior.gltf";
+pub(crate) const MANAGER: &str = "models/person_manager.gltf";
+pub(crate) const BARISTA: &str = "models/person_barista.gltf";
+pub(crate) const FOUNDER: &str = "models/person_founder.gltf";
 pub const FILES: [&str; 7] = [JUNIOR, GRADUATE, INTERMEDIATE, SENIOR, MANAGER, BARISTA, FOUNDER];
 
 /// How tall each person is, in metres (their models are checked against it).
@@ -540,7 +540,7 @@ const fn at_desk(file: &'static str, seed: f32) -> [Worker; 1] {
     [Worker { file, pos: Vec3::new(0.0, 0.04, 0.10), yaw: 0.0, job: Job::Desk(CUBICLE), seed }]
 }
 
-const fn on_stool(file: &'static str, x: f32, z: f32, seed: f32) -> Worker {
+pub(crate) const fn on_stool(file: &'static str, x: f32, z: f32, seed: f32) -> Worker {
     Worker { file, pos: Vec3::new(x, 0.36, z), yaw: 0.0, job: Job::Desk(STOOL), seed }
 }
 
