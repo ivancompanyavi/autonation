@@ -1,10 +1,11 @@
 //! Plays what `autonation_client::sound` reports: each cue once, and one voice per looping sound that
-//! fades in and out and follows its place. What sounds, where and how loud is decided there.
+//! fades in and out and follows its place. What sounds, where and how loud is decided there, distance
+//! included: here the engine only says from which side it comes.
 
 use std::collections::HashMap;
 
-use autonation_client::sound::{self, Mix, NEAR, Source};
-use bevy::audio::{AudioSinkPlayback, SpatialScale, Volume};
+use autonation_client::sound::{self, Mix, Source};
+use bevy::audio::{AudioSinkPlayback, Volume};
 use bevy::prelude::*;
 
 use crate::input::FrameSet;
@@ -16,7 +17,7 @@ impl Plugin for AudioPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Sounds>()
             .add_systems(Startup, spawn_ears)
-            .add_systems(Update, (move_ears, play_cues, play_loops, play_beds, drop_old_cues).chain().after(FrameSet).run_if(not_recording).run_if(crate::loading::over));
+            .add_systems(Update, (move_ears, play_cues, play_loops, place_voices, play_beds, drop_old_cues).chain().after(FrameSet).run_if(not_recording).run_if(crate::loading::over));
     }
 }
 
@@ -89,9 +90,25 @@ fn move_ears(mut commands: Commands, mut game: ResMut<GameRes>, mut ears: Single
 #[derive(Resource)]
 struct MixRes(Mix);
 
-/// Full loudness up to `NEAR` metres, then falling with the distance squared.
-fn at_place() -> PlaybackSettings {
-    PlaybackSettings::LOOP.with_spatial(true).with_spatial_scale(SpatialScale::new(1.0 / NEAR))
+/// Where in the world a voice is heard from.
+#[derive(Component)]
+struct HeardFrom(Vec3);
+
+/// The engine makes nothing softer that is closer than a metre. Every voice is held this near the ears, on
+/// the side it comes from, so all the distance there is to hear is the one in its gain.
+const REACH: f32 = 0.5;
+
+/// Rodio adds up the two (equal) channels of a file it places somewhere, without halving them.
+const BOTH_CHANNELS: f32 = 0.5;
+
+fn beside(ears: Vec3, from: Vec3) -> Vec3 {
+    ears + (from - ears).clamp_length_max(REACH)
+}
+
+fn place_voices(mix: Res<MixRes>, mut voices: Query<(&HeardFrom, &mut Transform), Without<Ears>>) {
+    for (from, mut place) in &mut voices {
+        place.set_if_neq(Transform::from_translation(beside(mix.0.ears, from.0)));
+    }
 }
 
 fn play_cues(mut commands: Commands, game: Res<GameRes>, mix: Res<MixRes>, sounds: Res<Sounds>) {
@@ -99,11 +116,12 @@ fn play_cues(mut commands: Commands, game: Res<GameRes>, mix: Res<MixRes>, sound
         return;
     }
     for c in &game.0.sound.cues {
-        let mut how = if c.at.is_some() { at_place() } else { PlaybackSettings::ONCE };
-        how.mode = bevy::audio::PlaybackMode::Despawn;
-        how.volume = Volume::Linear(c.gain * mix.0.effects * mix.0.master);
+        let mut how = PlaybackSettings::DESPAWN.with_spatial(c.at.is_some());
+        let channels = if c.at.is_some() { BOTH_CHANNELS } else { 1.0 };
+        how.volume = Volume::Linear(c.gain * mix.0.effects * mix.0.master * channels);
         how.speed = c.speed;
-        commands.spawn((CueVoice(0.0), sounds.player(c.file), how, Transform::from_translation(c.at.unwrap_or_default())));
+        let from = c.at.unwrap_or(mix.0.ears);
+        commands.spawn((CueVoice(0.0), sounds.player(c.file), how, HeardFrom(from), Transform::from_translation(beside(mix.0.ears, from))));
     }
 }
 
@@ -126,12 +144,12 @@ fn play_loops(
     time: Res<Time>,
     mix: Res<MixRes>,
     sounds: Res<Sounds>,
-    mut voices: Query<(Entity, &mut LoopVoice, &mut Transform, Option<&mut SpatialAudioSink>), Without<Ears>>,
+    mut voices: Query<(Entity, &mut LoopVoice, &mut HeardFrom, Option<&mut SpatialAudioSink>)>,
 ) {
     let mix = &mix.0;
     let step = time.delta_secs() * LOOP_FADE;
     let mut waiting: HashMap<Source, _> = if mix.master > 0.0 { mix.loops.iter().map(|l| (l.source, l)).collect() } else { HashMap::new() };
-    for (e, mut voice, mut place, sink) in &mut voices {
+    for (e, mut voice, mut from, sink) in &mut voices {
         // a machine that changes its sound fades out and starts again with the other one
         let same = waiting.get(&voice.source).is_some_and(|l| l.file == voice.file);
         let goes_on = if same { waiting.remove(&voice.source) } else { None };
@@ -140,13 +158,11 @@ fn play_loops(
             commands.entity(e).despawn();
             continue;
         }
-        if let Some(l) = goes_on
-            && place.translation != l.pos
-        {
-            place.translation = l.pos;
+        if let Some(l) = goes_on {
+            from.0 = l.pos;
         }
         if let Some(mut sink) = sink {
-            sink.set_volume(Volume::Linear(voice.gain * mix.master));
+            sink.set_volume(Volume::Linear(voice.gain * mix.master * BOTH_CHANNELS));
             if let Some(l) = goes_on {
                 sink.set_speed(l.speed);
             }
@@ -156,8 +172,9 @@ fn play_loops(
         commands.spawn((
             LoopVoice { source: l.source, file: l.file, gain: 0.0 },
             sounds.player(l.file),
-            at_place().with_volume(Volume::Linear(0.0)).with_speed(l.speed),
-            Transform::from_translation(l.pos),
+            PlaybackSettings::LOOP.with_spatial(true).with_volume(Volume::Linear(0.0)).with_speed(l.speed),
+            HeardFrom(l.pos),
+            Transform::from_translation(beside(mix.ears, l.pos)),
         ));
     }
 }

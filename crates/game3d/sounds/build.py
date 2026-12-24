@@ -1300,7 +1300,11 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     for name in sys.argv[2:] or [*CUES, *LOOPS]:
         x = make(name).astype(np.float32)
-        with sf.SoundFile(out / f"{name}.ogg", "w", SR, 1 if x.ndim == 1 else 2, format="OGG", subtype="VORBIS", compression_level=0.55) as f:
+        if x.ndim == 1:
+            # Two equal channels, never one: the engine flips left and right at every odd-sized packet of a
+            # file with one channel, so a machine on the right jumps from ear to ear.
+            x = np.column_stack([x, x])
+        with sf.SoundFile(out / f"{name}.ogg", "w", SR, 2, format="OGG", subtype="VORBIS", compression_level=0.55) as f:
             for i in range(0, len(x), SR):  # libsndfile can't take a long file in one go
                 f.write(x[i : i + SR])
         print(f"{name:16} {len(x) / SR:5.2f} s  peak {np.max(np.abs(x)):.2f}  loudness {20 * np.log10(loudness(x)):6.1f} dB")
