@@ -8,8 +8,12 @@
 
 use std::f32::consts::{PI, TAU};
 
-use autonation_sim::{ItemKind, MachineType};
+use autonation_sim::MachineType;
+use autonation_sim::config::{Level, building};
+use autonation_sim::types::MachineEntity;
 use glam::{Mat3, Quat, Vec2, Vec3};
+
+use crate::workplaces;
 
 /// A joint of the skeleton: its name (the model's node is `bone_<name>`), the joint it hangs from, and
 /// where it is in the pose the models were made in: standing, arms halfway out. In that pose nothing
@@ -73,8 +77,8 @@ pub const SKELETON: [Bone; BONES] = skeleton!(("l", -1.0, 5), ("r", 1.0, 15));
 pub struct Figure {
     pub hips: Vec3,
     pub turns: [Quat; BONES],
-    /// the thing they have with them (the model's `carry_...` node) is in their hands
-    pub carrying: bool,
+    /// what is in their hands: of the things in their model, only this one shows
+    pub carrying: Carry,
 }
 
 impl Figure {
@@ -137,7 +141,7 @@ struct Stance {
     look: Quat,
     arms: [Reach; 2],
     feet: [Step; 2],
-    carrying: bool,
+    carrying: Carry,
 }
 
 /// -1 for the left, 1 for the right.
@@ -245,6 +249,21 @@ pub enum Carry {
     Laptop,
     /// of coffee, in the right hand; a sip now and then
     Mug,
+    /// in the right hand, whether it writes or not
+    Pen,
+}
+
+impl Carry {
+    /// Its node in the models of people. Not everybody has every one.
+    pub fn node(self) -> Option<&'static str> {
+        match self {
+            Carry::Nothing => None,
+            Carry::Box => Some("carry_box"),
+            Carry::Laptop => Some("carry_laptop"),
+            Carry::Mug => Some("carry_mug"),
+            Carry::Pen => Some("carry_pen"),
+        }
+    }
 }
 
 pub(crate) fn smooth(x: f32) -> f32 {
@@ -281,9 +300,9 @@ fn hanging(side: usize, hips: Vec3, forward: f32) -> Reach {
 /// Put what somebody carries in their hands. `t` is their own clock.
 fn hold(p: &mut Stance, carry: Carry, t: f32) {
     let h = p.hips - SKELETON[HIPS].at;
-    p.carrying = carry != Carry::Nothing;
+    p.carrying = carry;
     match carry {
-        Carry::Nothing => {}
+        Carry::Nothing | Carry::Pen => {}
         Carry::Box => {
             for side in 0..2 {
                 let s = sign(side);
@@ -340,7 +359,7 @@ pub fn standing(t: f32, carry: Carry) -> Figure {
             a
         }),
         feet: [0, 1].map(|side| Step { ankle: Vec3::new(sign(side) * 0.125, ANKLE, 0.02), turn: Quat::from_rotation_y(-sign(side) * 0.22) }),
-        carrying: false,
+        carrying: Carry::Nothing,
     };
     hold(&mut p, carry, t);
     p.figure()
@@ -397,7 +416,7 @@ pub fn walking(cycle: f32, t: f32, carry: Carry) -> Figure {
         // arms swing against the legs
         arms: [0, 1].map(|side| hanging(side, hips, 0.03 + 0.17 * swing * sign(side))),
         feet: [0, 1].map(|side| walking_foot(side, (cycle + 0.5 * side as f32).rem_euclid(1.0))),
-        carrying: false,
+        carrying: Carry::Nothing,
     };
     // no sip on the move
     hold(&mut p, carry, 5.0);
@@ -454,7 +473,7 @@ pub fn sitting(seat: Seat, t: f32, busy: f32) -> Figure {
                 }
             }),
             feet: [0, 1].map(|side| Step { ankle: Vec3::new(sign(side) * 0.13, ANKLE, -0.33), turn: Quat::from_rotation_y(-sign(side) * 0.12) }),
-            carrying: false,
+            carrying: Carry::Nothing,
         }
         .figure()
     };
@@ -467,8 +486,7 @@ const GLANCE: f32 = 1.3;
 
 /// Writing on a board half a metre in front, at eye height. `busy` 0: standing back to think, pen down.
 pub fn writing(t: f32, busy: f32) -> Figure {
-    let mut idle = standing(t, Carry::Nothing);
-    idle.carrying = true;
+    let idle = standing(t, Carry::Pen);
     // line by line, to the right and down, with a pause between lines
     let line = (t / 5.0).rem_euclid(3.0);
     let done = smooth(line.fract() * 1.25);
@@ -492,7 +510,7 @@ pub fn writing(t: f32, busy: f32) -> Figure {
             Reach { wrist, elbow: Vec3::new(0.7, -0.9, 0.2), fingers: Vec3::new(-0.35, 0.55, -0.9), palm: Vec3::new(-0.75, -0.5, -0.3), grip: 0.55 },
         ],
         feet: [0, 1].map(|side| Step { ankle: Vec3::new(sign(side) * 0.125, ANKLE, 0.02), turn: Quat::from_rotation_y(-sign(side) * 0.2) }),
-        carrying: true,
+        carrying: Carry::Pen,
     };
     idle.blend(&p.figure(), smooth(busy))
 }
@@ -548,21 +566,17 @@ const fn on_foot(file: &'static str, pos: [f32; 3], yaw: f32, job: Job, seed: f3
     [Worker { file, pos: Vec3::new(pos[0], pos[1], pos[2]), yaw, job, seed }]
 }
 
-/// The people who work at a machine (robots are part of its model).
-pub fn crew(t: MachineType) -> &'static [Worker] {
+/// Where people are in a building (robots are part of its model). In one with posts these are its seats, in the
+/// order they fill up; anywhere else they are part of the place, like the receptionist.
+pub fn seats(t: MachineType) -> &'static [Worker] {
     use MachineType as M;
     const OFFICE: [Worker; 1] = at_desk(JUNIOR, 0.0);
     const COPILOT: [Worker; 1] = at_desk(GRADUATE, 2.2);
     const SENIOR_DESK: [Worker; 1] = at_desk(SENIOR, 3.4);
     const LABELS: [Worker; 1] = at_desk(BARISTA, 1.1);
-    const BUG_BASH: [Worker; 2] = [on_stool(INTERMEDIATE, 0.8, -0.05, 1.7), on_stool(BARISTA, -0.8, -0.05, 5.2)];
-    const HACKATHON: [Worker; 2] = [on_stool(MANAGER, 0.9, 0.05, 1.7), on_stool(JUNIOR, -0.9, 0.05, 5.2)];
-    const STORIES: [Worker; 2] = [
-        Worker { file: MANAGER, pos: Vec3::new(-0.95, 0.36, 2.65), yaw: PI, job: Job::Board, seed: 4.1 },
-        on_stool(BARISTA, 1.9, 0.25, 2.6),
-    ];
-    const CAMPUS: [Worker; 1] = on_foot(GRADUATE, [-2.6, 0.3, -3.2], 0.0, Job::Stand(Carry::Laptop), 2.3);
-    const BAR: [Worker; 1] = on_foot(BARISTA, [1.0, 0.36, 1.75], 0.0, Job::Stand(Carry::Mug), 0.8);
+    const STORIES: [Worker; 1] = [workplaces::PRODUCT_DEPARTMENT_POST];
+    // beside the agent, by the door, to sign off what it does
+    const SIGNS_OFF: [Worker; 1] = on_foot(SENIOR, [-1.15, 0.04, 0.75], -0.9, Job::Stand(Carry::Nothing), 2.7);
     const RESEARCH: [Worker; 1] = on_foot(SENIOR, [1.05, 0.36, -1.6], 0.0, Job::Stand(Carry::Mug), 1.3);
     const BOARD: [Worker; 2] = [on_stool(MANAGER, 3.4, 0.85, 2.0), on_stool(FOUNDER, -1.4, 0.85, 4.9)];
     match t {
@@ -570,25 +584,31 @@ pub fn crew(t: MachineType) -> &'static [Worker] {
         M::CopilotDesk => &COPILOT,
         M::SeniorDesk => &SENIOR_DESK,
         M::LabelDesk => &LABELS,
-        M::BugBash => &BUG_BASH,
-        M::Hackathon => &HACKATHON,
         M::ProductOwner => &STORIES,
-        M::University => &CAMPUS,
-        M::CoffeeMachine => &BAR,
+        M::Coder | M::Reviewer => &SIGNS_OFF,
         M::AiLab => &RESEARCH,
         M::Boardroom => &BOARD,
-        _ => &[],
+        _ => workplaces::of(t).map_or(&[], |w| w.crew),
     }
 }
 
-/// The model of somebody on a belt, and what they bring to their new job.
-pub fn hired(kind: ItemKind) -> Option<(&'static str, Carry)> {
-    match kind {
-        ItemKind::Junior => Some((JUNIOR, Carry::Box)),
-        ItemKind::Intermediate => Some((INTERMEDIATE, Carry::Laptop)),
-        ItemKind::Senior => Some((SENIOR, Carry::Mug)),
-        _ => None,
+/// What somebody of this level looks like.
+pub fn looks(level: Level) -> &'static str {
+    match level {
+        Level::Junior => JUNIOR,
+        Level::Intermediate => INTERMEDIATE,
+        Level::Senior => SENIOR,
+        Level::Staff => MANAGER,
     }
+}
+
+/// Who is in a building now: whoever was hired for its posts, one in each seat.
+pub fn crew(m: &MachineEntity) -> Vec<Worker> {
+    let seats = seats(m.ty);
+    if building(m.ty).posts.is_none() {
+        return seats.to_vec();
+    }
+    seats.iter().zip(&m.staff).map(|(seat, who)| Worker { file: looks(who.level), ..*seat }).collect()
 }
 
 // ---------------------------------------------------------------- the founders

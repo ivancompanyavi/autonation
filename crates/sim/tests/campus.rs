@@ -1,15 +1,17 @@
 //! The company grows through the campus: every area bought, every link used.
 
-use autonation_sim::cash::{price_of, research_price};
-use autonation_sim::config::{AREAS, building, milestone};
-use autonation_sim::inspect::{machine_status, research_view};
+mod player;
+
+use autonation_sim::config::{AREAS, Level, SPRINTS, building};
+use autonation_sim::inspect::machine_status;
 use autonation_sim::links::link_of;
+use autonation_sim::playthrough::rounds;
 use autonation_sim::scenarios::{
-    GarageLineOptions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, on_campus, seed_addition_actions,
-    trained_campus,
+    GarageLineOptions, boardroom_actions, campus_apps_actions, campus_company_actions, campus_demo_actions, campus_platforms_actions, garage_line_actions,
+    hall_corner_actions, halls_line_actions, on_campus, seed_addition_actions, support_actions, trained_campus,
 };
-use autonation_sim::types::RemoveLayer;
-use autonation_sim::{Action, ActionKind, CreateOptions, EventLevel, ItemKind, Layer, MachineType, Sim};
+use autonation_sim::{Action, EventLevel, ItemKind, MachineType, Sim};
+use player::Player;
 
 fn build(sim: &mut Sim, what: &str, actions: Vec<Action>) {
     for a in actions {
@@ -20,11 +22,24 @@ fn build(sim: &mut Sim, what: &str, actions: Vec<Action>) {
     }
 }
 
-fn up_to_platforms() -> Vec<Action> {
+fn up_to_apps() -> Vec<Action> {
     let mut a = garage_line_actions(&GarageLineOptions::default());
-    a.extend(seed_addition_actions());
-    a.extend(campus_apps_actions());
+    for more in [seed_addition_actions(), hall_corner_actions(), campus_apps_actions(), campus_demo_actions()] {
+        a.extend(more);
+    }
+    a
+}
+
+fn up_to_platforms() -> Vec<Action> {
+    let mut a = up_to_apps();
     a.extend(campus_platforms_actions());
+    a.extend(support_actions(Level::Intermediate));
+    a
+}
+
+fn company() -> Vec<Action> {
+    let mut a = campus_company_actions();
+    a.extend(boardroom_actions());
     a
 }
 
@@ -47,18 +62,13 @@ fn keeps_going(line: impl Fn(u32) -> Sim, kind: ItemKind, least: u64, window: u3
 #[test]
 fn every_layout_can_be_built() {
     build(&mut on_campus(1, vec![]), "platforms", up_to_platforms());
-    build(&mut trained_campus(1, vec![]), "company", campus_company_actions());
+    build(&mut trained_campus(1, vec![]), "company", company());
     build(&mut on_campus(1, vec![]), "halls", halls_line_actions());
 }
 
 #[test]
 fn the_app_line_keeps_going() {
-    let line = |seed| {
-        let mut a = garage_line_actions(&GarageLineOptions::default());
-        a.extend(seed_addition_actions());
-        a.extend(campus_apps_actions());
-        on_campus(seed, a)
-    };
+    let line = |seed| on_campus(seed, up_to_apps());
     keeps_going(line, ItemKind::App, 8, 20_000);
 }
 
@@ -82,125 +92,30 @@ fn the_halls_line_keeps_going() {
 #[test]
 fn the_company_line_keeps_going() {
     // a company takes twenty minutes
-    keeps_going(|seed| trained_campus(seed, campus_company_actions()), ItemKind::Company, 1, 40_000);
+    keeps_going(|seed| trained_campus(seed, company()), ItemKind::Company, 1, 40_000);
 }
 
-fn run_until(sim: &mut Sim, max: u32, what: &str, done: impl Fn(&mut Sim) -> bool) {
-    for _ in 0..max {
-        if done(sim) {
-            return;
-        }
-        sim.step();
-    }
-    let s = sim.state();
-    panic!("{what}: not after {max} ticks, cash {}, products {:?}", s.company.cash, s.stats.products);
-}
-
-/// Saves up for `actions`, then builds them.
-fn save_up_and_build(sim: &mut Sim, what: &str, actions: Vec<Action>) {
-    let cost: f64 = actions
-        .iter()
-        .map(|a| if let ActionKind::Place { ty, tier, .. } = &a.kind { price_of(*ty, tier.unwrap_or(0) as usize) } else { 0.0 })
-        .sum();
-    run_until(sim, 400_000, what, |s| s.state().company.cash >= cost);
-    build(sim, what, actions);
-}
-
-fn buy(sim: &mut Sim, upgrade: &str) {
-    let price = research_view(sim.world()).upgrades.iter().find(|u| u.id == upgrade).unwrap_or_else(|| panic!("{upgrade} is for sale")).price;
-    run_until(sim, 400_000, upgrade, |s| s.state().company.cash >= price);
-    build(sim, upgrade, vec![Action::new(ActionKind::Buy { upgrade: upgrade.into() })]);
-}
-
-fn train(sim: &mut Sim, model: &str, (x, y): (i32, i32)) {
-    let research = format!("train-{model}");
-    run_until(sim, 400_000, model, |s| s.state().company.cash >= research_price(&research));
-    build(sim, model, vec![Action::new(ActionKind::StartTraining { research, x, y })]);
-    run_until(sim, 400_000, model, |s| s.state().model_unlocked(model));
-}
-
-fn close_round(sim: &mut Sim, index: u32) {
-    let m = milestone(index).unwrap();
-    run_until(sim, 400_000, m.round, |s| research_view(s.world()).pitch.unwrap().affordable);
-    sim.queue(ActionKind::Pitch);
-    sim.step();
-    assert_eq!(sim.state().milestones_reached, (1..=index).collect::<Vec<_>>());
-    println!("{} closed after {} minutes", m.round, sim.state().tick / 1200);
-}
-
-/// Takes down everything in the area.
-fn clear(sim: &mut Sim, area: &str) {
-    let a = AREAS.iter().find(|a| a.id == area).unwrap();
-    for (layer, there) in [
-        (RemoveLayer::Building, Layer::Building),
-        (RemoveLayer::PowerLine, Layer::PowerLine),
-        (RemoveLayer::ComputeLine, Layer::ComputeLine),
-    ] {
-        for y in a.row()..a.row() + a.height {
-            for x in a.x..a.x + a.width {
-                if sim.entity_at(x, y, there).is_some() {
-                    sim.queue(ActionKind::Remove { x, y, layer: Some(layer) });
-                    sim.apply_pending();
+/// From an empty Garage to the IPO and the campus yard, in the steps of `playthrough.rs`, buying and building only
+/// what the factory paid for. Every area is bought, every kind of link carries something, and everything that the
+/// objectives of a sprint ask for has been done by its end.
+#[test]
+fn playthrough() {
+    let mut p = Player::new(11, 0);
+    let mut used: Vec<MachineType> = vec![];
+    for steps in rounds() {
+        for step in steps {
+            p.play(step);
+            for m in p.sim.state().entities.values().filter_map(|e| e.as_machine()) {
+                if link_of(m.ty.into()).is_some() && !used.contains(&m.ty) {
+                    used.push(m.ty);
                 }
             }
         }
     }
-}
-
-/// From an empty Garage to the IPO and the campus yard, buying and building only what the factory paid
-/// for. Every area is bought and every kind of link carries something.
-#[test]
-fn playthrough() {
-    let mut sim = Sim::create(11, CreateOptions { tutorial: false, campaign: true, campus: true });
-    let mut used: Vec<MachineType> = vec![];
-    let mut note_links = |sim: &Sim| {
-        for m in sim.state().entities.values().filter_map(|e| e.as_machine()) {
-            if link_of(m.ty.into()).is_some() && !used.contains(&m.ty) {
-                used.push(m.ty);
-            }
-        }
-    };
-    // Garage: people make features, and the Garage is all there is
-    buy(&mut sim, "mentoring");
-    build(&mut sim, "the Garage line", garage_line_actions(&GarageLineOptions::default()));
-    close_round(&mut sim, 1);
-
-    // Seed: the office hall next door, for AI features
-    buy(&mut sim, "office-hall");
-    save_up_and_build(&mut sim, "the AI lab", seed_addition_actions());
-    close_round(&mut sim, 2);
-
-    // Series A: a second floor for the people, and apps in the hall
-    buy(&mut sim, "second-floor");
-    buy(&mut sim, "senior-track");
-    buy(&mut sim, "copilot-licences");
-    save_up_and_build(&mut sim, "the app line", campus_apps_actions());
-    note_links(&sim);
-    train(&mut sim, "2.0", (53, 12));
-    close_round(&mut sim, 3);
-
-    // Series B: platforms, in the annex
-    buy(&mut sim, "annex");
-    save_up_and_build(&mut sim, "the platform line", campus_platforms_actions());
-    note_links(&sim);
-    close_round(&mut sim, 4);
-
-    // Series C: the data center, model 3.0, and one line over four areas with nobody in it
-    buy(&mut sim, "data-center");
-    buy(&mut sim, "fibre-compute");
-    train(&mut sim, "3.0", (53, 12));
-    let line = campus_company_actions();
-    let cost: f64 = line.iter().map(|a| if let ActionKind::Place { ty, tier, .. } = &a.kind { price_of(*ty, tier.unwrap_or(0) as usize) } else { 0.0 }).sum();
-    run_until(&mut sim, 400_000, "the company line", |s| s.state().company.cash >= cost);
-    for area in ["office-hall", "second-floor", "annex"] {
-        clear(&mut sim, area);
-    }
-    build(&mut sim, "the company line", line);
-    note_links(&sim);
-    close_round(&mut sim, 5);
-
+    assert_eq!(p.sim.state().sprints.done.len(), SPRINTS.len());
+    assert_eq!(p.undone, Vec::<String>::new(), "objectives that were left");
     // the yard, once public
-    buy(&mut sim, "campus-yard");
-    assert!(AREAS.iter().filter(|a| a.for_sale).all(|a| sim.state().upgrades.iter().any(|u| u == a.id)));
+    p.buy("campus-yard");
+    assert!(AREAS.iter().filter(|a| a.for_sale).all(|a| p.sim.state().upgrades.iter().any(|u| u == a.id)));
     assert!(MachineType::ALL.into_iter().filter(|t| building(*t).link.is_some()).all(|t| used.contains(&t)), "{used:?}");
 }

@@ -97,10 +97,9 @@ def posed(who, pose, folder):
     for bone, turn in zip(bones, pose["turns"], strict=True):
         bone["rotation"] = turn
     bones[0]["translation"] = pose["hips"]
-    if not pose["carrying"]:
-        for n in gltf["nodes"]:
-            if n["name"].startswith("carry_"):
-                n["scale"] = [0, 0, 0]
+    for n in gltf["nodes"]:
+        if n["name"].startswith("carry_") and n["name"] != pose["carrying"]:
+            n["scale"] = [0, 0, 0]
     path = os.path.join(folder, f"{who}.gltf")
     json.dump(gltf, open(path, "w"))
     return path

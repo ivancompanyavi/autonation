@@ -4,6 +4,7 @@
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 
 use crate::models::Look;
+use crate::workplaces;
 
 /// A one-colour sign, drawn in white so the adapter can tint it.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -63,24 +64,20 @@ impl Icon {
             Icon::Type(EntityType::Line(LineType::PowerLine)) => "icons/line_power.png",
             Icon::Type(EntityType::Line(LineType::ComputeLine)) => "icons/line_compute.png",
             Icon::Type(EntityType::Machine(m)) => match m {
+                _ if let Some(place) = workplaces::of(m) => place.icon,
                 M::CoalMine => "icons/coal_mine.png",
                 M::Generator => "icons/generator.png",
                 M::DataMine => "icons/data_mine.png",
                 M::Server => "icons/server.png",
                 M::Coder => "icons/coder.png",
                 M::Reviewer => "icons/reviewer.png",
-                M::ProductStudio => "icons/assembler.png",
                 M::ShipIt => "icons/ship_it.png",
                 M::Trash => "icons/trash.png",
-                M::University => "icons/university.png",
                 M::ProductOwner => "icons/product_owner.png",
                 M::Office => "icons/office.png",
                 M::CopilotDesk => "icons/copilot_desk.png",
                 M::SeniorDesk => "icons/senior_desk.png",
                 M::LabelDesk => "icons/label_desk.png",
-                M::BugBash => "icons/bug_bash.png",
-                M::Hackathon => "icons/hackathon.png",
-                M::CoffeeMachine => "icons/coffee_machine.png",
                 M::Splitter => "icons/splitter.png",
                 M::Merger => "icons/merger.png",
                 M::SmartSplitter => "icons/filter_splitter.png",
@@ -91,7 +88,6 @@ impl Icon {
                 M::AiLab => "icons/ai_lab.png",
                 M::EvalBench => "icons/eval_bench.png",
                 M::Boardroom => "icons/boardroom.png",
-                M::AlignmentOffice => "icons/summarizer.png",
                 M::BeltLift => "icons/belt_lift.png",
                 M::BeltLiftExit => "icons/belt_lift_exit.png",
                 M::BeltBridge => "icons/belt_bridge.png",
@@ -111,6 +107,7 @@ impl Icon {
                 M::Shredder => "icons/shredder.png",
                 M::SortingTray => "icons/sorting_tray.png",
                 M::JoiningTray => "icons/joining_tray.png",
+                _ => "icons/office.png",
             },
             Icon::Item(k) => match k {
                 K::Coal => "icons/item_coal.png",
@@ -126,10 +123,13 @@ impl Icon {
                 K::Company => "icons/item_company.png",
                 K::Docs => "icons/item_docs.png",
                 K::Story => "icons/item_story.png",
-                K::Coffee => "icons/item_coffee.png",
-                K::Junior => "icons/item_junior.png",
-                K::Intermediate => "icons/item_intermediate.png",
-                K::Senior => "icons/item_senior.png",
+                K::Request => "icons/item_request.png",
+                K::DesignedStory => "icons/item_designed_story.png",
+                K::PlannedStory => "icons/item_planned_story.png",
+                K::CorrectedStory => "icons/item_corrected_story.png",
+                K::AcceptedFeature => "icons/item_accepted_feature.png",
+                K::Paper => "icons/item_paper.png",
+                K::ReviewedPaper => "icons/item_reviewed_paper.png",
                 K::Bug => "icons/item_bug.png",
                 K::Application => "icons/item_application.png",
                 K::JobCard => "icons/item_job_card.png",

@@ -7,10 +7,10 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use crate::config::{
-    AgentRole, BELT_TIERS, BuildingDef, TICKS_PER_MINUTE, TICKS_PER_SECOND, building, developer, get_model,
+    AgentRole, BELT_TIERS, BuildingDef, TICKS_PER_MINUTE, TICKS_PER_SECOND, BUGS, building, get_model,
 };
 use crate::entities::{
-    crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of, team_size, work,
+    cycle_ticks, needs_compute, needs_power, slot_per_cycle, slots_of, team_size, work,
 };
 use crate::recipes::recipe_of;
 use crate::types::{BlueprintSource, Entity, GameState, ItemKind, LineType, MachineEntity, MachineType};
@@ -144,7 +144,8 @@ fn per(cycle: f64, n: f64) -> f64 {
     (n * TICKS_PER_MINUTE as f64) / cycle
 }
 
-/// Rates at full speed with inputs never short: what a machine can do at best, per minute.
+/// Rates at full speed with inputs never short: what a machine can do at best, per minute. Where people work,
+/// with one intermediate in it, whose speed is 1.
 pub fn max_rates(e: &Entity, src: BlueprintSource) -> Option<MaxRates> {
     match e {
         Entity::Belt(b) => Some(MaxRates {
@@ -172,22 +173,23 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
             per(cycle, slot_per_cycle(m, slot)),
         );
     }
-    // A human job uses up one developer every `cycles` cycles.
-    if let Some(crew) = crew_of_m(m) {
-        takes.insert("crew".into(), per(cycle * crew.cycles as f64, 1.0));
-    }
     let mut makes = PerMinute::new();
     if let Some(writes) = def.writes_code {
-        // An office: blocks and bugs by the level of the developer at work (a junior when idle).
-        let level = developer(office_developer(m));
-        let blocks = level.blocks * writes.blocks_factor;
-        makes.insert(def.output.unwrap().key().to_string(), per(cycle, blocks));
-        makes.insert("bug".into(), per(cycle, blocks * level.bug_rate));
+        makes.insert(def.output.unwrap().key().to_string(), per(cycle, writes.blocks));
+        makes.insert("bug".into(), per(cycle, writes.blocks * BUGS.rate));
+    } else if let Some(points) = def.points {
+        makes.insert("points".into(), per(cycle, points));
+    } else if let Some(a) = def.answers {
+        takes.insert("ticket".into(), per(cycle, a.batch));
+        makes.insert(def.output.unwrap().key().to_string(), per(cycle, a.requests as f64));
+        makes.insert("bug".into(), per(cycle, a.bugs as f64));
     } else if let (Some(out), Some(blocks)) = (def.output, def.tests_code) {
         makes.insert(out.key().to_string(), per(cycle, 1.0 / blocks));
         makes.insert(ItemKind::Code.key().to_string(), per(cycle, 1.0));
     } else if let Some(out) = def.output.or(def.sells) {
-        makes.insert(out.key().to_string(), per(cycle, team_size(m.ty)));
+        // a product agent has an idea of its own to go with every request
+        let each = if m.ty == MachineType::ProductAgent { 2.0 } else { team_size(m.ty) };
+        makes.insert(out.key().to_string(), per(cycle, each));
         let docs = m.model.as_deref().filter(|_| def.agent == Some(AgentRole::Coder)).map_or(0.0, |id| get_model(id).docs_per_block);
         if docs > 0.0 {
             makes.insert(ItemKind::Docs.key().to_string(), per(cycle, docs * team_size(m.ty)));
@@ -260,7 +262,7 @@ fn units_per_feature(machines: &[&MachineEntity], src: BlueprintSource) -> Index
                 if units.contains_key(kind) {
                     continue;
                 }
-                // Agents' and offices' input per output depends on their model or developer: average the ones on the map.
+                // Agents' and offices' input per output depends on their model or recipe: average the ones on the map.
                 let (mut in_sum, mut out_sum) = (0.0, 0.0);
                 for m in machines.iter().filter(|m| m.ty == ty && recipe_of(m).map(|r| r.id) == id) {
                     if let Some(r) = machine_max_rates(m, src) {
@@ -334,7 +336,7 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
         });
         link.count += 1;
         link.features_per_minute += (per_min * speed) / units[kind];
-        if speed < 1.0 && link.limited_by.is_none() {
+        if link.limited_by.is_none() && w.fed(id) < 1.0 {
             let power = if needs_power(def) {
                 w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0)
             } else {

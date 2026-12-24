@@ -1,4 +1,4 @@
-//! The Research view's shop: upgrades bought once with cash, and each funding round's pitch,
+//! The Research view's shop: upgrades bought once with cash or research points, and each funding round's pitch,
 //! which closes the round. Model training is a separate track (`start_training`).
 
 use serde::Serialize;
@@ -6,11 +6,13 @@ use serde::Serialize;
 use crate::cash::{money, pay};
 use crate::company::shipped_this_round;
 use crate::config::{
-    BUGS, ConnectionType, MILESTONES, MilestoneDef, UPGRADES, UpgradeDef, UpgradeEffect, milestone,
+    ConnectionType, MILESTONES, Opens, MilestoneDef, UPGRADES, UpgradeDef, UpgradeEffect, milestone,
     tiers_of, upgrade_def,
 };
 use crate::entities::{item_words, words_inside};
 use crate::jobs::perk_speed;
+use crate::research::{known, subject};
+use crate::sprints::opens_when;
 use crate::types::{GameState, ItemKind, MachineType};
 use crate::world::{EventLevel, World};
 
@@ -92,23 +94,38 @@ pub fn best_tier(state: &GameState, ty: ConnectionType) -> usize {
     t
 }
 
-/// Bugs an office stores before it stops.
-pub fn bug_storage(state: &GameState) -> f64 {
-    let mut n = BUGS.storage;
-    for u in owned(state) {
-        if let UpgradeEffect::BugStorage { extra } = u.effect {
-            n += extra;
-        }
-    }
-    n
+/// How many times over bought upgrades change something: 1 with none.
+fn product_of(state: &GameState, factor: impl Fn(UpgradeEffect) -> Option<f64>) -> f64 {
+    owned(state).filter_map(|u| factor(u.effect)).product()
 }
 
-/// Whether trashes take bugs ("won't fix"): after the upgrade in a campaign, always in a sandbox.
-pub fn trash_takes_bugs(state: &GameState) -> bool {
-    if !state.campaign {
-        return true;
-    }
-    owned(state).any(|u| u.effect == UpgradeEffect::TrashBugs)
+/// How often an office still writes a bug.
+pub fn bug_factor(state: &GameState) -> f64 {
+    product_of(state, |e| if let UpgradeEffect::Bugs { factor } = e { Some(factor) } else { None })
+}
+
+/// How often a client is still misread.
+pub fn misread_factor(state: &GameState) -> f64 {
+    product_of(state, |e| if let UpgradeEffect::Misread { factor } = e { Some(factor) } else { None })
+}
+
+/// How many tickets a delivery still brings.
+pub fn ticket_factor(state: &GameState) -> f64 {
+    product_of(state, |e| if let UpgradeEffect::Tickets { factor } = e { Some(factor) } else { None })
+}
+
+/// How many docs a verbose model still writes.
+pub fn docs_factor(state: &GameState) -> f64 {
+    product_of(state, |e| if let UpgradeEffect::Docs { factor } = e { Some(factor) } else { None })
+}
+
+/// Posts that research has added to every building of `ty`.
+pub fn extra_posts(state: &GameState, ty: MachineType) -> usize {
+    let extra = |u: &UpgradeDef| match u.effect {
+        UpgradeEffect::Posts { building, extra } if building == ty => extra,
+        _ => 0,
+    };
+    owned(state).map(extra).sum()
 }
 
 /// Whether this game has any use for `u`: only a campus sells areas.
@@ -116,9 +133,10 @@ pub fn upgrade_offered(state: &GameState, u: &UpgradeDef) -> bool {
     state.campus || !matches!(u.effect, UpgradeEffect::Area { .. })
 }
 
-/// Whether `u` can be bought now: its round is open and it is not owned yet.
+/// Whether `u` can be bought now: its round is open, its subject is known and it is not owned yet.
 pub fn upgrade_available(state: &GameState, u: &UpgradeDef) -> bool {
     (u.requires_milestone == 0 || state.milestone_reached(u.requires_milestone))
+        && u.research.is_none_or(|r| known(state, r.about))
         && !owns_upgrade(state, u.id)
 }
 
@@ -129,6 +147,9 @@ pub fn buy_upgrade(w: &mut World, id: &str) {
     if owns_upgrade(&w.state, id) {
         return w.warn(format!("{} is already bought.", u.name));
     }
+    if let Some(s) = u.research.filter(|r| !known(&w.state, r.about)).map(|r| subject(r.about)) {
+        return w.warn(format!("{} belongs to a subject nobody here knows yet: {}. It opens with {}.", u.name, s.name.to_lowercase(), s.when));
+    }
     if !upgrade_available(&w.state, u) {
         return w.warn(format!(
             "{} opens with the {} round.",
@@ -136,20 +157,23 @@ pub fn buy_upgrade(w: &mut World, id: &str) {
             round_name(u.requires_milestone)
         ));
     }
+    if let Some(r) = u.research.filter(|_| w.state.campaign) {
+        if w.state.points < r.points {
+            return w.warn(format!("Not enough research for {}: it takes {} points and you have {}.", u.name, r.points, w.state.points));
+        }
+        w.state.points -= r.points;
+    }
     if !pay(w, u.price, u.name) {
         return;
     }
     w.state.upgrades.push(id.to_string());
     w.invalidate();
-    let price = if w.state.campaign {
-        format!(" for {}", money(u.price))
-    } else {
-        String::new()
+    let how = match u.research {
+        _ if !w.state.campaign => "bought".to_string(),
+        Some(r) => format!("researched for {} points", r.points),
+        None => format!("bought for {}", money(u.price)),
     };
-    w.emit(
-        EventLevel::Success,
-        format!("{} bought{price}: {}", u.name, u.summary),
-    );
+    w.emit(EventLevel::Success, format!("{} {how}: {}", u.name, u.summary));
 }
 
 /// The next funding round's pitch, or None once every round is closed.
@@ -195,6 +219,9 @@ pub fn buy_pitch(w: &mut World) {
     let Some(m) = next_pitch(&w.state) else {
         return w.warn("Every funding round is closed.");
     };
+    if let Some(hint) = opens_when(&w.state, Opens::Pitch) {
+        return w.warn(format!("The investors don't want to hear {} yet. {hint}.", m.name));
+    }
     if !pitch_model_ready(&w.state, m) {
         return w.warn(format!(
             "{}: train model {} first.",

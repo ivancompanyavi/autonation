@@ -5,8 +5,9 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::{Vec2, Vec3};
 
-use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND};
+use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND, building};
 use autonation_sim::copies::copy_from;
+use autonation_sim::inspect::posts_view;
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
 use crate::crowd::Who;
@@ -171,21 +172,21 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "garage-floor" => walk(m(9.9, 1.5), -0.95, 0.0),
         // The east gate, with daylight on the floor.
         "garage-gate" => walk(m(12.5, 8.6), -1.1, 0.04),
-        // Beside the belts, looking at the people, the machines and the sign.
-        "garage-sign" => walk(m(4.4, 5.45), -0.72, 0.03),
+        // South of the line, looking at the buildings, who works in them and the sign.
+        "garage-sign" => walk(m(9.0, 9.2), 0.12, 0.03),
         // The same place, turned so that the sign stands clear of the title's column at the left.
-        "title" => walk(m(4.4, 5.45), -0.42, 0.03),
+        "title" => walk(m(9.4, 9.2), 0.3, 0.03),
         // Outside, looking back at the building and its east gate.
         "garage-yard" => walk(m(30.0, 8.5), 1.25, 0.08),
         // Over the shoulder of whoever sits in the office, at their screen.
-        "garage-desk" => walk(m(8.17, 4.13), -2.22, -0.33),
-        // Juniors on the belt to the bug bash.
-        "garage-riders" => walk(m(4.4, 3.35), 0.95, -0.1),
+        "garage-desk" => walk(m(9.17, 3.13), -2.22, -0.33),
+        // Along the belts of the line, from one of its ends.
+        "garage-riders" => walk(m(12.5, 4.6), 1.05, -0.1),
         // From the south end, looking north over the whole line.
         "line" => walk(hall(12.0, 14.0), 0.0, -0.08),
         // At the Copilot office: a person and a robot helper at one desk.
         "copilot" => walk(hall(6.8, 8.2), 0.15, -0.3),
-        // The people's corner: bug bash, coffee and hackathon.
+        // The people's end of the line.
         "people" => walk(hall(11.0, 7.6), 0.0, -0.06),
         // The shipping dock from its loading side, with the product studio behind it.
         "ship" => walk(hall(26.6, 9.4), 0.95, 0.06),
@@ -297,10 +298,19 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 25] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "research", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 26] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
+
+/// Aim, at the floor when nothing is within reach that way.
+fn aim_somewhere(g: &mut Game) {
+    g.aim();
+    if g.target.aim.is_none() {
+        g.player.pitch = -0.2;
+        g.aim();
+    }
+}
 
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
@@ -317,19 +327,29 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
         // a belt from four cells to the right of what the player looks at, and one nearer
         "run" => {
             g.hand = Some(EntityType::Belt);
-            g.aim();
+            aim_somewhere(g);
             g.run_from = g.target.aim.map(|a| Aim { cell: (a.cell.0 + 4, a.cell.1 + 1), at: a.at + Vec2::new(4.0, 1.0) * CELL });
         }
         "build" => {
             g.panel = Some(Panel::Build);
             g.hovered = Some(EntityType::Machine(MachineType::Office));
         }
-        // the machine aimed at, or else the first one built
+        // the machine aimed at, or else the first one with posts for people
         "machine" => {
             g.aim();
             let machine = |id: &u32| g.sim.state().machine(*id).is_some();
-            let first = || g.sim.state().entities.values().find_map(|e| e.as_machine().map(|m| m.id));
+            let first = || g.sim.state().entities.values().find_map(|e| e.as_machine().filter(|m| building(m.ty).posts.is_some()).map(|m| m.id));
             g.panel = g.target.entity.filter(machine).or_else(first).map(Panel::Machine);
+        }
+        // the same one, with its people taken off
+        "hire" => {
+            apply_interface(g, "machine");
+            let Some(Panel::Machine(id)) = g.panel else { return true };
+            let there: Vec<u32> = posts_view(g.sim.world(), id).iter().flat_map(|p| &p.people).map(|p| p.id).collect();
+            for worker in there {
+                g.sim.queue(ActionKind::Relieve { worker });
+            }
+            g.sim.step();
         }
         "research" => g.panel = Some(Panel::Research),
         "laptop" => g.panel = Some(Panel::Laptop),
@@ -343,7 +363,7 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
                 g.copier = copy_from(g.sim.world(), (x, y), to).ok().map(Copier::Holding);
             }
             match g.view {
-                View::Walk => g.aim(),
+                View::Walk => aim_somewhere(g),
                 View::Overhead => g.aim_from_above(gear::ray(g, Vec2::new(0.35, 0.1), 1.6)),
             }
         }

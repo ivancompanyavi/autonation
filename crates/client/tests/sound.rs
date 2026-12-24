@@ -6,7 +6,7 @@ use autonation_client::settings::FILE;
 use autonation_client::models::CELL;
 use autonation_client::sound::{Bed, Cue, Hum, MAX_VOLUME, Settings, Source, VOICES, files, heard, mix};
 use autonation_client::{Command, Game, Input, Start};
-use autonation_sim::config::milestone;
+use autonation_sim::config::{SPRINTS, milestone};
 use autonation_sim::{Action, ActionKind, Entity, EntityType, ItemKind, LineType, MachineType};
 use glam::{Vec2, Vec3};
 
@@ -143,6 +143,7 @@ fn shipping_and_closing_a_pitch_are_celebrated() {
     let mut g = Game::new(Start::Tutorial(1));
     g.sim.state_mut().company.cash = 1e9;
     g.sim.state_mut().stats.products.insert("feature".into(), milestone(1).unwrap().requires_product.unwrap().count);
+    g.sim.state_mut().sprints.done = SPRINTS.iter().filter(|s| s.round == 0).map(|s| s.id.to_string()).collect();
     let heard = command(&mut g, Command::Pitch);
     assert!(heard.contains(&Cue::PitchClosed), "{heard:?}");
 }

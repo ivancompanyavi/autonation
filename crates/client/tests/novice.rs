@@ -9,14 +9,18 @@ use autonation_client::guidance::Mark;
 use autonation_client::hud::hud;
 use autonation_client::{Command, Game, Input, Start};
 use autonation_client::saves::Memory;
-use autonation_sim::cash::price_of;
-use autonation_sim::config::{ObjectiveGoal, PortKind, TICKS_PER_MINUTE, building, milestone, research};
+use autonation_sim::config::{LADDERS, Level, ObjectiveGoal, PortKind, TICKS_PER_MINUTE, building, milestone, research};
 use autonation_sim::entities::work;
 use autonation_sim::grid::{DX, DY, opposite};
-use autonation_sim::inspect::machine_status;
+use autonation_sim::inspect::{UpgradeStatus, machine_status, research_view};
 use autonation_sim::objectives::objectives_view;
 use autonation_sim::ports::ports_of;
-use autonation_sim::scenarios::{GarageLineOptions, campus_apps_actions, garage_line_actions, seed_addition_actions};
+use autonation_sim::playthrough::{automate_price, cost};
+use autonation_sim::recipes::recipe_of;
+use autonation_sim::scenarios::{
+    GARAGE_LINE, GarageLineOptions, garage_demo_actions, garage_line_actions, garage_review_actions, garage_supply_actions, hall_corner_actions,
+    research_line_actions, second_office_actions, seed_addition_actions,
+};
 use autonation_sim::{Action, ActionKind, Dir, Entity, EntityType, EventLevel, ItemKind, LineType, MachineType};
 
 type Cell = (i32, i32);
@@ -49,7 +53,8 @@ impl Novice {
         if actions.is_empty() {
             return;
         }
-        let cost: f64 = actions.iter().filter_map(piece).map(|(ty, ..)| price_of(ty, 0)).sum();
+        let up = |a: &Action| if let ActionKind::Automate { x, y } = a.kind { automate_price(self.next_step((x, y)).unwrap()) } else { 0.0 };
+        let cost = cost(&actions) + actions.iter().map(up).sum::<f64>();
         self.wait(what, |g| g.sim.state().company.cash >= cost);
         let text = format!("{:?}", actions[0]);
         for a in actions {
@@ -181,17 +186,52 @@ impl Novice {
         mine
     }
 
+    /// Take from the plan what isn't a building, a belt or a line.
+    fn pick(&mut self, which: impl Fn(&ActionKind) -> bool) -> Vec<Action> {
+        let (mine, rest) = std::mem::take(&mut self.plan).into_iter().partition(|a| which(&a.kind));
+        self.plan = rest;
+        mine
+    }
+
+    /// What the building at a corner is automated into.
+    fn next_step(&self, at: Cell) -> Option<MachineType> {
+        let now = self.g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| (m.x, m.y) == at)?.ty;
+        LADDERS.iter().find_map(|l| l.iter().skip_while(|s| s.ty != now).nth(1)).map(|s| s.ty)
+    }
+
+    /// Automate one building that the plan has for it, step by step.
+    fn automate(&mut self, words: &str, into: MachineType) {
+        let what = |n: &Novice, at: Cell| n.g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| (m.x, m.y) == at).map(|m| m.ty);
+        let leads = |ty: MachineType| LADDERS.iter().any(|l| l.iter().skip_while(|s| s.ty != ty).skip(1).any(|s| s.ty == into));
+        let next = self.plan.iter().find_map(|a| match a.kind {
+            ActionKind::Automate { x, y } if what(self, (x, y)).is_some_and(leads) => Some((x, y)),
+            _ => None,
+        });
+        let Some(at) = next else { return };
+        let step = self.pick(|k| matches!(k, ActionKind::Automate { x, y } if (*x, *y) == at));
+        while what(self, at) != Some(into) {
+            self.act(words, step.clone());
+        }
+    }
+
     /// Buildings of the plan that the card calls for: "build an office", "it needs a coffee machine".
     /// One that the plan sets to another recipe waits until the card speaks of that recipe.
-    fn build_named(&mut self, goal: Option<MachineType>, recipe: Option<&str>, words: &str) {
+    fn build_named(&mut self, goal: Option<(MachineType, usize)>, recipe: Option<&str>, words: &str) {
         let words = words.to_lowercase();
         let later: Vec<Cell> = self.plan.iter().filter_map(piece).map(|p| p.1).filter(|&at| self.recipe_for(at).is_some_and(|r| recipe != Some(r))).collect();
         let named = |m: MachineType| {
             let name = building(m).name.to_lowercase();
-            Some(m) == goal || ["a", "an", "another", "two"].iter().any(|n| words.contains(&format!("{n} {name}")))
+            goal.is_some_and(|g| g.0 == m) || ["a", "an", "another", "two"].iter().any(|n| words.contains(&format!("{n} {name}")))
         };
-        for a in self.take(|ty, at| ty.machine().is_some_and(named) && !later.contains(&at)) {
-            let at = piece(&a).unwrap().1;
+        // of what the objective is about, as many as it asks for: the rest of them come up later
+        let mut mine: Vec<Cell> = self.plan.iter().filter_map(piece).filter(|(ty, at, _)| ty.machine().is_some() && ty.machine() == goal.map(|g| g.0) && !later.contains(at)).map(|p| p.1).collect();
+        let spare = mine.split_off(goal.map_or(0, |g| g.1).min(mine.len()));
+        for a in self.take(|ty, at| ty.machine().is_some_and(named) && !later.contains(&at) && !spare.contains(&at)) {
+            let (ty, at, _) = piece(&a).unwrap();
+            // it goes into a belt that is there: "put this room in the code belt"
+            let size = building(ty.machine().unwrap()).size;
+            let gone = self.pick(|k| matches!(k, ActionKind::Remove { x, y, .. } if (at.0..at.0 + size).contains(x) && (at.1..at.1 + size).contains(y)));
+            self.act(&words, gone);
             self.act(&words, vec![a]);
             // the other end of a link can be turned
             let (turns, rest) = std::mem::take(&mut self.plan).into_iter().partition(|a| matches!(a.kind, ActionKind::Rotate { x, y } if x == at.0 && (y - at.1).abs() == 64));
@@ -221,8 +261,14 @@ impl Novice {
         let words = format!("{now}. {}", card.how);
         let goal = objectives_view(self.g.sim.world()).unwrap().current().filter(|o| o.text == now).expect("the card is up to date").goal;
         let round = self.g.sim.state().milestones_reached.len();
+        let sprint = |g: &mut Game| objectives_view(g.sim.world()).unwrap().sprint.map(|s| s.number);
+        let at = sprint(&mut self.g);
         match goal {
-            ObjectiveGoal::Own { upgrade } => self.buy(&words, ActionKind::Buy { upgrade: upgrade.into() }, autonation_sim::config::upgrade_def(upgrade).unwrap().price),
+            // for cash or for research points
+            ObjectiveGoal::Own { upgrade } => {
+                self.wait(&words, |g| research_view(g.sim.world()).upgrades.iter().any(|u| u.id == upgrade && u.status == UpgradeStatus::Available && u.affordable));
+                self.act(&words, vec![Action::new(ActionKind::Buy { upgrade: upgrade.into() })]);
+            }
             ObjectiveGoal::Train { model } => {
                 let id = format!("train-{model}");
                 if self.g.sim.state().training.is_none() {
@@ -236,7 +282,16 @@ impl Novice {
                 self.g.sim.step();
             }
             ObjectiveGoal::Stand { building: b, .. } | ObjectiveGoal::StandIn { building: b, .. } => {
-                self.build_named(Some(b), None, &words);
+                if words.contains("Automate") {
+                    self.automate(&words, b);
+                }
+                let count = if let ObjectiveGoal::Stand { count, .. } = goal { count } else { usize::MAX };
+                self.build_named(Some((b, count.saturating_sub(self.machines(b).len()))), None, &words);
+                for line in LineType::ALL {
+                    if words.contains("onnect") && words.contains(&format!("the {} line", if line == LineType::PowerLine { "power" } else { "compute" })) {
+                        self.wire(&words, line);
+                    }
+                }
                 for at in self.machines(b).into_iter().filter(|_| !building(b).routes) {
                     if ["of its own", "Belt the", "lead one"].iter().any(|w| words.contains(w)) {
                         let way = self.way_into(at, None);
@@ -248,8 +303,24 @@ impl Novice {
                     }
                 }
             }
+            ObjectiveGoal::Hire { building: b, recipe, .. } => {
+                self.build_named(Some((b, usize::from(words.contains("a new")))), recipe, &words);
+                if words.contains("belt it into") {
+                    for at in self.machines(b).into_iter().chain(self.machines(MachineType::ProductStudio)) {
+                        let way = self.way_into(at, None);
+                        self.lay(&words, way);
+                    }
+                    for at in self.machines(MachineType::Trash) {
+                        let way = self.way_into(at, Some(ItemKind::Bug));
+                        self.lay(&words, way);
+                    }
+                }
+                let rooms: Vec<Cell> = self.g.sim.state().entities.values().filter_map(|e| e.as_machine()).filter(|m| m.ty == b && recipe.is_none_or(|r| recipe_of(m).is_some_and(|d| d.id == r))).map(|m| (m.x, m.y)).collect();
+                let people = self.pick(|k| matches!(k, ActionKind::Hire { x, y, .. } if rooms.contains(&(*x, *y))));
+                self.act(&words, people);
+            }
             ObjectiveGoal::Run { building: b, recipe } => {
-                self.build_named(Some(b), Some(recipe), &words);
+                self.build_named(Some((b, 1)), Some(recipe), &words);
                 let (set, rest) = std::mem::take(&mut self.plan).into_iter().partition(|a| matches!(&a.kind, ActionKind::SetRecipe { recipe: r, .. } if r == recipe));
                 self.plan = rest;
                 self.act(&words, set);
@@ -274,10 +345,10 @@ impl Novice {
             }
             ObjectiveGoal::Power { .. } | ObjectiveGoal::PowerFor { .. } => self.wire(&words, LineType::PowerLine),
             ObjectiveGoal::Compute { .. } => self.wire(&words, LineType::ComputeLine),
-            ObjectiveGoal::Ship | ObjectiveGoal::Score { .. } => {}
+            ObjectiveGoal::Ship | ObjectiveGoal::Sprint | ObjectiveGoal::Score { .. } => {}
         }
         self.wait(&words, move |g| {
-            g.sim.state().milestones_reached.len() > round || objectives_view(g.sim.world()).unwrap().all.iter().any(|o| o.done && o.goal == goal)
+            g.sim.state().milestones_reached.len() > round || sprint(g) != at || objectives_view(g.sim.world()).unwrap().all.iter().any(|o| o.done && o.goal == goal)
         });
         // an onboarding step ends a moment after its last objective
         self.wait(&words, |g| objectives_view(g.sim.world()).unwrap().current().is_some());
@@ -294,11 +365,11 @@ impl Novice {
         self.act(words, lines);
     }
 
-    /// "Take the belt away from the shipping dock": what the plan removes.
+    /// "Take the belt away from the shipping dock": the dock that the plan removes.
     fn clear_the_way(&mut self, words: &str) {
         if words.contains("Take the belt away") {
-            let (gone, rest) = std::mem::take(&mut self.plan).into_iter().partition(|a| matches!(a.kind, ActionKind::Remove { .. }));
-            self.plan = rest;
+            let docks = self.machines(MachineType::ShipIt);
+            let gone = self.pick(|k| matches!(k, ActionKind::Remove { x, y, .. } if docks.contains(&(*x, *y))));
             self.act(words, gone);
         }
     }
@@ -312,8 +383,7 @@ impl Novice {
             let said = self.follow();
             println!("{:>5.1} min  {said}", (self.g.sim.state().tick - from) as f64 / TICKS_PER_MINUTE as f64);
         }
-        let left: Vec<_> = self.plan.iter().filter_map(piece).collect();
-        assert!(left.is_empty(), "the guidance never asked for {left:?}");
+        assert!(self.plan.is_empty(), "the guidance never asked for {:?}", self.plan);
     }
 }
 
@@ -372,15 +442,57 @@ fn upstream(floor: &HashMap<Cell, (EntityType, Cell, Dir, bool)>, set_up: &HashM
     found
 }
 
+/// The app line, out of what the Garage makes: a splitter behind the review room sends code through the gate to
+/// the hall, where two more studios stand.
+fn app_line() -> Vec<Action> {
+    use MachineType as M;
+    let place = |ty: EntityType, (x, y): Cell, dir: Dir| Action::new(ActionKind::Place { ty, x, y, dir: Some(dir), model: None, tier: None });
+    let remove = |(x, y): Cell| Action::new(ActionKind::Remove { x, y, layer: None });
+    let set = |(x, y): Cell, recipe: &str| Action::new(ActionKind::SetRecipe { x, y, recipe: recipe.into() });
+    let (n, e, s, w) = (0, 1, 2, 3);
+    // every leg goes from a cell to another in a straight line, not counting the second
+    let belts = |legs: &[(Cell, Cell, Dir)]| -> Vec<Action> {
+        let cells = |&(from, to, dir): &(Cell, Cell, Dir)| {
+            let step = move |c: &Cell| Some((c.0 + DX[dir as usize], c.1 + DY[dir as usize]));
+            std::iter::successors(Some(from), step).take_while(move |c| *c != to).map(move |c| (c, dir))
+        };
+        legs.iter().flat_map(cells).map(|(c, dir)| place(EntityType::Belt, c, dir)).collect()
+    };
+    let lines = |ty: LineType, runs: &[(Cell, Cell)]| -> Vec<Action> {
+        runs.iter().flat_map(|&(a, b)| (a.0..=b.0).flat_map(move |x| (a.1..=b.1).map(move |y| (x, y)))).map(|c| place(ty.into(), c, e)).collect()
+    };
+    let dock = (34, 4);
+    // the old studio makes room for the splitter
+    let mut a = vec![remove((13, 3)), place(M::Splitter.into(), (13, 3), e)];
+    a.extend(belts(&[((14, 3), (15, 3), e), ((13, 4), (13, 6), s), ((13, 6), (23, 6), e), ((23, 6), (23, 8), s), ((23, 8), (31, 8), e), ((31, 8), (31, 7), n)]));
+    a.extend(belts(&[((31, 7), (35, 7), e), ((35, 7), (35, 13), s), ((35, 13), (36, 13), e)]));
+    a.extend([place(M::ProductStudio.into(), (36, 13), e), set((36, 13), "integration"), place(M::DataMine.into(), (33, 14), e)]);
+    a.extend(belts(&[((35, 14), (36, 14), e)]));
+    a.extend(belts(&[((39, 14), (39, 11), n), ((39, 11), (36, 11), w), ((36, 11), (36, 6), n), ((36, 6), (38, 6), e)]));
+    a.extend([remove(dock), place(M::ProductStudio.into(), (38, 4), e), set((38, 4), "app")]);
+    a.extend(belts(&[(dock, (38, 4), e), ((41, 5), (43, 5), e)]));
+    a.push(place(M::ShipIt.into(), (43, 5), e));
+    a.extend([remove((16, 4)), remove((17, 4)), place(M::ProductStudio.into(), (15, 3), e)]);
+    a.push(place(M::Server.into(), (34, 17), e));
+    a.extend(lines(LineType::PowerLine, &[((33, 10), (39, 10)), ((39, 7), (39, 9)), ((34, 11), (34, 13)), ((33, 13), (33, 13)), ((35, 13), (35, 16)), ((36, 16), (37, 16)), ((28, 19), (34, 19))]));
+    a.extend(lines(LineType::ComputeLine, &[((32, 18), (32, 19)), ((33, 19), (35, 19))]));
+    a
+}
+
+fn automated(rooms: &[(i32, i32)]) -> Vec<Action> {
+    rooms.iter().map(|&(x, y)| Action::new(ActionKind::Automate { x, y })).collect()
+}
+
 #[test]
 fn a_novice_who_only_follows_the_guidance_closes_three_rounds() {
     let mut n = Novice::new();
     println!("The Garage");
-    n.play_round(garage_line_actions(&GarageLineOptions::default()));
+    n.play_round([garage_line_actions(&GarageLineOptions::default()), research_line_actions(Level::Junior), second_office_actions(Level::Junior)].concat());
+    let offices = [GARAGE_LINE.office, GARAGE_LINE.second_office].map(|o| (o.x, o.y));
     println!("Seed");
-    n.play_round(seed_addition_actions());
+    n.play_round([seed_addition_actions(), garage_supply_actions(), automated(&offices[..1])].concat());
     println!("Series A");
-    n.play_round(campus_apps_actions());
+    n.play_round([garage_review_actions(), automated(&offices), hall_corner_actions(), app_line(), garage_demo_actions()].concat());
     assert_eq!(n.g.sim.state().milestones_reached, vec![1, 2, 3]);
     let hours = n.g.sim.state().tick as f64 / (60 * TICKS_PER_MINUTE) as f64;
     assert!(hours < 5.0, "it took {hours:.1} hours");

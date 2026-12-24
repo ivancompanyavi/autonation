@@ -3,11 +3,11 @@
 
 use autonation_client::models::CELL;
 use autonation_client::people::{
-    BONES, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, SKELETON, STRIDE, crew, founders, hired, sitting, standing, walking, writing,
+    BONES, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, SKELETON, STRIDE, founders, looks, seats, sitting, standing, walking, writing,
 };
 use autonation_client::{Game, Start, room};
-use autonation_sim::config::building;
-use autonation_sim::{ItemKind, MachineType};
+use autonation_sim::config::{Level, building};
+use autonation_sim::MachineType;
 use glam::{Vec2, Vec3};
 
 fn gltf(file: &str) -> serde_json::Value {
@@ -49,20 +49,20 @@ fn the_models_have_this_skeleton() {
 #[test]
 fn whoever_carries_something_has_it_in_their_model() {
     let has = |file: &str, what: &str| gltf(file)["nodes"].as_array().unwrap().iter().any(|n| n["name"] == what);
-    let node = |c: Carry| match c {
-        Carry::Nothing => None,
-        Carry::Box => Some("carry_box"),
-        Carry::Laptop => Some("carry_laptop"),
-        Carry::Mug => Some("carry_mug"),
-    };
-    for (file, carry) in [ItemKind::Junior, ItemKind::Intermediate, ItemKind::Senior].into_iter().filter_map(hired) {
-        assert!(node(carry).is_none_or(|n| has(file, n)), "{file} has no {carry:?}");
-    }
-    for w in MachineType::ALL.iter().flat_map(|&t| crew(t)) {
-        match w.job {
-            Job::Stand(carry) => assert!(node(carry).is_none_or(|n| has(w.file, n)), "{} has no {carry:?}", w.file),
-            Job::Board => assert!(has(w.file, "carry_pen"), "{} has no pen", w.file),
-            Job::Desk(_) => {}
+    for &t in MachineType::ALL.iter() {
+        for w in seats(t) {
+            // a post can go to anybody who is good enough for it
+            let who: Vec<&str> = match building(t).posts {
+                Some(p) => Level::ALL.into_iter().filter(|l| *l >= p.from).map(looks).collect(),
+                None => vec![w.file],
+            };
+            for file in who {
+                match w.job {
+                    Job::Stand(carry) => assert!(carry.node().is_none_or(|n| has(file, n)), "{t:?}: {file} has no {carry:?}"),
+                    Job::Board => assert!(has(file, "carry_pen"), "{t:?}: {file} has no pen"),
+                    Job::Desk(_) => {}
+                }
+            }
         }
     }
     assert!(has(FOUNDERS[0], "carry_pen") && has(FOUNDERS[1], "carry_mug"));
@@ -76,8 +76,8 @@ fn films() -> Vec<(String, Vec<Figure>)> {
         out.push(film(&format!("stand {c:?}"), &|t| standing(t, c)));
         out.push(film(&format!("walk {c:?}"), &|t| walking(t, t, c)));
     }
-    for t in [MachineType::Office, MachineType::BugBash] {
-        let Job::Desk(seat) = crew(t)[0].job else { panic!("{t:?} has desks") };
+    for t in [MachineType::Office, MachineType::Lab] {
+        let Job::Desk(seat) = seats(t)[0].job else { panic!("{t:?} has desks") };
         out.push(film(&format!("type {t:?}"), &|t| sitting(seat, t, 1.0)));
         out.push(film(&format!("rest {t:?}"), &|t| sitting(seat, t, 0.0)));
     }
@@ -138,8 +138,8 @@ fn a_foot_on_the_ground_stays_where_it_is() {
 
 #[test]
 fn hands_reach_the_work() {
-    for t in [MachineType::Office, MachineType::BugBash, MachineType::Hackathon] {
-        let Job::Desk(seat) = crew(t)[0].job else { panic!() };
+    for t in [MachineType::Office, MachineType::Lab, MachineType::SupportDesk] {
+        let Job::Desk(seat) = seats(t)[0].job else { panic!() };
         for i in 0..200 {
             let f = sitting(seat, i as f32 * 0.1, 1.0);
             for tips in ["tips_l", "tips_r"] {
@@ -158,13 +158,11 @@ fn hands_reach_the_work() {
 #[test]
 fn jobs_for_people_have_people() {
     for t in MachineType::ALL {
-        // an agent is a robot, part of its model; every other job is somebody's
-        let robot = matches!(t, MachineType::Coder | MachineType::Reviewer);
-        if building(t).crew.is_some() && !robot {
-            assert!(!crew(t).is_empty(), "nobody works at {t:?}");
+        if let Some(p) = building(t).posts {
+            assert_eq!(seats(t).len(), p.count, "a seat for each post of {t:?}");
         }
         let half = building(t).size as f32 * CELL / 2.0;
-        for w in crew(t) {
+        for w in seats(t) {
             assert!(w.pos.x.abs() < half && w.pos.z.abs() < half && w.pos.y >= 0.0, "{t:?}");
         }
     }

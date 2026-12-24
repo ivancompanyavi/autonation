@@ -5,16 +5,17 @@ use crate::blueprint::{
 };
 use crate::cash::{pay, pay_to_build, price_of, refund};
 use crate::config::{
-    ConnectionType, FAREWELLS, LADDERS, LinkDef, LinkRoute, MODELS, PieceType, PortKind, building, milestone, model_order, piece, research, tiers_of,
+    ConnectionType, LinkDef, LinkRoute, MODELS, PieceType, PortKind, building, milestone, model_order, piece, research, tiers_of,
 };
 use crate::entities::{has_filter, is_agent, size_of};
 use crate::grid::{opposite, rotate_cw};
 use crate::jobs::{clear_room, hand_over, in_a_shop, is_fixture, room_changed, take_job};
-use crate::humans::{become_step, human_name, ladder_position};
+use crate::humans::{become_step, ladder_position};
 use crate::links::{Partner, link_of, partner, peer_of};
 use crate::moves::do_move;
 use crate::ports::ports_of;
 use crate::recipes::set_recipe;
+use crate::staff::{assign, free_all, hire, let_go, name_of, relieve};
 use crate::tutorial::{is_unlocked, skip_tutorial};
 use crate::types::{
     Action, ActionKind, BeltEntity, BeltTag, Dir, Entity, EntityType, Layer, LineEntity,
@@ -122,6 +123,10 @@ pub fn apply_action(w: &mut World, a: &Action) {
             );
         }
         ActionKind::Automate { x, y } => automate(w, *x, *y),
+        ActionKind::Hire { x, y, level } => hire(w, *x, *y, *level),
+        ActionKind::Assign { x, y, worker } => assign(w, *x, *y, *worker),
+        ActionKind::Relieve { worker } => relieve(w, *worker),
+        ActionKind::LetGo { worker } => let_go(w, *worker),
         ActionKind::StartTraining { research, x, y } => start_training(w, research, *x, *y),
         ActionKind::Buy { upgrade } => buy_upgrade(w, upgrade),
         ActionKind::Pitch => buy_pitch(w),
@@ -246,38 +251,31 @@ fn automate(w: &mut World, x: i32, y: i32) {
     let id = w.id_at(x, y, Layer::Building);
     let pos = id
         .and_then(|id| w.state.machine(id))
-        .and_then(|m| ladder_position(m.ty, m.approver));
+        .and_then(|m| ladder_position(m.ty));
     let (Some(id), Some(pos)) = (id, pos) else {
         return w.warn("Only offices, human jobs and agents can be automated.");
     };
     let Some(step) = pos.ladder.get(pos.index + 1) else {
         return w.warn("Fully automated already. Nobody left to replace.");
     };
+    let name = building(step.ty).name;
     if !is_unlocked(&w.state, step.ty.into()) {
         return w.warn(format!(
-            "{} is not available yet: close the next funding round, or buy its upgrade in Research.",
-            step.title
+            "A {} is not available yet: go on with the sprints, or close the next funding round.",
+            name.to_lowercase()
         ));
     }
     let price = step.price.unwrap_or(0.0);
-    if !pay(w, price, &format!("automating to {}", step.title)) {
+    if !pay(w, price, &format!("automating to a {}", name.to_lowercase())) {
         return;
     }
     if w.state.campaign && price > 0.0 {
         let m = w.state.machine_mut(id).unwrap();
         m.paid = Some(m.paid.unwrap_or(0.0) + price);
     }
+    let who = w.state.machine(id).unwrap().staff.first().map_or("Nobody", |s| name_of(s.id));
     become_step(w, id, step);
-    // the last person out of a job gets a farewell, and not the same one every time
-    let mut line = step.arrive;
-    if !step.approver && building(step.ty).agent.is_some() {
-        let gone = w.state.stats.laid_off.unwrap_or(0) as usize;
-        w.state.stats.laid_off = Some(gone as u64 + 1);
-        if gone >= LADDERS.len() {
-            line = FAREWELLS[(gone - LADDERS.len()) % FAREWELLS.len()];
-        }
-    }
-    w.emit(EventLevel::Info, line.replace("{name}", human_name(id)));
+    w.emit(EventLevel::Info, step.arrive.replace("{name}", who));
 }
 
 pub fn next_model(w: &World, current: &str) -> Option<&'static str> {
@@ -294,7 +292,7 @@ pub fn next_model(w: &World, current: &str) -> Option<&'static str> {
 /// Whether `ty` fits with its top-left cell at (x, y): inside the map, where the campus allows it, and on free cells of its layer.
 pub fn can_place(w: &mut World, ty: EntityType, x: i32, y: i32) -> Result<(), &'static str> {
     if !is_unlocked(&w.state, ty) {
-        return Err("Locked: finish the current onboarding step first.");
+        return Err("Locked: it is not open yet.");
     }
     if let (Some(_), EntityType::Machine(mt)) = (link_of(ty), ty) {
         let there = partner(mt, x, y)?;
@@ -513,7 +511,11 @@ pub fn remove(w: &mut World, x: i32, y: i32, layer: Option<RemoveLayer>) {
             for end in [Some(id), peer_of(w, id)].into_iter().flatten() {
                 let paid = w.state.entities[&end].paid().unwrap_or(0.0);
                 refund(w, paid);
-                w.state.entities.remove(&end);
+                let gone = w.state.entities.remove(&end);
+                // whoever worked there waits for another post
+                if let Some(Entity::Machine(m)) = gone {
+                    free_all(&mut w.state, m.staff);
+                }
             }
             w.invalidate();
             return;

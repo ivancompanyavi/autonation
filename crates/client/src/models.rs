@@ -16,6 +16,7 @@ use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 use glam::{Quat, Vec3};
 
 use crate::place::LEVEL_HEIGHT;
+use crate::workplaces;
 
 /// Metres per grid cell. Buildings grow with it; people, desks and belts keep their real size
 /// (Ivan, 2026-12-21: buildings must dwarf a person, as in Satisfactory).
@@ -169,9 +170,11 @@ const CABINET_LAMP: [f32; 3] = [0.75, 2.28, -0.75];
 /// The Blender model of a building type, if it has one yet.
 pub fn machine_model(t: MachineType) -> Option<Model> {
     use MachineType as M;
+    if let Some(place) = workplaces::of(t) {
+        return Some(place.model);
+    }
     Some(match t {
         M::Generator => model("models/generator.gltf", 10.02, [-1.6, 1.4, -3.3]),
-        M::ProductStudio => model("models/assembler.gltf", 7.72, [0.0, 5.45, -4.25]),
         M::Server => model("models/server.gltf", 4.98, [-2.9, 1.4, -3.55]),
         M::Office => model("models/office.gltf", 1.34, DESK_LAMP),
         M::CopilotDesk => model("models/copilot_desk.gltf", 1.34, DESK_LAMP),
@@ -183,11 +186,7 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::DataMine => model("models/data_mine.gltf", 9.20, [0.45, 2.2, -3.3]),
         M::ShipIt => model("models/ship_it.gltf", 6.62, [-0.45, 0.9, -3.6]),
         M::Trash => model("models/trash.gltf", 1.97, [1.3, 1.0, -1.3]),
-        M::University => model("models/university.gltf", 5.10, [-3.05, 1.52, -3.3]),
         M::ProductOwner => model("models/product_owner.gltf", 5.49, HATCH_LAMP),
-        M::BugBash => model("models/bug_bash.gltf", 5.49, HATCH_LAMP),
-        M::Hackathon => model("models/hackathon.gltf", 5.49, HATCH_LAMP),
-        M::CoffeeMachine => model("models/coffee_machine.gltf", 4.85, [2.2, 1.41, 0.8]),
         M::Splitter => model("models/splitter.gltf", 2.90, JUNCTION_LAMP),
         M::Merger => model("models/merger.gltf", 3.11, JUNCTION_LAMP),
         M::SmartSplitter => model("models/filter_splitter.gltf", 2.82, JUNCTION_LAMP),
@@ -198,7 +197,6 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::AiLab => model("models/ai_lab.gltf", 5.81, [-1.45, 0.9, -3.72]),
         M::EvalBench => model("models/eval_bench.gltf", 5.70, [-1.3, 0.9, -3.72]),
         M::Boardroom => model("models/boardroom.gltf", 8.72, [-2.0, 0.9, -5.72]),
-        M::AlignmentOffice => model("models/summarizer.gltf", 5.75, [-1.3, 0.9, -3.72]),
         M::BeltLift => model("models/belt_lift.gltf", 5.46, LIFT_LAMP),
         M::BeltLiftExit => model("models/belt_lift_exit.gltf", 5.46, LIFT_LAMP),
         M::BeltBridge => model("models/belt_bridge.gltf", 3.79, BRIDGE_LAMP),
@@ -219,6 +217,7 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::Shredder => model("models/shredder.gltf", 0.80, [-0.28, 0.59, 0.28]),
         M::SortingTray => model("models/sorting_tray.gltf", 0.33, [-0.32, 0.28, 0.32]),
         M::JoiningTray => model("models/joining_tray.gltf", 0.38, [-0.32, 0.28, 0.32]),
+        _ => return None,
     })
 }
 
@@ -406,16 +405,6 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cylinder, Ink::Dark, [0.0, 1.25, 0.0], [1.45, 0.12, 1.45]));
             o.push(p(Shape::Cube, Ink::Dark, [0.0, 1.38, 0.0], [0.4, 0.12, 0.12]).plain());
         }
-        M::University => {
-            base(&mut o, s, Ink::Grey);
-            o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.2, 0.3], [3.2, 2.0, 2.4]).mood());
-            o.push(p(Shape::Cone, Ink::Red, [0.0, 2.8, 0.3], [3.6, 1.2, 2.8]));
-            for x in [-1.1f32, -0.37, 0.37, 1.1] {
-                o.push(p(Shape::Cylinder, Ink::Paper, [x, 1.2, -1.15], [0.25, 2.0, 0.25]));
-            }
-            // a mortarboard on top
-            o.push(p(Shape::Cube, Ink::Dark, [0.0, 3.55, 0.3], [0.9, 0.08, 0.9]));
-        }
         M::ProductOwner => {
             base(&mut o, s, Ink::Grey);
             o.push(p(Shape::Cube, Ink::Cardboard, [0.0, 1.2, 1.2], [3.0, 2.0, 0.2]));
@@ -456,31 +445,6 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
                 }
                 _ => {}
             }
-        }
-        M::BugBash => {
-            base(&mut o, s, Ink::Grey);
-            o.push(p(Shape::Cube, Ink::Green, [0.0, 1.0, 0.4], [3.2, 1.6, 2.2]).mood());
-            for (x, z) in [(-0.9f32, -0.2f32), (0.2, 0.0), (1.0, 0.8), (-0.3, 0.9)] {
-                o.push(p(Shape::Sphere, Ink::Red, [x, 2.0, z], [0.45, 0.3, 0.6]));
-            }
-            person(&mut o, at([-0.8, 0.2, -1.0]), Ink::Blue);
-            person(&mut o, at([0.8, 0.2, -1.0]), Ink::Orange);
-        }
-        M::Hackathon => {
-            base(&mut o, s, Ink::Grey);
-            o.push(p(Shape::Cube, Ink::Orange, [0.0, 1.0, 0.6], [3.2, 1.6, 1.8]).mood());
-            o.push(p(Shape::Cylinder, Ink::Yellow, [0.0, 1.85, 0.6], [1.2, 0.1, 1.2]));
-            o.push(p(Shape::Cylinder, Ink::Red, [0.0, 1.92, 0.6], [1.0, 0.04, 1.0]).plain());
-            person(&mut o, at([-0.8, 0.2, -0.9]), Ink::Purple);
-            person(&mut o, at([0.8, 0.2, -0.9]), Ink::Green);
-        }
-        M::CoffeeMachine => {
-            base(&mut o, s, Ink::Grey);
-            o.push(p(Shape::Cube, Ink::Dark, [0.0, 1.3, 0.4], [2.0, 2.2, 1.6]).mood());
-            o.push(p(Shape::Cube, Ink::Grey, [0.0, 1.0, -0.45], [1.0, 0.8, 0.2]));
-            o.push(p(Shape::Cylinder, Ink::Paper, [0.0, 0.85, -0.55], [0.35, 0.4, 0.35]));
-            o.push(p(Shape::Cylinder, Ink::Brown, [0.0, 1.06, -0.55], [0.3, 0.02, 0.3]).plain());
-            o.push(p(Shape::Sphere, Ink::Red, [0.6, 2.0, -0.42], [0.2, 0.2, 0.2]).plain());
         }
         M::AiLab => {
             base(&mut o, s, Ink::Grey);
@@ -524,7 +488,16 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(h(Shape::Cube, ink, [0.0, 1.5, 0.0], [2.4, 3.0, 2.4]).mood());
         }
         // these all have a model
-        M::InTray
+        M::Reception
+        | M::DesignStudio
+        | M::DemoRoom
+        | M::Lab
+        | M::WhiteboardRoom
+        | M::SupportDesk
+        | M::SupportChatbot
+        | M::ProductAgent
+        | M::DesignAgent
+        | M::InTray
         | M::CardWall
         | M::OutTray
         | M::PowerStrip
@@ -665,10 +638,13 @@ pub fn item_model(kind: ItemKind, look: Look) -> Model {
         K::Company => ("models/item_company.gltf", 1.30),
         K::Docs => ("models/item_docs.gltf", 0.70),
         K::Story => ("models/item_story.gltf", 0.08),
-        K::Coffee => ("models/item_coffee.gltf", 0.63),
-        K::Junior => ("models/person_junior.gltf", crate::people::HEIGHT),
-        K::Intermediate => ("models/person_intermediate.gltf", crate::people::HEIGHT),
-        K::Senior => ("models/person_senior.gltf", crate::people::HEIGHT),
+        K::Request => ("models/item_request.gltf", 0.53),
+        K::DesignedStory => ("models/item_designed_story.gltf", 0.38),
+        K::PlannedStory => ("models/item_planned_story.gltf", 0.38),
+        K::CorrectedStory => ("models/item_corrected_story.gltf", 0.38),
+        K::AcceptedFeature => ("models/item_accepted_feature.gltf", 1.00),
+        K::Paper => ("models/item_paper.gltf", 0.19),
+        K::ReviewedPaper => ("models/item_reviewed_paper.gltf", 0.48),
         K::Bug => ("models/item_bug.gltf", 0.37),
         K::Application if look == Look::Doubted => ("models/item_application_doubted.gltf", 0.06),
         K::Application if look == Look::Cleared => ("models/item_application_cleared.gltf", 0.06),
@@ -680,7 +656,7 @@ pub fn item_model(kind: ItemKind, look: Look) -> Model {
 }
 
 /// Every kind of item model: the kind, and how it looks.
-pub const ITEM_MODELS: [(ItemKind, Look); 27] = [
+pub const ITEM_MODELS: [(ItemKind, Look); 30] = [
     (ItemKind::Coal, Look::Plain),
     (ItemKind::Data, Look::Plain),
     (ItemKind::Code, Look::Plain),
@@ -698,10 +674,13 @@ pub const ITEM_MODELS: [(ItemKind, Look); 27] = [
     (ItemKind::Company, Look::Plain),
     (ItemKind::Docs, Look::Plain),
     (ItemKind::Story, Look::Plain),
-    (ItemKind::Coffee, Look::Plain),
-    (ItemKind::Junior, Look::Plain),
-    (ItemKind::Intermediate, Look::Plain),
-    (ItemKind::Senior, Look::Plain),
+    (ItemKind::Request, Look::Plain),
+    (ItemKind::DesignedStory, Look::Plain),
+    (ItemKind::PlannedStory, Look::Plain),
+    (ItemKind::CorrectedStory, Look::Plain),
+    (ItemKind::AcceptedFeature, Look::Plain),
+    (ItemKind::Paper, Look::Plain),
+    (ItemKind::ReviewedPaper, Look::Plain),
     (ItemKind::Bug, Look::Plain),
     (ItemKind::Application, Look::Plain),
     (ItemKind::Application, Look::Doubted),

@@ -3,25 +3,23 @@
 use std::collections::HashSet;
 
 use crate::company::value_shipment;
-use crate::config::{BELT_TIERS, FAKE_GREEN_NARRATION, PortKind, Sink, VERBOSE_NARRATION, building};
-use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes, work};
+use crate::config::{BELT_TIERS, CLIENTS, DEMOS_SINCE, FAKE_GREEN_NARRATION, PortKind, REVIEWS_SINCE, Sink, TICKETS, VERBOSE_NARRATION, building, product};
+use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes, story_parts, work};
 use crate::grid::{DX, DY, opposite};
-use crate::humans::{accept_crew, crew_takes};
 use crate::jobs::deliver;
 use crate::layout::Layout;
 use crate::links::board;
 use crate::stages::routing::accept_in_turn;
 use crate::tutorial::narrate_once;
-use crate::types::{Entity, Item, ItemKind, MachineEntity, Mark};
-use crate::upgrades::trash_takes_bugs;
+use crate::types::{Entity, GameState, Item, ItemKind, MachineEntity, MachineType, Mark};
+use crate::sprints::is_over;
+use crate::upgrades::ticket_factor;
 use crate::world::{EventLevel, FlowDir, World};
 
 pub fn stage_belts(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
         let m = w.state.machine_mut(id).unwrap();
-        if work(m).refuses_defective {
-            m.jammed = false;
-        }
+        m.jammed = false;
     }
     for &id in &layout.belts {
         let b = w.state.belt_mut(id).unwrap();
@@ -44,6 +42,25 @@ fn feeders<'a>(w: &'a World, id: u32, layout: &'a Layout) -> impl Iterator<Item 
         let (fx, fy) = (x + DX[side as usize], y + DY[side as usize]);
         let from = if w.in_bounds(fx, fy) { layout.building[w.cell(fx, fy)] } else { 0 };
         w.state.belt(from).filter(|b| b.dir == opposite(side)).map(|_| from)
+    })
+}
+
+/// The building beside this belt that puts things on it, if one does, and whether it has something to put there
+/// now. What only routes items decides by itself where each one goes, so it doesn't count.
+fn loader(w: &World, id: u32, layout: &Layout) -> Option<bool> {
+    let to = w.state.belt(id).unwrap();
+    (0..4usize).filter(|&d| d != to.dir as usize).find_map(|side| {
+        let (fx, fy) = (to.x + DX[side], to.y + DY[side]);
+        let from = if w.in_bounds(fx, fy) { layout.building[w.cell(fx, fy)] } else { 0 };
+        let m = w.state.machine(from).filter(|m| !work(m).routes)?;
+        let port = layout.ports(from).iter().find(|p| p.kind.gives_items() && (p.ox, p.oy) == (to.x, to.y))?;
+        let some = |items: &Option<Vec<Item>>| items.as_ref().is_some_and(|i| !i.is_empty());
+        Some(match port.kind {
+            PortKind::Reject => !m.rejects.is_empty(),
+            PortKind::Bug => some(&m.bugs),
+            PortKind::Pass => some(&m.passed),
+            _ => !m.output.is_empty(),
+        })
     })
 }
 
@@ -81,12 +98,15 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
             if w.state.belt(tid).unwrap().item.is_some() {
                 return;
             }
-            // Where belts meet they take turns, as in a merger: whoever was let in last waits for the others.
+            // Where belts meet they take turns, as in a merger: whoever was let in last waits for the others,
+            // and for a building that puts its own things on the same belt.
             let others: Vec<u32> = feeders(w, tid, layout).filter(|&o| o != id).collect();
-            if w.state.belt(tid).unwrap().last_in == Some(bdir) && others.iter().any(|&o| at_its_end(w, o)) {
+            let loader = loader(w, tid, layout);
+            let waiting = loader == Some(true) || others.iter().any(|&o| at_its_end(w, o));
+            if w.state.belt(tid).unwrap().last_in == Some(bdir) && waiting {
                 return;
             }
-            w.state.belt_mut(tid).unwrap().last_in = (!others.is_empty()).then_some(bdir);
+            w.state.belt_mut(tid).unwrap().last_in = (!others.is_empty() || loader.is_some()).then_some(bdir);
             let b = w.state.belt_mut(id).unwrap();
             let item = b.item.take();
             b.progress = 0;
@@ -141,16 +161,8 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return true; // not the factory's rubbish
     }
     if def.sink == Some(Sink::Destroy) {
-        // Bugs are a defective by-product: only a "won't fix" policy lets a trash take them.
-        if item.kind == ItemKind::Bug && !trash_takes_bugs(&w.state) {
-            return false;
-        }
         w.state.stats.trashed += 1;
         return true;
-    }
-    // A developer for a human job (senior reviewer, labelling desk, approver) joins its crew.
-    if crew_takes(m, item) {
-        return accept_crew(m, item.clone());
     }
     if !accepts_kind(def, item.kind) {
         if item.kind == ItemKind::Docs && !item.refused {
@@ -163,8 +175,16 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         deliver(w, m, item);
         return true;
     }
+    if wants_a_demo(w, m, item) {
+        m.jammed = true;
+        if !item.refused {
+            item.refused = true;
+            w.warn(format!("{} jammed on a feature its client hasn't seen. Since there are demo rooms, every feature goes through one first.", def.name));
+        }
+        return false;
+    }
     if def.sink == Some(Sink::Ship) {
-        ship(w, item.kind);
+        ship(w, item.kind, item.misread);
         return true;
     }
     if def.refuses_defective && item.defective {
@@ -189,41 +209,56 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return false;
     }
     if needs_review(w, m, item) {
-        // From Series A on, they only take reviewed code: an unreviewed block jams it too.
+        // Once there are review rooms, they only take reviewed code: an unreviewed block jams it too.
         m.jammed = true;
         if !item.refused {
             item.refused = true;
-            w.warn(format!("{} jammed on a code block nobody reviewed. From Series A on, review every block first.", def.name));
+            w.warn(format!("{} jammed on a code block nobody reviewed. Since agents write code, every block goes through one first.", def.name));
         }
         return false;
     }
     let slot = slot_for(def, item.kind).expect("an accepted kind has a slot");
     let held = m.input.iter().filter(|i| slot_takes(slot, i.kind)).count() as f64;
-    if held >= slot_capacity(m, slot) {
+    // a story keeps a coder agent busy for several blocks: it goes in as that many parts
+    let parts = story_parts(m, item.kind);
+    if held + parts > slot_capacity(m, slot).max(parts) {
         return false;
     }
-    m.input.push(item.clone());
+    for _ in 0..parts as usize {
+        m.input.push(item.clone());
+    }
     true
 }
 
-/// Campaign games, from the milestone in `requires_review_from` on: code blocks must be validated first.
+/// Code blocks must be reviewed first, once agents write code.
 fn needs_review(w: &World, m: &MachineEntity, item: &Item) -> bool {
-    let Some(from) = work(m).requires_review_from else {
-        return false;
-    };
-    w.state.campaign
-        && item.kind == ItemKind::Code
-        && !item.validated
-        && w.state.milestone_reached(from)
+    work(m).wants_review && item.kind == ItemKind::Code && !item.validated && is_over(&w.state, REVIEWS_SINCE)
 }
 
-/// A product leaves the company: count it and sell it.
-pub fn ship(w: &mut World, kind: ItemKind) {
-    value_shipment(&mut w.state, kind);
+/// Its client must have accepted a feature before it is sold or built upon, once clients ask for that.
+fn wants_a_demo(w: &World, m: &MachineEntity, item: &Item) -> bool {
+    item.kind == ItemKind::Feature && !item.validated && m.ty != MachineType::DemoRoom && is_over(&w.state, DEMOS_SINCE)
+}
+
+/// A product leaves the company: count it and sell it. What the client didn't ask for earns less.
+pub fn ship(w: &mut World, kind: ItemKind, misread: bool) {
+    let kind = if kind == ItemKind::AcceptedFeature { ItemKind::Feature } else { kind };
+    value_shipment(&mut w.state, kind, if misread { CLIENTS.misread_worth } else { 1.0 });
+    w.state.stats.misread += misread as u64;
+    bring_tickets(&mut w.state, kind);
     let s = &mut w.state.stats;
     s.shipped += 1;
     *s.products.entry(kind.key().to_string()).or_insert(0) += 1;
     for v in s.shipped_since.values_mut() {
         *v += 1;
     }
+}
+
+/// Whoever gets a delivery writes in sooner or later, once the company is big enough to be written to.
+fn bring_tickets(st: &mut GameState, kind: ItemKind) {
+    if st.campaign && !st.milestone_reached(TICKETS.from_milestone) {
+        return;
+    }
+    let more = product(kind).map_or(0.0, |p| p.value) * TICKETS.per_feature * ticket_factor(st);
+    st.tickets = (st.tickets + more).min(TICKETS.most);
 }

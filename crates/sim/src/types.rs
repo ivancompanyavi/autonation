@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use indexmap::IndexMap;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-use crate::config::{ModelId, PieceType, PlacedPiece};
+use crate::config::{Finding, Level, ModelId, PieceType, PlacedPiece};
 
 /// 0 = north, 1 = east, 2 = south, 3 = west
 pub type Dir = u8;
@@ -26,11 +26,18 @@ pub enum ItemKind {
     AgentSuite,
     Company,
     Docs,
+    /// what a client asks for
+    Request,
     Story,
-    Coffee,
-    Junior,
-    Intermediate,
-    Senior,
+    DesignedStory,
+    /// a designed story that a senior thought about first
+    PlannedStory,
+    /// a story the client sent back with what they really meant
+    CorrectedStory,
+    /// a feature its client has seen and said yes to
+    AcceptedFeature,
+    Paper,
+    ReviewedPaper,
     Bug,
     /// shop jobs: somebody who wants to work
     Application,
@@ -45,7 +52,7 @@ impl ItemKind {
     pub const PAPERS: [ItemKind; 3] = [ItemKind::Application, ItemKind::JobCard, ItemKind::Placement];
 
     /// What moves on the campus.
-    pub const ALL: [ItemKind; 18] = [
+    pub const ALL: [ItemKind; 21] = [
         ItemKind::Coal,
         ItemKind::Data,
         ItemKind::Code,
@@ -58,11 +65,14 @@ impl ItemKind {
         ItemKind::AgentSuite,
         ItemKind::Company,
         ItemKind::Docs,
+        ItemKind::Request,
         ItemKind::Story,
-        ItemKind::Coffee,
-        ItemKind::Junior,
-        ItemKind::Intermediate,
-        ItemKind::Senior,
+        ItemKind::DesignedStory,
+        ItemKind::PlannedStory,
+        ItemKind::CorrectedStory,
+        ItemKind::AcceptedFeature,
+        ItemKind::Paper,
+        ItemKind::ReviewedPaper,
         ItemKind::Bug,
     ];
 
@@ -81,11 +91,14 @@ impl ItemKind {
             ItemKind::AgentSuite => "agentSuite",
             ItemKind::Company => "company",
             ItemKind::Docs => "docs",
+            ItemKind::Request => "request",
             ItemKind::Story => "story",
-            ItemKind::Coffee => "coffee",
-            ItemKind::Junior => "junior",
-            ItemKind::Intermediate => "intermediate",
-            ItemKind::Senior => "senior",
+            ItemKind::DesignedStory => "designedStory",
+            ItemKind::PlannedStory => "plannedStory",
+            ItemKind::CorrectedStory => "correctedStory",
+            ItemKind::AcceptedFeature => "acceptedFeature",
+            ItemKind::Paper => "paper",
+            ItemKind::ReviewedPaper => "reviewedPaper",
             ItemKind::Bug => "bug",
             ItemKind::Application => "application",
             ItemKind::JobCard => "jobCard",
@@ -111,12 +124,12 @@ pub enum MachineType {
     ProductStudio,
     ShipIt,
     Trash,
-    University,
+    Reception,
     ProductOwner,
     Office,
-    BugBash,
-    Hackathon,
-    CoffeeMachine,
+    DesignStudio,
+    DemoRoom,
+    Lab,
     CopilotDesk,
     SeniorDesk,
     LabelDesk,
@@ -139,6 +152,11 @@ pub enum MachineType {
     TurbineHall,
     GpuHall,
     Swarm,
+    WhiteboardRoom,
+    SupportDesk,
+    SupportChatbot,
+    ProductAgent,
+    DesignAgent,
     InTray,
     CardWall,
     OutTray,
@@ -153,7 +171,7 @@ pub enum MachineType {
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 48] = [
+    pub const ALL: [MachineType; 53] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -163,12 +181,12 @@ impl MachineType {
         MachineType::ProductStudio,
         MachineType::ShipIt,
         MachineType::Trash,
-        MachineType::University,
+        MachineType::Reception,
         MachineType::ProductOwner,
         MachineType::Office,
-        MachineType::BugBash,
-        MachineType::Hackathon,
-        MachineType::CoffeeMachine,
+        MachineType::DesignStudio,
+        MachineType::DemoRoom,
+        MachineType::Lab,
         MachineType::CopilotDesk,
         MachineType::SeniorDesk,
         MachineType::LabelDesk,
@@ -191,6 +209,11 @@ impl MachineType {
         MachineType::TurbineHall,
         MachineType::GpuHall,
         MachineType::Swarm,
+        MachineType::WhiteboardRoom,
+        MachineType::SupportDesk,
+        MachineType::SupportChatbot,
+        MachineType::ProductAgent,
+        MachineType::DesignAgent,
         MachineType::InTray,
         MachineType::CardWall,
         MachineType::OutTray,
@@ -215,12 +238,12 @@ impl MachineType {
             MachineType::ProductStudio => "productStudio",
             MachineType::ShipIt => "shipIt",
             MachineType::Trash => "trash",
-            MachineType::University => "university",
+            MachineType::Reception => "reception",
             MachineType::ProductOwner => "productOwner",
             MachineType::Office => "office",
-            MachineType::BugBash => "bugBash",
-            MachineType::Hackathon => "hackathon",
-            MachineType::CoffeeMachine => "coffeeMachine",
+            MachineType::DesignStudio => "designStudio",
+            MachineType::DemoRoom => "demoRoom",
+            MachineType::Lab => "lab",
             MachineType::CopilotDesk => "copilotDesk",
             MachineType::SeniorDesk => "seniorDesk",
             MachineType::LabelDesk => "labelDesk",
@@ -243,6 +266,11 @@ impl MachineType {
             MachineType::TurbineHall => "turbineHall",
             MachineType::GpuHall => "gpuHall",
             MachineType::Swarm => "swarm",
+            MachineType::WhiteboardRoom => "whiteboardRoom",
+            MachineType::SupportDesk => "supportDesk",
+            MachineType::SupportChatbot => "supportChatbot",
+            MachineType::ProductAgent => "productAgent",
+            MachineType::DesignAgent => "designAgent",
             MachineType::InTray => "inTray",
             MachineType::CardWall => "cardWall",
             MachineType::OutTray => "outTray",
@@ -411,6 +439,9 @@ pub struct Item {
     /// set the first time a product studio refuses it
     #[serde(default, skip_serializing_if = "is_false")]
     pub refused: bool,
+    /// not what the client asked for, though nothing about it says so: only the client can tell
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub misread: bool,
     /// what a model's quirk, or the agent that makes up for it, left on it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<Mark>,
@@ -469,10 +500,18 @@ impl Item {
             fake_green: false,
             validated: false,
             refused: false,
+            misread: false,
             mark: None,
             person: None,
         }
     }
+}
+
+/// Somebody the company hired. Nobody is used up: they work where they were put until they are moved or let go.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Worker {
+    pub id: u32,
+    pub level: Level,
 }
 
 /// Belts carry one item per cell.
@@ -598,12 +637,9 @@ pub struct MachineEntity {
     /// eval benches: blocks tested for the next report
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tested: Option<f64>,
-    /// crewed buildings: developers waiting to work here
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub crew: Option<Vec<Item>>,
-    /// crewed buildings: cycles the current developer still works before they are used up
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shift: Option<u32>,
+    /// the people hired for its posts
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub staff: Vec<Worker>,
     /// cycle progress in ticks, advanced by the machine's speed
     pub progress: f64,
     pub running: bool,
@@ -611,9 +647,6 @@ pub struct MachineEntity {
     pub working: Vec<Item>,
     /// generator: ticks of burn left
     pub burn: f64,
-    /// an agent with a human approver: a person signs off every item it makes
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub approver: bool,
     /// round-robin cursor over output belts
     pub rr: usize,
     /// mergers: the input port whose turn it is, counted among its input ports
@@ -685,13 +718,11 @@ impl MachineEntity {
             bugs: None,
             passed: None,
             tested: None,
-            crew: None,
-            shift: None,
+            staff: vec![],
             progress: 0.0,
             running: false,
             working: vec![],
             burn: 0.0,
-            approver: false,
             rr: 0,
             turn: None,
             filter: None,
@@ -899,6 +930,26 @@ pub enum ActionKind {
     HandOver {
         job: String,
     },
+    /// Hire somebody at the agency for a free post of the building at (x, y).
+    Hire {
+        x: i32,
+        y: i32,
+        level: Level,
+    },
+    /// Give somebody the company already has a free post in the building at (x, y).
+    Assign {
+        x: i32,
+        y: i32,
+        worker: u32,
+    },
+    /// Take somebody out of their post. They wait until there is another one for them.
+    Relieve {
+        worker: u32,
+    },
+    /// Say goodbye to somebody, wherever they are.
+    LetGo {
+        worker: u32,
+    },
     /// Take everything the player built out of a shop's back room.
     ClearRoom {
         job: String,
@@ -1037,7 +1088,19 @@ pub struct Stats {
     /// pairs of answers ranked at labelling desks
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labelled: Option<u64>,
-    /// jobs automated away for good
+    /// features and other products that were not what the client had asked for, and earned half
+    #[serde(default)]
+    pub misread: u64,
+    /// features the client sent back in a demo room
+    #[serde(default)]
+    pub sent_back: u64,
+    /// tickets a support desk or chatbot answered
+    #[serde(default)]
+    pub answered: u64,
+    /// what every type of building has sent on, bugs and rejects aside, by building type
+    #[serde(default)]
+    pub work: IndexMap<String, u64>,
+    /// people let go
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laid_off: Option<u64>,
     /// jobs a cautious model refused
@@ -1202,6 +1265,16 @@ pub enum Medal {
     Gold,
 }
 
+/// How far the company is with the sprints of its rounds (the SPRINTS table).
+#[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
+pub struct SprintState {
+    /// ids of the ones that are over
+    pub done: Vec<String>,
+    /// what the running one had counted when it began
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u64>,
+}
+
 /// The whole game state. Plain JSON.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1221,6 +1294,23 @@ pub struct GameState {
     /// upgrades bought in the Research view
     #[serde(default)]
     pub upgrades: Vec<String>,
+    /// people without a post, waiting for one
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bench: Vec<Worker>,
+    /// how many people were ever hired: the next one's id
+    #[serde(default)]
+    pub hired: u32,
+    /// tickets from customers that nobody has answered yet
+    #[serde(default)]
+    pub tickets: f64,
+    /// research points in hand
+    #[serde(default)]
+    pub points: f64,
+    /// subjects to do research on that the factory has come across
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<Finding>,
+    #[serde(default)]
+    pub sprints: SprintState,
     /// blueprints the player has edited, by model; a model missing here runs the default blueprint
     #[serde(default)]
     pub blueprints: IndexMap<ModelId, ModelBlueprint>,

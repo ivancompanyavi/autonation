@@ -71,7 +71,7 @@ pub fn reading(g: &mut Game) -> Reading {
     let medal = medal_of(g, SERVED_BY_JOB[0]);
     let w = g.sim.world();
     Reading {
-        people: workforce(w).developers,
+        people: workforce(w).at_work,
         agents: w.state.entities.values().filter_map(Entity::as_machine).filter(|m| building(m.ty).agent.is_some()).count(),
         worth: company_view(w).valuation,
         rank: leaderboard_view(w).and_then(|b| b.standings.iter().position(|s| s.ours)).map(|i| i + 1),

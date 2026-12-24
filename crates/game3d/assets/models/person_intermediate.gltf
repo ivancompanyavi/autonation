@@ -219,7 +219,8 @@
    "children": [
     20,
     22,
-    26
+    26,
+    27
    ]
   },
   {
@@ -282,6 +283,10 @@
   {
    "name": "carry_laptop",
    "mesh": 1
+  },
+  {
+   "name": "carry_pen",
+   "mesh": 2
   }
  ],
  "meshes": [
@@ -324,6 +329,19 @@
      "material": 2
     }
    ]
+  },
+  {
+   "name": "carry_pen",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 15,
+      "NORMAL": 16
+     },
+     "indices": 17,
+     "material": 3
+    }
+   ]
   }
  ],
  "materials": [
@@ -362,6 +380,19 @@
     "metallicFactor": 0.8,
     "roughnessFactor": 0.35
    }
+  },
+  {
+   "name": "tape_red",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     0.531,
+     0.0063,
+     0.0039,
+     1
+    ],
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.5
+   }
   }
  ],
  "skins": [
@@ -394,7 +425,7 @@
     25
    ],
    "skeleton": 1,
-   "inverseBindMatrices": 15
+   "inverseBindMatrices": 18
   }
  ],
  "textures": [
@@ -517,6 +548,24 @@
   {
    "buffer": 0,
    "byteOffset": 502948,
+   "byteLength": 1008,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 503956,
+   "byteLength": 1008,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 504964,
+   "byteLength": 168,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 505132,
    "byteLength": 1600
   }
  ],
@@ -674,6 +723,44 @@
   {
    "bufferView": 15,
    "componentType": 5126,
+   "count": 84,
+   "type": "VEC3",
+   "min": [
+    0.0012726023560389876,
+    -0.13751478493213654,
+    -0.10307198017835617
+   ],
+   "max": [
+    0.042727403342723846,
+    -0.07948523014783859,
+    0.023071983829140663
+   ]
+  },
+  {
+   "bufferView": 16,
+   "componentType": 5126,
+   "count": 84,
+   "type": "VEC3",
+   "min": [
+    -0.9553361535072327,
+    -0.9028787016868591,
+    -0.9223954081535339
+   ],
+   "max": [
+    0.9553362131118774,
+    0.9028787016868591,
+    0.9223949313163757
+   ]
+  },
+  {
+   "bufferView": 17,
+   "componentType": 5123,
+   "count": 84,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 18,
+   "componentType": 5126,
    "count": 25,
    "type": "MAT4"
   }
@@ -681,7 +768,7 @@
  "buffers": [
   {
    "uri": "person_intermediate.bin",
-   "byteLength": 504548
+   "byteLength": 506732
   }
  ]
 }

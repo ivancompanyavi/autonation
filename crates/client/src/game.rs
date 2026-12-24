@@ -4,7 +4,7 @@
 
 use autonation_sim::areas::{area, area_at};
 use autonation_sim::cash::{charges, money, price_of};
-use autonation_sim::config::{AREAS, ConnectionType, TICKS_PER_SECOND, Unit, building};
+use autonation_sim::config::{AREAS, ConnectionType, Level, TICKS_PER_SECOND, Unit, building};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{agents_in_reach, connection_tiers, dismantle_view, placement_view, unlock_hint};
 use autonation_sim::scenarios::{
@@ -66,6 +66,12 @@ pub enum Command {
     ClearJam,
     /// what the smart splitter sends to its filter port
     Filter(Option<ItemKind>),
+    /// hire somebody of this level for the open building
+    Hire(Level),
+    /// put somebody who has no post to work in the open building
+    Assign(u32),
+    /// take somebody out of their post; they wait for another
+    Relieve(u32),
     /// set the open building to another of its recipes, by id
     Recipe(&'static str),
     /// the model an agent runs
@@ -1025,6 +1031,17 @@ impl Game {
                     self.queue(ActionKind::SetFilter { x, y, item });
                 }
             }
+            Command::Hire(level) => {
+                if let Some((x, y)) = cell {
+                    self.queue(ActionKind::Hire { x, y, level });
+                }
+            }
+            Command::Assign(worker) => {
+                if let Some((x, y)) = cell {
+                    self.queue(ActionKind::Assign { x, y, worker });
+                }
+            }
+            Command::Relieve(worker) => self.queue(ActionKind::Relieve { worker }),
             Command::Recipe(recipe) => {
                 if let Some((x, y)) = cell {
                     self.queue(ActionKind::SetRecipe { x, y, recipe: recipe.into() });

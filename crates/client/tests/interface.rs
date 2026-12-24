@@ -5,7 +5,7 @@ use autonation_client::capture::{INTERFACES, Params, start};
 use autonation_client::hud::{Hud, Tone, hud, ui_scale};
 use autonation_client::icons::Icon;
 use autonation_client::{Command, Game, Input, Panel, Start, View};
-use autonation_sim::config::milestone;
+use autonation_sim::config::{SPRINTS, milestone};
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, ItemKind, MachineType};
 
@@ -55,7 +55,7 @@ fn the_top_bar_shows_the_company_and_the_next_pitch() {
     let labels: Vec<_> = top.stats.iter().map(|s| s.label).collect();
     assert_eq!(labels, ["Valuation", "Cash", "Shipped", "People"], "no model before there is a server to run it");
     let goal = top.goal.unwrap();
-    assert!(goal.label.contains("Seed") && goal.price.contains(" / $"), "{goal:?}");
+    assert!(goal.label.contains("Seed") && goal.price == "After sprint 3 of 3", "{goal:?}");
     assert!((0.0..=1.0).contains(&goal.saved.unwrap()));
     run(&mut g, 0.0, vec![Command::Pause]);
     let top = hud(&mut g, false).top;
@@ -66,12 +66,19 @@ fn the_top_bar_shows_the_company_and_the_next_pitch() {
     assert!(top.goal.is_none_or(|g| g.saved.is_none()));
 }
 
+/// Every sprint of the first `rounds` rounds.
+fn sprints_before(rounds: usize) -> Vec<String> {
+    SPRINTS.iter().filter(|s| s.round < rounds).map(|s| s.id.to_string()).collect()
+}
+
 /// A new company with `features` shipped and `cash` in the bank.
 fn company(features: u64, cash: f64) -> Game {
     let mut g = Game::new(Start::Tutorial(1));
     let st = g.sim.state_mut();
     st.stats.products.insert("feature".into(), features);
     st.company.cash = cash;
+    // only the pitch is left of the Garage
+    st.sprints.done = sprints_before(1);
     g
 }
 
@@ -152,8 +159,8 @@ fn a_remark_of_the_narrator_shows_for_a_while_then_stays_in_the_log() {
 fn what_costs_too_much_says_so() {
     let mut g = Game::new(Start::Tutorial(1));
     let slots = hud(&mut g, false).hotbar;
-    let university = slots.iter().find(|s| s.name == "University").unwrap();
-    assert!(university.affordable && university.icon == Some(Icon::Type(EntityType::Machine(MachineType::University))));
+    let reception = slots.iter().find(|s| s.name == "Reception").unwrap();
+    assert!(reception.affordable && reception.icon == Some(Icon::Type(EntityType::Machine(MachineType::Reception))));
     let mut broke = Game::with_sim({
         let mut save: serde_json::Value = serde_json::from_str(&g.sim.serialize()).unwrap();
         save["company"]["cash"] = 0.into();
@@ -188,7 +195,7 @@ fn screenshots_can_show_each_part_of_the_interface() {
         }
         assert!(!h.hotbar.is_empty());
         let open = (h.build_menu.is_some(), h.machine.is_some(), h.research.is_some());
-        assert_eq!(open, (ui == "build", ui == "machine", ui == "research"), "{ui}");
+        assert_eq!(open, (ui == "build", ui == "machine" || ui == "hire", ui == "research"), "{ui}");
         assert_eq!(h.list.is_some(), ui == "laptop" || ui == "car", "{ui}");
         assert_eq!(g.target.copying.is_some(), ui == "copy", "{ui}");
         assert_eq!(g.hand.is_some(), ["hand", "run", "drone"].contains(&ui));

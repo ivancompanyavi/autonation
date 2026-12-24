@@ -321,17 +321,17 @@ struct Built {
     pos: Vec3,
     tier: usize,
     model: Option<String>,
-    approver: bool,
+    staff: Vec<u32>,
 }
 
 fn built(st: &GameState) -> HashMap<u32, Built> {
     let of = |e: &Entity| {
-        let (tier, model, approver) = match e {
-            Entity::Machine(m) => (0, m.model.clone(), m.approver),
-            Entity::Belt(b) => (b.tier, None, false),
-            Entity::Line(l) => (l.tier, None, false),
+        let (tier, model, staff) = match e {
+            Entity::Machine(m) => (0, m.model.clone(), m.staff.iter().map(|s| s.id).collect()),
+            Entity::Belt(b) => (b.tier, None, vec![]),
+            Entity::Line(l) => (l.tier, None, vec![]),
         };
-        Built { ty: e.ty(), dir: e.dir(), pos: footprint_centre(e.x(), e.y(), size_of(e.ty())), tier, model, approver }
+        Built { ty: e.ty(), dir: e.dir(), pos: footprint_centre(e.x(), e.y(), size_of(e.ty())), tier, model, staff }
     };
     st.entities.values().map(|e| (e.id(), of(e))).collect()
 }
@@ -504,11 +504,9 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
         MachineType::AlignmentOffice => ("sounds/loop_binders.ogg", 0.27),
         MachineType::ShipIt => ("sounds/loop_dock.ogg", 0.23),
         MachineType::Trash | MachineType::Shredder => ("sounds/loop_shredder.ogg", 0.20),
-        MachineType::University | MachineType::ProductOwner => ("sounds/loop_people.ogg", 0.23),
-        MachineType::Office | MachineType::Hackathon => ("sounds/loop_office.ogg", 0.29),
-        MachineType::BugBash => ("sounds/loop_office.ogg", 0.26),
-        MachineType::CopilotDesk => ("sounds/loop_robot.ogg", 0.23),
-        MachineType::CoffeeMachine => ("sounds/loop_coffee.ogg", 0.29),
+        MachineType::Reception | MachineType::ProductOwner | MachineType::DemoRoom => ("sounds/loop_people.ogg", 0.23),
+        MachineType::Office | MachineType::SupportDesk => ("sounds/loop_office.ogg", 0.29),
+        MachineType::CopilotDesk | MachineType::ProductAgent | MachineType::DesignAgent | MachineType::SupportChatbot => ("sounds/loop_robot.ogg", 0.23),
         MachineType::Splitter | MachineType::Merger | MachineType::SmartSplitter => (BELTS, 0.12),
         MachineType::InTray | MachineType::CardWall | MachineType::OutTray | MachineType::SortingTray | MachineType::JoiningTray => (BELTS, 0.12),
         MachineType::MatchingDesk => ("sounds/loop_match.ogg", 0.20),
@@ -517,7 +515,7 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
         MachineType::PowerStrip | MachineType::Router => ("sounds/loop_riser.ogg", 0.08),
         MachineType::BeltLift | MachineType::BeltLiftExit | MachineType::BeltBridge | MachineType::BeltBridgeExit => ("sounds/loop_lift.ogg", 0.26),
         MachineType::PowerRiser | MachineType::ComputeRiser | MachineType::PowerTrunk | MachineType::ComputeTrunk => ("sounds/loop_riser.ogg", 0.20),
-        MachineType::SeniorDesk | MachineType::LabelDesk => ("sounds/loop_desk.ogg", 0.23),
+        MachineType::SeniorDesk | MachineType::LabelDesk | MachineType::DesignStudio | MachineType::WhiteboardRoom | MachineType::Lab => ("sounds/loop_desk.ogg", 0.23),
     }
 }
 

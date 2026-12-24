@@ -100,33 +100,34 @@ for _s in "lr":
 # ---------------------------------------------------------------- who there is
 
 # shape: {target: share}. outfit: (which, colour of the top or None). hair: (which, tint). height in metres.
+# carry: what they can have in their hands. Whoever can be hired has a pen, for the whiteboards.
 PEOPLE = {
     # a graduate on their first day
     "junior": dict(shape={"caucasian-male-young": 1.0, "male-young-averagemuscle-minweight": 1.0}, skin="young_caucasian_male",
                    outfit=("male_casualsuit04", (0.17, 0.42, 0.27)), shoes=("shoes02", None), hair=("short02", (0.50, 0.34, 0.22)), eyes="blue", brows="eyebrow001",
-                 carry="box"),
+                 carry=("box", "pen")),
     "graduate": dict(shape={"caucasian-female-young": 1.0, "female-young-averagemuscle-averageweight": 1.0}, skin="young_caucasian_female",
                      outfit=("female_casualsuit01", (0.20, 0.50, 0.36)), shoes=("shoes02", None), hair=("ponytail01", (0.85, 0.52, 0.30)), eyes="green", brows="eyebrow002",
-                 carry="laptop"),
+                 carry=("laptop",)),
     # a few years in
     "intermediate": dict(shape={"asian-female-young": 1.0, "female-young-averagemuscle-averageweight": 1.0}, skin="young_asian_female",
                          outfit=("female_casualsuit01", (0.16, 0.30, 0.62)), shoes=("shoes04", None), hair=("toigo_blunt_bob", (0.13, 0.11, 0.11)), eyes="darkbrown", brows="eyebrow003",
-                 carry="laptop"),
+                 carry=("laptop", "pen")),
     # has seen every outage
     "senior": dict(shape={"caucasian-male-young": 0.45, "caucasian-male-old": 0.55, "male-young-averagemuscle-maxweight": 0.35,
                           "male-old-averagemuscle-averageweight": 0.65}, skin="old_caucasian_male",
                    outfit=("male_casualsuit03", None), shoes=("shoes01", None), hair=("short01", (0.80, 0.80, 0.82)), eyes="grey", brows="eyebrow005",
-                 carry="mug"),
+                 carry=("mug", "pen")),
     "manager": dict(shape={"african-female-young": 1.0, "female-young-averagemuscle-averageweight": 1.0}, skin="young_african_female",
                     outfit=("female_casualsuit01", (0.42, 0.24, 0.56)), shoes=("shoes04", None), hair=("afro01", (0.30, 0.22, 0.19)), eyes="brown", brows="eyebrow002",
-                 carry="pen"),
+                 carry=("pen", "mug")),
     "barista": dict(shape={"african-male-young": 1.0, "male-young-averagemuscle-averageweight": 1.0}, skin="young_african_male",
                     outfit=("male_casualsuit04", (0.80, 0.38, 0.12)), shoes=("shoes01", None), hair=("short04", (0.12, 0.10, 0.09)), eyes="brown", brows="eyebrow006",
-                 carry="mug"),
+                 carry=("mug",)),
     # it is their garage
     "founder": dict(shape={"asian-male-young": 1.0, "male-young-averagemuscle-averageweight": 1.0}, skin="young_asian_male",
                     outfit=("male_casualsuit05", None), shoes=("shoes02", None), hair=("culturalibre_hair_02", (0.17, 0.13, 0.11)), eyes="brown", brows="eyebrow001",
-                 carry="pen"),
+                 carry=("pen",)),
 }
 
 # ---------------------------------------------------------------- reading the package
@@ -702,7 +703,7 @@ def person(base, name):
     # shoes stand on the floor
     floor = solid[0][:, 1].min()
     print(f"  soles at {floor:.3f} m")
-    write(name, solid, joined((hair, brows), hair_uvs), {who["carry"]: carried(who["carry"])})
+    write(name, solid, joined((hair, brows), hair_uvs), {thing: carried(thing) for thing in who["carry"]})
 
 
 def main():

@@ -2,11 +2,12 @@
 //! remarks about rounds, products, areas and people leaving.
 
 use autonation_sim::config::{
-    AREAS, BUILDINGS, FAREWELLS, LADDERS, LinkDef, MILESTONES, PRODUCTS, REMARKS, RemarkTrigger, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, building,
+    AREAS, BUILDINGS, FAREWELLS, Level, LinkDef, MILESTONES, PRODUCTS, REMARKS, RemarkTrigger, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, building,
     connection, get_model,
 };
 use autonation_sim::entities::PLACEABLE;
 use autonation_sim::inspect::{describe_machine, machine_io, machine_status};
+use autonation_sim::staff::everybody;
 use autonation_sim::tutorial::required_milestone;
 use autonation_sim::{
     Action, ActionKind, CreateOptions, EntityType, ItemKind, Layer, LineType, MachineType, Sim, SimEvent,
@@ -290,18 +291,18 @@ fn remarks_come_once_when_their_moment_does() {
 #[test]
 fn every_farewell_is_different() {
     let mut sim = Sim::create(1, CreateOptions::default());
-    let jobs = LADDERS.len() + FAREWELLS.len();
     let mut lines = vec![];
-    for i in 0..jobs as i32 {
+    for i in 0..FAREWELLS.len() as i32 {
         put(&mut sim, MachineType::Office, 2 + i * 2, 5, E);
-        for _ in 0..3 {
-            sim.queue(ActionKind::Automate { x: 2 + i * 2, y: 5 });
-        }
+        sim.queue(ActionKind::Hire { x: 2 + i * 2, y: 5, level: Level::Junior });
+        sim.apply_pending();
+        let worker = everybody(sim.state()).last().unwrap().0.id;
+        sim.queue(ActionKind::LetGo { worker });
         lines.push(sim.apply_pending().pop().unwrap().text);
     }
-    assert_eq!(sim.state().stats.laid_off, Some(jobs as u64));
+    assert_eq!(sim.state().stats.laid_off, Some(FAREWELLS.len() as u64));
     assert!(lines.iter().all(|l| !l.contains("{name}")));
-    let mut later: Vec<_> = lines[LADDERS.len()..].iter().map(|l| l.split(' ').skip(1).collect::<Vec<_>>().join(" ")).collect();
+    let mut later: Vec<_> = lines.iter().map(|l| l.split(' ').skip(1).collect::<Vec<_>>().join(" ")).collect();
     later.sort_unstable();
     later.dedup();
     assert_eq!(later.len(), FAREWELLS.len());

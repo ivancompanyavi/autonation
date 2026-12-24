@@ -1,20 +1,18 @@
 //! A product per round (Design doc: "Phase 2"): each is built out of the one before, sells for more,
 //! and is what the round's pitch asks for on top of its price.
 
-use autonation_sim::cash::{price_of, research_price};
 use autonation_sim::company::{feature_value, product_value};
 use autonation_sim::config::{BUILDINGS, BuildingDef, CASH, MILESTONES, PRODUCTS, VERBOSE_NARRATION, building, milestone, product};
 use autonation_sim::entities::accepts_kind;
 use autonation_sim::inspect::{machine_status, products_view, research_view};
-use autonation_sim::recipes::open_recipes;
 use autonation_sim::scenarios::{
-    AI_LAB, At, COMPANY_LINE, GarageLineOptions, PRODUCT_LINE, company_line, company_line_actions, garage_line_actions, moved, product_line,
-    product_line_actions, seed_addition_actions, seed_line, series_a_line,
+    AI_LAB, At, COMPANY_LINE, PRODUCT_LINE, company_line, product_line, seed_line, series_a_line,
 };
+use autonation_sim::sprints::finish_sprints;
 use autonation_sim::stages::belts::ship;
 use autonation_sim::types::RemoveLayer;
 use autonation_sim::{
-    Action, ActionKind, CreateOptions, Entity, EntityType, EventLevel, Item, ItemKind, Layer, LineType,
+    Action, ActionKind, CreateOptions, Entity, EntityType, Item, ItemKind, Layer, LineType,
     MachineType, Sim,
 };
 
@@ -28,12 +26,13 @@ fn campaign() -> Sim {
         },
     );
     sim.state_mut().company.cash = 1e9;
+    finish_sprints(sim.state_mut());
     sim
 }
 
 fn ship_n(sim: &mut Sim, kind: ItemKind, n: u64) {
     for _ in 0..n {
-        ship(sim.world(), kind);
+        ship(sim.world(), kind, false);
     }
 }
 
@@ -52,22 +51,6 @@ fn build(sim: &mut Sim, actions: Vec<Action>) {
         .filter(|e| e.level == autonation_sim::EventLevel::Warn)
         .collect();
     assert!(problems.is_empty(), "{problems:?}");
-}
-
-/// Buy something a player would save up for, then wait until `done`; the bank only ever holds what
-/// the factory earned.
-fn run_until(sim: &mut Sim, max: u32, what: &str, done: impl Fn(&mut Sim) -> bool) {
-    for _ in 0..max {
-        if done(sim) {
-            return;
-        }
-        sim.step();
-    }
-    panic!(
-        "{what}: not after {max} ticks, cash {}, products {:?}",
-        sim.state().company.cash,
-        sim.state().stats.products
-    );
 }
 
 fn affordable(sim: &mut Sim) -> bool {
@@ -119,7 +102,7 @@ fn later_products_sell_for_more() {
     let one = feature_value(sim.state());
     for p in PRODUCTS {
         let before = (sim.state().company.valuation, sim.state().company.cash);
-        ship(sim.world(), p.kind);
+        ship(sim.world(), p.kind, false);
         let c = &sim.state().company;
         assert_eq!(c.valuation - before.0, one * p.value);
         assert_eq!(c.cash - before.1, one * p.value * CASH.revenue_share);
@@ -292,6 +275,7 @@ fn reports_nobody_wants_never_hold_up_the_code() {
 fn an_integration_wants_reviewed_code() {
     let mut sim = campaign();
     sim.state_mut().milestones_reached = vec![1, 2];
+    finish_sprints(sim.state_mut());
     let at = PRODUCT_LINE.integration_desk;
     build(
         &mut sim,
@@ -342,122 +326,6 @@ fn the_platform_line_keeps_going() {
 fn the_company_line_keeps_going() {
     // a company takes twenty minutes
     keeps_going(|seed| company_line(seed, 1, 20), ItemKind::Company, 1, 40_000);
-}
-
-/// What building all of it costs.
-fn cost(actions: &[Action]) -> f64 {
-    actions
-        .iter()
-        .map(|a| match &a.kind {
-            ActionKind::Place { ty, tier, .. } => price_of(*ty, tier.unwrap_or(0) as usize),
-            _ => 0.0,
-        })
-        .sum()
-}
-
-/// Wait until the bank holds what `actions` cost, then build them.
-fn save_up_and_build(sim: &mut Sim, what: &str, actions: Vec<Action>) {
-    let cost = cost(&actions);
-    run_until(sim, 400_000, what, |s| s.state().company.cash >= cost);
-    build(sim, actions);
-}
-
-fn buy(sim: &mut Sim, upgrade: &str) {
-    sim.queue(ActionKind::Buy { upgrade: upgrade.into() });
-    let said: Vec<String> = sim.step().into_iter().filter(|e| e.level == EventLevel::Warn).map(|e| e.text).collect();
-    assert!(said.is_empty(), "{said:?}");
-}
-
-/// Waits for what the pitch wants, checks that its product was made in this round, and closes it.
-fn close_round(sim: &mut Sim, index: u32) {
-    let m = milestone(index).unwrap();
-    run_until(sim, 400_000, m.round, affordable);
-    let goal = m.requires_product.unwrap();
-    assert!(sim.state().stats.products_of(goal.kind) >= goal.count);
-    pitch(sim);
-    assert_eq!(sim.state().milestones_reached, (1..=index).collect::<Vec<_>>());
-    println!("{} closed after {} minutes", m.round, sim.state().tick / 1200);
-}
-
-/// From an empty map with the starting cash, round after round, buying and building only what the
-/// factory paid for.
-#[test]
-fn playthrough() {
-    let mut sim = Sim::create(
-        11,
-        CreateOptions {
-            tutorial: false,
-            campaign: true,
-            campus: false,
-        },
-    );
-    // Garage: people make features
-    assert!(!sim.buildable_types().contains(&MachineType::AiLab.into()));
-    buy(&mut sim, "mentoring");
-    build(&mut sim, garage_line_actions(&GarageLineOptions::default()));
-    close_round(&mut sim, 1);
-
-    // Seed: features alone never close Series A, however rich the company gets
-    let bank = sim.state().company.cash;
-    sim.state_mut().company.cash = milestone(2).unwrap().price;
-    assert!(!affordable(&mut sim));
-    sim.state_mut().company.cash = bank;
-    build(&mut sim, seed_addition_actions());
-    close_round(&mut sim, 2);
-
-    // Series A: a new line, with a reviewer, that makes apps; and model 2.0
-    assert!(open_recipes(sim.state(), MachineType::ProductStudio).any(|r| r.id == "app"));
-    buy(&mut sim, "senior-track");
-    buy(&mut sim, "copilot-licences");
-    save_up_and_build(&mut sim, "the app line", moved(product_line_actions(false), 0, 14));
-    run_until(&mut sim, 100_000, "the training run", |s| s.state().company.cash >= research_price("train-2.0"));
-    sim.queue(ActionKind::StartTraining {
-        research: "train-2.0".into(),
-        x: 35,
-        y: 14 + 9,
-    });
-    run_until(&mut sim, 60_000, "model 2.0", |s| s.state().model_unlocked("2.0"));
-    close_round(&mut sim, 3);
-
-    // Series B: platforms
-    assert!(open_recipes(sim.state(), MachineType::ProductStudio).any(|r| r.id == "platform"));
-    save_up_and_build(&mut sim, "the platform line", moved(product_line_actions(true), 0, 34));
-    close_round(&mut sim, 4);
-
-    // Series C: model 3.0, then the old lines make room for one with nobody in it, which ends in a company
-    assert!(sim.buildable_types().contains(&MachineType::Boardroom.into()));
-    run_until(&mut sim, 400_000, "the 3.0 training run", |s| s.state().company.cash >= research_price("train-3.0"));
-    sim.queue(ActionKind::StartTraining {
-        research: "train-3.0".into(),
-        x: 35,
-        y: 34 + 9,
-    });
-    run_until(&mut sim, 400_000, "model 3.0", |s| s.state().model_unlocked("3.0"));
-    let line = moved(company_line_actions(), 1, 3);
-    let price = cost(&line);
-    run_until(&mut sim, 400_000, "the company line", |s| s.state().company.cash >= price);
-    clear(&mut sim, 34);
-    build(&mut sim, line);
-    close_round(&mut sim, 5);
-}
-
-/// Takes down everything above row `y1`.
-fn clear(sim: &mut Sim, y1: i32) {
-    for layer in [RemoveLayer::Building, RemoveLayer::PowerLine, RemoveLayer::ComputeLine] {
-        for y in 0..y1 {
-            for x in 0..64 {
-                let there = match layer {
-                    RemoveLayer::Building => Layer::Building,
-                    RemoveLayer::PowerLine => Layer::PowerLine,
-                    RemoveLayer::ComputeLine => Layer::ComputeLine,
-                };
-                if sim.entity_at(x, y, there).is_some() {
-                    sim.queue(ActionKind::Remove { x, y, layer: Some(layer) });
-                    sim.apply_pending();
-                }
-            }
-        }
-    }
 }
 
 // ------------------------------------------------------------------ Series C

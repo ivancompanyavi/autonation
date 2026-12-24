@@ -7,9 +7,10 @@ use autonation_sim::cash::money;
 use autonation_sim::config::{BELT_TIERS, MAIN_MODELS, Unit, building, research as research_def};
 use autonation_sim::entities::{entity_name, item_words};
 use autonation_sim::inspect::{
-    BuildingIoView, IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, SupplyView, UpgradeStatus, cash_view, company_view, current_round,
-    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_io, machine_status, products_view, rate, research_view, workforce,
+    BuildingIoView, IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, SupplyView, UpgradeStatus, UpgradeView, cash_view, company_view, current_round,
+    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_io, machine_status, posts_view, products_view, rate, research_view, workforce,
 };
+use autonation_sim::sprints::sprint_view;
 use autonation_sim::upgrades::ProductProgress;
 use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType};
 
@@ -20,7 +21,7 @@ use crate::game::{Command, Game, Panel, View, is_run};
 use crate::gear::{self, Copier, Gear};
 use crate::icons::{Icon, Sign};
 use crate::keys::Bind;
-use crate::machine_panel::{MachinePanel, link_facts, machine_panel};
+use crate::machine_panel::{self, MachinePanel, link_facts, machine_panel};
 use crate::menu;
 use crate::place::level_at;
 use crate::run::Run;
@@ -326,7 +327,8 @@ pub(crate) fn tone_of(s: &MachineStatus) -> Tone {
 fn io_icon(l: &IoLine) -> Option<Icon> {
     match l.what {
         IoWhat::Item => l.kind.map(Icon::Item),
-        IoWhat::Crew => Some(Icon::Item(ItemKind::Junior)),
+        IoWhat::Crew => Some(Icon::Sign(Sign::People)),
+        IoWhat::Research => Some(Icon::Item(ItemKind::ReviewedPaper)),
         IoWhat::Power => Some(Icon::Sign(Sign::Power)),
         IoWhat::Compute => Some(Icon::Sign(Sign::Compute)),
         IoWhat::Training => Some(Icon::Sign(Sign::Model)),
@@ -371,7 +373,8 @@ fn flow(l: &IoLine) -> Option<String> {
     let by_the_minute = l.amount.filter(|_| !text.contains(Unit::ItemsS.key()));
     match l.what {
         IoWhat::Ship if l.kind.is_none() => Some("Cash and valuation".into()),
-        IoWhat::Item | IoWhat::Crew | IoWhat::Ship => Some(by_the_minute.map_or(name.into(), |n| format!("{name}, up to {}/min", rate(n)))),
+        IoWhat::Crew => Some(name.split_once(". ").map_or(name, |(who, _)| who).into()),
+        IoWhat::Item | IoWhat::Research | IoWhat::Ship => Some(by_the_minute.map_or(name.into(), |n| format!("{name}, up to {}/min", rate(n)))),
         IoWhat::Training if text.contains(": ") => Some(name.into()),
         IoWhat::Power | IoWhat::Compute | IoWhat::Training | IoWhat::Nothing => None,
     }
@@ -607,16 +610,21 @@ fn top(g: &mut Game) -> TopBar {
     // the model only matters once an agent can run it
     let agents = g.sim.buildable_types().contains(&EntityType::Machine(MachineType::Server));
     let next = g.sim.milestone_progress();
+    let research = st.points;
     let w = g.sim.world();
     let cash = cash_view(w).map(|c| c.cash);
     let people = workforce(w);
+    let waiting = if people.bench > 0 { format!("and {} without a post", people.bench) } else { String::new() };
     let stat = |icon, label, value: String, note: String| Stat { icon, label, value, note };
     let mut stats = vec![stat(Sign::Valuation, "Valuation", money(company_view(w).valuation), String::new())];
     if let Some(c) = cash {
         stats.push(stat(Sign::Cash, "Cash", money(c), String::new()));
     }
+    if research > 0.0 {
+        stats.push(stat(Sign::Model, "Research", js_num(research.floor()), "points".into()));
+    }
     stats.push(stat(Sign::Shipped, "Shipped", shipped.to_string(), String::new()));
-    stats.push(stat(Sign::People, "People", people.developers.to_string(), format!("{} human", pct(people.human_work))));
+    stats.push(stat(Sign::People, "People", people.at_work.to_string(), waiting));
     if agents {
         stats.push(stat(Sign::Model, "Model", models, older));
     }
@@ -626,9 +634,11 @@ fn top(g: &mut Game) -> TopBar {
         let place = board.standings.iter().position(|s| s.ours).map_or(0, |i| i + 1);
         stats.push(stat(Sign::Valuation, "Benchmark", points(best.1), format!("number {place} of {}", board.standings.len())));
     }
+    let sprint = sprint_view(w);
     let goal = next.map(|n| {
         let paying = cash.filter(|_| n.price > 0.0);
         let price = match (n.requires_model.filter(|_| !n.model_ready), paying) {
+            _ if let Some(s) = &sprint => format!("After sprint {} of {}", s.of, s.of),
             (Some(m), _) => format!("Needs model {m}"),
             (None, Some(c)) => format!("{} / {}", money(c), money(n.price)),
             (None, None) => "Free".into(),
@@ -790,12 +800,10 @@ fn target(g: &mut Game, h: &mut Hud) {
                 if let Some(f) = v.failure_rate {
                     fact("Failure rate", format!("{} on the spec sheet", pct(f)));
                 }
-                if let Some(hu) = v.human {
-                    let state = if hu.staffed { "at work" } else { "nobody here" };
-                    fact(hu.title, format!("{}, {state}; {} waiting", hu.name, hu.waiting));
+                if let Some(p) = posts_view(w, id) {
+                    fact("People", machine_panel::who(&p));
                 }
                 if let Some(o) = v.office {
-                    fact("Developer", o.developer.to_string());
                     fact("Bugs", format!("{} / {}", o.bugs, js_num(o.bug_storage)));
                 }
             }
@@ -808,7 +816,7 @@ fn target(g: &mut Game, h: &mut Hud) {
     h.inspector = Some(i);
 }
 
-/// "an Office", "a University".
+/// "an Office", "a Data mine".
 fn a(name: &str) -> String {
     format!("{} {name}", if name.starts_with(['A', 'E', 'I', 'O']) { "an" } else { "a" })
 }
@@ -904,7 +912,7 @@ fn research(g: &mut Game) -> Vec<Section> {
     let mut pitch = Vec::new();
     if let Some(p) = &v.pitch {
         pitch.push(Button {
-            detail: format!("Unlocks:\n{}", p.unlocks.join("\n")),
+            detail: p.locked.clone().unwrap_or_else(|| format!("Unlocks:\n{}", p.unlocks.join("\n"))),
             icon: Some(Icon::Sign(Sign::Pitch)),
             badge: price(p.price),
             badge_tone: short(p.affordable),
@@ -975,25 +983,42 @@ fn research(g: &mut Game) -> Vec<Section> {
         out.push(Section { title: "Products".into(), columns: 3, buttons: products.iter().map(row).collect() });
     }
 
-    let upgrades = v
-        .upgrades
-        .iter()
-        .map(|u| {
-            let (icon, badge, badge_tone) = match u.status {
-                UpgradeStatus::Owned => (Some(Icon::Sign(Sign::Done)), "Owned".to_string(), Tone::Plain),
-                UpgradeStatus::Available => (None, price(u.price), short(u.affordable)),
-                UpgradeStatus::Locked => (Some(Icon::Sign(Sign::Locked)), format!("Opens at {}", u.round), Tone::Plain),
-            };
-            Button {
-                detail: u.summary.to_string(),
-                icon,
-                badge,
-                badge_tone,
-                enabled: u.status == UpgradeStatus::Available && u.affordable,
-                ..Button::new(u.name, Command::Buy(u.id.to_string()))
+    let card = |u: &UpgradeView| {
+        let (icon, badge, badge_tone) = match (u.status, u.points) {
+            (UpgradeStatus::Owned, _) => (Some(Icon::Sign(Sign::Done)), "Owned".to_string(), Tone::Plain),
+            (UpgradeStatus::Available, Some(p)) => (None, format!("{} points", js_num(p)), short(u.affordable)),
+            (UpgradeStatus::Available, None) => (None, price(u.price), short(u.affordable)),
+            (UpgradeStatus::Locked, _) => {
+                let unknown = v.subjects.iter().find(|s| Some(s.name) == u.subject && !s.known);
+                (Some(Icon::Sign(Sign::Locked)), unknown.map_or(format!("Opens at {}", u.round), |_| "Not found out yet".into()), Tone::Plain)
             }
-        })
-        .collect();
+        };
+        Button {
+            detail: u.summary.to_string(),
+            icon,
+            badge,
+            badge_tone,
+            enabled: u.status == UpgradeStatus::Available && u.affordable,
+            ..Button::new(u.name, Command::Buy(u.id.to_string()))
+        }
+    };
+    // what research points pay for, a subject at a time; what opens a subject is said until it is open
+    let mut points = v.points.map_or(String::new(), |p| format!(" ({} points)", js_num(p.floor())));
+    for s in &v.subjects {
+        let mut buttons: Vec<Button> = v.upgrades.iter().filter(|u| u.subject == Some(s.name)).map(&card).collect();
+        if !s.known {
+            buttons = vec![Button {
+                detail: format!("Opens with {}", s.when),
+                icon: Some(Icon::Sign(Sign::Locked)),
+                enabled: false,
+                ..Button::new("Nothing to study yet", Command::ToggleResearch)
+            }];
+        }
+        if !buttons.is_empty() {
+            out.push(Section { title: format!("Research{}: {}", std::mem::take(&mut points), crate::guidance::lower(s.name)), columns: 3, buttons });
+        }
+    }
+    let upgrades = v.upgrades.iter().filter(|u| u.subject.is_none()).map(&card).collect();
     out.push(Section { title: "Upgrades".into(), columns: 3, buttons: upgrades });
 
     let b = |label: &str, detail: &str, command: Command| Button { detail: detail.into(), ..Button::new(label, command) };

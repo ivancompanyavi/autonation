@@ -6,6 +6,7 @@
 
 use std::f32::consts::PI;
 
+use autonation_sim::MachineType;
 use glam::Vec3;
 
 use crate::models::{HATCH_LAMP, Model, model};
@@ -226,22 +227,30 @@ pub const SUPPORT_CHATBOT: Workplace = Workplace {
     icon: "icons/support_chatbot.png",
 };
 
+/// The place of a building type, for the ones made in `chain.py`.
+pub fn of(t: MachineType) -> Option<&'static Workplace> {
+    use MachineType as M;
+    let at = match t {
+        M::Reception => 0,
+        M::DesignStudio => 1,
+        M::Lab => 2,
+        M::ProductStudio => 3,
+        M::DemoRoom => 4,
+        M::SupportDesk => 5,
+        M::WhiteboardRoom => 6,
+        M::AlignmentOffice => 7,
+        M::ProductAgent => 8,
+        M::DesignAgent => 9,
+        M::SupportChatbot => 10,
+        _ => return None,
+    };
+    Some(&ALL[at])
+}
+
 /// What cools the pods.
 const FANS: [Joint; 2] = [spin("move_fan_0", 1.2), spin("move_fan_1", 1.3)];
 
-pub const ALL: [Workplace; 11] = [
+pub static ALL: [Workplace; 11] = [
     RECEPTION, DESIGN_STUDIO, RND_LAB, PRODUCT_STUDIO, DEMO_ROOM, SUPPORT_DESK, WHITEBOARD_ROOM, ALIGNMENT_OFFICE,
     PRODUCT_POD, DESIGN_POD, SUPPORT_CHATBOT,
-];
-
-/// What rides the belts between them: the model and the icon of each new item.
-pub const ITEMS: [(&str, &str); 8] = [
-    ("models/item_request.gltf", "icons/item_request.png"),
-    ("models/item_designed_story.gltf", "icons/item_designed_story.png"),
-    ("models/item_paper.gltf", "icons/item_paper.png"),
-    ("models/item_reviewed_paper.gltf", "icons/item_reviewed_paper.png"),
-    ("models/item_planned_story.gltf", "icons/item_planned_story.png"),
-    ("models/item_corrected_story.gltf", "icons/item_corrected_story.png"),
-    ("models/item_accepted_feature.gltf", "icons/item_accepted_feature.png"),
-    ("models/item_ticket.gltf", "icons/item_ticket.png"),
 ];

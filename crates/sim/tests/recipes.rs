@@ -5,6 +5,7 @@ use autonation_sim::entities::{accepts_kind, cycle_ticks, work};
 use autonation_sim::inspect::{machine_io, recipes_of_type, recipes_view};
 use autonation_sim::rates::max_rates;
 use autonation_sim::recipes::{open_recipes, recipe_of};
+use autonation_sim::sprints::finish_sprints;
 use autonation_sim::{Action, ActionKind, CreateOptions, Entity, Item, ItemKind, Layer, MachineType, Sim};
 
 fn sandbox() -> Sim {
@@ -93,6 +94,8 @@ fn a_recipe_opens_with_its_round() {
     let locked = |sim: &mut Sim| recipes_of_type(sim.world(), MachineType::ProductStudio).iter().filter(|r| r.locked.is_some()).count();
     assert_eq!(locked(&mut sim), 3);
     sim.state_mut().milestones_reached = vec![1, 2];
+    assert_eq!(locked(&mut sim), 3, "a sprint of the round opens them");
+    finish_sprints(sim.state_mut());
     assert_eq!(locked(&mut sim), 1);
     assert_eq!(open_recipes(sim.state(), MachineType::ProductStudio).count(), 3);
     choose(&mut sim, "app");

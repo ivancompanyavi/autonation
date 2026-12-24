@@ -56,17 +56,17 @@ fn placement_agrees_with_can_place_everywhere() {
 #[test]
 fn placement_names_what_is_in_the_way_and_what_is_missing() {
     let mut sim = campaign();
-    let uni = EntityType::Machine(MachineType::University);
-    place(&mut sim, uni, 10, 10);
-    let size = building(MachineType::University).size;
+    let ty = EntityType::Machine(MachineType::Reception);
+    place(&mut sim, ty, 10, 10);
+    let size = building(MachineType::Reception).size;
     // overlap only the last column
-    let v = placement_view(sim.world(), uni, 10 + size - 1, 10, 0);
-    assert_eq!(v.problems, ["In the way: University"]);
+    let v = placement_view(sim.world(), ty, 10 + size - 1, 10, 0);
+    assert_eq!(v.problems, ["In the way: Reception"]);
     assert!(v.cells.iter().any(|c| c.free) && v.cells.iter().any(|c| !c.free));
-    let v = placement_view(sim.world(), uni, -1, 0, 0);
+    let v = placement_view(sim.world(), ty, -1, 0, 0);
     assert_eq!(v.problems, ["Outside the map"]);
     sim.state_mut().company.cash = 5.0;
-    let v = placement_view(sim.world(), uni, 20, 20, 0);
+    let v = placement_view(sim.world(), ty, 20, 20, 0);
     assert_eq!(v.problems.len(), 1);
     assert!(v.problems[0].starts_with("Not enough cash: it costs $") && v.problems[0].ends_with("you have $5"));
 }
@@ -78,7 +78,7 @@ fn locked_buildings_say_how_they_open() {
     assert_eq!(hint(&mut sim, MachineType::Office), None);
     assert_eq!(
         hint(&mut sim, MachineType::Generator).as_deref(),
-        Some("Opens when you close the Seed round")
+        Some("Opens at Seed")
     );
     let mut new = Sim::create(
         1,
@@ -102,11 +102,11 @@ fn locked_buildings_say_how_they_open() {
 #[test]
 fn dismantling_pays_back_what_the_view_says() {
     let mut sim = campaign();
-    place(&mut sim, EntityType::Machine(MachineType::University), 10, 10);
-    sim.run(2000); // nothing takes the juniors, so they pile up inside
+    place(&mut sim, EntityType::Machine(MachineType::Reception), 10, 10);
+    sim.run(2000); // nothing takes the requests, so they pile up inside
     let id = *sim.state().entities.keys().next().unwrap();
     let v = dismantle_view(sim.world(), id).unwrap();
-    assert_eq!(v.name, "University");
+    assert_eq!(v.name, "Reception");
     assert!(v.items_lost > 0);
     let cash = sim.state().company.cash;
     sim.queue(ActionKind::Remove {

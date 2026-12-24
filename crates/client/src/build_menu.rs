@@ -19,7 +19,8 @@ use crate::shop;
 pub enum Category {
     Logistics,
     Lines,
-    People,
+    /// from what a client asks for to what a client accepts, and what comes back
+    Clients,
     Production,
     /// what the rounds after the Garage ask for
     Products,
@@ -31,7 +32,7 @@ impl Category {
     pub const ALL: [Category; 7] = [
         Category::Logistics,
         Category::Lines,
-        Category::People,
+        Category::Clients,
         Category::Production,
         Category::Products,
         Category::Quality,
@@ -42,7 +43,7 @@ impl Category {
         match self {
             Category::Logistics => "Logistics",
             Category::Lines => "Lines",
-            Category::People => "People",
+            Category::Clients => "Clients and design",
             Category::Production => "Production",
             Category::Products => "Products",
             Category::Quality => "Quality",
@@ -72,10 +73,10 @@ impl Category {
                 | M::SortingTray
                 | M::JoiningTray => Category::Logistics,
                 M::PowerRiser | M::ComputeRiser | M::PowerTrunk | M::ComputeTrunk => Category::Lines,
-                M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
-                M::Office | M::CopilotDesk | M::Coder | M::Swarm | M::Manager | M::ProductStudio | M::ShipIt | M::MatchingDesk => Category::Production,
+                M::Reception | M::ProductOwner | M::ProductAgent | M::DesignStudio | M::DesignAgent | M::WhiteboardRoom | M::DemoRoom | M::SupportDesk | M::SupportChatbot => Category::Clients,
+                M::Office | M::CopilotDesk | M::Coder | M::Swarm | M::Manager | M::Lab | M::ProductStudio | M::ShipIt | M::MatchingDesk => Category::Production,
                 M::AiLab | M::Boardroom => Category::Products,
-                M::BugBash | M::SeniorDesk | M::Reviewer | M::EvalBench | M::AlignmentOffice | M::ScreeningBot | M::ReferencePhone => Category::Quality,
+                M::SeniorDesk | M::Reviewer | M::EvalBench | M::AlignmentOffice | M::ScreeningBot | M::ReferencePhone => Category::Quality,
                 M::CoalMine | M::Generator | M::TurbineHall | M::DataMine | M::Server | M::GpuHall | M::LabelDesk | M::PowerStrip | M::Router => Category::PowerAndCompute,
             },
         }
@@ -198,11 +199,15 @@ fn terms(g: &mut Game, ty: EntityType, v: &BuildingTypeView) -> Vec<(String, Str
         }
     }
     if let Some(m) = ty.machine() {
-        // those of rounds to come say so
-        let all = recipes_of_type(g.sim.world(), m).into_iter().map(|r| if r.locked.is_some() { format!("{} (later)", r.name) } else { r.name.to_string() });
-        let all: Vec<_> = all.collect();
-        if !all.is_empty() {
-            facts.push(("Recipes".into(), all.join("\n")));
+        let all = recipes_of_type(g.sim.world(), m);
+        let mut open: Vec<_> = all.iter().filter(|r| r.locked.is_none()).map(|r| r.name.to_string()).collect();
+        // those of rounds to come are only counted
+        let later = all.len() - open.len();
+        if later > 0 {
+            open.push(format!("{later} more later"));
+        }
+        if !open.is_empty() {
+            facts.push(("Recipes".into(), open.join(", ")));
         }
     }
     facts

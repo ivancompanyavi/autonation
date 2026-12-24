@@ -7,7 +7,8 @@
 use autonation_client::menu::Act;
 use autonation_client::saves::{self, AUTOSAVE_SECONDS, FORMAT, Found, Memory, OLDEST, OLD_SAVE, Place};
 use autonation_client::{Command, Game, Input, Start, Storage};
-use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions};
+use autonation_sim::config::Level;
+use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions, research_line_actions, second_office_actions};
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
 fn file(name: &str) -> String {
@@ -172,6 +173,11 @@ fn write_a_save_in_the_newest_format() {
         g.sim.queue(a);
     }
     g.sim.run(6000);
+    // with what the first sprints open
+    for a in second_office_actions(Level::Junior).into_iter().chain(research_line_actions(Level::Junior)) {
+        g.sim.queue(a);
+    }
+    g.sim.run(3000);
     g.company.name = "Hallucorp".into();
     press(&mut g, &mut disk, vec![Command::OpenMenu, Command::Menu(Act::Open(autonation_client::menu::Page::Save)), Command::Menu(Act::SaveTo(1))]);
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/saves/format-{FORMAT}.json"));

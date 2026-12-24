@@ -7,7 +7,7 @@ use autonation_client::keys::{Bind, Key};
 use autonation_client::place::corner;
 use autonation_client::player::Player;
 use autonation_client::saves::Memory;
-use autonation_sim::config::{JOBS, MILESTONES, MODELS, PRODUCTS, building};
+use autonation_sim::config::{JOBS, MILESTONES, MODELS, PRODUCTS, SPRINTS, building};
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
 fn frame(g: &mut Game, dt: f32, commands: Vec<Command>) {
@@ -38,6 +38,11 @@ fn put(g: &mut Game, ty: impl Into<EntityType>, x: i32, y: i32) {
     assert!(said.is_empty(), "{said:?}");
 }
 
+/// Every sprint of the first `rounds` rounds.
+fn sprints_before(rounds: usize) -> Vec<String> {
+    SPRINTS.iter().filter(|s| s.round < rounds).map(|s| s.id.to_string()).collect()
+}
+
 /// Past the onboarding, `closed` rounds in, with everything explained so far put away.
 fn campaign(closed: usize) -> Game {
     let mut g = Game::new(Start::Tutorial(1));
@@ -46,6 +51,7 @@ fn campaign(closed: usize) -> Game {
     st.milestones_reached = MILESTONES.iter().take(closed).map(|m| m.index).collect();
     st.company.rounds_seen = closed;
     st.company.cash = 1e10;
+    st.sprints.done = sprints_before(closed);
     let known = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
     st.tutorial.tips_seen.extend(known);
     st.tutorial.tips_seen.extend(JOBS.iter().map(|j| format!("shop:{}:asks", j.id)));
@@ -62,14 +68,14 @@ fn the_card_shows_what_to_do_now_and_ticks_it_off() {
     let mut g = Game::new(Start::Tutorial(1));
     frame(&mut g, 0.05, vec![]);
     let o = objectives(&mut g);
-    assert_eq!((o.round.as_str(), o.done, o.lines[0].mark), ("Garage", 0, Mark::Now));
-    assert_eq!(o.lines[0].text, "Build a university");
+    assert_eq!((o.round.as_str(), o.done, o.lines[0].mark), ("Garage, sprint 1 of 3: The first client", 0, Mark::Now));
+    assert_eq!(o.lines[0].text, "Build a reception");
     assert!(!o.how.is_empty() && o.lines.len() == 4 && o.lines[1].mark == Mark::Later);
-    assert_eq!(o.keys[0].does, "Take a university in hand");
-    frame(&mut g, 0.05, vec![Command::Hold(MachineType::University.into())]);
+    assert_eq!(o.keys[0].does, "Take a reception in hand");
+    frame(&mut g, 0.05, vec![Command::Hold(MachineType::Reception.into())]);
     assert_eq!(objectives(&mut g).keys[0].keys, ["Click"]);
 
-    put(&mut g, MachineType::University, 0, 3);
+    put(&mut g, MachineType::Reception, 0, 3);
     let mut heard = false;
     for _ in 0..8 {
         frame(&mut g, 0.05, vec![]);
@@ -101,7 +107,7 @@ fn skipping_onboarding_leaves_the_objectives_and_explains_the_first_product() {
     let mut g = Game::new(Start::Tutorial(1));
     frame(&mut g, 0.05, vec![Command::SkipTutorial]);
     frame(&mut g, 0.05, vec![]);
-    assert_eq!(now(&mut g), "Build a university");
+    assert_eq!(now(&mut g), "Build a reception");
     assert!(objectives(&mut g).keys.is_empty(), "they know the keys");
     // the narrator goes first
     assert!(!card(&mut g).unwrap().says.is_empty());
@@ -119,6 +125,8 @@ fn every_product_area_link_and_quirk_is_explained_once() {
     for closed in 0..MILESTONES.len() {
         let mut g = campaign(closed);
         g.sim.state_mut().tutorial.tips_seen.clear();
+        // to the end of the round: its sprints open what is new in it
+        g.sim.state_mut().sprints.done = sprints_before(closed + 1);
         g.sim.state_mut().upgrades.push("mentoring".into());
         while let Some(n) = {
             frame(&mut g, 0.05, vec![Command::Pause]);
@@ -227,20 +235,20 @@ fn somebody_stuck_on_an_objective_is_told_how_step_by_step() {
     assert_eq!(card(&mut g), None);
     wait(&mut g, 15.0);
     let n = card(&mut g).expect("help");
-    assert_eq!(n.title, "How to: Build a university");
-    assert!(n.text.contains("under People") && !n.keys.is_empty(), "{n:?}");
+    assert_eq!(n.title, "How to: Build a reception");
+    assert!(n.text.contains("under Clients and design") && !n.keys.is_empty(), "{n:?}");
     frame(&mut g, 0.05, vec![Command::GotIt]);
     wait(&mut g, 200.0);
     assert_eq!(card(&mut g), None, "once is enough");
     // the belts, by the names of what stands there
-    for (ty, x, y) in [(MachineType::University, 0, 3), (MachineType::ProductOwner, 0, 6), (MachineType::Office, 8, 4)] {
+    for (ty, x, y) in [(MachineType::Reception, 0, 3), (MachineType::ProductOwner, 0, 6), (MachineType::Office, 8, 4)] {
         put(&mut g, ty, x, y);
     }
     wait(&mut g, 115.0);
     g.sim.state_mut().tutorial.tips_seen.push("starved".into());
     wait(&mut g, 70.0);
     let n = card(&mut g).expect("help");
-    assert!(n.text.contains("an output port of the university") && n.text.contains("input port of the office"), "{}", n.text);
+    assert!(n.text.contains("an output port of the reception") && n.text.contains("input port of the product department"), "{}", n.text);
     // and nothing to say to somebody who is only short of cash
     let mut g = campaign(0);
     g.sim.state_mut().company.cash = 0.0;
@@ -272,7 +280,7 @@ fn it_can_all_be_turned_off_and_then_nothing_is_locked() {
     assert!(h.objectives.is_none() && h.note.is_none());
     g.settings.guidance = true;
     frame(&mut g, 0.05, vec![]);
-    assert_eq!(now(&mut g), "Build a university");
+    assert_eq!(now(&mut g), "Build a reception");
 }
 
 #[test]
@@ -291,13 +299,13 @@ fn a_phone_shows_the_objectives_unless_two_other_cards_take_the_room() {
     let h = hud(&mut g, false);
     assert!(h.objectives.is_some() && h.note.is_some() && h.inspector.is_none());
     // look at a building from ten metres to its south
-    put(&mut g, MachineType::University, 4, 3);
+    put(&mut g, MachineType::Reception, 4, 3);
     g.player = Player::at(corner(5, 9), 0.0, 0.0);
     frame(&mut g, 0.05, vec![]);
     let h = hud(&mut g, false);
     assert!(h.inspector.is_some() && h.note.is_some() && h.objectives.is_none());
     // while building, what to build and what it does matter more
-    frame(&mut g, 0.05, vec![Command::Hold(MachineType::University.into())]);
+    frame(&mut g, 0.05, vec![Command::Hold(MachineType::Reception.into())]);
     let h = hud(&mut g, false);
     assert!(h.inspector.is_some() && h.note.is_none() && h.objectives.is_some());
     frame(&mut g, 0.05, vec![Command::Slot(0)]);

@@ -410,7 +410,9 @@ fn draw_slot(w: &mut ChildSpawnerCommands, skin: &Skin, s: &Slot) {
             let tint = if s.affordable { LIGHT } else { LIGHT.with_alpha(0.4) };
             c.spawn(Node { margin: UiRect::bottom(px(if sign { 9 } else { 0 })), ..default() }).with_child(skin.icon(icon, if sign { 30.0 } else { 46.0 }, tint));
         }
-        c.spawn((skin.text(s.name.clone(), 13.0, Face::Sign, if s.selected { YELLOW } else { LIGHT }), TextLayout::no_wrap()));
+        // a long name in smaller letters: they all fit in one line
+        let size = 13.0 * (15.0 / s.name.chars().count() as f32).min(1.0);
+        c.spawn((skin.text(s.name.clone(), size, Face::Sign, if s.selected { YELLOW } else { LIGHT }), TextLayout::no_wrap()));
         if !s.price.is_empty() {
             c.spawn(skin.text(s.price.clone(), 13.0, Face::Sign, if s.affordable { DIM } else { RED }));
         }

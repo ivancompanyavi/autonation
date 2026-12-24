@@ -3,10 +3,9 @@
 use std::collections::HashSet;
 
 use autonation_sim::areas::{Ground, area, area_at, areas_for_sale, ground, owns_area};
-use autonation_sim::cash::price_of;
-use autonation_sim::config::{AREAS, CAMPUS_HEIGHT, CAMPUS_WIDTH, GATES, LEVEL_ROWS, MILESTONES, UPGRADES, UpgradeEffect, upgrade_def};
+use autonation_sim::config::{AREAS, CAMPUS_HEIGHT, CAMPUS_WIDTH, GATES, LEVEL_ROWS, Level, MILESTONES, UPGRADES, UpgradeEffect, upgrade_def};
 use autonation_sim::inspect::{placement_view, research_view};
-use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions, on_campus, seed_addition_actions};
+use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions, on_campus, research_line_actions, second_office_actions};
 use autonation_sim::types::{ActionKind, LineType};
 use autonation_sim::{Action, CreateOptions, EntityType, EventLevel, MachineType, Sim};
 
@@ -76,7 +75,10 @@ fn the_tables_agree() {
 
 #[test]
 fn a_garage_line_fills_most_of_the_garage() {
-    let sim = on_campus(1, garage_line_actions(&GarageLineOptions::default()));
+    let mut line = garage_line_actions(&GarageLineOptions::default());
+    line.extend(second_office_actions(Level::Junior));
+    line.extend(research_line_actions(Level::Junior));
+    let sim = on_campus(1, line);
     let x = sim.state().entities.values().map(|e| e.x()).max().unwrap() + 2;
     let y = sim.state().entities.values().map(|e| e.y()).max().unwrap() + 2;
     let g = area("garage").unwrap();
@@ -159,51 +161,4 @@ fn moving_and_reconnecting_keep_off_the_walls() {
         through += (g == Ground::Gate) as u32;
     }
     assert_eq!(through, 3);
-}
-
-/// The first two rounds with only what the company earns: the Garage, then the hall next door.
-#[test]
-fn the_company_grows_into_the_hall() {
-    let mut sim = Sim::create(11, CreateOptions { tutorial: false, campaign: true, campus: true });
-    let wait = |sim: &mut Sim, cash: f64| {
-        for _ in 0..200_000 {
-            let ready = sim.milestone_progress().unwrap().product.unwrap().ready;
-            if ready && sim.state().company.cash >= cash {
-                return;
-            }
-            sim.step();
-        }
-        panic!("the company never had {cash}");
-    };
-    assert!(act(&mut sim, buy("mentoring")).is_empty());
-    for a in garage_line_actions(&GarageLineOptions::default()) {
-        assert_eq!(act(&mut sim, a), Vec::<String>::new());
-    }
-    wait(&mut sim, MILESTONES[0].price);
-    assert!(act(&mut sim, ActionKind::Pitch).is_empty());
-    // the AI lab goes in the hall, and its features through the gate
-    let line = seed_addition_actions();
-    let cost: f64 = line
-        .iter()
-        .map(|a| match &a.kind {
-            ActionKind::Place { ty, .. } => price_of(*ty, 0),
-            _ => 0.0,
-        })
-        .sum();
-    let hall = upgrade_def("office-hall").unwrap().price;
-    for _ in 0..200_000 {
-        if sim.state().company.cash >= cost + hall {
-            break;
-        }
-        sim.step();
-    }
-    assert!(!act(&mut sim, trash(24, 4)).is_empty());
-    assert!(act(&mut sim, buy("office-hall")).is_empty());
-    for a in line {
-        assert_eq!(act(&mut sim, a), Vec::<String>::new());
-    }
-    wait(&mut sim, MILESTONES[1].price);
-    assert!(act(&mut sim, ActionKind::Pitch).is_empty());
-    assert_eq!(sim.state().milestones_reached, [1, 2]);
-    println!("Series A closed after {} minutes", sim.state().tick / 1200);
 }

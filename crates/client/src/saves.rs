@@ -1,7 +1,7 @@
 //! Saved games: three named slots and one autosave, each a file (or a browser entry) of its own.
 //!
 //! A save is a small head, for the list, and the sim's own state as it serializes itself:
-//! `{"format": 3, "head": {...}, "game": {...}}`. Bump `FORMAT` when this changes in a way older games can't
+//! `{"format": 4, "head": {...}, "game": {...}}`. Bump `FORMAT` when this changes in a way older games can't
 //! read. Formats before `OLDEST` hold companies from other rules, with buildings that are gone (Ivan,
 //! 2026-12-24: old games may break for a better one): the list says so and leaves the file alone.
 
@@ -16,9 +16,9 @@ use serde_json::value::RawValue;
 use crate::player::Player;
 
 /// The newest save format this game writes and reads.
-pub const FORMAT: u32 = 3;
+pub const FORMAT: u32 = 4;
 /// The oldest one it still reads.
-pub const OLDEST: u32 = 3;
+pub const OLDEST: u32 = 4;
 /// How many slots the player has, besides the autosave.
 pub const SLOTS: usize = 3;
 /// Seconds of play between two autosaves.

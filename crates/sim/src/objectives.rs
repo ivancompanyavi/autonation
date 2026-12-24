@@ -1,10 +1,12 @@
-//! How far the player is with what there is to do in the current round (the OBJECTIVES table in config).
+//! How far the player is with what there is to do in the current sprint (the OBJECTIVES table in config).
 //! Everything is read off the state and nothing is saved: an objective is done when the factory says so.
 
 use crate::areas::{area, area_at};
 use crate::cash::{charges, price_of, research_price};
-use crate::config::{MILESTONES, OBJECTIVES, ObjectiveGoal, RESEARCH, STARTING_ROUND, Unit, building, upgrade_def};
+use crate::config::{MILESTONES, OBJECTIVES, ObjectiveDef, ObjectiveGoal, RESEARCH, STARTING_ROUND, Unit, building, upgrade_def};
 use crate::recipes::recipe_of;
+use crate::sprints::{SprintView, of_round, sprint_view};
+use crate::staff::unstaffed;
 use crate::types::{ItemKind, LineType, MachineEntity, MachineType};
 use crate::upgrades::{next_pitch, owns_upgrade, pitch_product};
 use crate::world::World;
@@ -27,6 +29,8 @@ pub struct ObjectiveView {
 pub struct ObjectivesView {
     /// the round being played
     pub round: &'static str,
+    /// the sprint being played; None once only the pitch is left
+    pub sprint: Option<SprintView>,
     /// in an order that works; the player may do them in any other
     pub all: Vec<ObjectiveView>,
 }
@@ -42,7 +46,7 @@ impl ObjectivesView {
     }
 }
 
-/// What there is to do in the round being played, or None in a sandbox.
+/// What there is to do in the sprint being played, or None in a sandbox.
 pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
     if !w.state.campaign || !w.state.campus {
         return None;
@@ -50,14 +54,19 @@ pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
     let closed = w.state.milestones_reached.len();
     let round = MILESTONES.iter().rev().find(|m| w.state.milestone_reached(m.index)).map_or(STARTING_ROUND, |m| m.round);
     let step = if w.state.tutorial.done { usize::MAX } else { w.state.tutorial.step };
-    let mut all: Vec<ObjectiveView> = Vec::new();
-    for def in OBJECTIVES.iter().filter(|o| o.round == closed) {
-        all.push(view(w, def.goal, def.text.into(), def.how.into(), def.step <= step));
+    let sprint = sprint_view(w);
+    let at = sprint.map_or(of_round(closed).count(), |s| s.number - 1);
+    let mut all = list_of(w, closed, at);
+    all.iter_mut().zip(entries(closed, at)).for_each(|(o, def)| o.open = def.step <= step);
+    if let Some(s) = sprint {
+        let how = "It counts by itself while the line runs. If it goes slowly, look for a machine with a red lamp, or for the slowest room.";
+        let mut last = view(w, ObjectiveGoal::Sprint, s.def.asks.into(), how.into(), w.state.tutorial.done);
+        last.count = (s.target > 1).then_some((s.count, s.target));
+        all.push(last);
     }
-    // Once the round's product sells, the factory works, whichever way the player built it. (Features sell from
-    // the start, so in the Garage each step counts.)
-    let sells = next_pitch(&w.state).and_then(|m| pitch_product(&w.state, m)).is_some_and(|p| p.shipped > 0);
-    if closed > 0 && sells {
+    // Once what the sprint asks for gets made, the factory works, whichever way the player built it. (Features
+    // ship from the start, so in the Garage each step counts.)
+    if closed > 0 && sprint.is_some_and(|s| s.target > 1 && s.count > 0) {
         all.iter_mut().filter(|o| is_building(o.goal)).for_each(|o| (o.done, o.price) = (true, None));
     }
     // There is no last model: one training run and one score at a time.
@@ -72,13 +81,22 @@ pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
             all.push(view(w, ObjectiveGoal::Train { model: r.unlocks_model }, format!("Train model {}", r.unlocks_model), how.into(), true));
         }
     }
-    Some(ObjectivesView { round, all })
+    Some(ObjectivesView { round, sprint, all })
+}
+
+fn entries(round: usize, sprint: usize) -> impl Iterator<Item = &'static ObjectiveDef> {
+    OBJECTIVES.iter().filter(move |o| o.round == round && o.sprint == sprint)
+}
+
+/// The objectives of one sprint, whether it is the one being played or not.
+pub fn list_of(w: &mut World, round: usize, sprint: usize) -> Vec<ObjectiveView> {
+    entries(round, sprint).map(|def| view(w, def.goal, def.text.into(), def.how.into(), true)).collect()
 }
 
 /// It asks for a part of the factory, not for something to buy or to sell.
 fn is_building(goal: ObjectiveGoal) -> bool {
     use ObjectiveGoal as G;
-    matches!(goal, G::Stand { .. } | G::Run { .. } | G::PowerFor { .. } | G::StandIn { .. } | G::Feed { .. } | G::Power { .. } | G::Compute { .. } | G::Make { .. })
+    matches!(goal, G::Stand { .. } | G::Run { .. } | G::Hire { .. } | G::PowerFor { .. } | G::StandIn { .. } | G::Feed { .. } | G::Power { .. } | G::Compute { .. } | G::Make { .. })
 }
 
 fn view(w: &mut World, goal: ObjectiveGoal, text: String, how: String, open: bool) -> ObjectiveView {
@@ -103,6 +121,7 @@ fn count(w: &World, goal: ObjectiveGoal) -> Option<(u64, u64)> {
     match goal {
         ObjectiveGoal::Ship => next_pitch(&w.state).and_then(|m| pitch_product(&w.state, m)).map(|p| (p.shipped, p.count)),
         ObjectiveGoal::Stand { building, count } if count > 1 => Some(((standing(w, building).count()).min(count) as u64, count as u64)),
+        ObjectiveGoal::Hire { building, recipe, count } if count > 1 => Some((staffed(w, building, recipe).min(count) as u64, count as u64)),
         ObjectiveGoal::Make { item, count } if count > 1 => Some((made(w, item).min(count), count)),
         _ => None,
     }
@@ -112,6 +131,14 @@ fn count(w: &World, goal: ObjectiveGoal) -> Option<(u64, u64)> {
 fn standing(w: &World, ty: MachineType) -> impl Iterator<Item = &MachineEntity> {
     let counts = move |m: &&MachineEntity| m.ty == ty || building(m.ty).upgrades_as == Some(ty);
     w.state.entities.values().filter_map(|e| e.as_machine()).filter(counts)
+}
+
+/// How many of a building have somebody in them. Whoever writes code with a Copilot writes code.
+fn staffed(w: &World, ty: MachineType, recipe: Option<&str>) -> usize {
+    let copilot = recipe == Some(building(ty).recipes.first().map_or("", |r| r.id)) && ty == MachineType::Office;
+    let all = w.state.entities.values().filter_map(|e| e.as_machine());
+    let does = |m: &&MachineEntity| m.ty == ty && recipe.is_none_or(|id| recipe_of(m).is_some_and(|r| r.id == id));
+    all.filter(|m| !unstaffed(m) && (does(m) || copilot && m.ty == MachineType::CopilotDesk)).count()
 }
 
 fn made(w: &World, item: ItemKind) -> u64 {
@@ -128,6 +155,9 @@ fn met(w: &mut World, goal: ObjectiveGoal) -> bool {
         }
         ObjectiveGoal::Feed { item, to } => standing(w, to).any(|m| m.flow.as_ref().and_then(|f| f.inp.get(item.key())).is_some_and(|n| *n > 0)),
         ObjectiveGoal::Run { building, recipe } => standing(w, building).any(|m| recipe_of(m).is_some_and(|r| r.id == recipe)),
+        ObjectiveGoal::Hire { building, recipe, count } => staffed(w, building, recipe) >= count,
+        // a sprint that is done makes way for the next one's list
+        ObjectiveGoal::Sprint => false,
         ObjectiveGoal::PowerFor { building, recipe } => supplied(w, building, Some(recipe), LineType::PowerLine, Unit::MW),
         ObjectiveGoal::Power { building } => supplied(w, building, None, LineType::PowerLine, Unit::MW),
         ObjectiveGoal::Compute { building } => supplied(w, building, None, LineType::ComputeLine, Unit::TokS),

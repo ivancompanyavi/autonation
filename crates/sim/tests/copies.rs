@@ -133,7 +133,7 @@ fn a_recipe_that_is_not_open_yet_stops_a_copy() {
     let copy = copy_from(sim.world(), (10, 10), (15, 15)).unwrap();
     let mut company = Sim::create(1, CreateOptions { campaign: true, ..CreateOptions::default() });
     let app = building(MachineType::ProductStudio).recipes.iter().find(|r| r.id == "app").unwrap();
-    let hint = recipe_hint(company.state(), app).unwrap();
+    let hint = recipe_hint(company.state(), MachineType::ProductStudio, app).unwrap();
     assert!(copy_view(company.world(), &copy, 2, 2).problems.contains(&hint));
 }
 

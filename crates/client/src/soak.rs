@@ -241,7 +241,7 @@ impl Soak {
         let live = |b: &Button| b.enabled.then(|| b.command.clone());
         let mut all: Vec<Command> = shown.research.iter().flatten().chain(shown.list.iter().flat_map(|l| &l.1)).flat_map(|s| &s.buttons).filter_map(live).collect();
         if let Some(m) = &shown.machine {
-            all.extend(m.buttons.iter().chain(m.choice.iter().flat_map(|c| &c.buttons)).filter_map(live));
+            all.extend(m.buttons.iter().chain(m.people.iter().chain(&m.choice).flat_map(|c| &c.buttons)).filter_map(live));
         }
         if let Some(c) = &shown.conversation {
             all.extend(c.replies.iter().filter_map(live));
