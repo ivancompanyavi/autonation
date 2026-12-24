@@ -269,6 +269,7 @@ fn sync_moods(
 /// part of it is tinted.
 #[derive(Component)]
 struct Ghost;
+/// The red box around what a click would dismantle.
 #[derive(Component)]
 struct Highlight;
 /// Port markers and floor cells of the hologram or the aimed building; rebuilt when they change.
@@ -287,7 +288,7 @@ struct ShownTool {
 }
 
 fn spawn_markers(mut commands: Commands, kit: Res<Kit>, pal: Res<Palette>) {
-    commands.spawn((Mesh3d(kit.mesh(Shape::Cube)), MeshMaterial3d(pal.highlight.clone()), Transform::default(), Visibility::Hidden, Highlight));
+    commands.spawn((Mesh3d(kit.mesh(Shape::Cube)), MeshMaterial3d(pal.ghost_bad.clone()), Transform::default(), Visibility::Hidden, Highlight));
     commands.insert_resource(ShownTool::default());
 }
 
@@ -314,21 +315,18 @@ fn draw_tool(
     mut shown: ResMut<ShownTool>,
     markers: Query<Entity, With<Marker>>,
     mut ghosts: Query<&mut Transform, (With<Ghost>, Without<Highlight>)>,
-    mut highlight: Single<(&mut Transform, &mut Visibility, &mut MeshMaterial3d<StandardMaterial>), (With<Highlight>, Without<Ghost>)>,
+    mut highlight: Single<(&mut Transform, &mut Visibility), (With<Highlight>, Without<Ghost>)>,
 ) {
     let recording = params.0.recording();
     let holo = scene::hologram(&mut game.0).filter(|_| !recording);
     let aimed = scene::highlight(&game.0).filter(|_| !recording);
 
-    let (ht, hv, hm) = &mut *highlight;
-    **hv = if aimed.is_some() { Visibility::Visible } else { Visibility::Hidden };
-    if let Some(a) = &aimed {
+    let (ht, hv) = &mut *highlight;
+    let around = aimed.as_ref().and_then(|a| a.dismantle.as_ref());
+    **hv = if around.is_some() { Visibility::Visible } else { Visibility::Hidden };
+    if let Some(a) = around {
         let tall = a.height + 0.1;
         **ht = Transform::from_translation(a.centre + Vec3::Y * tall / 2.0).with_scale(Vec3::new(a.width + 0.1, tall, a.width + 0.1));
-        let want = if a.dismantle { &pal.ghost_bad } else { &pal.highlight };
-        if hm.0 != *want {
-            hm.0 = want.clone();
-        }
     }
 
     // The ghosts: the models themselves, tinted by `tint_ghost`. One that shows the same model as
