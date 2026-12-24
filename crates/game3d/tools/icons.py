@@ -26,44 +26,37 @@ SIZE = 256
 
 # ---------------------------------------------------------------- pictures of the models
 
-BUILDINGS = ["generator", "assembler", "server", "office", "copilot_desk", "senior_desk", "label_desk", "coder",
-             "reviewer", "coal_mine", "data_mine", "ship_it", "trash", "university", "product_owner", "bug_bash",
-             "hackathon", "coffee_machine", "splitter", "merger", "filter_splitter",
+BUILDINGS = ["generator", "server", "office", "copilot_desk", "senior_desk", "label_desk", "coder",
+             "reviewer", "coal_mine", "data_mine", "ship_it", "trash", "product_owner",
+             "splitter", "merger", "filter_splitter",
              "ai_lab", "eval_bench",
-             "summarizer", "boardroom",
+             "boardroom",
              "manager", "turbine_hall", "gpu_hall", "swarm",
              "belt_lift", "belt_lift_exit", "belt_bridge", "belt_bridge_exit", "power_riser", "compute_riser", "power_trunk", "compute_trunk",
              "in_tray", "card_wall", "out_tray", "power_strip", "router", "matching_desk", "screening_bot", "reference_phone",
              "shredder", "sorting_tray", "joining_tray", "reception", "design_studio", "rnd_lab", "product_studio",
              "demo_room", "support_desk", "whiteboard_room", "alignment_office", "product_pod", "design_pod", "support_chatbot"]
 ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "agent_suite", "company", "docs",
-         "story", "coffee", "bug", "application", "job_card", "placement", "request", "designed_story", "paper", "reviewed_paper",
+         "story", "bug", "application", "job_card", "placement", "request", "designed_story", "paper", "reviewed_paper",
          "planned_story", "corrected_story", "accepted_feature", "ticket"]
 
 # icon name -> its models, each turned by some quarter turns
 SCENES = {name: [(name, 0)] for name in BUILDINGS}
 SCENES["out_tray"] = [("out_tray", 2)]  # read from its back, where the room is
 SCENES |= {f"item_{name}": [(f"item_{name}", 0)] for name in ITEMS}
-# whoever works there, or is hired: person, pose, and where they are in the building (x, height, z and yaw,
+# whoever works there: person, pose, and where they are in the building (x, height, z and yaw,
 # as in crates/client/src/people.rs)
-PEOPLE = {"item_junior": [("junior", "stand_box", (0, 0, 0), 0)], "item_intermediate": [("intermediate", "stand_laptop", (0, 0, 0), 0)],
-          "item_senior": [("senior", "stand_mug", (0, 0, 0), 0)]}
-SCENES |= {name: [] for name in PEOPLE}
-PEOPLE |= {desk: [(who, "type", (0, 0.04, 0.10), 0)]
-           for desk, who in (("office", "junior"), ("copilot_desk", "graduate"), ("senior_desk", "senior"), ("label_desk", "barista"))}
-PEOPLE |= {"bug_bash": [("intermediate", "type_stool", (0.8, 0.36, -0.05), 0), ("barista", "type_stool", (-0.8, 0.36, -0.05), 0)],
-           "hackathon": [("manager", "type_stool", (0.9, 0.36, 0.05), 0), ("junior", "type_stool", (-0.9, 0.36, 0.05), 0)],
-           "product_owner": [("manager", "write", (-0.95, 0.36, 2.65), math.pi)],
+PEOPLE = {desk: [(who, "type", (0, 0.04, 0.10), 0)]
+          for desk, who in (("office", "junior"), ("copilot_desk", "graduate"), ("senior_desk", "senior"), ("label_desk", "barista"))}
+PEOPLE |= {"product_owner": [("manager", "write", (-0.95, 0.36, 2.65), math.pi)],
            "reception": [("barista", "stand_mug", (0.95, 0.36, 0.85), 0)],
            "design_studio": [("barista", "type_stool", (-1.35, 0.36, -0.35), 0)],
            "rnd_lab": [("graduate", "type_stool", (1.95, 0.36, -0.75), 0), ("intermediate", "type_stool", (-1.95, 0.36, -0.75), 0)],
            "demo_room": [("manager", "stand_mug", (1.15, 0.36, 0.3), math.pi)],
            "support_desk": [("barista", "type_stool", (1.9, 0.36, -0.35), 0), ("intermediate", "type_stool", (-1.9, 0.36, -0.35), 0)],
            "whiteboard_room": [("senior", "write", (-0.95, 0.36, 2.55), math.pi)],
-           "university": [("graduate", "stand_laptop", (-2.6, 0.3, -3.2), 0)],
            "ai_lab": [("senior", "stand_mug", (1.05, 0.36, -1.6), 0)],
-           "boardroom": [("manager", "type_stool", (3.4, 0.36, 0.85), 0), ("founder", "type_stool", (-1.4, 0.36, 0.85), 0)],
-           "coffee_machine": [("barista", "stand_mug", (1.0, 0.36, 1.75), 0)]}
+           "boardroom": [("manager", "type_stool", (3.4, 0.36, 0.85), 0), ("founder", "type_stool", (-1.4, 0.36, 0.85), 0)]}
 SCENES["belt"] = [("belt_0", 0)]
 SCENES |= {f"line_{kind}": [(f"line_{kind}_0_hub", 0), (f"line_{kind}_0_run", 0), (f"line_{kind}_0_run", 2)]
            for kind in ("power", "compute")}
