@@ -6,12 +6,9 @@
 //! A game without a campus (`GameState::campus` is false) is played on one open map: that is for
 //! tests.
 
-use crate::cash::refund;
-use crate::config::{AREAS, AreaDef, CAMPUS_HEIGHT, CAMPUS_WIDTH, GATES, LEVEL_ROWS, UPGRADES, UpgradeEffect, building, job};
-use crate::entities::size_of;
-use crate::types::{Entity, EntityType, GameState};
-use crate::upgrades::{owns_upgrade, upgrade_available, upgrade_unlocked};
-use crate::world::World;
+use crate::config::{AREAS, AreaDef, GATES, LEVEL_ROWS, UPGRADES, building, job};
+use crate::types::{EntityType, GameState};
+use crate::upgrades::{upgrade_available, upgrade_unlocked};
 
 /// What a cell of the map is good for.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -108,56 +105,3 @@ pub fn areas_for_sale(state: &GameState) -> Vec<&'static AreaDef> {
     AREAS.iter().filter(|a| a.for_sale && open(a.id)).collect()
 }
 
-/// Bring a game from an open map (a save from before the campus) onto it. The company already
-/// closed some rounds, so it gets the areas they offer. Its factory moves as it stands into the first
-/// area it fits in, the Garage if it can; what fits nowhere is taken down for a full refund. Returns
-/// how many things that was.
-pub fn move_to_campus(w: &mut World) -> usize {
-    if w.state.campus {
-        return 0;
-    }
-    w.state.campus = true;
-    (w.state.width, w.state.height) = (CAMPUS_WIDTH, CAMPUS_HEIGHT);
-    for u in UPGRADES {
-        let earned = matches!(u.effect, UpgradeEffect::Area { .. }) && w.state.campaign && w.state.milestone_reached(u.requires_milestone);
-        if earned && !owns_upgrade(&w.state, u.id) {
-            w.state.upgrades.push(u.id.to_string());
-        }
-    }
-    w.invalidate();
-    if let Some((dx, dy)) = shift_into_an_area(&w.state) {
-        for e in w.state.entities.values_mut() {
-            e.set_pos(e.x() + dx, e.y() + dy);
-        }
-        if let Some(t) = &mut w.state.training {
-            (t.x, t.y) = (t.x + dx, t.y + dy);
-        }
-    }
-    let ground = ground(&w.state);
-    let stays = |e: &Entity| {
-        let size = size_of(e.ty());
-        (0..size * size).all(|i| {
-            let (x, y) = (e.x() + i % size, e.y() + i / size);
-            w.in_bounds(x, y) && refusal(ground[w.cell(x, y)], e.ty(), x, y).is_none()
-        })
-    };
-    let homeless: Vec<u32> = w.state.entities.values().filter(|e| !stays(e)).map(Entity::id).collect();
-    for id in &homeless {
-        let paid = w.state.entities.remove(id).and_then(|e| e.paid()).unwrap_or(0.0);
-        refund(w, paid);
-    }
-    w.invalidate();
-    homeless.len()
-}
-
-/// How far everything built has to move to stand inside one owned area.
-fn shift_into_an_area(state: &GameState) -> Option<(i32, i32)> {
-    let all = || state.entities.values();
-    let (x0, y0) = (all().map(Entity::x).min()?, all().map(Entity::y).min()?);
-    let x1 = all().map(|e| e.x() + size_of(e.ty())).max()?;
-    let y1 = all().map(|e| e.y() + size_of(e.ty())).max()?;
-    let a = AREAS.iter().find(|a| owns_area(state, a) && x1 - x0 <= a.width && y1 - y0 <= a.height)?;
-    // no further than it takes
-    let shift = |lo: i32, hi: i32, from: i32, to: i32| if lo < from { from - lo } else { (to - hi).min(0) };
-    Some((shift(x0, x1, a.x, a.x + a.width), shift(y0, y1, a.row(), a.row() + a.height)))
-}

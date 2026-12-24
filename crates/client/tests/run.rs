@@ -1,4 +1,4 @@
-//! Laying belts and lines from a start to an end, and the filter splitter's choice, headless.
+//! Laying belts and lines from a start to an end, and the smart splitter's choice, headless.
 
 use autonation_client::saves::Memory;
 use autonation_client::hud::{Tone, Weight, hud};
@@ -290,12 +290,12 @@ fn a_line_from_a_generator_powers_a_server() {
     assert!(v.power.unwrap().connected);
 }
 
-// ---- the filter splitter ----
+// ---- the smart splitter ----
 
 #[test]
-fn the_panel_picks_what_the_filter_splitter_sends_straight_on() {
+fn the_panel_picks_what_the_smart_splitter_takes_off_the_belt() {
     let mut g = Game::new(Start::Sandbox(1));
-    let id = put(&mut g.sim, MachineType::FilterSplitter, 30, 30, E);
+    let id = put(&mut g.sim, MachineType::SmartSplitter, 30, 30, E);
     g.panel = Some(Panel::Machine(id));
     let options = |g: &mut Game| hud(g, false).machine.unwrap().choice.unwrap().buttons;
     let all = options(&mut g);

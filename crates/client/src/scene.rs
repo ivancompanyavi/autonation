@@ -156,7 +156,7 @@ fn ride(shape: BeltShape, turned: Option<Dir>, p: f32) -> (f32, f32, f32) {
     }
 }
 
-/// Items on belts and on the filter splitters that pick them, `alpha` of the way into the next tick.
+/// Items on belts and on the smart splitters that pick them, `alpha` of the way into the next tick.
 pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
     let mut out = Vec::new();
     let feeds = belt_feeds(sim.state(), &[]);
@@ -164,7 +164,7 @@ pub fn items(sim: &Sim, alpha: f32) -> Vec<ItemDrawn> {
         if let Entity::Machine(m) = e
             && let Some(kind) = m.filter
         {
-            // what a filter splitter picks stands on its plinth
+            // what a smart splitter picks stands on its plinth
             let pos = footprint_centre(m.x, m.y, 1) + Vec3::Y * height(e.ty());
             out.push(ItemDrawn { id: m.id, kind, look: Look::Plain, pos, yaw: yaw_of(m.dir), moving: false, scale: 1.0 });
         }

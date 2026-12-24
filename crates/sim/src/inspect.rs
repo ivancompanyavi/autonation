@@ -17,13 +17,13 @@ use crate::company::{Standing, feature_value, hype_multiple, points_of, product_
 use crate::config::{
     AgentRole, AgentStats, BLUEPRINT_HEIGHT, Check, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
     FUTURE_ROUNDS, HISTORY, HUMANS, LadderStep, LinkDef, MILESTONES, ModelId, NARRATOR_VOICES, PIECES, PieceType,
-    PRODUCTS, PlacedPiece, PortKind, ProductGoal, RESEARCH, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
+    PRODUCTS, PlacedPiece, PortKind, ProductGoal, RESEARCH, RecipeDef, STARTING_MODELS, STARTING_ROUND, Sink, TICKS_PER_MINUTE,
     TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, milestone,
     stall_alert_ticks, stall_tip, tiers_of, upgrade_def, BENCHMARK, Quirk, Treatment,
 };
 use crate::entities::{
-    accepts_kind, compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, has_overflow, input_capacity, item_words, words_inside,
-    input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of,
+    accepts_kind, compute_demand, crew_of_m, cycle_ticks, entity_name, has_filter, has_human, input_capacity, item_words, words_inside,
+    input_per_cycle, is_agent, needs_compute, needs_power, office_developer, power_demand, size_of, work,
     slot_capacity, slot_per_cycle, slot_takes, slots_of,
 };
 use crate::grid::{DX, DY, js_round, opposite};
@@ -33,6 +33,7 @@ use crate::layout::in_reach;
 use crate::links::{interval, link_of, link_tier, partner, peer_of};
 use crate::ports::{Port, ports_of};
 use crate::rates::machine_max_rates;
+use crate::recipes::{open_recipes, recipe_hint, recipe_of};
 use crate::stages::generation::is_burner;
 use crate::stages::machines::model_ready;
 use crate::stages::routing::out_port;
@@ -155,18 +156,18 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
     let p_net = w.network_of(id, LineType::PowerLine);
     let c_net = w.network_of(id, LineType::ComputeLine);
     let s = src(&w.state);
-    let power = needs_power(m.ty.into()).then(|| NetLink {
+    let power = needs_power(work(&m)).then(|| NetLink {
         demand: power_demand(&m, s),
         connected: p_net.is_some(),
         ratio: p_net.as_ref().map_or(0.0, |n| n.ratio),
     });
-    let compute = needs_compute(m.ty.into()).then(|| NetLink {
+    let compute = needs_compute(work(&m)).then(|| NetLink {
         demand: compute_demand(&m, s),
         connected: c_net.is_some(),
         ratio: c_net.as_ref().map_or(0.0, |n| n.ratio),
     });
     let capacity = input_capacity(&m);
-    let def = building(m.ty);
+    let def = work(&m);
     let boost = upgrade_supply(&w.state, m.ty) * compute_factor(&w.state, m.x, m.y);
     let supplies = def.supplies.map(|r| match r.unit {
         Unit::MW => SupplyView {
@@ -174,7 +175,7 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
             unit: Unit::MW,
         },
         _ => SupplyView {
-            amount: r.amount * boost * p_net.as_ref().map_or(if needs_power(m.ty.into()) { 0.0 } else { 1.0 }, |n| n.ratio),
+            amount: r.amount * boost * p_net.as_ref().map_or(if needs_power(work(&m)) { 0.0 } else { 1.0 }, |n| n.ratio),
             unit: r.unit,
         },
     });
@@ -317,7 +318,7 @@ fn automate_payback(w: &World, m: &MachineEntity, up: &LadderStep) -> (f64, Opti
 /// $ of revenue one code block brings in once it ships inside a feature.
 fn revenue_per_block(w: &World) -> f64 {
     (feature_value(&w.state) * CASH.revenue_share)
-        / building(MachineType::Assembler).input.unwrap().per_cycle
+        / building(MachineType::ProductStudio).input.unwrap().per_cycle
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -614,10 +615,10 @@ pub fn describe_building_type(
             })
             .collect();
     }
-    if needs_power(ty) {
+    if needs_power(work(&m)) {
         view.power = Some(power_demand(&m, src));
     }
-    if needs_compute(ty) {
+    if needs_compute(work(&m)) {
         view.compute = Some(compute_demand(&m, src));
     }
     let def = building(mt);
@@ -730,7 +731,7 @@ pub fn rate(n: f64) -> String {
 /// Inputs and outputs of a building, at full speed, for the build card, the toolbar and the
 /// inspector. `m` is a stand-in or a placed machine.
 fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
-    let def = building(m.ty);
+    let def = work(m);
     let rates = machine_max_rates(m, src);
     let mut needs = vec![];
     let mut makes = vec![];
@@ -785,7 +786,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
         needs.push(l);
         makes.extend(routed(m));
     } else {
-        for slot in slots_of(m.ty) {
+        for slot in slots_of(work(m)) {
             let kind = slot.kind;
             let mut names = vec![item_words(kind).to_string()];
             names.extend(
@@ -845,7 +846,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             ),
         });
     }
-    if needs_power(m.ty.into()) {
+    if needs_power(work(m)) {
         let mw = power_demand(m, src);
         needs.push(IoLine {
             what: IoWhat::Power,
@@ -855,7 +856,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             text: format!("Power: {} MW{}", rate(mw), port(PortKind::Power)),
         });
     }
-    if needs_compute(m.ty.into()) {
+    if needs_compute(work(m)) {
         let tok = compute_demand(m, src);
         needs.push(IoLine {
             what: IoWhat::Compute,
@@ -1027,49 +1028,28 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     BuildingIoView { needs, makes }
 }
 
-/// Where the items that pass through a splitter, merger or filter splitter go.
+/// Where the items that pass through a splitter, merger or smart splitter go.
 fn routed(m: &MachineEntity) -> Vec<IoLine> {
-    let mut lines = vec![];
-    let sides = building(m.ty)
-        .ports
-        .iter()
-        .filter(|p| p.kind == PortKind::Out)
-        .count();
+    let line = |port, text: String| IoLine { port: Some(port), ..IoLine::new(IoWhat::Item, text) };
     if has_filter(m.ty) {
-        let text = match m.filter {
+        let chosen = match m.filter {
             Some(kind) => format!("{}: all of them (filter port)", item_words(kind)),
-            None => "The kind you choose: all of it (filter port)".to_string(),
+            None => "The kind you choose, if you choose one: all of it (filter port)".to_string(),
         };
-        let mut l = IoLine::new(IoWhat::Item, text);
-        l.kind = m.filter;
-        l.port = Some(PortKind::Filter);
-        lines.push(l);
+        return vec![
+            IoLine { kind: m.filter, ..line(PortKind::Filter, chosen) },
+            line(PortKind::Out, "Everything else, straight on".into()),
+            line(PortKind::Overflow, "What the belt ahead has no room for (overflow port)".into()),
+        ];
     }
-    let what = if has_filter(m.ty) {
-        "Everything else"
-    } else {
-        "The same items"
-    };
-    if has_overflow(m.ty) {
-        let on = |port, text: &str| IoLine { port: Some(port), ..IoLine::new(IoWhat::Item, text) };
-        lines.push(on(PortKind::Out, "The same items, straight on"));
-        lines.push(on(PortKind::Overflow, "What the belt ahead has no room for, by the sides"));
-        return lines;
-    }
-    let mut l = IoLine::new(
-        IoWhat::Item,
-        if sides > 1 {
-            format!("{what}: to up to {sides} belts, one to each in turn")
-        } else {
-            format!("{what}: on one belt")
-        },
-    );
-    l.port = Some(PortKind::Out);
-    lines.push(l);
-    lines
+    let sides = building(m.ty).ports.iter().filter(|p| p.kind == PortKind::Out).count();
+    vec![line(
+        PortKind::Out,
+        if sides > 1 { format!("The same items: to up to {sides} belts, one to each in turn") } else { "The same items: on one belt".into() },
+    )]
 }
 
-/// One kind a filter splitter can pick.
+/// One kind a smart splitter can pick.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct FilterOption {
     pub kind: ItemKind,
@@ -1077,7 +1057,7 @@ pub struct FilterOption {
     pub chosen: bool,
 }
 
-/// What a filter splitter can pick off its belt, and what it picks now. None for other buildings.
+/// What a smart splitter can pick off its belt, and what it picks now. None for other buildings.
 pub fn filter_view(w: &World, id: u32) -> Option<Vec<FilterOption>> {
     let m = machine_of(w, id).filter(|m| has_filter(m.ty))?;
     let option = |kind| FilterOption {
@@ -1088,13 +1068,47 @@ pub fn filter_view(w: &World, id: u32) -> Option<Vec<FilterOption>> {
     Some(ItemKind::ALL.into_iter().map(option).collect())
 }
 
-/// The ports the item a splitter, merger or filter splitter holds could leave by have no belt.
+/// One of the jobs a building can be set to.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct RecipeView {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub summary: &'static str,
+    /// what it takes and makes, set to this
+    pub io: BuildingIoView,
+    /// what comes out of it
+    pub makes: Option<ItemKind>,
+    pub chosen: bool,
+    /// how it opens, while the player can't choose it
+    pub locked: Option<String>,
+}
+
+/// The recipes of a placed building, or None if it has none to choose from.
+pub fn recipes_view(w: &World, id: u32) -> Option<Vec<RecipeView>> {
+    let m = machine_of(w, id)?;
+    let now = recipe_of(m)?.id;
+    Some(building(m.ty).recipes.iter().map(|r| recipe_view(w, m.ty, r, r.id == now)).collect())
+}
+
+/// The recipes a building type will offer, before it is placed (none for most).
+pub fn recipes_of_type(w: &World, ty: MachineType) -> Vec<RecipeView> {
+    building(ty).recipes.iter().map(|r| recipe_view(w, ty, r, false)).collect()
+}
+
+fn recipe_view(w: &World, ty: MachineType, r: &'static RecipeDef, chosen: bool) -> RecipeView {
+    let mut m = MachineEntity::stand_in(ty, None);
+    m.recipe = Some(r.id.into());
+    let io = io_of(&m, src(&w.state));
+    RecipeView { id: r.id, name: r.name, summary: r.work.summary, io, makes: r.work.output, chosen, locked: recipe_hint(&w.state, r) }
+}
+
+/// The ports the item a splitter, merger or smart splitter holds could leave by have no belt.
 fn nowhere_to_go(w: &mut World, id: u32) -> bool {
     let m = machine_of(w, id).unwrap().clone();
     let port = out_port(&m, &m.output);
     !describe_ports(w, &m)
         .iter()
-        .any(|p| (p.port.kind == port || p.port.kind == PortKind::Overflow) && p.connected)
+        .any(|p| (p.port.kind == port || port == PortKind::Out && p.port.kind == PortKind::Overflow) && p.connected)
 }
 
 /// What a building type needs and makes, before it is placed.
@@ -1165,14 +1179,15 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
         return Some(s);
     }
     let Some(m) = machine_of(w, id) else { return None };
+    let def = work(m);
     let unset = has_filter(ty) && m.filter.is_none();
     let speed = w.speed_of(id);
     if speed < 1.0 {
         let mut short = vec![];
-        if needs_power(ty.into()) && w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0) < 1.0 {
+        if needs_power(def) && w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0) < 1.0 {
             short.push("power");
         }
-        if needs_compute(ty.into()) && w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0) < 1.0 {
+        if needs_compute(def) && w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0) < 1.0 {
             short.push("compute");
         }
         return Some(MachineStatus {
@@ -1189,7 +1204,7 @@ pub fn machine_status(w: &mut World, id: u32) -> Option<MachineStatus> {
     Some(MachineStatus {
         state: StatusState::Live(LiveState::Working),
         message: if unset {
-            "No item chosen yet: everything leaves by the sides."
+            "No item chosen: everything goes straight on, and by the overflow port what doesn't fit."
         } else if building(ty).sink.is_some() || building(ty).routes {
             "Ready."
         } else {
@@ -1296,8 +1311,8 @@ pub fn link_view(w: &mut World, id: u32) -> Option<LinkEndView> {
 /// Docs wait on a belt that delivers to this machine, which has no use for them.
 fn docs_at_the_door(w: &mut World, id: u32) -> bool {
     let layout = w.layout();
-    let ty = w.state.machine(id).unwrap().ty;
-    !accepts_kind(ty, ItemKind::Docs)
+    let def = work(w.state.machine(id).unwrap());
+    !accepts_kind(def, ItemKind::Docs)
         && layout.ports(id).iter().filter(|p| p.kind == PortKind::In && w.in_bounds(p.ox, p.oy)).any(|p| {
             let belt = layout.building[w.cell(p.ox, p.oy)];
             w.state.belt(belt).is_some_and(|b| b.dir == opposite(p.side) && b.item.as_ref().is_some_and(|i| i.kind == ItemKind::Docs))
@@ -1306,7 +1321,7 @@ fn docs_at_the_door(w: &mut World, id: u32) -> bool {
 
 fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
     let m = machine_of(w, id).unwrap().clone();
-    let def = building(m.ty);
+    let def = work(&m);
     match reason {
         StallReason::Jammed => {
             "Jammed: a defective block is stuck at its input. Use Clear jam.".into()
@@ -1366,7 +1381,7 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
             if def.labels_training.is_some() && w.state.training.is_none() {
                 return "Waiting for a training run: there is nothing to label for.".into();
             }
-            if !model_ready(w, m.ty) {
+            if !model_ready(w, def) {
                 let model = def.requires_model.unwrap();
                 return format!("Waiting for model {model}: start its training run in the Research window.");
             }
@@ -1376,7 +1391,7 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
             if docs_at_the_door(w, id) {
                 return "Waiting for input: docs are stuck at its input port, and it doesn't take them.".into();
             }
-            let short: Vec<&str> = slots_of(m.ty)
+            let short: Vec<&str> = slots_of(def)
                 .into_iter()
                 .filter(|slot| {
                     let have = m
@@ -1761,7 +1776,7 @@ pub fn products_view(w: &World) -> Vec<ProductView> {
         unlocked_types(st)
             .into_iter()
             .filter_map(EntityType::machine)
-            .any(|m| building(m).output == Some(kind))
+            .any(|m| building(m).output == Some(kind) || open_recipes(st, m).any(|r| r.work.output == Some(kind)))
     };
     PRODUCTS
         .iter()
@@ -1868,15 +1883,17 @@ pub struct ResearchView {
 /// the models before it are for the player to find out.
 pub fn known_quirk(model: &str) -> Option<QuirkView> {
     let m = get_model(model);
-    let (name, what, counter) = match m.quirk()? {
-        Quirk::Lazy => ("Lazy", format!("leaves {}% of its blocks half finished, with a TODO", js_num(m.todo_rate * 100.0)), MachineType::Finisher),
-        Quirk::Cautious => ("Cautious", format!("refuses {}% of its jobs on data nobody signed for", js_num(m.refusal_rate * 100.0)), MachineType::ComplianceDesk),
+    let (name, what, recipe) = match m.quirk()? {
+        Quirk::Lazy => ("Lazy", format!("leaves {}% of its blocks half finished, with a TODO", js_num(m.todo_rate * 100.0)), "finish"),
+        Quirk::Cautious => ("Cautious", format!("refuses {}% of its jobs on data nobody signed for", js_num(m.refusal_rate * 100.0)), "signOff"),
         Quirk::OverEngineer => {
-            ("Over-engineer", format!("spends {} times the data and compute, on blocks with {} blocks inside", js_num(m.blocks_inside), js_num(m.blocks_inside)), MachineType::Simplifier)
+            ("Over-engineer", format!("spends {} times the data and compute, on blocks with {} blocks inside", js_num(m.blocks_inside), js_num(m.blocks_inside)), "simplify")
         }
         Quirk::HacksTheTests | Quirk::Verbose => return None,
     };
-    Some(QuirkView { name, what, counter })
+    let counter = MachineType::AlignmentOffice;
+    let recipe = building(counter).recipes.iter().find(|r| r.id == recipe).expect("a recipe for it").name;
+    Some(QuirkView { name, what, counter, recipe })
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -1885,6 +1902,8 @@ pub struct QuirkView {
     pub what: String,
     /// the building that makes up for it
     pub counter: MachineType,
+    /// set to this
+    pub recipe: &'static str,
 }
 
 /// The benchmark leaderboard, or None before the IPO.
@@ -2222,8 +2241,8 @@ pub struct StockView {
 /// What a machine holds right now, kind by kind.
 pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
     let m = machine_of(w, id)?;
-    let def = building(m.ty);
-    let mut inputs: Vec<StockLine> = slots_of(m.ty)
+    let def = work(m);
+    let mut inputs: Vec<StockLine> = slots_of(work(m))
         .into_iter()
         // sinks use up what arrives at once and hold nothing
         .filter(|slot| slot_capacity(m, slot) > 0.0)

@@ -46,13 +46,3 @@ fn in_every_round_people_can_have_an_automated_job_back_in_a_new_building() {
         }
     }
 }
-
-#[test]
-fn a_save_that_was_about_to_rehire_still_loads() {
-    let mut sim = after(1);
-    sim.queue(ActionKind::Automate { x: 1, y: 1 });
-    let json = sim.serialize();
-    let old = json.replace("\"kind\":\"automate\"", "\"kind\":\"rehire\"");
-    assert_ne!(json, old);
-    assert!(Sim::deserialize(&old).unwrap().state().pending.is_empty());
-}

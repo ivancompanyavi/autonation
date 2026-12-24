@@ -108,8 +108,8 @@ fn skipping_onboarding_leaves_the_objectives_and_explains_the_first_product() {
     frame(&mut g, 0.05, vec![Command::GotIt]);
     let n = card(&mut g).unwrap();
     assert_eq!(n.title, "New product: Features");
-    let blocks = building(MachineType::Assembler).input.as_ref().unwrap().per_cycle;
-    assert!(n.text.contains(&format!("Made in an assembler from {blocks} code blocks.")), "{}", n.text);
+    let blocks = building(MachineType::ProductStudio).input.as_ref().unwrap().per_cycle;
+    assert!(n.text.contains(&format!("Made in a product studio from {blocks} code blocks.")), "{}", n.text);
 }
 
 #[test]

@@ -11,12 +11,16 @@ pub enum ObjectiveGoal {
     Own { upgrade: &'static str },
     /// this many of a building stand (a bigger version of it counts)
     Stand { building: MachineType, count: usize },
+    /// one of these buildings is set to a recipe
+    Run { building: MachineType, recipe: &'static str },
     /// one stands in this part of the campus
     StandIn { building: MachineType, area: &'static str },
     /// an item has arrived in one of these buildings
     Feed { item: ItemKind, to: MachineType },
     /// one of these buildings is on a network with something that supplies power
     Power { building: MachineType },
+    /// the same for one set to a recipe
+    PowerFor { building: MachineType, recipe: &'static str },
     /// the same for compute
     Compute { building: MachineType },
     /// this many of an item made since the game began
@@ -70,7 +74,7 @@ const fn own(upgrade: &'static str) -> ObjectiveGoal {
 
 use ItemKind as K;
 use MachineType as M;
-use ObjectiveGoal::{Compute, Make, Pitch, Power, Score, Ship, StandIn, Train};
+use ObjectiveGoal::{Compute, Make, Pitch, Power, PowerFor, Run, Score, Ship, StandIn, Train};
 
 /// The objectives, round by round. Following only these closes the first three pitches: a scripted novice does so in
 /// `crates/client/tests/novice.rs`.
@@ -82,10 +86,10 @@ pub const OBJECTIVES: &[ObjectiveDef] = &[
     garage(0, feed(K::Junior, M::Office), "Belt juniors into the office", "Start the belt at an output port of the university and end it at an input port of the office."),
     garage(0, feed(K::Story, M::Office), "Belt user stories into the office", "From the product department to the office's other input port. One belt per port."),
     garage(0, Make { item: K::Code, count: 1 }, "Wait for the first code block", "The junior is typing. Give it a moment."),
-    garage(1, stand(M::Assembler), "Build an assembler", "It turns code blocks into features. Put it on the output side of the office."),
+    garage(1, stand(M::ProductStudio), "Build a product studio", "It puts code blocks together into features. Put it on the output side of the office."),
     garage(1, stand(M::ShipIt), "Build a shipping dock", "Everything the company sells leaves here, and the cash comes in."),
-    garage(1, feed(K::Code, M::Assembler), "Belt code blocks into the assembler", "From the output port of the office. Bugs come out of another port: leave that one for later."),
-    garage(1, feed(K::Feature, M::ShipIt), "Belt features into the shipping dock", "The first one ships as soon as the assembler has code enough for it."),
+    garage(1, feed(K::Code, M::ProductStudio), "Belt code blocks into the product studio", "From the output port of the office. Bugs come out of another port: leave that one for later."),
+    garage(1, feed(K::Feature, M::ShipIt), "Belt features into the shipping dock", "The first one ships as soon as the studio has code enough for it."),
     garage(2, own("mentoring"), "Buy the Mentoring program", "Juniors write bugs, and an office full of bugs stops. This opens the bug bash room, which puts them to use."),
     garage(2, stand(M::BugBash), "Build a bug bash room", "A junior fixes bugs there and comes out an intermediate, who writes more code with fewer bugs."),
     garage(2, feed(K::Bug, M::BugBash), "Belt bugs into the bug bash room", "From the bug port of the office. While bugs have somewhere to go, the office keeps working."),
@@ -109,7 +113,7 @@ pub const OBJECTIVES: &[ObjectiveDef] = &[
     later(1, own("senior-track"), "Buy the Senior track", "It opens the hackathon hall, which makes seniors. After the next round every code block needs one to review it."),
     later(1, own("copilot-licences"), "Buy the Copilot licences", "They open the Copilot office: half the people for the same code. The people have been told it is a tool."),
     later(1, Ship, "Ship AI features", "Upgrades for the university, the product department and the office make the whole line faster."),
-    later(1, Pitch, "Pitch the Series A round", "Save up for it, then buy the pitch in Research. From then on assemblers only take reviewed code, so the old line will stop."),
+    later(1, Pitch, "Pitch the Series A round", "Save up for it, then buy the pitch in Research. From then on product studios only take reviewed code, so the old line will stop."),
     // Series A: review, apps, and the first model of our own.
     later(2, own("second-floor"), "Buy the second floor", "From now on code needs reviewing, so it needs a new line. There is a whole floor over the hall for it."),
     later(2, stand(M::CopilotDesk), "Build a Copilot office", "Upstairs, with a university and a product department of its own, like the office in the Garage. Or automate an office that you have."),
@@ -125,17 +129,17 @@ pub const OBJECTIVES: &[ObjectiveDef] = &[
     later(2, stand(M::BeltLift), "Send the reviewed code downstairs", "Place a belt lift where the belt ends upstairs. It lets the code out on the floor below."),
     later(2, more(M::Generator, 3), "Build two more generators", "The buildings for apps draw more power than you have. Belt the coal of another coal mine into both."),
     later(2, more(M::Server, 2), "Build another server", "The apps take compute too. Connect it to the new generators."),
-    later(2, more(M::Assembler, 2), "Build another assembler", "The one in the Garage still gets code that nobody reviewed, so it stays shut. Put a splitter behind the lift and lead one side to this one."),
-    later(2, more(M::AiLab, 2), "Build another AI lab", "Belt the features of the new assembler into it. It needs power and compute, like the first."),
+    later(2, more(M::ProductStudio, 2), "Build another product studio", "The one in the Garage still gets code that nobody reviewed, so it stays shut. Put a splitter behind the lift and lead one side to this one."),
+    later(2, more(M::AiLab, 2), "Build another AI lab", "Belt the features of the new studio into it. It needs power and compute, like the first."),
     later(2, stand(M::DataMine), "Build a data mine", "It scrapes the data that integrations are made of."),
-    later(2, stand(M::IntegrationDesk), "Build an integration desk", "It turns reviewed code and data into integrations."),
-    later(2, Power { building: M::IntegrationDesk }, "Power the integration desk", "And the data mine next to it."),
-    later(2, feed(K::Data, M::IntegrationDesk), "Belt data into the integration desk", "From the data mine."),
-    later(2, feed(K::Code, M::IntegrationDesk), "Belt reviewed code into the integration desk", "From another side of the splitter behind the lift."),
-    later(2, stand(M::AppStudio), "Build an app studio", "It wraps AI features and an integration into an app. An app sells for much more than what goes into it."),
-    later(2, Power { building: M::AppStudio }, "Power the app studio", "From any power line in the hall."),
-    later(2, feed(K::Integration, M::AppStudio), "Belt integrations into the app studio", "Any of its input ports will do."),
-    later(2, feed(K::AiFeature, M::AppStudio), "Belt AI features into the app studio", "All of them: they are worth more inside an app than on their own."),
+    later(2, Run { building: M::ProductStudio, recipe: "integration" }, "Set a studio to integrations", "Build one more product studio and choose Integration in its panel. It turns reviewed code and data into integrations."),
+    later(2, PowerFor { building: M::ProductStudio, recipe: "integration" }, "Power the integration studio", "And the data mine next to it."),
+    later(2, feed(K::Data, M::ProductStudio), "Belt data into the integration studio", "From the data mine."),
+    later(2, Make { item: K::Integration, count: 1 }, "Belt reviewed code into the integration studio", "From another side of the splitter behind the lift."),
+    later(2, Run { building: M::ProductStudio, recipe: "app" }, "Set a studio to apps", "One more product studio, with App chosen in its panel. It wraps AI features and an integration into an app. An app sells for much more than what goes into it."),
+    later(2, PowerFor { building: M::ProductStudio, recipe: "app" }, "Power the app studio", "From any power line in the hall."),
+    later(2, feed(K::Integration, M::ProductStudio), "Belt integrations into the app studio", "Any of its input ports will do."),
+    later(2, feed(K::AiFeature, M::ProductStudio), "Belt AI features into the app studio", "All of them: they are worth more inside an app than on their own."),
     later(2, feed(K::App, M::ShipIt), "Ship an app", "Belt the apps into a shipping dock. It takes everything the company sells."),
     later(2, Train { model: "2.0" }, "Train model 2.0", "The next pitch needs it. The run takes a share of the servers' compute until it is done."),
     later(2, Ship, "Ship apps", "Find the slowest machine and give it more of whatever it waits for. Research sells speed as well."),
@@ -146,13 +150,14 @@ pub const OBJECTIVES: &[ObjectiveDef] = &[
     later(3, Power { building: M::EvalBench }, "Power the eval bench", "From any power line on its floor."),
     later(3, Compute { building: M::EvalBench }, "Bring compute to the eval bench", "From any compute line on its floor. If everything slows down now, build another server."),
     later(3, feed(K::Code, M::EvalBench), "Belt reviewed code into the eval bench", "Good blocks go on by the pass port, bad ones by the reject port, towards a trash. Its eval reports have a port of their own."),
-    later(3, stand(M::PlatformTeam), "Build a platform deck in the annex", "The team on it puts apps behind one login, adds an eval report, and calls it a platform."),
+    later(3, StandIn { building: M::ProductStudio, area: "annex" }, "Build a product studio in the annex", "Choose Platform in its panel. It puts apps behind one login, adds an eval report, and calls it a platform."),
     later(3, more(M::BeltBridge, 2), "Build two belt bridges", "They start at the east wall of the second floor and cross to the annex: one for the apps, one for the eval reports."),
     later(3, stand(M::PowerTrunk), "Run a power trunk line to the annex", "It starts at the same wall. Connect a power line to both of its ends."),
-    later(3, Power { building: M::PlatformTeam }, "Power the platform deck", "From the end of the trunk line in the annex."),
-    later(3, feed(K::EvalReport, M::PlatformTeam), "Send it the eval reports", "Over one of the bridges. They are few, so one bridge has plenty of room."),
-    later(3, feed(K::App, M::PlatformTeam), "Send it the apps", "Take them away from the shipping dock: a lift brings them up to the second floor, and a bridge across."),
-    later(3, feed(K::Platform, M::ShipIt), "Ship a platform", "Put a shipping dock in the annex, next to the platform deck."),
+    later(3, Run { building: M::ProductStudio, recipe: "platform" }, "Set it to platforms", "In its panel. The apps go in together with the reports."),
+    later(3, PowerFor { building: M::ProductStudio, recipe: "platform" }, "Power the platform studio", "From the end of the trunk line in the annex."),
+    later(3, feed(K::EvalReport, M::ProductStudio), "Send it the eval reports", "Over one of the bridges. They are few, so one bridge has plenty of room."),
+    later(3, feed(K::App, M::ProductStudio), "Send it the apps", "Take them away from the shipping dock: a lift brings them up to the second floor, and a bridge across."),
+    later(3, feed(K::Platform, M::ShipIt), "Ship a platform", "Put a shipping dock in the annex, next to the platform studio."),
     later(3, Ship, "Ship platforms", "A platform eats apps, so it is the app line that sets the pace. More compute makes most of it faster."),
     later(3, Pitch, "Pitch the Series C round", "Save up for it, then buy the pitch in Research."),
     // Series C: model 3.0, and the company as a product.
@@ -161,12 +166,12 @@ pub const OBJECTIVES: &[ObjectiveDef] = &[
     later(4, StandIn { building: M::Server, area: "data-center" }, "Put servers in the data center", "Bring them power through a trunk line, which starts at the south wall of the hall."),
     later(4, stand(M::ComputeTrunk), "Bring their compute back", "A compute trunk line, from the data center to the hall."),
     later(4, stand(M::Coder), "Put a coder agent to work", "In a coder pod it writes code out of data, with nobody in the chair. Automate a Copilot office, or build one. It needs a data mine, power and compute."),
-    later(4, stand(M::FineTuningRig), "Build a fine-tuning rig", "It trains model 3.0 on what a platform's customers type, and an agent suite comes out."),
-    later(4, feed(K::Platform, M::FineTuningRig), "Belt platforms into the fine-tuning rig", "Instead of shipping them. It needs power, and a lot of compute."),
+    later(4, Run { building: M::AiLab, recipe: "agentSuite" }, "Set an AI lab to agent suites", "One more AI lab, with Agent suite chosen in its panel. It trains model 3.0 on what a platform's customers type, and an agent suite comes out."),
+    later(4, feed(K::Platform, M::AiLab), "Belt platforms into that AI lab", "Instead of shipping them. It needs power, and a lot of compute."),
     later(4, stand(M::Boardroom), "Build a boardroom", "It puts the whole range on the table, calls it a company and sells it on the spot. No shipping dock needed."),
-    later(4, feed(K::AgentSuite, M::Boardroom), "Belt agent suites into the boardroom", "Straight from the fine-tuning rig."),
-    later(4, feed(K::App, M::Boardroom), "Belt apps into the boardroom", "Split them: some for the platform deck, some for the board."),
-    later(4, feed(K::Feature, M::Boardroom), "Belt plain features into the boardroom", "Without AI in them, for once. A second assembler keeps the two apart."),
+    later(4, feed(K::AgentSuite, M::Boardroom), "Belt agent suites into the boardroom", "Straight from the AI lab that makes them."),
+    later(4, feed(K::App, M::Boardroom), "Belt apps into the boardroom", "Split them: some for the platforms, some for the board."),
+    later(4, feed(K::Feature, M::Boardroom), "Belt plain features into the boardroom", "Without AI in them, for once. A second studio keeps the two apart."),
     later(4, Ship, "Sell companies", "Each takes everything the factory makes. This is the time to rebuild it around model 3.0."),
     later(4, Pitch, "Go public", "Save up for it, then buy the pitch in Research. You will be thanked for your service."),
     // After the IPO: bigger buildings, and the benchmark. `after_ipo` goes on from there.

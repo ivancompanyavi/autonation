@@ -1,8 +1,7 @@
 //! End of stage 4: record why each machine is not working, and for how long. Bookkeeping only: it
 //! changes no item, cycle or network, so it never alters what the line produces.
 
-use crate::config::building;
-use crate::entities::{has_inputs, needs_compute, needs_power};
+use crate::entities::{has_inputs, needs_compute, needs_power, work};
 use crate::humans::unstaffed;
 use crate::layout::Layout;
 use crate::types::{LineType, StallReason};
@@ -12,19 +11,19 @@ use super::generation::is_burner;
 use super::machines::{has_room, model_ready};
 
 pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
-    let ty = w.state.machine(id)?.ty;
-    let power = if needs_power(ty.into()) {
+    let m = w.state.machine(id)?;
+    let (ty, def) = (m.ty, work(m));
+    let power = if needs_power(def) {
         w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0)
     } else {
         1.0
     };
-    let compute = if needs_compute(ty.into()) {
+    let compute = if needs_compute(def) {
         w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0)
     } else {
         1.0
     };
     let m = w.state.machine(id)?;
-    let def = building(ty);
     if def.sink.is_some() {
         return None; // sinks just wait, that is their job
     }
@@ -61,7 +60,7 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     if def.labels_training.is_some() && w.state.training.is_none() && !m.running {
         return Some(StallReason::Starved);
     }
-    if !model_ready(w, ty) {
+    if !model_ready(w, def) {
         return Some(StallReason::Starved);
     }
     if def.input.is_some() && !m.running && !has_inputs(m) {

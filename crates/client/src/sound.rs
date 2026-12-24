@@ -11,7 +11,7 @@ use std::f32::consts::FRAC_1_SQRT_2;
 
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::{LiveState, StatusState, fake_green_at_input, machine_status};
-use autonation_sim::{Dir, Entity, EntityType, EventLevel, GameState, MachineType, SimEvent, StallReason};
+use autonation_sim::{Dir, Entity, EntityType, EventLevel, GameState, MachineEntity, MachineType, SimEvent, StallReason};
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
@@ -467,6 +467,23 @@ const AIRS: [(&str, &[&str], f32); 4] = [
     ("sounds/data_air.ogg", &["data-center"], 0.45),
 ];
 
+/// Recipes that sound different from the first one of their building, by id.
+const RECIPE_LOOPS: [(&str, (&str, f32)); 7] = [
+    ("integration", ("sounds/loop_patch.ogg", 0.26)),
+    ("app", ("sounds/loop_studio.ogg", 0.29)),
+    ("platform", ("sounds/loop_platform.ogg", 0.32)),
+    ("agentSuite", ("sounds/loop_weights.ogg", 0.34)),
+    ("finish", ("sounds/loop_finisher.ogg", 0.27)),
+    ("signOff", ("sounds/loop_stamp.ogg", 0.27)),
+    ("simplify", ("sounds/loop_razor.ogg", 0.27)),
+];
+
+/// The working sound of a machine: that of its recipe, or of its building.
+fn working_loop(m: &MachineEntity) -> (&'static str, f32) {
+    let of_recipe = m.recipe.as_deref().and_then(|r| RECIPE_LOOPS.iter().find(|(id, _)| *id == r));
+    of_recipe.map_or_else(|| machine_loop(m.ty), |(_, l)| *l)
+}
+
 /// The working sound of a building, and how loud it is.
 pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
     match ty {
@@ -476,22 +493,15 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
         MachineType::Server => ("sounds/loop_server.ogg", 0.29),
         MachineType::Coder => ("sounds/loop_robot.ogg", 0.26),
         MachineType::Reviewer => ("sounds/loop_scanner.ogg", 0.29),
-        MachineType::Assembler => ("sounds/loop_press.ogg", 0.41),
+        MachineType::ProductStudio => ("sounds/loop_press.ogg", 0.41),
         MachineType::AiLab => ("sounds/loop_lab.ogg", 0.29),
-        MachineType::IntegrationDesk => ("sounds/loop_patch.ogg", 0.26),
-        MachineType::AppStudio => ("sounds/loop_studio.ogg", 0.29),
         MachineType::EvalBench => ("sounds/loop_tests.ogg", 0.29),
-        MachineType::PlatformTeam => ("sounds/loop_platform.ogg", 0.32),
-        MachineType::FineTuningRig => ("sounds/loop_weights.ogg", 0.34),
         MachineType::Manager => ("sounds/loop_manager.ogg", 0.24),
         MachineType::Swarm => ("sounds/loop_swarm.ogg", 0.30),
-        MachineType::Finisher => ("sounds/loop_finisher.ogg", 0.27),
-        MachineType::ComplianceDesk => ("sounds/loop_stamp.ogg", 0.27),
-        MachineType::Simplifier => ("sounds/loop_razor.ogg", 0.27),
         MachineType::TurbineHall => ("sounds/loop_turbine.ogg", 0.45),
         MachineType::GpuHall => ("sounds/loop_gpus.ogg", 0.36),
         MachineType::Boardroom => ("sounds/loop_board.ogg", 0.26),
-        MachineType::Summarizer => ("sounds/loop_binders.ogg", 0.27),
+        MachineType::AlignmentOffice => ("sounds/loop_binders.ogg", 0.27),
         MachineType::ShipIt => ("sounds/loop_dock.ogg", 0.23),
         MachineType::Trash | MachineType::Shredder => ("sounds/loop_shredder.ogg", 0.20),
         MachineType::University | MachineType::ProductOwner => ("sounds/loop_people.ogg", 0.23),
@@ -499,7 +509,7 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
         MachineType::BugBash => ("sounds/loop_office.ogg", 0.26),
         MachineType::CopilotDesk => ("sounds/loop_robot.ogg", 0.23),
         MachineType::CoffeeMachine => ("sounds/loop_coffee.ogg", 0.29),
-        MachineType::Splitter | MachineType::Merger | MachineType::FilterSplitter | MachineType::OverflowSplitter => (BELTS, 0.12),
+        MachineType::Splitter | MachineType::Merger | MachineType::SmartSplitter => (BELTS, 0.12),
         MachineType::InTray | MachineType::CardWall | MachineType::OutTray | MachineType::SortingTray | MachineType::JoiningTray => (BELTS, 0.12),
         MachineType::MatchingDesk => ("sounds/loop_match.ogg", 0.20),
         MachineType::ScreeningBot => ("sounds/loop_screening.ogg", 0.20),
@@ -515,6 +525,7 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
 pub fn files() -> Vec<&'static str> {
     let mut all: Vec<&'static str> = Cue::ALL.iter().flat_map(|c| c.def().files).copied().collect();
     all.extend(MachineType::ALL.map(|t| machine_loop(t).0));
+    all.extend(RECIPE_LOOPS.map(|(_, l)| l.0));
     all.extend([FAULT, BELTS, YARD]);
     all.extend(AIRS.map(|a| a.0));
     all.sort_unstable();
@@ -557,18 +568,17 @@ fn loops(g: &mut Game, ears: Vec3, place: Option<usize>) -> Vec<Loop> {
     let wall = |pos: Vec3| if room::room_at(pos) == place { 1.0 } else { THROUGH_WALL };
     let mut near: Vec<(f32, Loop)> = Vec::new();
     let mut belts: Vec<Vec3> = Vec::new();
-    let mut machines: Vec<(u32, MachineType, Vec3)> = Vec::new();
+    let mut machines: Vec<(u32, (&str, f32), Vec3)> = Vec::new();
     for e in g.sim.state().entities.values() {
         let pos = footprint_centre(e.x(), e.y(), size_of(e.ty())) + Vec3::Y * SOURCE_HEIGHT;
         match e {
-            Entity::Machine(m) if heard(pos.distance(ears)) > SILENT => machines.push((m.id, m.ty, pos)),
+            Entity::Machine(m) if heard(pos.distance(ears)) > SILENT => machines.push((m.id, working_loop(m), pos)),
             Entity::Belt(_) if pos.distance(ears) < NEAR * 3.0 => belts.push(pos),
             _ => {}
         }
     }
-    for (id, ty, pos) in machines {
+    for (id, (file, gain), pos) in machines {
         let Some(status) = machine_status(g.sim.world(), id) else { continue };
-        let (file, gain) = machine_loop(ty);
         let (state, file, gain, pace) = match status.state {
             StatusState::Live(LiveState::Working) => (Hum::Working, file, gain, hurry),
             StatusState::Live(LiveState::Slow) => (Hum::Slow, file, gain * 0.8, hurry * 0.8),

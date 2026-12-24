@@ -2,7 +2,8 @@
 //! for them, and the benchmark.
 
 use autonation_sim::company::points_of;
-use autonation_sim::config::{AFTER_IPO, BENCHMARK, MAIN_MODELS, MODELS, Quirk, RESEARCH, building, get_model};
+use autonation_sim::config::{AFTER_IPO, BENCHMARK, MAIN_MODELS, MODELS, Quirk, RESEARCH, get_model};
+use autonation_sim::entities::work;
 use autonation_sim::inspect::{known_quirk, leaderboard_view};
 use autonation_sim::scenarios::{after_ipo_line, after_ipo_line_actions, on_campus};
 use autonation_sim::types::Mark;
@@ -61,14 +62,17 @@ fn write(model: &str, cycles: usize, signed: bool) -> (Sim, Vec<Item>) {
     (sim, made)
 }
 
-/// What a counter building hands on for `items`, one at a time.
-fn through(ty: MachineType, items: &[Item]) -> Vec<Item> {
+/// What an Alignment office set to `recipe` hands on for `items`, one at a time.
+fn through(recipe: &str, items: &[Item]) -> Vec<Item> {
     let mut sim = open();
-    let id = put(&mut sim, Action::place(ty, 40, 14, E));
+    let id = put(&mut sim, Action::place(MachineType::AlignmentOffice, 40, 14, E));
+    sim.queue(ActionKind::SetRecipe { x: 40, y: 14, recipe: recipe.into() });
+    sim.apply_pending();
+    let ticks = work(sim.state().machine(id).unwrap()).cycle_ticks as u32;
     let mut out = vec![];
     for i in items {
         sim.state_mut().machine_mut(id).unwrap().input = vec![i.clone()];
-        sim.run(building(ty).cycle_ticks as u32 + 2);
+        sim.run(ticks + 2);
         out.append(&mut sim.state_mut().machine_mut(id).unwrap().output);
     }
     out
@@ -124,7 +128,7 @@ fn a_lazy_model_leaves_a_todo_and_a_finisher_does_it() {
     let mut broken = made.iter().find(|i| i.mark.is_none() && !i.defective).unwrap().clone();
     let whole = broken.clone();
     broken.defective = true;
-    let out = through(MachineType::Finisher, &[todo[0].clone(), whole.clone(), broken.clone()]);
+    let out = through("finish", &[todo[0].clone(), whole.clone(), broken.clone()]);
     assert_eq!(out[0], Item { mark: None, defective: false, ..todo[0].clone() });
     assert_eq!(out[1..], [whole, broken], "what has no TODO passes as it is, bugs and all");
 }
@@ -136,7 +140,7 @@ fn a_cautious_model_wants_a_signature() {
     assert_eq!(sim.state().stats.refusals, Some(200 - made.len() as u64));
     let (sim, made) = write("5.0", 100, true);
     assert_eq!((made.len(), sim.state().stats.refusals), (100, None));
-    let signed = through(MachineType::ComplianceDesk, &[Item::new(1, ItemKind::Data)]);
+    let signed = through("signOff", &[Item::new(1, ItemKind::Data)]);
     assert_eq!(signed, [Item { mark: Some(Mark::Signed), ..Item::new(1, ItemKind::Data) }]);
 }
 
@@ -146,7 +150,7 @@ fn an_over_engineer_hides_a_second_block_in_the_first() {
     assert!(six.coder.compute > 2.0 * five.coder.compute && six.coder.data_per_block == 2.0 * five.coder.data_per_block);
     let (_, made) = write("6.0", 60, false);
     assert!(made.len() == 60 && made.iter().all(|i| !i.defective && i.mark == Some(Mark::Overbuilt)));
-    let out = through(MachineType::Simplifier, &[Item { id: 900_000, ..made[0].clone() }]);
+    let out = through("simplify", &[Item { id: 900_000, ..made[0].clone() }]);
     assert_eq!(out.len(), 2);
     assert!(out[0].id != out[1].id && out.iter().all(|i| i.mark.is_none() && i.model.as_deref() == Some("6.0")));
 }

@@ -201,9 +201,9 @@ fn choose(sim: &mut Sim, item: Option<ItemKind>) {
 }
 
 #[test]
-fn a_filter_splitter_sends_the_chosen_kind_one_way_and_the_rest_the_others() {
+fn a_smart_splitter_sends_the_chosen_kind_up_and_the_rest_straight_on() {
     let mut sim = sandbox();
-    let (id, [north, front, south]) = splitter(&mut sim, MachineType::FilterSplitter, 0);
+    let (id, [north, front, south]) = splitter(&mut sim, MachineType::SmartSplitter, 0);
     let kinds = [ItemKind::Code, ItemKind::Story];
     let mut next = 0;
     let mut run = |sim: &mut Sim, ticks: u32| {
@@ -214,30 +214,32 @@ fn a_filter_splitter_sends_the_chosen_kind_one_way_and_the_rest_the_others() {
     };
     // with nothing chosen, nothing takes the filter port
     run(&mut sim, 400);
-    assert_eq!(trashed_at(&sim, front, ItemKind::Code) + trashed_at(&sim, front, ItemKind::Story), 0);
+    assert_eq!(trashed_at(&sim, north, ItemKind::Code) + trashed_at(&sim, north, ItemKind::Story), 0);
+    assert!(trashed_at(&sim, front, ItemKind::Code) > 30);
     assert!(machine_status(sim.world(), id).unwrap().message.contains("No item chosen"));
-    let before = [north, south].map(|t| trashed_at(&sim, t, ItemKind::Code));
+    let before = trashed_at(&sim, front, ItemKind::Code);
     choose(&mut sim, Some(ItemKind::Code));
     run(&mut sim, 400);
-    assert!(trashed_at(&sim, front, ItemKind::Code) > 30);
-    assert_eq!(trashed_at(&sim, front, ItemKind::Story), 0);
-    let after = [north, south].map(|t| trashed_at(&sim, t, ItemKind::Code));
-    let on_the_way: u64 = after.iter().sum::<u64>() - before.iter().sum::<u64>();
+    assert!(trashed_at(&sim, north, ItemKind::Code) > 30);
+    assert_eq!(trashed_at(&sim, north, ItemKind::Story), 0);
+    let on_the_way = trashed_at(&sim, front, ItemKind::Code) - before;
     assert!(on_the_way <= 5, "only what had already left: {on_the_way}");
-    assert!(trashed_at(&sim, north, ItemKind::Story) > 20 && trashed_at(&sim, south, ItemKind::Story) > 20);
+    assert!(trashed_at(&sim, front, ItemKind::Story) > 40);
+    let aside: u64 = kinds.iter().map(|&k| trashed_at(&sim, south, k)).sum();
+    assert_eq!(aside, 0, "the belt ahead always had room");
 }
 
 #[test]
-fn a_chosen_kind_with_no_way_out_waits_rather_than_mix_in() {
+fn a_chosen_kind_with_no_way_out_waits_rather_than_overflow() {
     let mut sim = sandbox();
-    let (id, [north, _, south]) = splitter(&mut sim, MachineType::FilterSplitter, 0);
+    let (id, [_, front, south]) = splitter(&mut sim, MachineType::SmartSplitter, 0);
     choose(&mut sim, Some(ItemKind::Code));
-    sim.queue(ActionKind::Remove { x: 11, y: 10, layer: None });
+    sim.queue(ActionKind::Remove { x: 10, y: 9, layer: None });
     for _ in 0..400 {
         feed(&mut sim, 7, 10, ItemKind::Code);
         sim.step();
     }
-    assert_eq!(trashed_at(&sim, north, ItemKind::Code) + trashed_at(&sim, south, ItemKind::Code), 0);
+    assert_eq!(trashed_at(&sim, front, ItemKind::Code) + trashed_at(&sim, south, ItemKind::Code), 0);
     let status = machine_status(sim.world(), id).unwrap();
     assert!(status.alert && status.message.contains("filter port"), "{status:?}");
 }
@@ -245,7 +247,7 @@ fn a_chosen_kind_with_no_way_out_waits_rather_than_mix_in() {
 #[test]
 fn choosing_an_item_is_saved_shown_and_undone() {
     let mut sim = sandbox();
-    let id = put(&mut sim, MachineType::FilterSplitter, 10, 10, E);
+    let id = put(&mut sim, MachineType::SmartSplitter, 10, 10, E);
     choose(&mut sim, Some(ItemKind::Bug));
     let chosen = |sim: &mut Sim| {
         let options = filter_view(sim.world(), id).unwrap();
@@ -271,7 +273,7 @@ fn choosing_an_item_is_saved_shown_and_undone() {
 #[test]
 fn they_open_with_the_rounds_that_say_so() {
     let mut sim = Sim::create(1, CreateOptions { tutorial: false, campaign: true, campus: false });
-    for ty in [MachineType::Splitter, MachineType::Merger, MachineType::FilterSplitter] {
+    for ty in [MachineType::Splitter, MachineType::Merger, MachineType::SmartSplitter] {
         let round = building(ty).requires_milestone.unwrap();
         assert_eq!(round, if has_filter(ty) { 2 } else { 1 });
         assert!(unlock_hint(sim.world(), ty.into()).is_some());
@@ -279,7 +281,7 @@ fn they_open_with_the_rounds_that_say_so() {
         assert!(m.unlocks.iter().any(|u| u.to_lowercase().contains(&building(ty).name.to_lowercase())), "{ty:?}");
     }
     sim.state_mut().milestones_reached = vec![1, 2];
-    for ty in [MachineType::Splitter, MachineType::Merger, MachineType::FilterSplitter] {
+    for ty in [MachineType::Splitter, MachineType::Merger, MachineType::SmartSplitter] {
         assert_eq!(unlock_hint(sim.world(), ty.into()), None);
     }
 }
@@ -308,8 +310,8 @@ fn the_sample_line_merges_picks_and_deals_without_a_jam() {
         let flow = sim.state().machine(id).unwrap().flow.clone().unwrap();
         flow.inp.keys().cloned().collect()
     };
-    assert_eq!(got(&mut sim, 12, 7), ["coal"], "only coal goes straight on");
-    for (x, y) in [(10, 10), (8, 4), (10, 2), (12, 4)] {
+    assert_eq!(got(&mut sim, 10, 5), ["coal"], "only coal goes up");
+    for (x, y) in [(13, 5), (15, 7), (13, 9)] {
         let kinds = got(&mut sim, x, y);
         assert!(!kinds.is_empty() && !kinds.contains(&"coal".to_string()), "({x}, {y}) got {kinds:?}");
     }

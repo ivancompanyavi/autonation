@@ -5,10 +5,11 @@
 
 use autonation_sim::areas::{area_at, owns_area};
 use autonation_sim::cash::{charges, money};
-use autonation_sim::config::{AREAS, AreaDef, MODELS, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, PortKind, Quirk, TUTORIAL, building, product, stall_tip};
-use autonation_sim::entities::{entity_name, item_words, slots_of};
+use autonation_sim::config::{AREAS, AreaDef, BuildingDef, MODELS, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, PortKind, Quirk, TUTORIAL, building, product, stall_tip};
+use autonation_sim::entities::{entity_name, item_words, slots_of, work};
 use autonation_sim::inspect::{js_num, known_quirk, link_unit, machine_status};
 use autonation_sim::objectives::{ObjectiveView, ObjectivesView, objectives_view};
+use autonation_sim::recipes::open_recipes;
 use autonation_sim::{ActionKind, EntityType, GameState, ItemKind, LineType, MachineType, StallReason};
 use glam::Vec3;
 
@@ -142,9 +143,9 @@ fn keys_for(g: &Game, goal: ObjectiveGoal) -> Vec<KeyHint> {
     };
     match goal {
         ObjectiveGoal::Own { .. } | ObjectiveGoal::Train { .. } | ObjectiveGoal::Pitch => vec![hint(g, Bind::Research, "Research")],
-        ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } => vec![take(building.into())],
+        ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } | ObjectiveGoal::Run { building, .. } => vec![take(building.into())],
         ObjectiveGoal::Feed { .. } => vec![take(EntityType::Belt)],
-        ObjectiveGoal::Power { .. } => vec![take(LineType::PowerLine.into())],
+        ObjectiveGoal::Power { .. } | ObjectiveGoal::PowerFor { .. } => vec![take(LineType::PowerLine.into())],
         ObjectiveGoal::Compute { .. } => vec![take(LineType::ComputeLine.into())],
         ObjectiveGoal::Make { .. } | ObjectiveGoal::Score { .. } | ObjectiveGoal::Ship => Vec::new(),
     }
@@ -256,7 +257,14 @@ fn product_lesson(g: &mut Game) -> Option<Note> {
     let st = g.sim.state();
     PRODUCTS.iter().find_map(|p| {
         let tip = format!("product:{}", p.kind.key());
-        let maker = open.iter().filter_map(|t| t.machine()).find(|&m| building(m).output == Some(p.kind) || building(m).sells == Some(p.kind))?;
+        let makes = |def: &BuildingDef| def.output == Some(p.kind) || def.sells == Some(p.kind);
+        let (maker, set_to) = open.iter().filter_map(|t| t.machine()).find_map(|m| match building(m) {
+            def if def.recipes.is_empty() => makes(def).then_some((def, "")),
+            _ => {
+                let all = open_recipes(st, m).enumerate().find(|(_, r)| makes(&r.work));
+                all.map(|(i, r)| (&r.work, if i == 0 { "" } else { r.name }))
+            }
+        })?;
         if seen(st, &tip) || st.stats.products_of(p.kind) > 0 {
             return None;
         }
@@ -274,7 +282,7 @@ fn product_lesson(g: &mut Game) -> Option<Note> {
         Some(Note {
             title: format!("New product: {}", item_words(p.kind)),
             icon: Some(Icon::Item(p.kind)),
-            text: format!("{about} Made in {} from {}.{worth}", a(building(maker).name), and(&needs)),
+            text: format!("{about} Made in {} from {}.{worth}", if set_to.is_empty() { a(maker.name) } else { format!("{} set to {set_to}", a(maker.name)) }, and(&needs)),
             tip,
             ..Note::default()
         })
@@ -282,11 +290,11 @@ fn product_lesson(g: &mut Game) -> Option<Note> {
 }
 
 /// "AI features" stays, "Code blocks" becomes "code blocks".
-fn lower(words: &str) -> String {
+pub(crate) fn lower(words: &str) -> String {
     a(words).split_once(' ').map(|(_, w)| w.to_string()).unwrap_or_default()
 }
 
-fn and(items: &[String]) -> String {
+pub(crate) fn and(items: &[String]) -> String {
     match items {
         [] => String::new(),
         [one] => one.clone(),
@@ -312,13 +320,13 @@ fn quirk_lesson(g: &Game) -> Option<Note> {
             ),
             Quirk::Verbose if bitten("verbose") => (
                 "Verbose",
-                "It writes docs with every code block, and they block machines that don't take them. Put a filter splitter after the coder and lead the docs to a summarizer, which makes data out of them again.".to_string(),
+                "It writes docs with every code block, and they block machines that don't take them. Put a smart splitter after the coder and lead the docs to an alignment office, which makes data out of them again.".to_string(),
             ),
             Quirk::HacksTheTests | Quirk::Verbose => return None,
             Quirk::Lazy | Quirk::Cautious | Quirk::OverEngineer => {
                 let k = known_quirk(m.id)?;
                 let place = if quirk == Quirk::Cautious { "between the data mine and the coders" } else { "right after the coders" };
-                (k.name, format!("It {}. Put {} {place}: it makes up for that.", k.what, a(building(k.counter).name)))
+                (k.name, format!("It {}. Put {} {place} and set it to {}: it makes up for that.", k.what, a(building(k.counter).name), k.recipe))
             }
         };
         Some(Note { title: format!("Model {} is different: {name}", m.id), icon: Some(Icon::Sign(Sign::Model)), text, tip, ..Note::default() })
@@ -391,11 +399,15 @@ fn stuck(g: &Game) -> Option<Note> {
         ObjectiveGoal::Stand { building: b, .. } | ObjectiveGoal::StandIn { building: b, .. } => {
             format!("Open the build menu and look under {}. Take {} in hand, point at free floor and click. It can be turned first.", Category::of(b.into()).title(), the(building(b).name))
         }
+        ObjectiveGoal::Run { building: b, recipe } => {
+            let name = building(b).recipes.iter().find(|r| r.id == recipe)?.name;
+            format!("Build {}, or use one you have. Open its panel and choose {name}. Whatever is inside it is thrown out.", a(building(b).name))
+        }
         ObjectiveGoal::Feed { item, to } => {
             let from = source_of(g, item).map(|(m, port)| format!("{port} of {}", the(building(m).name)))?;
             format!("Take a belt in hand. Click {from}, then an input port of {}. The belt finds its way round what stands between.", the(building(to).name))
         }
-        ObjectiveGoal::Power { building } => wire("power", "a generator", building),
+        ObjectiveGoal::Power { building } | ObjectiveGoal::PowerFor { building, .. } => wire("power", "a generator", building),
         ObjectiveGoal::Compute { building } => wire("compute", "a server", building),
         ObjectiveGoal::Train { .. } | ObjectiveGoal::Make { .. } | ObjectiveGoal::Score { .. } | ObjectiveGoal::Ship => return None,
     };
@@ -404,8 +416,7 @@ fn stuck(g: &Game) -> Option<Note> {
 
 /// A building of ours that an item comes out of, and by which port.
 fn source_of(g: &Game, item: ItemKind) -> Option<(MachineType, &'static str)> {
-    g.sim.state().entities.values().filter_map(|e| e.as_machine()).map(|m| m.ty).find_map(|ty| {
-        let b = building(ty);
+    g.sim.state().entities.values().filter_map(|e| e.as_machine()).map(|m| (m.ty, work(m))).find_map(|(ty, b)| {
         if item == ItemKind::Bug && b.ports.iter().any(|p| p.kind == PortKind::Bug) {
             return Some((ty, "the bug port"));
         }

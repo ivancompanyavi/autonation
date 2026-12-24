@@ -3,12 +3,10 @@
 
 use indexmap::IndexMap;
 use serde::Serialize;
-use serde_json::{Value, json};
 
 use crate::actions::{apply_action, can_place};
 use crate::company::new_company;
-use crate::areas::move_to_campus;
-use crate::config::{CAMPUS_HEIGHT, CAMPUS_WIDTH, CASH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, ModelId, RESEARCH, STARTING_MODELS};
+use crate::config::{CAMPUS_HEIGHT, CAMPUS_WIDTH, MAP_HEIGHT, MAP_WIDTH, MILESTONES, ModelId, RESEARCH, STARTING_MODELS};
 use crate::moves::{can_move, entities_in_rect};
 use crate::stages::{
     belts::stage_belts, consumption::stage_consumption, generation::stage_generation,
@@ -16,8 +14,8 @@ use crate::stages::{
 };
 use crate::tutorial::{finished_tutorial, new_tutorial, unlocked_types};
 use crate::types::{
-    Action, ActionKind, CompanyState, Entity, EntityType, GameState, History, ItemKind, Layer, LineType,
-    MachineType, RoundStart, Stats,
+    Action, ActionKind, CompanyState, Entity, EntityType, GameState, History, Layer, LineType,
+    RoundStart, Stats,
 };
 use crate::undo::{UndoHistory, undoable};
 use crate::upgrades::{ProductProgress, pitch_product};
@@ -163,52 +161,12 @@ impl Sim {
         serde_json::to_string(&self.w.state).expect("the state is plain JSON")
     }
 
-    /// Load a save, upgrading saves from older builds.
+    /// Load a save. Saves from before recipes hold buildings that are gone: the client says so and keeps
+    /// them out.
     pub fn deserialize(json: &str) -> Result<Sim, String> {
-        let mut v: Value = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        let obj = v.as_object_mut().ok_or("a save is a JSON object")?;
-        // saves from before the tutorial
-        if !obj.contains_key("tutorial") {
-            obj.insert(
-                "tutorial".into(),
-                serde_json::to_value(finished_tutorial()).unwrap(),
-            );
-        }
-        // saves from before cash
-        if let Some(c) = obj.get_mut("company").and_then(Value::as_object_mut) {
-            c.entry("cash").or_insert(Value::from(CASH.start));
-        }
-        let had_company = obj.contains_key("company");
-        if !had_company {
-            obj.insert(
-                "company".into(),
-                serde_json::to_value(placeholder_company()).unwrap(),
-            );
-        }
-        count_products(obj);
-        drop_retired_buildings(obj);
-        // a save made with the game paused may hold an action this build no longer has
-        if let Some(pending) = obj.get_mut("pending").and_then(Value::as_array_mut) {
-            pending.retain(|a| a.get("kind").and_then(Value::as_str) != Some("rehire"));
-        }
-        let mut state: GameState = serde_json::from_value(v).map_err(|e| e.to_string())?;
-        if !had_company {
-            state.company = new_company(&state); // saves from before valuation and growth
-        }
-        Ok(Sim::new(state))
+        serde_json::from_str(json).map(Sim::new).map_err(|e| e.to_string())
     }
 
-    /// Load a save to play on the campus, moving saves from before it there (`areas::move_to_campus`).
-    /// Also returns how many things had no room there and were refunded.
-    pub fn deserialize_on_campus(json: &str) -> Result<(Sim, usize), String> {
-        let mut sim = Sim::deserialize(json)?;
-        let homeless = move_to_campus(&mut sim.w);
-        Ok((sim, homeless))
-    }
-
-    // ---------------------------------------------------------------- time
-
-    /// Queue a player action; it is applied at the start of the next tick.
     pub fn queue(&mut self, action: impl Into<Action>) {
         self.w.state.pending.push(action.into());
     }
@@ -416,50 +374,5 @@ impl Sim {
     /// The working context, for the read-only views.
     pub fn world(&mut self) -> &mut World {
         &mut self.w
-    }
-}
-
-/// Saves from before there were several products: everything they shipped was a feature.
-fn count_products(obj: &mut serde_json::Map<String, Value>) {
-    for path in ["stats", "company"] {
-        let Some(mut counters) = obj.get_mut(path) else {
-            continue;
-        };
-        if path == "company" {
-            let Some(start) = counters.get_mut("roundStart") else {
-                continue;
-            };
-            counters = start;
-        }
-        if let Some(c) = counters.as_object_mut() {
-            let features = c.get("shipped").and_then(Value::as_u64).unwrap_or(0);
-            c.entry("products")
-                .or_insert_with(|| json!({ ItemKind::Feature.key(): features }));
-        }
-    }
-}
-
-/// Old saves may hold buildings this build no longer has (the consultancy, ticket board and
-/// developer desk made way for universities, product owners and offices), and items of kinds it
-/// no longer has. Drop them, so the save still loads.
-fn drop_retired_buildings(obj: &mut serde_json::Map<String, Value>) {
-    let Some(entities) = obj.get_mut("entities").and_then(Value::as_object_mut) else {
-        return;
-    };
-    entities.retain(|_, e| {
-        let ty = e.get("type").and_then(Value::as_str).unwrap_or("");
-        ty == "belt"
-            || ty == "powerLine"
-            || ty == "computeLine"
-            || MachineType::from_key(ty).is_some()
-    });
-    for e in entities.values_mut() {
-        if e.get("type").and_then(Value::as_str) == Some("belt") {
-            if let Some(kind) = e.pointer_mut("/item/kind") {
-                if kind.as_str() == Some("ticket") {
-                    *kind = Value::from("story");
-                }
-            }
-        }
     }
 }

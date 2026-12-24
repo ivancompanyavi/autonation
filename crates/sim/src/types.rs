@@ -1,6 +1,5 @@
 //! The game state and the shapes inside it. Plain data: saving is `serde_json::to_string`,
-//! loading is `serde_json::from_str` (see `Sim::deserialize` for old saves). Field names match the
-//! JSON the TypeScript sim wrote, so saves carry over.
+//! loading is `serde_json::from_str` (see `Sim::deserialize`).
 
 use std::collections::BTreeMap;
 
@@ -109,7 +108,7 @@ pub enum MachineType {
     Server,
     Coder,
     Reviewer,
-    Assembler,
+    ProductStudio,
     ShipIt,
     Trash,
     University,
@@ -123,15 +122,11 @@ pub enum MachineType {
     LabelDesk,
     Splitter,
     Merger,
-    FilterSplitter,
+    SmartSplitter,
     AiLab,
-    IntegrationDesk,
-    AppStudio,
     EvalBench,
-    PlatformTeam,
-    FineTuningRig,
     Boardroom,
-    Summarizer,
+    AlignmentOffice,
     BeltLift,
     BeltLiftExit,
     BeltBridge,
@@ -140,14 +135,10 @@ pub enum MachineType {
     ComputeRiser,
     PowerTrunk,
     ComputeTrunk,
-    OverflowSplitter,
     Manager,
     TurbineHall,
     GpuHall,
     Swarm,
-    Finisher,
-    ComplianceDesk,
-    Simplifier,
     InTray,
     CardWall,
     OutTray,
@@ -162,14 +153,14 @@ pub enum MachineType {
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 56] = [
+    pub const ALL: [MachineType; 48] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
         MachineType::Server,
         MachineType::Coder,
         MachineType::Reviewer,
-        MachineType::Assembler,
+        MachineType::ProductStudio,
         MachineType::ShipIt,
         MachineType::Trash,
         MachineType::University,
@@ -183,15 +174,11 @@ impl MachineType {
         MachineType::LabelDesk,
         MachineType::Splitter,
         MachineType::Merger,
-        MachineType::FilterSplitter,
+        MachineType::SmartSplitter,
         MachineType::AiLab,
-        MachineType::IntegrationDesk,
-        MachineType::AppStudio,
         MachineType::EvalBench,
-        MachineType::PlatformTeam,
-        MachineType::FineTuningRig,
         MachineType::Boardroom,
-        MachineType::Summarizer,
+        MachineType::AlignmentOffice,
         MachineType::BeltLift,
         MachineType::BeltLiftExit,
         MachineType::BeltBridge,
@@ -200,14 +187,10 @@ impl MachineType {
         MachineType::ComputeRiser,
         MachineType::PowerTrunk,
         MachineType::ComputeTrunk,
-        MachineType::OverflowSplitter,
         MachineType::Manager,
         MachineType::TurbineHall,
         MachineType::GpuHall,
         MachineType::Swarm,
-        MachineType::Finisher,
-        MachineType::ComplianceDesk,
-        MachineType::Simplifier,
         MachineType::InTray,
         MachineType::CardWall,
         MachineType::OutTray,
@@ -229,7 +212,7 @@ impl MachineType {
             MachineType::Server => "server",
             MachineType::Coder => "coder",
             MachineType::Reviewer => "reviewer",
-            MachineType::Assembler => "assembler",
+            MachineType::ProductStudio => "productStudio",
             MachineType::ShipIt => "shipIt",
             MachineType::Trash => "trash",
             MachineType::University => "university",
@@ -243,15 +226,11 @@ impl MachineType {
             MachineType::LabelDesk => "labelDesk",
             MachineType::Splitter => "splitter",
             MachineType::Merger => "merger",
-            MachineType::FilterSplitter => "filterSplitter",
+            MachineType::SmartSplitter => "smartSplitter",
             MachineType::AiLab => "aiLab",
-            MachineType::IntegrationDesk => "integrationDesk",
-            MachineType::AppStudio => "appStudio",
             MachineType::EvalBench => "evalBench",
-            MachineType::PlatformTeam => "platformTeam",
-            MachineType::FineTuningRig => "fineTuningRig",
             MachineType::Boardroom => "boardroom",
-            MachineType::Summarizer => "summarizer",
+            MachineType::AlignmentOffice => "alignmentOffice",
             MachineType::BeltLift => "beltLift",
             MachineType::BeltLiftExit => "beltLiftExit",
             MachineType::BeltBridge => "beltBridge",
@@ -260,14 +239,10 @@ impl MachineType {
             MachineType::ComputeRiser => "computeRiser",
             MachineType::PowerTrunk => "powerTrunk",
             MachineType::ComputeTrunk => "computeTrunk",
-            MachineType::OverflowSplitter => "overflowSplitter",
             MachineType::Manager => "manager",
             MachineType::TurbineHall => "turbineHall",
             MachineType::GpuHall => "gpuHall",
             MachineType::Swarm => "swarm",
-            MachineType::Finisher => "finisher",
-            MachineType::ComplianceDesk => "complianceDesk",
-            MachineType::Simplifier => "simplifier",
             MachineType::InTray => "inTray",
             MachineType::CardWall => "cardWall",
             MachineType::OutTray => "outTray",
@@ -433,7 +408,7 @@ pub struct Item {
     /// passed a reviewer agent
     #[serde(default, skip_serializing_if = "is_false")]
     pub validated: bool,
-    /// set the first time an assembler refuses it
+    /// set the first time a product studio refuses it
     #[serde(default, skip_serializing_if = "is_false")]
     pub refused: bool,
     /// what a model's quirk, or the agent that makes up for it, left on it
@@ -644,9 +619,12 @@ pub struct MachineEntity {
     /// mergers: the input port whose turn it is, counted among its input ports
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<usize>,
-    /// filter splitters: the kind that leaves by the filter port (absent: none chosen)
+    /// smart splitters: the kind that leaves by the filter port (absent: none chosen)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filter: Option<ItemKind>,
+    /// buildings that can do several jobs: the id of the recipe chosen (absent: its first one)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<String>,
     /// links: the machine at the other end
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer: Option<u32>,
@@ -656,7 +634,7 @@ pub struct MachineEntity {
     /// belt lifts and bridges, on the entrance: the items on their way across, first in first out
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carrying: Option<Vec<Carried>>,
-    /// true while the assembler refuses a defective block at its input
+    /// true while the product studio refuses a defective block at its input
     pub jammed: bool,
     /// cumulative items taken in and put out, by flow key (for throughput stats)
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -717,6 +695,7 @@ impl MachineEntity {
             rr: 0,
             turn: None,
             filter: None,
+            recipe: None,
             peer: None,
             tier: None,
             carrying: None,
@@ -928,7 +907,13 @@ pub enum ActionKind {
         x: i32,
         y: i32,
     },
-    /// Choose the kind a filter splitter sends to its filter port (absent: none).
+    /// Choose what a building with several recipes makes. What was in it is lost.
+    SetRecipe {
+        x: i32,
+        y: i32,
+        recipe: String,
+    },
+    /// Choose the kind a smart splitter sends to its filter port (absent: none).
     SetFilter {
         x: i32,
         y: i32,

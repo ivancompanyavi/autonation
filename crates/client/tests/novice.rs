@@ -11,6 +11,7 @@ use autonation_client::{Command, Game, Input, Start};
 use autonation_client::saves::Memory;
 use autonation_sim::cash::price_of;
 use autonation_sim::config::{ObjectiveGoal, PortKind, TICKS_PER_MINUTE, building, milestone, research};
+use autonation_sim::entities::work;
 use autonation_sim::grid::{DX, DY, opposite};
 use autonation_sim::inspect::machine_status;
 use autonation_sim::objectives::objectives_view;
@@ -105,6 +106,26 @@ impl Novice {
         out
     }
 
+    /// The recipe that the plan has for the building at a corner.
+    fn recipe_for(&self, at: Cell) -> Option<&str> {
+        self.plan.iter().find_map(|a| match &a.kind {
+            ActionKind::SetRecipe { x, y, recipe } if (*x, *y) == at => Some(recipe.as_str()),
+            _ => None,
+        })
+    }
+
+    /// What comes out of the buildings with a recipe other than their first, standing or planned.
+    fn set_up(&self) -> HashMap<Cell, ItemKind> {
+        let standing = self.g.sim.state().entities.values().filter_map(|e| e.as_machine()).filter(|m| m.recipe.is_some());
+        let mut out: HashMap<_, _> = standing.filter_map(|m| Some(((m.x, m.y), work(m).output?))).collect();
+        for (ty, at, _) in self.plan.iter().filter_map(piece) {
+            let recipes = ty.machine().map_or(&[][..], |m| building(m).recipes);
+            let set = self.recipe_for(at).and_then(|id| recipes.iter().find(|r| r.id == id)).and_then(|r| r.work.output);
+            out.extend(set.map(|kind| (at, kind)));
+        }
+        out
+    }
+
     /// The planned pieces on the way of `item` into the machine at `to`; None is any item.
     fn way_into(&self, to: Cell, item: Option<ItemKind>) -> BTreeSet<Cell> {
         let floor = self.floor();
@@ -113,7 +134,7 @@ impl Novice {
         for p in ports_of(ty.machine().unwrap(), at.0, at.1, dir).iter().filter(|p| p.kind == PortKind::In) {
             if floor.get(&(p.ox, p.oy)).is_some_and(|f| f.0 == EntityType::Belt && f.2 == opposite(p.side)) {
                 let mut path = BTreeSet::new();
-                if upstream(&floor, (p.ox, p.oy), item, &mut path) {
+                if upstream(&floor, &self.set_up(), (p.ox, p.oy), item, &mut path) {
                     way.extend(path);
                 }
             }
@@ -161,13 +182,15 @@ impl Novice {
     }
 
     /// Buildings of the plan that the card calls for: "build an office", "it needs a coffee machine".
-    fn build_named(&mut self, goal: Option<MachineType>, words: &str) {
+    /// One that the plan sets to another recipe waits until the card speaks of that recipe.
+    fn build_named(&mut self, goal: Option<MachineType>, recipe: Option<&str>, words: &str) {
         let words = words.to_lowercase();
+        let later: Vec<Cell> = self.plan.iter().filter_map(piece).map(|p| p.1).filter(|&at| self.recipe_for(at).is_some_and(|r| recipe != Some(r))).collect();
         let named = |m: MachineType| {
             let name = building(m).name.to_lowercase();
             Some(m) == goal || ["a", "an", "another", "two"].iter().any(|n| words.contains(&format!("{n} {name}")))
         };
-        for a in self.take(|ty, _| ty.machine().is_some_and(named)) {
+        for a in self.take(|ty, at| ty.machine().is_some_and(named) && !later.contains(&at)) {
             let at = piece(&a).unwrap().1;
             self.act(&words, vec![a]);
             // the other end of a link can be turned
@@ -213,7 +236,7 @@ impl Novice {
                 self.g.sim.step();
             }
             ObjectiveGoal::Stand { building: b, .. } | ObjectiveGoal::StandIn { building: b, .. } => {
-                self.build_named(Some(b), &words);
+                self.build_named(Some(b), None, &words);
                 for at in self.machines(b).into_iter().filter(|_| !building(b).routes) {
                     if ["of its own", "Belt the", "lead one"].iter().any(|w| words.contains(w)) {
                         let way = self.way_into(at, None);
@@ -225,23 +248,31 @@ impl Novice {
                     }
                 }
             }
+            ObjectiveGoal::Run { building: b, recipe } => {
+                self.build_named(Some(b), Some(recipe), &words);
+                let (set, rest) = std::mem::take(&mut self.plan).into_iter().partition(|a| matches!(&a.kind, ActionKind::SetRecipe { recipe: r, .. } if r == recipe));
+                self.plan = rest;
+                self.act(&words, set);
+            }
             ObjectiveGoal::Feed { item, to } => {
-                self.build_named(None, &words);
+                self.build_named(None, None, &words);
                 self.clear_the_way(&words);
                 for at in self.machines(to) {
                     let way = self.way_into(at, Some(item));
                     self.lay(&words, way);
                 }
             }
-            ObjectiveGoal::Make { .. } => {
-                self.build_named(None, &words);
+            ObjectiveGoal::Make { item, .. } => {
+                self.build_named(None, None, &words);
                 let named = MachineType::ALL.into_iter().filter(|m| words.to_lowercase().contains(&format!("the {}", building(*m).name.to_lowercase())));
-                for at in named.flat_map(|m| self.machines(m)).collect::<Vec<_>>() {
+                let set_up = self.set_up().into_iter().filter(|(_, makes)| *makes == item).map(|(at, _)| at);
+                let standing: Vec<Cell> = self.g.sim.state().entities.values().filter_map(|e| e.as_machine()).map(|m| (m.x, m.y)).collect();
+                for at in named.flat_map(|m| self.machines(m)).chain(set_up.filter(|at| standing.contains(at))).collect::<Vec<_>>() {
                     let way = self.way_into(at, None);
                     self.lay(&words, way);
                 }
             }
-            ObjectiveGoal::Power { .. } => self.wire(&words, LineType::PowerLine),
+            ObjectiveGoal::Power { .. } | ObjectiveGoal::PowerFor { .. } => self.wire(&words, LineType::PowerLine),
             ObjectiveGoal::Compute { .. } => self.wire(&words, LineType::ComputeLine),
             ObjectiveGoal::Ship | ObjectiveGoal::Score { .. } => {}
         }
@@ -287,7 +318,7 @@ impl Novice {
 }
 
 /// Follow the belts back from `cell`. Collects what is on the way; true if it starts where `item` is made.
-fn upstream(floor: &HashMap<Cell, (EntityType, Cell, Dir, bool)>, cell: Cell, item: Option<ItemKind>, way: &mut BTreeSet<Cell>) -> bool {
+fn upstream(floor: &HashMap<Cell, (EntityType, Cell, Dir, bool)>, set_up: &HashMap<Cell, ItemKind>, cell: Cell, item: Option<ItemKind>, way: &mut BTreeSet<Cell>) -> bool {
     if way.contains(&cell) {
         return true;
     }
@@ -298,7 +329,7 @@ fn upstream(floor: &HashMap<Cell, (EntityType, Cell, Dir, bool)>, cell: Cell, it
         let next = (cell.0 + DX[side as usize], cell.1 + DY[side as usize]);
         let Some(&(ty, at, dir, _)) = floor.get(&next) else { continue };
         match ty {
-            EntityType::Belt => found |= dir == opposite(side) && upstream(floor, next, item, &mut mine),
+            EntityType::Belt => found |= dir == opposite(side) && upstream(floor, set_up, next, item, &mut mine),
             EntityType::Machine(m) => {
                 let Some(port) = ports_of(m, at.0, at.1, dir).into_iter().find(|p| (p.ox, p.oy) == cell && !matches!(p.kind, PortKind::In | PortKind::Power | PortKind::Compute)) else { continue };
                 let entrance = building(m).link.as_ref().filter(|l| !l.entrance);
@@ -317,7 +348,7 @@ fn upstream(floor: &HashMap<Cell, (EntityType, Cell, Dir, bool)>, cell: Cell, it
                     let into = |c: &Cell| floor.get(c).is_some_and(|f| f.0 == EntityType::Belt && (c.0 + DX[f.2 as usize], c.1 + DY[f.2 as usize]) == at);
                     let mut any = false;
                     for c in ins.iter().filter(|c| into(c)) {
-                        any |= upstream(floor, *c, item, &mut through);
+                        any |= upstream(floor, set_up, *c, item, &mut through);
                     }
                     if any {
                         mine = through;
@@ -327,7 +358,7 @@ fn upstream(floor: &HashMap<Cell, (EntityType, Cell, Dir, bool)>, cell: Cell, it
                     let makes = match port.kind {
                         PortKind::Bug => Some(ItemKind::Bug),
                         PortKind::Reject | PortKind::Pass => Some(ItemKind::Code),
-                        _ => building(m).output,
+                        _ => set_up.get(&at).copied().or(building(m).output),
                     };
                     found |= item.is_none() || makes == item;
                 }

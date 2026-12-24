@@ -20,6 +20,7 @@ pub mod moves;
 pub mod objectives;
 pub mod ports;
 pub mod rates;
+pub mod recipes;
 pub mod rng;
 pub mod scenarios;
 pub mod sim;

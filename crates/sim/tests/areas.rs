@@ -6,7 +6,7 @@ use autonation_sim::areas::{Ground, area, area_at, areas_for_sale, ground, owns_
 use autonation_sim::cash::price_of;
 use autonation_sim::config::{AREAS, CAMPUS_HEIGHT, CAMPUS_WIDTH, GATES, LEVEL_ROWS, MILESTONES, UPGRADES, UpgradeEffect, upgrade_def};
 use autonation_sim::inspect::{placement_view, research_view};
-use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions, moved, on_campus, product_line_actions, seed_addition_actions, series_a_line_actions};
+use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions, on_campus, seed_addition_actions};
 use autonation_sim::types::{ActionKind, LineType};
 use autonation_sim::{Action, CreateOptions, EntityType, EventLevel, MachineType, Sim};
 
@@ -159,61 +159,6 @@ fn moving_and_reconnecting_keep_off_the_walls() {
         through += (g == Ground::Gate) as u32;
     }
     assert_eq!(through, 3);
-}
-
-/// `actions` in a paid game on the open map, as the game was before the campus.
-fn old_save(actions: Vec<Action>, rounds: &[u32]) -> Sim {
-    let mut sim = campaign(false);
-    sim.state_mut().milestones_reached = rounds.to_vec();
-    for u in ["mentoring", "senior-track", "copilot-licences"] {
-        sim.state_mut().upgrades.push(u.into());
-    }
-    for a in actions {
-        assert!(act(&mut sim, a).is_empty());
-    }
-    sim
-}
-
-#[test]
-fn old_saves_move_into_the_garage() {
-    let old = old_save(garage_line_actions(&GarageLineOptions::default()), &[]);
-    let (sim, homeless) = Sim::deserialize_on_campus(&old.serialize()).unwrap();
-    assert_eq!(homeless, 0);
-    assert_eq!(sim.state().entities, old.state().entities);
-    assert_eq!((sim.state().width, sim.state().height), (CAMPUS_WIDTH, CAMPUS_HEIGHT));
-    // built somewhere out in the yard: the whole line moves, as it stood
-    let far = old_save(moved(garage_line_actions(&GarageLineOptions::default()), 30, 40), &[]);
-    let (mut sim, homeless) = Sim::deserialize_on_campus(&far.serialize()).unwrap();
-    assert_eq!((homeless, sim.state().entities.len()), (0, old.state().entities.len()));
-    assert!(sim.state().entities.values().all(|e| area_at(e.x(), e.y()).unwrap().id == "garage"));
-    sim.run(4000);
-    assert!(sim.state().stats.shipped > 0);
-    // loading it again changes nothing
-    let saved = sim.serialize();
-    let (again, homeless) = Sim::deserialize_on_campus(&saved).unwrap();
-    assert_eq!((again.serialize(), homeless), (saved, 0));
-}
-
-#[test]
-fn an_old_save_gets_the_areas_of_the_rounds_it_closed() {
-    // too big for the Garage, but the Seed round is closed: it goes to the hall
-    let old = old_save(series_a_line_actions(), &[1, 2]);
-    let (sim, homeless) = Sim::deserialize_on_campus(&old.serialize()).unwrap();
-    assert_eq!(homeless, 0);
-    assert!(sim.state().entities.values().all(|e| area_at(e.x(), e.y()).unwrap().id == "office-hall"));
-    assert!(sim.state().upgrades.contains(&"second-floor".into()) && !sim.state().upgrades.contains(&"annex".into()));
-}
-
-#[test]
-fn what_fits_nowhere_is_refunded() {
-    let old = old_save(moved(product_line_actions(true), 0, 14), &[1, 2, 3]);
-    let (sim, homeless) = Sim::deserialize_on_campus(&old.serialize()).unwrap();
-    assert!(homeless > 0);
-    assert_eq!(sim.state().entities.len() + homeless, old.state().entities.len());
-    let worth = |sim: &Sim| sim.state().company.cash + sim.state().entities.values().map(|e| e.paid().unwrap_or(0.0)).sum::<f64>();
-    assert_eq!(worth(&sim), worth(&old));
-    let cells = ground(sim.state());
-    assert!(sim.state().entities.values().all(|e| cells[(e.y() * CAMPUS_WIDTH + e.x()) as usize] != Ground::Closed));
 }
 
 /// The first two rounds with only what the company earns: the Garage, then the hall next door.

@@ -1,7 +1,7 @@
 //! Stage 1: extraction (producers that need no power, e.g. coal mines and universities), generators taking coal.
 
 use crate::config::{Unit, building};
-use crate::entities::is_extractor;
+use crate::entities::{is_extractor, work};
 use crate::layout::Layout;
 use crate::jobs::next_application;
 use crate::types::{ItemKind, MachineType};
@@ -12,13 +12,14 @@ use super::machines::advance_cycle;
 
 pub fn stage_generation(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
-        let ty = w.state.machine(id).unwrap().ty;
-        if !is_extractor(ty) && !is_burner(ty) {
+        let m = w.state.machine(id).unwrap();
+        let ty = m.ty;
+        if !is_extractor(work(m)) && !is_burner(ty) {
             continue;
         }
         w.with_machine(id, |w, m| {
-            let def = building(m.ty);
-            if is_extractor(m.ty) {
+            let def = work(m);
+            if is_extractor(def) {
                 // Extractors need no power, so they run before the networks are balanced. Upgrades can speed them up.
                 let speed = upgrade_speed(&w.state, m.ty);
                 let out = def.output.expect("extractors have an output");

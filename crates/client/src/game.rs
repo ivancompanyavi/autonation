@@ -64,8 +64,10 @@ pub enum Command {
     Upgrade,
     Automate,
     ClearJam,
-    /// what the filter splitter sends to its filter port
+    /// what the smart splitter sends to its filter port
     Filter(Option<ItemKind>),
+    /// set the open building to another of its recipes, by id
+    Recipe(&'static str),
     /// the model an agent runs
     Model(&'static str),
     Undo,
@@ -123,7 +125,7 @@ pub enum Start {
     Halls,
     /// a public company on model 6.0, with every agent that makes up for a quirk, in a sandbox
     AfterIpo,
-    /// splitter, merger and filter splitter at work, in a sandbox
+    /// splitter, merger and smart splitter at work, in a sandbox
     Junctions,
     /// at Series B, at the door of the employment agency, whose owner has a job
     AgencyAsks,
@@ -1021,6 +1023,11 @@ impl Game {
             Command::Filter(item) => {
                 if let Some((x, y)) = cell {
                     self.queue(ActionKind::SetFilter { x, y, item });
+                }
+            }
+            Command::Recipe(recipe) => {
+                if let Some((x, y)) = cell {
+                    self.queue(ActionKind::SetRecipe { x, y, recipe: recipe.into() });
                 }
             }
             Command::Model(model) => {

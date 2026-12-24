@@ -262,7 +262,7 @@ pub struct ModelDef {
     /// Cautious quirk: how often it refuses the job when the data has no signature. What went in is lost.
     #[serde(skip_serializing_if = "is_zero")]
     pub refusal_rate: f64,
-    /// Over-engineer quirk: plain blocks inside every block it writes, for a simplifier to find (0: just the block).
+    /// Over-engineer quirk: plain blocks inside every block it writes, for an alignment office to find (0: just the block).
     #[serde(skip_serializing_if = "is_zero")]
     pub blocks_inside: f64,
     pub coder: CoderStats,
@@ -666,9 +666,9 @@ pub static RESEARCH: LazyLock<Vec<ResearchDef>> = LazyLock::new(|| {
 /// How the narrator presents a model after the IPO. It is always the smartest ever.
 fn later_model_says(model: &ModelDef) -> String {
     let about = match model.quirk() {
-        Some(Quirk::Lazy) => "It is so quick that it leaves half of the work for later. Look for the TODOs. A finishing shop does what it says it will do.",
-        Some(Quirk::Cautious) => "It is so responsible that it won't touch data nobody signed for. It apologises, and keeps the data. A compliance office signs anything.",
-        Some(Quirk::OverEngineer) => "Its code is perfect, and has a second block of code inside, in case you need one. It costs double. A refactoring shop takes out the abstraction and keeps both.",
+        Some(Quirk::Lazy) => "It is so quick that it leaves half of the work for later. Look for the TODOs. An alignment office set to Finish does what it says it will do.",
+        Some(Quirk::Cautious) => "It is so responsible that it won't touch data nobody signed for. It apologises, and keeps the data. An alignment office set to Sign off signs anything.",
+        Some(Quirk::OverEngineer) => "Its code is perfect, and has a second block of code inside, in case you need one. It costs double. An alignment office set to Simplify takes out the abstraction and keeps both.",
         _ => "",
     };
     format!("Model {} is ready, the smartest model ever created. I know what I said about the last one. {about}", model.id)
@@ -844,18 +844,18 @@ pub const MILESTONES: &[MilestoneDef] = &[
             count: 100,
         }),
         unlocks: &[
-            "Review room: from now on the assembler only takes reviewed code blocks",
+            "Review room: from now on product studios only take reviewed code blocks",
             "Coder pod: automate a Copilot office",
             "Data mine",
-            "Integration desk and App studio: turn AI features into apps, which the next pitch asks for",
-            "Filter splitter and overflow splitter",
+            "Two recipes for the product studio, integrations and apps: the next pitch asks for apps",
+            "Smart splitter: picks one kind of item off a belt, or takes what doesn't fit",
             "Model 2.0 training run",
             "Model designer: open a model and rebuild how it runs",
         ],
         unlocks_model_designer: true,
         narration: Some(Narration {
             voice: 2,
-            text: "Series A closed. The investors want quality now: every code block must be reviewed before it reaches an assembler. Seniors are good at that. Coder agents are available too: automate a Copilot office and a human signs off what it writes. The faster the agent, the less closely they look. The board also wants apps. An app is three AI features, one integration and an icon with rounded corners.",
+            text: "Series A closed. The investors want quality now: every code block must be reviewed before it reaches a product studio. Seniors are good at that. Coder agents are available too: automate a Copilot office and a human signs off what it writes. The faster the agent, the less closely they look. The board also wants apps. An app is three AI features, one integration and an icon with rounded corners.",
         }),
     },
     MilestoneDef {
@@ -872,7 +872,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
             "Reviewer pod: automate a review room",
             "Corner office: an AI manager that speeds up the agents around it",
             "Eval bench: tests code blocks, exposes fake-green ones and writes eval reports",
-            "Platform deck: turns apps and eval reports into platforms, which the next pitch asks for",
+            "A recipe for the product studio, platforms: apps and eval reports become what the next pitch asks for",
         ],
         unlocks_model_designer: false,
         narration: Some(Narration {
@@ -893,9 +893,9 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks: &[
             "Preference labelling desk: humans rank AI answers to speed up training",
             "Model 3.0 training run",
-            "Fine-tuning rig: turns platforms into agent suites with model 3.0",
+            "A recipe for the AI lab, agent suites: made of platforms, with model 3.0",
             "Boardroom: turns the whole factory into companies, which going public asks for",
-            "Summarizer: recycles docs into data. You will know when you need it",
+            "Alignment office: makes up for what a model does that nobody asked for. You will know when you need it",
         ],
         unlocks_model_designer: false,
         narration: Some(Narration {
@@ -916,7 +916,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks: &[
             "Turbine hall and GPU hall: power and compute by the hall",
             "Coder hive: four coder agents in one building",
-            "Models 4.0 and on: each the smartest ever, each with a quirk, and a building that makes up for it",
+            "Models 4.0 and on: each the smartest ever, each with a quirk, and a recipe for the alignment office that makes up for it",
             "The benchmark: a leaderboard, and your own best on it",
             "Upgrades for shareholders: synthetic data, liquid cooling, a rubber stamp and more",
         ],
@@ -1148,11 +1148,11 @@ pub const UPGRADES: &[UpgradeDef] = &[
     UpgradeDef {
         id: "ci-pipeline",
         name: "CI pipeline",
-        summary: "Assemblers build features 50% faster. Feed them more code.",
+        summary: "Product studios work 50% faster, whatever they make. Feed them more code.",
         requires_milestone: 3,
         price: 2_000_000.0,
         effect: UpgradeEffect::Speed {
-            building: MachineType::Assembler,
+            building: MachineType::ProductStudio,
             factor: 1.5,
         },
     },
@@ -1539,14 +1539,14 @@ pub const TUTORIAL: &[TutorialStepDef] = &[
     },
     TutorialStepDef {
         goal: TutorialGoal::Ship,
-        objective: "Belt code blocks into an assembler, and its features into a shipping dock.",
+        objective: "Belt code blocks into a product studio, and its features into a shipping dock.",
         unlocks: &[
-            EntityType::Machine(MachineType::Assembler),
+            EntityType::Machine(MachineType::ProductStudio),
             EntityType::Machine(MachineType::ShipIt),
         ],
         narration: Narration {
             voice: 1,
-            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. An assembler turns code blocks into a feature, and the shipping dock sends features to customers. Every feature brings in cash.",
+            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. A product studio turns code blocks into a feature, and the shipping dock sends features to customers. Every feature brings in cash.",
         },
     },
     TutorialStepDef {
@@ -1577,7 +1577,7 @@ pub const TUTORIAL_SKIPPED: Narration = Narration {
     text: "Skipping onboarding? Bold. Every Garage building is unlocked. I will be watching. Supportively.",
 };
 
-/// The narrator's line the first time a fake-green block jams an assembler.
+/// The narrator's line the first time a fake-green block jams a product studio.
 pub const FAKE_GREEN_NARRATION: Narration = Narration {
     voice: 2,
     text: "Ah. That block passed review, but it was broken: a fake-green block. A reviewer on the coder's own model shares its blind spots. An older reviewer doesn't share their... optimism. Neither does a senior in a review room. Keep one around.",
@@ -1586,13 +1586,13 @@ pub const FAKE_GREEN_NARRATION: Narration = Narration {
 /// The narrator's line the first time a cautious model refuses a job.
 pub const CAUTIOUS_NARRATION: Narration = Narration {
     voice: 3,
-    text: "An agent has declined a task. It says the data might belong to somebody. It does: that is why we have it. Build a compliance office to sign for it, and it will feel better.",
+    text: "An agent has declined a task. It says the data might belong to somebody. It does: that is why we have it. Let an alignment office sign for it, and it will feel better.",
 };
 
 /// The narrator's line the first time docs hold up a machine (the Verbose quirk).
 pub const VERBOSE_NARRATION: Narration = Narration {
     voice: 3,
-    text: "Those are docs. I write some with every code block: what it does, why it is good, and a summary of the summary. The machines say they don't take them. I would build a bigger belt. A filter splitter also works, if you must.",
+    text: "Those are docs. I write some with every code block: what it does, why it is good, and a summary of the summary. The machines say they don't take them. I would build a bigger belt. A smart splitter also works, if you must.",
 };
 
 /// One tip per reason a machine can stall, shown once (until dismissed). Plain words: tips teach.
@@ -1619,7 +1619,7 @@ pub fn stall_tip(reason: StallReason) -> &'static str {
     }
 }
 
-/// Tip for an assembler jammed by a fake-green block, instead of the plain jam tip.
+/// Tip for a product studio jammed by a fake-green block, instead of the plain jam tip.
 pub const FAKE_GREEN_TIP: &str = "This block passed review but was defective: a fake-green block. A reviewer on the coder's model misses them. Run that reviewer on an older model, or put a review room in its place.";
 
 // ------------------------------------------------------------------ inside the agent
@@ -1835,9 +1835,9 @@ pub enum PortKind {
     Bug,
     /// eval benches: code blocks that passed the test go on from here
     Pass,
-    /// filter splitters: only the chosen kind leaves here
+    /// smart splitters: only the chosen kind leaves here
     Filter,
-    /// overflow splitters: what the output port can't take leaves here
+    /// smart splitters: what the output port can't take leaves here
     Overflow,
     Power,
     Compute,
@@ -2072,7 +2072,20 @@ pub struct BuildingDef {
     /// it came with the room: nobody builds, moves or removes it
     #[serde(skip_serializing_if = "is_false")]
     pub fixture: bool,
+    /// jobs to choose from in its panel (absent: it does one thing). Its own fields are those of the first
+    #[serde(skip_serializing_if = "<[RecipeDef]>::is_empty")]
+    pub recipes: &'static [RecipeDef],
     pub ports: &'static [PortDef],
+}
+
+/// One of the jobs a building can do. Choosing another one changes what it takes, makes and draws, never its
+/// size, its ports or its price.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize)]
+pub struct RecipeDef {
+    pub id: &'static str,
+    pub name: &'static str,
+    /// the building, doing this job: `requires_milestone` and `requires_upgrade` say when the recipe opens
+    pub work: BuildingDef,
 }
 
 /// How a machine in a shop tells an honest application from a fabricated one.
@@ -2149,6 +2162,7 @@ const BASE: BuildingDef = BuildingDef {
     checks: None,
     small: false,
     fixture: false,
+    recipes: &[],
     ports: &[],
 };
 
@@ -2167,7 +2181,7 @@ const LATER_PRODUCTS: &[ItemKind] = &[K::AiFeature, K::App, K::Platform, K::Agen
 const DEV_ITEMS: &[ItemKind] = &[K::Intermediate, K::Senior];
 
 /// The BUILDINGS table, in MachineType order.
-pub static BUILDINGS: [BuildingDef; 56] = [
+pub static BUILDINGS: [BuildingDef; 48] = [
     // coalMine
     BuildingDef {
         requires_milestone: Some(1),
@@ -2239,7 +2253,7 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         requires_milestone: Some(2),
         name: "Coder pod",
         price: 74_000.0,
-        summary: "A pod with an AI agent inside that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach an assembler.",
+        summary: "A pod with an AI agent inside that turns data or user stories into code blocks, fast. Some come out defective, so review them before they reach a product studio.",
         size: 1,
         input: Some(InputSlot {
             kind: K::Data,
@@ -2277,20 +2291,8 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         ],
         ..BASE
     },
-    // assembler
-    BuildingDef {
-        name: "Assembler",
-        price: 3_000.0,
-        summary: "Builds a feature from 5 code blocks. A defective block jams it until you clear the jam; from Series A on, so does a block nobody reviewed. Needs no power.",
-        size: 3,
-        cycle_ticks: 100.0,
-        input: Some(slot(K::Code, FEATURE_BLOCKS)),
-        output: Some(K::Feature),
-        refuses_defective: true,
-        requires_review_from: Some(2),
-        ports: &[port(P::In, 0, 1, 3), port(P::Out, 2, 1, 1)],
-        ..BASE
-    },
+    // productStudio
+    PRODUCT_STUDIO,
     // shipIt
     BuildingDef {
         name: "Shipping dock",
@@ -2535,86 +2537,24 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         ],
         ..BASE
     },
-    // filterSplitter
+    // smartSplitter
     BuildingDef {
         requires_milestone: Some(2),
-        name: "Filter splitter",
+        name: "Smart splitter",
         price: 5_000.0,
-        summary: "Picks one kind of item off a mixed belt: what you choose leaves by the filter port, everything else by the sides. Needs no power.",
+        summary: "Sends the kind of item you choose out by the filter port, everything else straight on, and what doesn't fit ahead out by the overflow port. Use one half of it or both. Needs no power.",
         size: 1,
         routes: true,
         ports: &[
             port(P::In, 0, 0, 3),
-            port(P::Filter, 0, 0, 1),
-            port(P::Out, 0, 0, 0),
-            port(P::Out, 0, 0, 2),
+            port(P::Out, 0, 0, 1),
+            port(P::Filter, 0, 0, 0),
+            port(P::Overflow, 0, 0, 2),
         ],
         ..BASE
     },
     // aiLab
-    BuildingDef {
-        requires_milestone: Some(1),
-        name: "AI lab",
-        price: 25_000.0,
-        summary: "Puts AI into a feature nobody asked to have AI in: out comes an AI feature, worth three times as much. Needs power, and compute your Copilot offices also want.",
-        size: 2,
-        power: 2.0,
-        compute: Some(20.0),
-        cycle_ticks: 200.0,
-        input: Some(slot(K::Feature, 1.0)),
-        output: Some(K::AiFeature),
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::In, 0, 1, 3),
-            port(P::Out, 1, 0, 1),
-            port(P::Power, 0, 1, 2),
-            port(P::Compute, 1, 1, 2),
-        ],
-        ..BASE
-    },
-    // integrationDesk
-    BuildingDef {
-        requires_milestone: Some(2),
-        name: "Integration desk",
-        price: 250_000.0,
-        summary: "Wires reviewed code blocks and data into an integration, so an app can talk to the tools people already pay for. A block nobody reviewed jams it, like the assembler.",
-        size: 2,
-        power: 1.0,
-        cycle_ticks: 200.0,
-        input: Some(slot(K::Code, INTEGRATION_BLOCKS)),
-        more_inputs: &[slot(K::Data, 10.0)],
-        output: Some(K::Integration),
-        refuses_defective: true,
-        requires_review_from: Some(2),
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::In, 0, 1, 3),
-            port(P::Out, 1, 0, 1),
-            port(P::Power, 0, 1, 2),
-        ],
-        ..BASE
-    },
-    // appStudio
-    BuildingDef {
-        requires_milestone: Some(2),
-        name: "App studio",
-        price: 600_000.0,
-        summary: "Wraps 3 AI features and an integration into an app with its own logo and a waiting list. An app is worth twelve features.",
-        size: 3,
-        power: 2.0,
-        cycle_ticks: 300.0,
-        input: Some(slot(K::AiFeature, 3.0)),
-        more_inputs: &[slot(K::Integration, 1.0)],
-        output: Some(K::App),
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::In, 0, 1, 3),
-            port(P::In, 0, 2, 3),
-            port(P::Out, 2, 1, 1),
-            port(P::Power, 1, 2, 2),
-        ],
-        ..BASE
-    },
+    AI_LAB,
     // evalBench
     BuildingDef {
         requires_milestone: Some(3),
@@ -2644,50 +2584,6 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         ],
         ..BASE
     },
-    // platformTeam
-    BuildingDef {
-        requires_milestone: Some(3),
-        name: "Platform deck",
-        price: 3_000_000.0,
-        summary: "The platform team puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
-        size: 3,
-        power: 3.0,
-        cycle_ticks: 600.0,
-        input: Some(slot(K::App, 2.0)),
-        more_inputs: &[slot(K::EvalReport, 1.0)],
-        output: Some(K::Platform),
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::In, 0, 1, 3),
-            port(P::In, 0, 2, 3),
-            port(P::Out, 2, 1, 1),
-            port(P::Power, 1, 2, 2),
-        ],
-        ..BASE
-    },
-    // fineTuningRig
-    BuildingDef {
-        requires_milestone: Some(4),
-        name: "Fine-tuning rig",
-        price: 6_000_000.0,
-        summary: "Trains model 3.0 on everything a platform's customers ever typed: out comes an agent suite, worth 75 features. It never stops training, so it takes its compute from whatever shares its network.",
-        size: 3,
-        power: 4.0,
-        compute: Some(60.0),
-        cycle_ticks: 1200.0,
-        input: Some(slot(K::Platform, 1.0)),
-        output: Some(K::AgentSuite),
-        requires_model: Some("3.0"),
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::In, 0, 1, 3),
-            port(P::In, 0, 2, 3),
-            port(P::Out, 2, 1, 1),
-            port(P::Power, 0, 2, 2),
-            port(P::Compute, 1, 2, 2),
-        ],
-        ..BASE
-    },
     // boardroom
     BuildingDef {
         requires_milestone: Some(4),
@@ -2708,27 +2604,8 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         ],
         ..BASE
     },
-    // summarizer
-    BuildingDef {
-        requires_milestone: Some(4),
-        name: "Summarizer",
-        price: 600_000.0,
-        summary: "Reads the docs so nobody has to, and boils 2 of them down to 1 data. Belt that back to the coders who wrote them.",
-        size: 2,
-        power: 1.0,
-        compute: Some(10.0),
-        cycle_ticks: 20.0,
-        input: Some(slot(K::Docs, 2.0)),
-        output: Some(K::Data),
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::In, 0, 1, 3),
-            port(P::Out, 1, 0, 1),
-            port(P::Power, 0, 1, 2),
-            port(P::Compute, 1, 1, 2),
-        ],
-        ..BASE
-    },
+    // alignmentOffice
+    ALIGNMENT_OFFICE,
     // beltLift
     BuildingDef {
         requires_milestone: Some(2),
@@ -2827,22 +2704,6 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         ports: COMPUTE_ALL_SIDES,
         ..BASE
     },
-    // overflowSplitter
-    BuildingDef {
-        requires_milestone: Some(2),
-        name: "Overflow splitter",
-        price: 8_000.0,
-        summary: "Sends everything straight on, and only what doesn't fit out by the sides. Put one before a machine that sometimes fills up, and the line behind it never stops. Needs no power.",
-        size: 1,
-        routes: true,
-        ports: &[
-            port(P::In, 0, 0, 3),
-            port(P::Out, 0, 0, 1),
-            port(P::Overflow, 0, 0, 0),
-            port(P::Overflow, 0, 0, 2),
-        ],
-        ..BASE
-    },
     // manager
     BuildingDef {
         requires_milestone: Some(3),
@@ -2923,57 +2784,6 @@ pub static BUILDINGS: [BuildingDef; 56] = [
         ],
         ..BASE
     },
-    // finisher
-    BuildingDef {
-        requires_milestone: Some(5),
-        name: "Finishing shop",
-        price: 1_500_000.0,
-        summary: "An AI agent here does what the TODO says. Put it after a lazy model's coders: half-finished blocks come out whole. Bugs stay in, it was not asked about those.",
-        size: 2,
-        power: 1.0,
-        compute: Some(20.0),
-        cycle_ticks: 4.0,
-        input: Some(slot(K::Code, 1.0)),
-        output: Some(K::Code),
-        storage: Some(2),
-        treats: Some(Treatment::Finish),
-        ports: COUNTER_PORTS,
-        ..BASE
-    },
-    // complianceDesk
-    BuildingDef {
-        requires_milestone: Some(5),
-        name: "Compliance office",
-        price: 1_500_000.0,
-        summary: "An AI agent here signs data off, so that a cautious model dares to use it. Nobody has seen it read any.",
-        size: 2,
-        power: 1.0,
-        compute: Some(10.0),
-        cycle_ticks: 4.0,
-        input: Some(slot(K::Data, 1.0)),
-        output: Some(K::Data),
-        storage: Some(2),
-        treats: Some(Treatment::Sign),
-        ports: COUNTER_PORTS,
-        ..BASE
-    },
-    // simplifier
-    BuildingDef {
-        requires_milestone: Some(5),
-        name: "Refactoring shop",
-        price: 1_500_000.0,
-        summary: "Takes the abstraction out of an over-engineered block. There were 2 blocks of code in there, and one of them was a factory.",
-        size: 2,
-        power: 1.0,
-        compute: Some(20.0),
-        cycle_ticks: 4.0,
-        input: Some(slot(K::Code, 1.0)),
-        output: Some(K::Code),
-        storage: Some(4),
-        treats: Some(Treatment::Simplify),
-        ports: COUNTER_PORTS,
-        ..BASE
-    },
     // the back rooms of Runway Row (config/jobs.rs)
     IN_TRAY,
     CARD_WALL,
@@ -2988,14 +2798,206 @@ pub static BUILDINGS: [BuildingDef; 56] = [
     JOINING_TRAY,
 ];
 
-/// The counters to the quirks after the IPO stand in a belt: in on one side, out on the other.
-const COUNTER_PORTS: &[PortDef] = &[
-    port(P::In, 0, 0, 3),
-    port(P::In, 0, 1, 3),
-    port(P::Out, 1, 0, 1),
-    port(P::Out, 1, 1, 1),
-    port(P::Power, 0, 1, 2),
-    port(P::Compute, 1, 1, 2),
+/// Products are put together here: features, and what is built out of them.
+const STUDIO: BuildingDef = BuildingDef {
+    name: "Product studio",
+    price: 3_000.0,
+    size: 3,
+    refuses_defective: true,
+    requires_review_from: Some(2),
+    ports: &[
+        port(P::In, 0, 0, 3),
+        port(P::In, 0, 1, 3),
+        port(P::In, 0, 2, 3),
+        port(P::Out, 2, 1, 1),
+        port(P::Power, 1, 2, 2),
+    ],
+    ..BASE
+};
+
+const PRODUCT_STUDIO: BuildingDef = BuildingDef {
+    summary: "Puts products together, one kind at a time: choose it in the panel. Features take 5 code blocks and no power. A defective block jams it until you clear the jam; from Series A on, so does a block nobody reviewed.",
+    recipes: STUDIO_RECIPES,
+    ..FEATURE
+};
+
+const FEATURE: BuildingDef = BuildingDef {
+    summary: "Puts 5 code blocks together into a feature. Needs no power.",
+    cycle_ticks: 100.0,
+    input: Some(slot(K::Code, FEATURE_BLOCKS)),
+    output: Some(K::Feature),
+    ..STUDIO
+};
+
+const STUDIO_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "feature", name: "Feature", work: FEATURE },
+    RecipeDef {
+        id: "integration",
+        name: "Integration",
+        work: BuildingDef {
+            requires_milestone: Some(2),
+            summary: "Wires reviewed code blocks and data into an integration, so an app can talk to the tools people already pay for.",
+            power: 1.0,
+            cycle_ticks: 200.0,
+            input: Some(slot(K::Code, INTEGRATION_BLOCKS)),
+            more_inputs: &[slot(K::Data, 10.0)],
+            output: Some(K::Integration),
+            ..STUDIO
+        },
+    },
+    RecipeDef {
+        id: "app",
+        name: "App",
+        work: BuildingDef {
+            requires_milestone: Some(2),
+            summary: "Wraps 3 AI features and an integration into an app with its own logo and a waiting list. An app is worth twelve features.",
+            power: 2.0,
+            cycle_ticks: 300.0,
+            input: Some(slot(K::AiFeature, 3.0)),
+            more_inputs: &[slot(K::Integration, 1.0)],
+            output: Some(K::App),
+            ..STUDIO
+        },
+    },
+    RecipeDef {
+        id: "platform",
+        name: "Platform",
+        work: BuildingDef {
+            requires_milestone: Some(3),
+            summary: "Puts 2 apps behind one login, adds an eval report as proof, and calls it a platform. Worth thirty features.",
+            power: 3.0,
+            cycle_ticks: 600.0,
+            input: Some(slot(K::App, 2.0)),
+            more_inputs: &[slot(K::EvalReport, 1.0)],
+            output: Some(K::Platform),
+            ..STUDIO
+        },
+    },
+];
+
+/// Where AI goes into what the company sells.
+const LAB: BuildingDef = BuildingDef {
+    name: "AI lab",
+    price: 25_000.0,
+    size: 2,
+    requires_milestone: Some(1),
+    ports: &[
+        port(P::In, 0, 0, 3),
+        port(P::In, 0, 1, 3),
+        port(P::Out, 1, 0, 1),
+        port(P::Power, 0, 1, 2),
+        port(P::Compute, 1, 1, 2),
+    ],
+    ..BASE
+};
+
+const AI_FEATURE: BuildingDef = BuildingDef {
+    summary: "Puts AI into a feature nobody asked to have AI in: out comes an AI feature, worth three times as much. Needs power, and compute your Copilot offices also want.",
+    power: 2.0,
+    compute: Some(20.0),
+    cycle_ticks: 200.0,
+    input: Some(slot(K::Feature, 1.0)),
+    output: Some(K::AiFeature),
+    ..LAB
+};
+
+const AI_LAB: BuildingDef = BuildingDef { recipes: LAB_RECIPES, ..AI_FEATURE };
+
+const LAB_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "aiFeature", name: "AI feature", work: AI_FEATURE },
+    RecipeDef {
+        id: "agentSuite",
+        name: "Agent suite",
+        work: BuildingDef {
+            requires_milestone: Some(4),
+            summary: "Trains model 3.0 on everything a platform's customers ever typed: out comes an agent suite, worth 75 features. It never stops training, so it takes its compute from whatever shares its network.",
+            power: 4.0,
+            compute: Some(60.0),
+            cycle_ticks: 1200.0,
+            input: Some(slot(K::Platform, 1.0)),
+            output: Some(K::AgentSuite),
+            requires_model: Some("3.0"),
+            ..LAB
+        },
+    },
+];
+
+/// Makes up for what models do that nobody asked for: a recipe for each quirk that needs one.
+const ALIGNMENT: BuildingDef = BuildingDef {
+    requires_milestone: Some(4),
+    name: "Alignment office",
+    price: 600_000.0,
+    size: 2,
+    power: 1.0,
+    ports: &[
+        port(P::In, 0, 0, 3),
+        port(P::In, 0, 1, 3),
+        port(P::Out, 1, 0, 1),
+        port(P::Power, 0, 1, 2),
+        port(P::Compute, 1, 1, 2),
+    ],
+    ..BASE
+};
+
+const ALIGNMENT_OFFICE: BuildingDef = BuildingDef {
+    summary: "Every new model has a quirk, and here an agent makes up for it: choose which one in the panel. The first is a model that writes docs with every block. This boils 2 docs down to 1 data.",
+    recipes: ALIGNMENT_RECIPES,
+    ..SUMMARIZE
+};
+
+const SUMMARIZE: BuildingDef = BuildingDef {
+    summary: "Reads the docs of a verbose model so nobody has to, and boils 2 of them down to 1 data. Belt that back to the coders who wrote them.",
+    compute: Some(10.0),
+    cycle_ticks: 20.0,
+    input: Some(slot(K::Docs, 2.0)),
+    output: Some(K::Data),
+    ..ALIGNMENT
+};
+
+/// The recipes for quirks after the IPO treat what passes on a belt: as fast as the belt.
+const COUNTER: BuildingDef = BuildingDef { requires_milestone: Some(5), cycle_ticks: 4.0, ..ALIGNMENT };
+
+const ALIGNMENT_RECIPES: &[RecipeDef] = &[
+    RecipeDef { id: "summarize", name: "Summarize", work: SUMMARIZE },
+    RecipeDef {
+        id: "finish",
+        name: "Finish",
+        work: BuildingDef {
+            summary: "Does what the TODO says. Put it after a lazy model's coders: half-finished blocks come out whole. Bugs stay in, it was not asked about those.",
+            compute: Some(20.0),
+            input: Some(slot(K::Code, 1.0)),
+            output: Some(K::Code),
+            storage: Some(2),
+            treats: Some(Treatment::Finish),
+            ..COUNTER
+        },
+    },
+    RecipeDef {
+        id: "signOff",
+        name: "Sign off",
+        work: BuildingDef {
+            summary: "Signs data off, so that a cautious model dares to use it. Nobody has seen it read any.",
+            compute: Some(10.0),
+            input: Some(slot(K::Data, 1.0)),
+            output: Some(K::Data),
+            storage: Some(2),
+            treats: Some(Treatment::Sign),
+            ..COUNTER
+        },
+    },
+    RecipeDef {
+        id: "simplify",
+        name: "Simplify",
+        work: BuildingDef {
+            summary: "Takes the abstraction out of an over-engineered block. There were 2 blocks of code in there, and one of them was a factory.",
+            compute: Some(20.0),
+            input: Some(slot(K::Code, 1.0)),
+            output: Some(K::Code),
+            storage: Some(4),
+            treats: Some(Treatment::Simplify),
+            ..COUNTER
+        },
+    },
 ];
 
 /// A slot that never holds more than the one cycle it is filling.
