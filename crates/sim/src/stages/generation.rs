@@ -4,6 +4,7 @@ use crate::config::{Unit, building};
 use crate::entities::{is_extractor, work};
 use crate::layout::Layout;
 use crate::jobs::next_application;
+use crate::samples::lay_samples;
 use crate::staff::staff_speed;
 use crate::types::{ItemKind, MachineType};
 use crate::upgrades::upgrade_speed;
@@ -35,6 +36,7 @@ pub fn stage_generation(w: &mut World, layout: &Layout) {
             }
         });
     }
+    lay_samples(w);
 }
 
 /// Buildings that supply power by burning their input (generators; a power strip needs none).

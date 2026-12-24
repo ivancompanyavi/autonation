@@ -11,6 +11,7 @@ use autonation_sim::scenarios::{
     DOUBTED_TO_PHONES, GarageLineOptions, after_ipo_line, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, halls_line_actions, junction_line_actions, moved,
     on_campus, room_actions, seed_addition_actions, series_a_line_actions, shop_asks, shop_job, trained_campus,
 };
+use autonation_sim::test_map::test_map;
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Dir, EntityType, ItemKind, Layer, LineType, RemoveLayer, Sim, SimEvent,
 };
@@ -140,6 +141,8 @@ pub enum Start {
     AfterIpo,
     /// splitter, merger and smart splitter at work, in a sandbox
     Junctions,
+    /// every building with every recipe, each at work on a stand of its own, in a company with everything open
+    TestMap,
     /// at Series B, at the door of the employment agency, whose owner has a job
     AgencyAsks,
     /// at Series B, in the back room of the employment agency, with its job just taken
@@ -161,6 +164,7 @@ impl Start {
             "halls" => Start::Halls,
             "after-ipo" => Start::AfterIpo,
             "junctions" => Start::Junctions,
+            "test-map" => Start::TestMap,
             "agency-asks" => Start::AgencyAsks,
             "agency" => Start::Agency,
             "agency-line" => Start::AgencyLine,
@@ -189,6 +193,12 @@ impl Start {
             Start::Halls => on_campus(42, halls_line_actions()),
             Start::AfterIpo => after_ipo_line(42, "6.0"),
             Start::Junctions => on_campus(42, in_the_hall(junction_line_actions())),
+            Start::TestMap => {
+                let mut sim = test_map(42);
+                // it is all there to be looked at: nothing on it is news
+                guidance::explain_all(sim.state_mut());
+                sim
+            }
             Start::AgencyAsks => shop_asks(42, "agency"),
             Start::Agency => shop_job(42, "agency"),
             Start::AgencyLine => {
@@ -445,8 +455,12 @@ impl Game {
         if start == Start::AgencyAsks && row::OPEN {
             g.player = Player::at(row::BEFORE_MR_HIRE, std::f32::consts::PI, -0.05);
         }
+        if start == Start::TestMap {
+            let (feet, yaw, pitch) = room::WELCOME;
+            g.player = Player::at(feet, yaw, pitch);
+        }
         // a company, but not the player's own one: it must not write over that
-        g.company.ready_made = matches!(start, Start::AgencyAsks | Start::Agency | Start::AgencyLine);
+        g.company.ready_made = matches!(start, Start::TestMap | Start::AgencyAsks | Start::Agency | Start::AgencyLine);
         let seed = match start {
             Start::Tutorial(seed) | Start::Sandbox(seed) => seed,
             _ => 42,
@@ -539,6 +553,7 @@ impl Game {
             Start::Junctions => "Loaded the belt junctions in a sandbox.",
             Start::Seed => "Loaded the Seed line, with its AI lab, in a sandbox.",
             Start::Products => "Loaded the product line, features to platforms, over the hall, the second floor and the annex. A sandbox.",
+            Start::TestMap => "Loaded the test map: every building and every recipe, at work. The laptop lists where each one is.",
             Start::AgencyAsks => "Loaded a company at Series B with nothing built. Mr Hire has a job for it.",
             Start::Agency => "Loaded the job at Hire & Sons, just taken: you are in their back room.",
             Start::AgencyLine => "Loaded the job at Hire & Sons with a line that solves it.",

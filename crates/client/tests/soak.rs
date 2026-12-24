@@ -62,6 +62,7 @@ scenarios! {
     halls: "halls",
     after_ipo: "after-ipo",
     junctions: "junctions",
+    test_map: "test-map",
     agency_asks: "agency-asks",
     agency: "agency",
     agency_line: "agency-line",

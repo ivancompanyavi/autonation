@@ -26,7 +26,7 @@ use crate::talk;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
-    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, after-ipo, junctions
+    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, after-ipo, junctions, test-map
     pub start: Start,
     /// ticks to run before the first frame
     pub warmup: u32,
@@ -56,6 +56,7 @@ impl Params {
             Some(view) if view.starts_with("company") => "company".into(),
             Some(view) if view.starts_with("halls") => "halls".into(),
             Some(view) if view.starts_with("after-ipo") => "after-ipo".into(),
+            Some(view) if view.starts_with("test-map") => "test-map".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some("agency-empty") => "agency".into(),
             Some(view) if view.starts_with("agency") => "agency-line".into(),
@@ -76,7 +77,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 69] = [
+pub const VIEWPOINTS: [&str; 73] = [
     "title",
     "garage",
     "garage-start",
@@ -109,6 +110,10 @@ pub const VIEWPOINTS: [&str; 69] = [
     "after-ipo-razor",
     "junctions",
     "junctions-run",
+    "test-map-garage",
+    "test-map-hall",
+    "test-map-annex",
+    "test-map-yard",
     "campus-shut",
     "campus-hall",
     "campus-stairs",
@@ -238,6 +243,14 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "campus-town" => walk(m(70.0, 46.0), -1.15, 0.12),
         // Merger, smart splitter and splitter, from the south-east.
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
+        // The test map: where it begins, and its other rooms from a corner.
+        "test-map-garage" => {
+            let (feet, yaw, pitch) = room::WELCOME;
+            walk(feet, yaw, pitch)
+        }
+        "test-map-hall" => walk(m(54.5, 20.1), 0.95, 0.05),
+        "test-map-annex" => walk(up(87.5, 20.1), 0.95, 0.05),
+        "test-map-yard" => walk(m(56.5, 37.5), 0.95, 0.06),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
         "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),
         // Runway Row: from the campus's gate, down the street, on its square and at the shops. A number at the

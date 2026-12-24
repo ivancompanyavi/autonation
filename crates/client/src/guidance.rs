@@ -259,6 +259,19 @@ fn unvisited(g: &Game) -> Option<&'static AreaDef> {
     if charges(st) && st.campus { AREAS.iter().find(new) } else { None }
 }
 
+/// Mark every area, product and quirk as explained: for games that start with all of them.
+pub fn explain_all(st: &mut GameState) {
+    let areas = AREAS.iter().map(way_key);
+    let products = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
+    let quirks = MODELS.iter().filter_map(|m| m.quirk()).map(|q| format!("quirk:{q:?}"));
+    let all: Vec<String> = areas.chain(products).chain(quirks).collect();
+    for tip in all {
+        if !st.tutorial.tips_seen.contains(&tip) {
+            st.tutorial.tips_seen.push(tip);
+        }
+    }
+}
+
 fn way_key(a: &AreaDef) -> String {
     format!("way:{}", a.id)
 }

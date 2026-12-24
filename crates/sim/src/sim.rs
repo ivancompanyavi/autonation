@@ -49,6 +49,7 @@ pub fn create_state(seed: u32, width: i32, height: i32) -> GameState {
         campaign: false,
         campus: false,
         jobs: vec![],
+        samples: vec![],
         stats: Stats::default(),
         company: placeholder_company(),
     };

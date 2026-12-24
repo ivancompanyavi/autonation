@@ -1232,6 +1232,21 @@ pub const DOUBTED_TO_PHONES: RoomPlan = RoomPlan {
     ],
 };
 
+/// The first one with a joining tray, so that every machine of the shop is in it: for the test map.
+pub const ALL_THE_MACHINES: RoomPlan = RoomPlan {
+    floor: [
+        "............",
+        "............",
+        ".>B>>>J>>D>.",
+        "..v...^^.^..",
+        "..>S>P^^.^..",
+        "...v.>X^.^..",
+        "...>>P>^.^..",
+        ".....>X.....",
+    ],
+    ..DOUBTED_TO_PHONES
+};
+
 /// One phone takes people straight from the in tray, so the bot reads fewer; it also helps out with the doubted.
 pub const PHONE_BESIDE_THE_BOT: RoomPlan = RoomPlan {
     floor: [

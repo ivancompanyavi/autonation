@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenarios: [tutorial sandbox garage seed, sample junctions products, company halls after-ipo agency-asks agency agency-line]
+        scenarios: [tutorial sandbox garage seed, sample junctions products test-map, company halls after-ipo agency-asks agency agency-line]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

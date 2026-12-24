@@ -8,13 +8,14 @@
 //! - drone: the map can be built on;
 //! - company car: goes to any stop on the ground without walking.
 
-use autonation_sim::Entity;
+use autonation_sim::{Entity, MachineType};
 use autonation_sim::areas::area_at;
 use autonation_sim::cash::money;
 use autonation_sim::copies::{Copy, copy_from, copy_view};
 use autonation_sim::entities::{entity_name, size_of};
 use autonation_sim::inspect::machine_status;
 use autonation_sim::jobs::job_at;
+use autonation_sim::recipes::recipe_of;
 use autonation_sim::stock::owns_gear;
 use glam::{Vec2, Vec3};
 
@@ -121,6 +122,7 @@ pub const LAPTOP_TITLE: &str = "Laptop";
 pub const CAR_TITLE: &str = "Company car";
 
 /// Every building there is: first the ones that need somebody, then the rest, area by area and the nearest first.
+/// What it is set to is part of its name.
 pub(crate) fn laptop(g: &mut Game) -> Vec<Section> {
     let here = g.player.feet;
     let mut all: Vec<(u32, f32, String, &'static str)> = g
@@ -132,10 +134,12 @@ pub(crate) fn laptop(g: &mut Game) -> Vec<Section> {
         .map(|m| {
             let at = footprint_centre(m.x, m.y, size_of(m.ty.into()));
             let place = area_at(m.x, m.y).map(|a| a.name).or(job_at(m.x, m.y).map(|j| j.room.name)).unwrap_or("Outside");
-            (m.id, at.distance(here), entity_name(m.ty.into()).to_string(), place)
+            (m.id, at.distance(here), recipe_of(m).map_or(entity_name(m.ty.into()).to_string(), |r| format!("{}: {}", entity_name(m.ty.into()), r.name)), place)
         })
         .collect();
-    all.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+    // trashes come last: nobody looks for one, and there are a lot of them
+    let trash = |id: u32| g.sim.state().machine(id).is_some_and(|m| m.ty == MachineType::Trash);
+    all.sort_by(|a, b| trash(a.0).cmp(&trash(b.0)).then(a.1.total_cmp(&b.1)).then(a.0.cmp(&b.0)));
     let mut stopped = Vec::new();
     let mut areas: Vec<(&'static str, Vec<Button>)> = Vec::new();
     for (id, away, name, place) in all {
