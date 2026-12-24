@@ -303,6 +303,15 @@ pub const INTERFACES: [&str; 26] = [
     "display", "sound", "controls", "conflict",
 ];
 
+/// Aim, at the floor when nothing is within reach that way.
+fn aim_somewhere(g: &mut Game) {
+    g.aim();
+    if g.target.aim.is_none() {
+        g.player.pitch = -0.2;
+        g.aim();
+    }
+}
+
 /// Open a named part of the interface. False if unknown.
 pub fn apply_interface(g: &mut Game, name: &str) -> bool {
     match name {
@@ -318,7 +327,7 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
         // a belt from four cells to the right of what the player looks at, and one nearer
         "run" => {
             g.hand = Some(EntityType::Belt);
-            g.aim();
+            aim_somewhere(g);
             g.run_from = g.target.aim.map(|a| Aim { cell: (a.cell.0 + 4, a.cell.1 + 1), at: a.at + Vec2::new(4.0, 1.0) * CELL });
         }
         "build" => {
@@ -354,7 +363,7 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
                 g.copier = copy_from(g.sim.world(), (x, y), to).ok().map(Copier::Holding);
             }
             match g.view {
-                View::Walk => g.aim(),
+                View::Walk => aim_somewhere(g),
                 View::Overhead => g.aim_from_above(gear::ray(g, Vec2::new(0.35, 0.1), 1.6)),
             }
         }
