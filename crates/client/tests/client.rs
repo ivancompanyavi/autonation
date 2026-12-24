@@ -207,8 +207,13 @@ fn placed_meshes(gltf: &serde_json::Value) -> Vec<(usize, glam::Mat4)> {
 #[test]
 fn blender_models_match_their_files() {
     use autonation_client::models::{ITEM_MODELS, item_model};
+    use autonation_client::workplaces;
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets");
-    for file in autonation_client::models::model_files() {
+    // the places of the client chain have a model before the sim has a building for them
+    let mut files = autonation_client::models::model_files();
+    files.extend(workplaces::ALL.iter().map(|w| w.model.file));
+    files.extend(workplaces::ITEMS.map(|(file, _)| file));
+    for file in files {
         let path = assets.join(file);
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file}: {e}"));
         let gltf: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -239,6 +244,13 @@ fn blender_models_match_their_files() {
             let size = autonation_sim::config::building(t).size as f64 * if autonation_sim::config::building(t).small { 1.0 } else { CELL as f64 };
             assert!(half <= size / 2.0 + 0.01, "{file} reaches {half} m from its centre, footprint {size} m");
             assert!(m.lamp[0].abs() as f64 <= size / 2.0 && m.lamp[2].abs() as f64 <= size / 2.0, "{file} lamp outside");
+        }
+        if let Some(w) = workplaces::ALL.iter().find(|w| w.model.file == file) {
+            assert!((top - w.model.height as f64).abs() < 0.05, "{file} is {top} m tall, workplaces.rs says {}", w.model.height);
+            assert!(half <= w.cells as f64 * CELL as f64 / 2.0 + 0.01, "{file} reaches {half} m from its centre");
+        }
+        if workplaces::ITEMS.iter().any(|&(f, _)| f == file) {
+            assert!(half <= 0.65, "{file} is {} m wide", half * 2.0);
         }
         // items fit on a belt (1.2 m wide) and are as tall as models.rs says
         if let Some(&(k, look)) = ITEM_MODELS.iter().find(|&&(k, look)| item_model(k, look).file == file) {

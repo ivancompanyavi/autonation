@@ -95,11 +95,11 @@ pub struct Joint {
     pub moves: Move,
 }
 
-const fn j(node: &'static str, moves: Move) -> Joint {
+pub(crate) const fn j(node: &'static str, moves: Move) -> Joint {
     Joint { node, moves }
 }
 
-const fn blink(node: &'static str, hz: f32, share: f32, phase: f32) -> Joint {
+pub(crate) const fn blink(node: &'static str, hz: f32, share: f32, phase: f32) -> Joint {
     j(node, Move::Blink { hz, share, phase })
 }
 
@@ -122,10 +122,10 @@ macro_rules! screen {
     };
 }
 
-const SCREEN: [Joint; 7] = screen!("");
+pub(crate) const SCREEN: [Joint; 7] = screen!("");
 const SCREEN_2: [Joint; 7] = screen!("_2");
-const SCREEN_A: [Joint; 7] = screen!("_a");
-const SCREEN_B: [Joint; 7] = screen!("_b");
+pub(crate) const SCREEN_A: [Joint; 7] = screen!("_a");
+pub(crate) const SCREEN_B: [Joint; 7] = screen!("_b");
 const SCREEN_C: [Joint; 7] = screen!("_c");
 const SCREEN_D: [Joint; 7] = screen!("_d");
 
@@ -143,12 +143,12 @@ macro_rules! robot {
     };
 }
 
-const ROBOT: [Joint; 6] = robot!("", 0.0);
+pub(crate) const ROBOT: [Joint; 6] = robot!("", 0.0);
 const ROBOT_A: [Joint; 6] = robot!("_a", 0.1);
 const ROBOT_B: [Joint; 6] = robot!("_b", 0.37);
 const ROBOT_C: [Joint; 6] = robot!("_c", 0.62);
 const ROBOT_D: [Joint; 6] = robot!("_d", 0.85);
-const LEDS: [Joint; 3] =
+pub(crate) const LEDS: [Joint; 3] =
     [blink("move_led_0", 2.3, 0.6, 0.1), blink("move_led_1", 3.1, 0.5, 0.4), blink("move_led_2", 1.7, 0.7, 0.8)];
 
 /// What stands behind a belt works on many small things a second, too quick to show one by one: its screen

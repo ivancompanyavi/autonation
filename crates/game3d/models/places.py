@@ -22,9 +22,10 @@ def hatch(x, y, side, m="teal", w=1.25, h=1.15, z=0.0):
 
 # ---------------------------------------------------------------- rooms of 2x2 cells
 
-def room(words, m, top=4.4, ins=False, back="cladding", size=0.6):
+def room(words, m, top=4.4, ins=False, back="cladding", size=0.6, ink="white", font="plain", frames=None, name=True):
     """Walls round the open floor of a canopy: solid at the back, glass over a low wall at the sides, and a
-    glass front with a doorway in the middle, the name over it, and a hatch for each belt."""
+    glass front with a doorway in the middle, the name over it, and a hatch for each belt. `ins`: hatches at the
+    back too. `frames`: the colours of the two front hatches (-X first), when they let out different things."""
     H = top + 0.05
     box((0, 3.5, 0.33 + (H - 0.33) / 2), (6.9, 0.16, H - 0.33), back, bevel=0)
     for x in (-3.5, 3.5):
@@ -35,7 +36,7 @@ def room(words, m, top=4.4, ins=False, back="cladding", size=0.6):
         box((x, 0, 3.0), (0.09, 6.8, 0.07), "steel", bevel=0)
     for sx in (-1, 1):
         x = 2.05 * sx
-        hatch(x, -3.5, -1, m, z=0.3)
+        hatch(x, -3.5, -1, frames[sx > 0] if frames else m, z=0.3)
         box((x, -3.5, 3.05), (2.55, 0.05, 2.45), "glass", bevel=0)
         for px in (0.78, 3.32):
             box((px * sx, -3.5, 2.35), (0.1, 0.12, 4.0), "steel", bevel=0.01)
@@ -48,9 +49,11 @@ def room(words, m, top=4.4, ins=False, back="cladding", size=0.6):
     # over the doorway: a lintel, and a pane up to the roof
     box((0, -3.5, 2.75), (1.5, 0.12, 0.1), "steel", bevel=0.01)
     box((0, -3.5, 3.55), (1.46, 0.05, 1.5), "glass", bevel=0)
+    if not name:
+        return
     # the name on the edge of the roof
     box((0, -3.68, top + 0.62), (6.4, 0.2, 0.95), m, bevel=0.05)
-    letters(words, (0, -3.79, top + 0.62), size, "white", deep=0.03, wide=5.9)
+    letters(words, (0, -3.79, top + 0.62), size, ink, font=font, deep=0.03, wide=5.9)
     for x in (-2.4, 2.4):
         box((x, -3.5, top + 0.45), (0.12, 0.2, 0.4), "steel", bevel=0)
 
@@ -75,24 +78,24 @@ def product_department(canopy):
     pad(8)
     box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
     canopy()
-    room("PRODUCT DEPARTMENT", "case_purple")
-    # the board: everything is a priority
-    box((0, 3.24, 2.15), (6.3, 0.06, 2.9), "steel", bevel=0.01)
-    box((0, 3.2, 2.15), (6.1, 0.06, 2.7), "white", bevel=0.01)
+    room("PRODUCT DEPARTMENT", "case_purple", ins=True)
+    # the board, over the hatches where the requests come in: everything is a priority
+    box((0, 3.24, 2.85), (6.3, 0.06, 2.3), "steel", bevel=0.01)
+    box((0, 3.2, 2.85), (6.1, 0.06, 2.1), "white", bevel=0.01)
     for k, words in enumerate(("NOW", "ALSO NOW", "URGENT", "LATER")):
         x = -2.25 + 1.5 * k
-        letters(words, (x, 3.16, 3.25), 0.3, "tape_red" if k == 2 else "black", font="narrow", deep=0)
+        letters(words, (x, 3.16, 3.68), 0.3, "tape_red" if k == 2 else "black", font="narrow", deep=0)
         if k:
-            box((x - 0.75, 3.165, 2.05), (0.02, 0.01, 2.3), "dark", bevel=0)
-    notes(-2.65, 3.16, 2.85, 3, 5, seed=1)
-    notes(-1.15, 3.16, 2.85, 3, 5, seed=4)
-    box((2.25, 3.16, 2.85), (0.28, 0.012, 0.28), "sticky", bevel=0)
+            box((x - 0.75, 3.165, 2.85), (0.02, 0.01, 1.9), "dark", bevel=0)
+    notes(-2.65, 3.16, 3.32, 3, 4, seed=1)
+    notes(-1.15, 3.16, 3.32, 3, 4, seed=4)
+    box((2.25, 3.16, 3.32), (0.28, 0.012, 0.28), "sticky", bevel=0)
     # the story being written: its notes go up on the board one by one
     for k in range(4):
-        with part(f"move_note_{k}", (0.6 + (k % 2) * 0.36, 3.16, 2.75 - (k // 2) * 0.36)):
-            box((0.6 + (k % 2) * 0.36, 3.16, 2.75 - (k // 2) * 0.36), (0.3, 0.012, 0.3), "sticky", bevel=0)
+        with part(f"move_note_{k}", (0.6 + (k % 2) * 0.36, 3.16, 3.22 - (k // 2) * 0.36)):
+            box((0.6 + (k % 2) * 0.36, 3.16, 3.22 - (k // 2) * 0.36), (0.3, 0.012, 0.3), "sticky", bevel=0)
     # the board ran out, so they went on over the wall and the windows
-    notes(-2.9, 3.4, 4.15, 6, 2, seed=2)
+    notes(-2.9, 3.4, 4.18, 6, 1, seed=2)
     notes(1.0, -3.54, 3.75, 3, 2, step=0.4, size=0.3, seed=3)
     notes(-2.7, -3.54, 3.4, 2, 3, step=0.42, size=0.3, seed=6)
     with on_floor(0.36):
