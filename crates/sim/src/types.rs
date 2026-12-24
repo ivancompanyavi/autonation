@@ -1323,6 +1323,31 @@ impl StockState {
     }
 }
 
+/// A belt cell on the test map where the next thing turns up as soon as the last one has moved on (`samples.rs`).
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct SampleBelt {
+    pub x: i32,
+    pub y: i32,
+    /// what turns up, in turn
+    pub gives: Vec<Sample>,
+    /// how many have so far
+    #[serde(default)]
+    pub given: usize,
+}
+
+#[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
+pub struct Sample {
+    pub kind: ItemKind,
+    /// code blocks: the model that writes them, with all of its habits
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelId>,
+    /// reviewed, or accepted by its client
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub validated: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub misread: bool,
+}
+
 /// The whole game state. Plain JSON.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1378,6 +1403,9 @@ pub struct GameState {
     /// shops the company works or worked for
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub jobs: Vec<JobState>,
+    /// belts on which things keep turning up by themselves (the test map; no player can lay one)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub samples: Vec<SampleBelt>,
     pub stats: Stats,
     pub company: CompanyState,
 }

@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::company::value_shipment;
 use crate::config::{BELT_TIERS, CLIENTS, DEMOS_SINCE, FAKE_GREEN_NARRATION, PortKind, REVIEWS_SINCE, Sink, TICKETS, VERBOSE_NARRATION, building, product};
-use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes, story_parts, work};
+use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_per_cycle, slot_takes, story_parts, work};
 use crate::grid::{DX, DY, opposite};
 use crate::jobs::deliver;
 use crate::layout::Layout;
@@ -223,7 +223,9 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
     let held = m.input.iter().filter(|i| slot_takes(slot, i.kind)).count() as f64;
     // a story keeps a coder agent busy for several blocks: it goes in as that many parts
     let parts = story_parts(m, item.kind);
-    if held + parts > slot_capacity(m, slot).max(parts) {
+    // data left over from the last block, too little for another one, doesn't keep a story out
+    let over = if parts > 1.0 { held % slot_per_cycle(m, slot).max(1.0) } else { 0.0 };
+    if held + parts > slot_capacity(m, slot).max(parts + over) {
         return false;
     }
     for _ in 0..parts as usize {

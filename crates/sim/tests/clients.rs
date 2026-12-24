@@ -289,3 +289,19 @@ fn the_sample_lines_start_with_a_client() {
     sim.run(4000);
     assert!(sim.state().stats.produced_of(ItemKind::Request) > 0);
 }
+
+/// Data and stories may share a belt: a bit of data too little for a block doesn't keep the next story out.
+#[test]
+fn a_coder_takes_a_story_with_some_data_left() {
+    let mut sim = sandbox();
+    let id = put(&mut sim, MachineType::Coder, None);
+    let data = sim.world().new_item(ItemKind::Data);
+    sim.state_mut().machine_mut(id).unwrap().input.push(data);
+    act(&mut sim, [Action::place(EntityType::Belt, 9, 10, 1)]);
+    let story = sim.world().new_item(ItemKind::DesignedStory);
+    let Some(Entity::Belt(b)) = sim.state_mut().entities.values_mut().find(|e| e.ty() == EntityType::Belt) else { panic!("a belt") };
+    b.item = Some(story);
+    sim.run(20);
+    let held = sim.state().machine(id).unwrap().input.iter().filter(|i| i.kind == ItemKind::DesignedStory).count();
+    assert!(held > 0, "the story still waits on the belt");
+}

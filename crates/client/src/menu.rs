@@ -286,6 +286,7 @@ fn new_page() -> Vec<Block> {
         Button { weight: Weight::Primary, ..b("New company", "From an empty Garage to the stock exchange, and what comes after", Start::Tutorial(0)) },
         b("Sandbox", "The whole campus, empty. Everything is unlocked and free", Start::Sandbox(0)),
     ];
+    play.push(b("Test map", "Every building and every recipe there is, each at work on a stand. Everything is open", Start::TestMap));
     if row::OPEN {
         play.push(b("Hire & Sons", "The first job in town, from the moment its owner asks for you", Start::AgencyAsks));
     }

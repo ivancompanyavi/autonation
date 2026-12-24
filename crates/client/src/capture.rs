@@ -26,7 +26,7 @@ use crate::talk;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Params {
-    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, after-ipo, junctions
+    /// how the game starts: tutorial (default), sandbox, sample, garage, seed, halls, after-ipo, junctions, test-map
     pub start: Start,
     /// ticks to run before the first frame
     pub warmup: u32,
@@ -49,6 +49,7 @@ impl Params {
             Some(view) if view == "garage-start" || view == "campus-shut" => "tutorial".into(),
             // the company line stands on four areas
             Some(view) if view == "campus-lift" => "products".into(),
+            Some(view) if view.starts_with("test-map") || view.starts_with("map-test") => "test-map".into(),
             Some(view) if view.starts_with("campus") || view.starts_with("map-") => "company".into(),
             Some(view) if view.starts_with("garage") || view.starts_with("row-") || view == "title" => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
@@ -76,7 +77,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 69] = [
+pub const VIEWPOINTS: [&str; 75] = [
     "title",
     "garage",
     "garage-start",
@@ -109,6 +110,12 @@ pub const VIEWPOINTS: [&str; 69] = [
     "after-ipo-razor",
     "junctions",
     "junctions-run",
+    "test-map-garage",
+    "test-map-hall",
+    "test-map-annex",
+    "test-map-yard",
+    "map-test-ground",
+    "map-test-upper",
     "campus-shut",
     "campus-hall",
     "campus-stairs",
@@ -214,7 +221,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         // Each place from a corner, and the ways between them.
         // In front of the lift that brings the code down to the hall.
         "campus-lift" => walk(m(36.6, 12.6), 0.75, 0.0),
-        "campus-hall" => walk(m(54.5, 20.1), 0.95, 0.05),
+        "campus-hall" => walk(m(47.5, 19.6), 0.6, 0.0),
         "campus-stairs" => walk(m(24.5, 2.0), -1.0, 0.14),
         "campus-floor" => walk(up(54.5, 20.1), 0.95, 0.05),
         "campus-bridge" => walk(up(53.6, 9.5), -1.5, 0.02),
@@ -223,7 +230,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "campus-yard" => walk(m(61.5, 36.0), 0.75, 0.13),
         // The last rounds' buildings in the yard, from its south-east corner; the turbine hall; the GPU hall;
         // the swarm, its manager and the smart splitter that feeds the reviewers.
-        "halls" => walk(m(56.5, 37.5), 0.95, 0.06),
+        "halls" => walk(m(49.5, 37.0), 0.9, 0.04),
         "halls-power" => walk(m(33.3, 28.4), 0.8, 0.2),
         "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
         "halls-swarm" => walk(m(45.6, 36.2), 0.42, 0.06),
@@ -238,6 +245,11 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "campus-town" => walk(m(70.0, 46.0), -1.15, 0.12),
         // Merger, smart splitter and splitter, from the south-east.
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
+        // The test map: where it begins, and its other rooms from a corner.
+        "test-map-garage" => walk(m(18.6, 9.3), 0.85, -0.05),
+        "test-map-hall" => walk(m(47.5, 19.6), 0.6, 0.0),
+        "test-map-annex" => walk(up(87.5, 20.1), 0.95, 0.05),
+        "test-map-yard" => walk(m(49.5, 37.0), 0.9, 0.04),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
         "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),
         // Runway Row: from the campus's gate, down the street, on its square and at the shops. A number at the
@@ -276,8 +288,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
             g.overhead = Overhead { distance: 75.0, pitch: 0.95, ..Overhead::frame(hall(4.0, 0.0), hall(20.0, 14.0)) };
             (View::Overhead, None)
         }
-        "map-ground" | "map-upper" => {
-            let y = if name == "map-upper" { LEVEL_HEIGHT } else { 0.0 };
+        "map-ground" | "map-upper" | "map-test-ground" | "map-test-upper" => {
+            let y = if name.ends_with("upper") { LEVEL_HEIGHT } else { 0.0 };
             g.overhead = Overhead::frame(Vec3::new(20.0, y, 0.0), Vec3::new(330.0, y, 210.0));
             (View::Overhead, None)
         }
