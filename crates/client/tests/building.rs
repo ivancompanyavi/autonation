@@ -14,7 +14,7 @@ use autonation_sim::{ActionKind, EntityType, Layer, LineType, MachineType};
 use glam::{Vec2, Vec3};
 
 const TRASH: EntityType = EntityType::Machine(MachineType::Trash);
-const UNIVERSITY: EntityType = EntityType::Machine(MachineType::University);
+const RECEPTION: EntityType = EntityType::Machine(MachineType::Reception);
 const GENERATOR: EntityType = EntityType::Machine(MachineType::Generator);
 const POWER: EntityType = EntityType::Line(LineType::PowerLine);
 
@@ -75,7 +75,7 @@ fn a_new_game_shows_prices_and_how_locked_buildings_open() {
     run(&mut g, Command::ToggleBuildMenu);
     let entries: Vec<_> = look(&mut g).build_menu.unwrap().columns.into_iter().flat_map(|c| c.entries).collect();
     let find = |ty| entries.iter().find(|e| e.ty == ty).unwrap();
-    assert!(find(UNIVERSITY).unlocked && find(UNIVERSITY).note.starts_with('$'));
+    assert!(find(RECEPTION).unlocked && find(RECEPTION).note.starts_with('$'));
     assert!(!find(GENERATOR).unlocked);
     assert_eq!(find(GENERATOR).note, "Opens when you close the Seed round");
     // a locked building can't be taken in hand, and says why
@@ -84,8 +84,8 @@ fn a_new_game_shows_prices_and_how_locked_buildings_open() {
     assert_eq!(g.panel, Some(Panel::Build), "the menu stays open");
     assert!(g.notice.as_ref().unwrap().0.contains("Seed"));
     // an open one can, and the menu closes
-    run(&mut g, Command::Hold(UNIVERSITY));
-    assert_eq!((g.hand, g.panel), (Some(UNIVERSITY), None));
+    run(&mut g, Command::Hold(RECEPTION));
+    assert_eq!((g.hand, g.panel), (Some(RECEPTION), None));
 }
 
 #[test]
@@ -169,7 +169,7 @@ fn loading_a_save_keeps_the_hotbar() {
 fn the_hologram_shows_free_and_taken_cells_and_names_the_obstacle() {
     let mut g = Game::new(Start::Sandbox(1));
     stand(&mut g, 30.5, 30.5);
-    run(&mut g, Command::Hold(UNIVERSITY));
+    run(&mut g, Command::Hold(RECEPTION));
     let holo = hologram(&mut g).expect("aims at the floor");
     assert!(holo.ok && holo.cells.iter().all(|c| c.1));
     assert!(!holo.files.is_empty() && !holo.ports.is_empty());
@@ -193,13 +193,13 @@ fn the_hologram_shows_free_and_taken_cells_and_names_the_obstacle() {
 #[test]
 fn aiming_at_a_building_with_one_in_hand_says_it_is_taken() {
     let mut g = Game::new(Start::Sandbox(1));
-    put(&mut g, UNIVERSITY, 30, 28);
+    put(&mut g, RECEPTION, 30, 28);
     run(&mut g, Command::Hold(TRASH));
     stand(&mut g, 31.0, 30.4);
     g.player.pitch = 0.0;
     frame(&mut g, Input::default());
     assert!(!hologram(&mut g).expect("still drawn").ok);
-    assert!(g.target.blocked.as_ref().unwrap().contains("University"));
+    assert!(g.target.blocked.as_ref().unwrap().contains("Reception"));
     let n = g.sim.state().entities.len();
     click(&mut g);
     assert_eq!(g.sim.state().entities.len(), n);
@@ -210,7 +210,7 @@ fn the_hologram_says_when_you_stand_there_or_cannot_pay() {
     let mut g = Game::new(Start::Tutorial(1));
     stand(&mut g, 30.5, 30.5);
     g.player.pitch = -1.4;
-    run(&mut g, Command::Hold(UNIVERSITY));
+    run(&mut g, Command::Hold(RECEPTION));
     assert!(g.target.blocked.as_ref().unwrap().contains("You are standing there"));
     assert!(g.target.cells.iter().any(|c| !c.1));
     g.player.pitch = -0.35;
@@ -239,19 +239,19 @@ fn belts_and_lines_have_holograms_and_the_map_view_has_none() {
 #[test]
 fn dismantle_mode_shows_the_refund_pays_it_and_z_undoes() {
     let mut g = Game::new(Start::Tutorial(1));
-    let id = put(&mut g, UNIVERSITY, 10, 5);
+    let id = put(&mut g, RECEPTION, 10, 5);
     let paid = g.sim.entity(id).unwrap().paid().unwrap();
     stand(&mut g, 11.0, 7.4);
     assert_eq!(g.target.entity, Some(id));
     assert!(!highlight(&g).unwrap().dismantle);
     run(&mut g, Command::Hold(TRASH)); // locked: nothing in hand
-    run(&mut g, Command::Hold(UNIVERSITY));
+    run(&mut g, Command::Hold(RECEPTION));
     run(&mut g, Command::ToggleDismantle);
     assert!(g.dismantling && g.hand.is_none(), "the tool replaces what was in hand");
     assert!(highlight(&g).unwrap().dismantle);
     let text = look(&mut g).target;
     let back = autonation_sim::cash::money(paid);
-    assert!(text.starts_with("Dismantle University") && text.contains(&format!("{back} back")), "{text}");
+    assert!(text.starts_with("Dismantle Reception") && text.contains(&format!("{back} back")), "{text}");
     let cash = g.sim.state().company.cash;
     click(&mut g);
     assert!(g.sim.entity(id).is_none());
@@ -265,7 +265,7 @@ fn dismantle_mode_shows_the_refund_pays_it_and_z_undoes() {
 #[test]
 fn right_click_puts_the_tool_away_and_never_removes() {
     let mut g = Game::new(Start::Sandbox(1));
-    let id = put(&mut g, UNIVERSITY, 30, 28);
+    let id = put(&mut g, RECEPTION, 30, 28);
     stand(&mut g, 31.0, 30.4);
     let right = || Input { secondary_pressed: true, ..Input::default() };
     run(&mut g, Command::Hold(TRASH));
@@ -336,12 +336,12 @@ fn open_office() -> (Game, u32) {
 #[test]
 fn e_opens_the_machine_aimed_at_and_closes_it() {
     let mut g = Game::new(Start::Sandbox(1));
-    let id = put(&mut g, UNIVERSITY, 30, 28);
+    let id = put(&mut g, RECEPTION, 30, 28);
     stand(&mut g, 31.0, 30.4);
     run(&mut g, Command::Interact);
     assert_eq!(g.panel, Some(Panel::Machine(id)));
     let h = look(&mut g);
-    assert_eq!(h.machine.as_ref().unwrap().title, "University");
+    assert_eq!(h.machine.as_ref().unwrap().title, "Reception");
     assert!(h.inspector.is_none() && h.target.is_empty(), "the panel says it all");
     // no walking or building behind it
     let feet = g.player.feet;
@@ -367,7 +367,7 @@ fn the_panel_shows_status_progress_needs_makes_and_stock() {
         frame(&mut g, Input::default());
         let p = look(&mut g).machine.unwrap();
         assert!(!p.status.is_empty() && !p.summary.is_empty());
-        assert!(p.needs.iter().any(|l| l.name == "User stories" && l.detail.contains("/min") && l.icon.is_some()), "{:?}", p.needs);
+        assert!(p.needs.iter().any(|l| l.name.starts_with("Designed stories") && l.detail.contains("/min") && l.icon.is_some()), "{:?}", p.needs);
         assert!(p.makes.iter().any(|l| l.name == "Code blocks") && p.makes.iter().any(|l| l.name == "Bugs"), "{:?}", p.makes);
         assert!(p.holds.iter().any(|l| l.count.contains(" / ") && !l.ready) && p.holds.iter().any(|l| l.ready), "{:?}", p.holds);
         assert!(p.holds.iter().all(|l| (0.0..=1.0).contains(&l.fill)), "{:?}", p.holds);
@@ -492,12 +492,12 @@ fn the_card_of_the_building_in_hand_says_what_it_does_before_it_is_paid_for() {
     let mut g = Game::new(Start::Tutorial(1));
     stand(&mut g, 12.0, 8.0);
     assert!(look(&mut g).inspector.is_none());
-    run(&mut g, Command::Hold(UNIVERSITY));
+    run(&mut g, Command::Hold(RECEPTION));
     let h = look(&mut g);
     let i = h.inspector.as_ref().expect("a card");
-    assert_eq!((i.title.as_str(), i.summary.as_str()), ("University", building(MachineType::University).summary));
+    assert_eq!((i.title.as_str(), i.summary.as_str()), ("Reception", building(MachineType::Reception).summary));
     assert!(fact(&h, "Cost").unwrap().starts_with('$'));
-    assert_eq!(fact(&h, "Supplies").unwrap(), "Juniors, up to 10/min");
+    assert_eq!(fact(&h, "Supplies").unwrap(), "Client requests, up to 15/min");
     assert_eq!(fact(&h, "Takes"), None, "it needs nothing");
 }
 
@@ -507,9 +507,9 @@ fn the_card_in_hand_stays_while_the_crosshair_passes_over_other_buildings() {
     put(&mut g, TRASH, 30, 28);
     stand(&mut g, 30.5, 29.9);
     assert_eq!(look(&mut g).inspector.unwrap().title, "Trash");
-    run(&mut g, Command::Hold(UNIVERSITY));
+    run(&mut g, Command::Hold(RECEPTION));
     assert!(g.target.entity.is_some());
-    assert_eq!(look(&mut g).inspector.unwrap().title, "University");
+    assert_eq!(look(&mut g).inspector.unwrap().title, "Reception");
     // a belt is led to machines, so those tell what they take
     run(&mut g, Command::Hold(EntityType::Belt));
     assert_eq!(look(&mut g).inspector.unwrap().title, "Trash");
@@ -547,8 +547,8 @@ fn a_building_aimed_at_says_what_it_takes_and_supplies() {
     };
     let some = |s: &str| Some(s.to_string());
     assert_eq!(aimed(&mut g, MachineType::ProductStudio, 30), (some("Code blocks, up to 60/min"), some("Features, up to 12/min")));
-    // several things, one a line
-    assert_eq!(aimed(&mut g, MachineType::BugBash, 34), (some("Juniors, up to 6/min\nBugs, up to 12/min"), some("Intermediates, up to 6/min")));
+    // several things, one a line, and who has to be there
+    assert_eq!(aimed(&mut g, MachineType::DemoRoom, 34), (some("Features, up to 12/min"), some("Checked accepted features, up to 12/min\nCorrected stories, for what the client didn't ask for")));
     // what it supplies right now: nothing without power
     assert_eq!(aimed(&mut g, MachineType::Server, 38), (None, some("Compute, 0 tok/s")));
     assert_eq!(aimed(&mut g, MachineType::ShipIt, 42), (some("Any product, as many as arrive"), some("Cash and valuation")));

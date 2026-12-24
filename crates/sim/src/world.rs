@@ -12,6 +12,7 @@ use crate::jobs::in_a_shop;
 use crate::layout::{Layout, build_layout};
 use crate::stages::networks::{stage_networks, training_network_index};
 use crate::types::{Entity, GameState, Item, ItemKind, Layer, LineType, MachineEntity};
+use crate::staff::staff_speed;
 use crate::upgrades::upgrade_speed;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -185,12 +186,13 @@ impl World {
     }
 
     /// Speed multiplier: the lowest supply ratio (0..1) among the networks the machine needs,
-    /// times what bought upgrades add for its type and what a manager nearby gets out of it.
+    /// times what bought upgrades add for its type, what a manager nearby gets out of it, and how fast its people are.
     pub fn speed_of(&mut self, id: u32) -> f64 {
         let Some(ty) = self.state.machine(id).map(|m| m.ty) else {
             return 1.0;
         };
-        self.fed(id) * upgrade_speed(&self.state, ty) * self.management(id)
+        let staff = staff_speed(self.state.machine(id).unwrap());
+        self.fed(id) * upgrade_speed(&self.state, ty) * self.management(id) * staff
     }
 
     /// The share it gets of the power and compute it asks for (the lower of the two).

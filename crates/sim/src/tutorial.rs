@@ -2,9 +2,10 @@
 //! completing as soon as the map shows it is done. The steps are the TUTORIAL table in config;
 //! this module holds the goal checks and the building lock.
 
-use crate::config::{TUTORIAL, TUTORIAL_SKIPPED, TutorialGoal, building, connection};
+use crate::config::{Opens, TUTORIAL, TUTORIAL_SKIPPED, TutorialGoal, building, connection};
 use crate::jobs::small_types;
 use crate::links::link_of;
+use crate::sprints::is_open;
 use crate::types::{EntityType, GameState, LineType, MachineType, TutorialState};
 use crate::upgrades::upgrade_unlocked;
 use crate::world::{EventLevel, World};
@@ -45,7 +46,7 @@ pub fn new_tutorial() -> TutorialState {
 }
 
 /// What the player may build right now: what onboarding has shown so far, and, in a campaign,
-/// what the funding rounds unlocked.
+/// what the funding rounds and their sprints unlocked.
 pub fn unlocked_types(state: &GameState) -> Vec<EntityType> {
     let t = &state.tutorial;
     let shown: Vec<EntityType> = if t.done {
@@ -73,6 +74,7 @@ pub fn unlocked_types(state: &GameState) -> Vec<EntityType> {
             let upgrade = ty.machine().and_then(|m| building(m).requires_upgrade);
             (needs == 0 || state.milestone_reached(needs))
                 && upgrade.is_none_or(|u| upgrade_unlocked(state, u))
+                && ty.machine().is_none_or(|m| is_open(state, Opens::Building(m)))
         })
         .chain(small)
         .collect()
@@ -100,18 +102,10 @@ fn goal_met(w: &mut World, goal: TutorialGoal) -> bool {
         TutorialGoal::Ship => w.state.stats.shipped > 0,
         TutorialGoal::Bugs => {
             let layout = w.layout();
-            layout.machines.iter().any(|id| {
-                let m = w.state.machine(*id).unwrap();
-                m.ty == MachineType::BugBash
-                    && m.flow
-                        .as_ref()
-                        .and_then(|f| f.out.get("intermediate"))
-                        .copied()
-                        .unwrap_or(0)
-                        > 0
+            layout.machines.iter().filter_map(|id| w.state.machine(*id)).any(|m| {
+                m.ty == MachineType::Trash && m.flow.as_ref().and_then(|f| f.inp.get("bug")).is_some_and(|n| *n > 0)
             })
         }
-        TutorialGoal::Seed => w.state.milestone_reached(1),
     }
 }
 
@@ -134,7 +128,7 @@ pub fn check_tutorial(w: &mut World) {
         w.state.tutorial.done = true;
         w.emit(
             EventLevel::Success,
-            "Onboarding complete: every Garage building is unlocked. Funding rounds unlock the rest.",
+            "Onboarding complete: you have a company. What the client asks for next opens the rest.",
         );
         return;
     }

@@ -1,11 +1,10 @@
-//! The places of the client chain: what `workplaces.rs` says and the model files agree, before and after the
-//! sim has a building for each.
+//! The places of the client chain: what `workplaces.rs` says and the model files agree.
 
 use std::collections::HashSet;
 use std::path::PathBuf;
 
 use autonation_client::models::CELL;
-use autonation_client::workplaces::{ALL, ITEMS};
+use autonation_client::workplaces::ALL;
 
 fn asset(file: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets").join(file)
@@ -37,8 +36,5 @@ fn people_and_lamps_are_inside_and_icons_exist() {
             assert!((p.pos.y - 0.36).abs() < 0.01, "{}: feet on the floor", w.model.file);
         }
         assert!(asset(w.icon).exists(), "{}: run tools/icons.py", w.icon);
-    }
-    for (file, icon) in ITEMS {
-        assert!(asset(file).exists() && asset(icon).exists(), "{file}, {icon}");
     }
 }

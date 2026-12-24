@@ -112,7 +112,7 @@ pub(crate) fn objectives(g: &Game) -> Option<Objectives> {
         .collect();
     let first_time = !g.sim.state().tutorial.done;
     Some(Objectives {
-        round: list.round.into(),
+        round: list.sprint.map_or(list.round.into(), |s| format!("{}, sprint {} of {}: {}", list.round, s.number, s.of, s.def.name)),
         done: list.done(),
         total: list.all.len(),
         lines,
@@ -144,14 +144,20 @@ fn keys_for(g: &Game, goal: ObjectiveGoal) -> Vec<KeyHint> {
     match goal {
         ObjectiveGoal::Own { .. } | ObjectiveGoal::Train { .. } | ObjectiveGoal::Pitch => vec![hint(g, Bind::Research, "Research")],
         ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } | ObjectiveGoal::Run { building, .. } => vec![take(building.into())],
+        ObjectiveGoal::Hire { building, .. } if !has(g, building) => vec![take(building.into())],
+        ObjectiveGoal::Hire { .. } => vec![hint(g, Bind::Open, "Open its panel")],
         ObjectiveGoal::Feed { .. } => vec![take(EntityType::Belt)],
         ObjectiveGoal::Power { .. } | ObjectiveGoal::PowerFor { .. } => vec![take(LineType::PowerLine.into())],
         ObjectiveGoal::Compute { .. } => vec![take(LineType::ComputeLine.into())],
-        ObjectiveGoal::Make { .. } | ObjectiveGoal::Score { .. } | ObjectiveGoal::Ship => Vec::new(),
+        ObjectiveGoal::Make { .. } | ObjectiveGoal::Score { .. } | ObjectiveGoal::Sprint | ObjectiveGoal::Ship => Vec::new(),
     }
 }
 
-/// "an office", "a university", "an AI lab".
+fn has(g: &Game, ty: MachineType) -> bool {
+    g.sim.state().entities.values().any(|e| e.ty() == ty.into())
+}
+
+/// "an office", "a data mine", "an AI lab".
 fn a(name: &str) -> String {
     let rest = name.chars().nth(1).is_some_and(char::is_uppercase);
     let name = if rest { name.to_string() } else { name[..1].to_lowercase() + &name[1..] };
@@ -269,7 +275,7 @@ fn product_lesson(g: &mut Game) -> Option<Note> {
             return None;
         }
         let about = match p.kind {
-            ItemKind::Feature => "What the company sells, to begin with. Customers have asked for none of them by name.",
+            ItemKind::Feature => "What the company sells, to begin with. A client asked for it, in more or less these words.",
             ItemKind::AiFeature => "A feature with AI in it. It does what it did before, and now it also has a sparkle.",
             ItemKind::App => "AI features that talk to other tools, behind one icon.",
             ItemKind::Platform => "Apps that share a login, with a report that says they are good.",
@@ -403,13 +409,16 @@ fn stuck(g: &Game) -> Option<Note> {
             let name = building(b).recipes.iter().find(|r| r.id == recipe)?.name;
             format!("Build {}, or use one you have. Open its panel and choose {name}. Whatever is inside it is thrown out.", a(building(b).name))
         }
+        ObjectiveGoal::Hire { building: b, .. } => {
+            format!("Point at {}, open its panel and hire somebody. They are paid once and start at once.", the(building(b).name))
+        }
         ObjectiveGoal::Feed { item, to } => {
             let from = source_of(g, item).map(|(m, port)| format!("{port} of {}", the(building(m).name)))?;
             format!("Take a belt in hand. Click {from}, then an input port of {}. The belt finds its way round what stands between.", the(building(to).name))
         }
         ObjectiveGoal::Power { building } | ObjectiveGoal::PowerFor { building, .. } => wire("power", "a generator", building),
         ObjectiveGoal::Compute { building } => wire("compute", "a server", building),
-        ObjectiveGoal::Train { .. } | ObjectiveGoal::Make { .. } | ObjectiveGoal::Score { .. } | ObjectiveGoal::Ship => return None,
+        ObjectiveGoal::Train { .. } | ObjectiveGoal::Make { .. } | ObjectiveGoal::Score { .. } | ObjectiveGoal::Sprint | ObjectiveGoal::Ship => return None,
     };
     Some(Note { title: format!("How to: {}", o.text), text, keys: keys_for(g, o.goal), tip: STUCK.into(), ..Note::default() })
 }

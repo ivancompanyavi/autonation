@@ -1,12 +1,12 @@
-//! The objectives of every round: they can be done when they are asked for, the sample factories meet them, and a
-//! factory built another way is not held up. (`crates/client/tests/novice.rs` plays by them.)
+//! The objectives of every round: they can be done when they are asked for, and a
+//! factory built another way is not held up. (The game of
+//! `tests/campus.rs` does all of them; `crates/client/tests/novice.rs` plays by them.)
 
 use autonation_sim::cash::research_price;
-use autonation_sim::config::{MILESTONES, OBJECTIVES, ObjectiveGoal, TUTORIAL, TutorialGoal, UPGRADES, building, upgrade_def};
+use autonation_sim::config::{MILESTONES, OBJECTIVES, ObjectiveGoal, SprintGoal, TUTORIAL, UPGRADES, building, upgrade_def};
 use autonation_sim::objectives::{ObjectivesView, objectives_view};
-use autonation_sim::scenarios::{
-    GarageLineOptions, after_ipo_line_actions, campus_apps_actions, campus_company_actions, campus_platforms_actions, garage_line_actions, moved, seed_addition_actions,
-};
+use autonation_sim::scenarios::{after_ipo_line_actions, moved};
+use autonation_sim::sprints::{finish_sprints, of_round};
 use autonation_sim::tutorial::required_milestone;
 use autonation_sim::{Action, CreateOptions, EntityType, ItemKind, LineType, MachineType, Sim};
 
@@ -32,6 +32,7 @@ fn campaign(closed: usize, actions: Vec<Action>) -> Sim {
     st.milestones_reached = MILESTONES.iter().take(closed).map(|m| m.index).collect();
     st.company.rounds_seen = closed;
     st.company.cash = 1e12;
+    finish_sprints(st);
     st.upgrades = UPGRADES.iter().filter(|u| u.requires_milestone as usize <= closed).map(|u| u.id.to_string()).collect();
     st.unlocked_models = ["1.0", "2.0", "3.0", "4.0"].iter().take(closed.max(2) - 1).map(|m| m.to_string()).collect();
     for a in actions {
@@ -53,7 +54,8 @@ fn every_round_ends_in_its_pitch_and_asks_for_nothing_it_cannot_have() {
         assert_eq!(all.last(), Some(&ObjectiveGoal::Pitch), "{}", next.round);
         assert!(all.contains(&ObjectiveGoal::Ship), "{}", next.round);
         if let Some(model) = next.requires_model {
-            assert!(all.contains(&ObjectiveGoal::Train { model }), "{} needs a model", next.round);
+            let sprint = of_round(round).any(|s| s.goal == SprintGoal::Model { model });
+            assert!(sprint || all.contains(&ObjectiveGoal::Train { model }), "{} needs a model", next.round);
         }
     }
     let mut bought: Vec<&str> = vec![];
@@ -66,7 +68,7 @@ fn every_round_ends_in_its_pitch_and_asks_for_nothing_it_cannot_have() {
             assert!(required_milestone(ty) as usize <= o.round, "{}: {ty:?} is not open yet", o.text);
             let upgrade = ty.machine().and_then(|m| building(m).requires_upgrade);
             assert!(upgrade.is_none_or(|u| bought.contains(&u)), "{}: {ty:?} needs {upgrade:?}, not yet asked for", o.text);
-            if o.round == 0 {
+            if (o.round, o.sprint) == (0, 0) {
                 let open: Vec<_> = TUTORIAL.iter().take(o.step + 1).flat_map(|s| s.unlocks).collect();
                 assert!(open.contains(&&ty), "{}: onboarding opens {ty:?} later", o.text);
             }
@@ -77,34 +79,6 @@ fn every_round_ends_in_its_pitch_and_asks_for_nothing_it_cannot_have() {
             assert!(!o.how.contains(key), "{}: keys can be changed", o.text);
         }
     }
-    assert_eq!(TUTORIAL.last().unwrap().goal, TutorialGoal::Seed);
-}
-
-/// The sample factory of each round does everything its list asks for, before the first sale ticks it all off.
-#[test]
-fn the_sample_factories_meet_the_objectives() {
-    let garage = || garage_line_actions(&GarageLineOptions::default());
-    let seed = || garage().into_iter().chain(seed_addition_actions()).collect::<Vec<_>>();
-    let apps = || seed().into_iter().chain(campus_apps_actions()).collect::<Vec<_>>();
-    let platforms = || apps().into_iter().chain(campus_platforms_actions()).collect::<Vec<_>>();
-    let factories = [garage(), seed(), apps(), platforms(), campus_company_actions(), after_ipo_line_actions("4.0")];
-    std::thread::scope(|s| {
-        for (closed, actions) in factories.into_iter().enumerate() {
-            s.spawn(move || {
-                let mut sim = campaign(closed, actions);
-                sim.run(60_000);
-                let sold = sim.state().stats.products.clone();
-                sim.state_mut().company.round_start.products = sold;
-                let open: Vec<String> = list(&mut sim)
-                    .all
-                    .into_iter()
-                    .filter(|o| !o.done && !matches!(o.goal, ObjectiveGoal::Train { .. } | ObjectiveGoal::Ship | ObjectiveGoal::Pitch))
-                    .map(|o| o.text)
-                    .collect();
-                assert_eq!(open, Vec::<String>::new(), "after {closed} rounds");
-            });
-        }
-    });
 }
 
 #[test]
@@ -112,8 +86,8 @@ fn a_new_game_starts_with_the_first_objective_and_what_it_costs() {
     let mut sim = Sim::create(5, CreateOptions { tutorial: true, campaign: true, campus: true });
     let l = list(&mut sim);
     let now = l.current().unwrap();
-    assert_eq!(now.goal, ObjectiveGoal::Stand { building: MachineType::University, count: 1 });
-    assert_eq!(now.price, Some(building(MachineType::University).price));
+    assert_eq!(now.goal, ObjectiveGoal::Stand { building: MachineType::Reception, count: 1 });
+    assert_eq!(now.price, Some(building(MachineType::Reception).price));
     assert_eq!((l.round, l.done()), ("Garage", 0));
     assert!(l.all.iter().any(|o| !o.open), "later steps are not open yet");
     // done in any order, and undone when it is taken down
@@ -121,16 +95,33 @@ fn a_new_game_starts_with_the_first_objective_and_what_it_costs() {
     sim.apply_pending();
     let l = list(&mut sim);
     assert_eq!((l.done(), l.current().unwrap().goal), (1, now.goal));
+    // the sprint's own goal comes last
+    assert_eq!(l.all.last().unwrap().goal, ObjectiveGoal::Sprint);
+    assert_eq!(l.sprint.unwrap().number, 1);
+}
+
+#[test]
+fn every_sprint_has_a_list_and_every_list_a_sprint() {
+    for round in 0..MILESTONES.len() {
+        let sprints = of_round(round).count();
+        // one past the last is what is left before the pitch
+        for sprint in 0..=sprints {
+            assert!(OBJECTIVES.iter().any(|o| (o.round, o.sprint) == (round, sprint)), "round {round}, sprint {sprint}");
+        }
+        assert!(OBJECTIVES.iter().all(|o| o.round != round || o.sprint <= sprints));
+    }
 }
 
 #[test]
 fn a_factory_built_another_way_is_not_held_up() {
     let mut sim = campaign(2, vec![]);
+    sim.state_mut().sprints.done.retain(|s| s != "show-and-tell");
+    sim.step();
     let before = list(&mut sim);
     assert!(before.all.iter().any(|o| !o.done && matches!(o.goal, ObjectiveGoal::Feed { .. })));
     sim.state_mut().stats.products.insert(ItemKind::App.key().to_string(), 1);
     let left: Vec<_> = list(&mut sim).all.into_iter().filter(|o| !o.done).map(|o| o.goal).collect();
-    assert_eq!(left, vec![ObjectiveGoal::Train { model: "2.0" }, ObjectiveGoal::Ship, ObjectiveGoal::Pitch], "an app sells, so it works");
+    assert_eq!(left, vec![ObjectiveGoal::Sprint], "an app sells, so it works");
 }
 
 #[test]

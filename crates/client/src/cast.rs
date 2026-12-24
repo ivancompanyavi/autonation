@@ -76,7 +76,7 @@ pub static CAST: &[Character] = &[
                 when: &[Rounds(0, 0)],
                 says: "Don't mind the whiteboard. It's the plan. The arrows are the parts we haven't worked out.",
                 replies: &[
-                    Ask("What is the plan?", Say("People write code, the code becomes features, we sell the features. Then we replace the people. I haven't told the people yet, so I wrote that part very small.", &[])),
+                    Ask("What is the plan?", Say("Clients ask for features, people make them, clients pay for them. Then we replace the people. I haven't told the people yet, so I wrote that part very small.", &[])),
                     Ask("How long does our money last?", Say("On my chart, forever. In the bank, not quite so long. I prefer the chart.", &[])),
                     Ask("What if it doesn't work?", Say("Then we say it was a research project. Nobody has ever been angry at a research project.", &[])),
                 ],
@@ -118,7 +118,7 @@ pub static CAST: &[Character] = &[
                 when: &[Rounds(0, 0)],
                 says: "Morning. I'm walking round to see how everybody is doing. It's what leaders do. Once we have some people, I'll be excellent at it.",
                 replies: &[
-                    Ask("Any advice?", Say("Start with a university, so that juniors come in, and an office, so that they have somewhere to work. Then join the two with a belt.", &[])),
+                    Ask("Any advice?", Say("Listen to the client first. Reception takes the request, the product department writes it down, the design studio draws it, and then an office builds it. Hire somebody for each of them, or they are just rooms.", &[])),
                     Ask("Is that your fourth coffee?", Say("It's still the first one. I never drink it. I carry it so that I look busy.", &[])),
                 ],
             },
@@ -208,7 +208,9 @@ pub static CAST: &[Character] = &[
                 when: &[Rounds(0, 1), First],
                 says: "Hire & Sons, a job for everyone. I'm Hire. My sons are inside, learning to be me.",
                 replies: &[
-                    Ask("What do you do here?", Say("We find jobs for people. Somebody comes in with nothing, we talk for a quarter of an hour, and they leave as a clerk.", &[])),
+                    Ask("What do you do here?", Say("We find jobs for people. Somebody comes in with nothing, we talk for a quarter of an hour, and they leave as a clerk.", &[
+                        Ask("Can I hire somebody from you?", Say("From your own building. Open its panel and pick who you want, and they start at once. You pay me once, and they stay. The dear ones work faster, that's all the difference.", &[])),
+                    ])),
                     Ask("I run the garage across the avenue.", Say("{company}? Then you'll want juniors. Everybody wants juniors. They cost little, and they believe what you tell them.", &[])),
                     Ask("Do you ever get it wrong?", Say("Once, in 1987. We sent a poet to work in a bank. The bank closed, but its letters were beautiful.", &[])),
                 ],

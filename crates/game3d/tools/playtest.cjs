@@ -37,7 +37,7 @@ const server = http.createServer((req, res) => {
   await page.mouse.move(640, 420, { steps: 5 });
   await key('KeyQ');
   console.log('pointer locked with the build menu open:', await locked());
-  // Point at the university (first in the People column) and pick it with a click.
+  // Point at the reception (first in the column of clients and design) and pick it with a click.
   await page.mouse.move(540, 160, { steps: 4 });
   await frames(3);
   await shot('build-menu');

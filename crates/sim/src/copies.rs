@@ -134,7 +134,7 @@ pub fn copy_view(w: &mut World, copy: &Copy, x: i32, y: i32) -> CopyView {
         if let Some(why) = unlock_hint(w, p.ty) {
             note(why);
         }
-        if let Some(why) = p.recipe_def().and_then(|r| recipe_hint(&w.state, r)) {
+        if let Some(why) = p.ty.machine().zip(p.recipe_def()).and_then(|(ty, r)| recipe_hint(&w.state, ty, r)) {
             note(why);
         }
         let size = size_of(p.ty);

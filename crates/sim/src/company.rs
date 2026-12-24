@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use crate::cash::charges;
 use crate::config::{
-    AFTER_IPO, BENCHMARK, BENCHMARK_NARRATION, CASH, HISTORY, MAIN_MODELS, Narration, REMARKS, RIVALS, RemarkTrigger, RivalDef,
+    AFTER_IPO, BENCHMARK, BENCHMARK_NARRATION, CASH, HISTORY, MAIN_MODELS, Narration, REMARKS, RIVALS, RemarkTrigger, RivalDef, TICKETS,
     TICKS_PER_MINUTE, TICKS_PER_SECOND, VALUATION, benchmark_points, building, milestone, model_order, product, remark_voice,
 };
 use crate::entities::is_agent;
@@ -70,14 +70,19 @@ pub fn product_value(state: &GameState, kind: ItemKind) -> f64 {
     feature_value(state) * product(kind).map_or(0.0, |p| p.value)
 }
 
-/// A product shipped: it adds to the valuation, and brings in its share of that as revenue.
-pub fn value_shipment(st: &mut GameState, kind: ItemKind) {
-    let gain = product_value(st, kind);
+/// A product shipped, worth its price or a share of it: it adds to the valuation, and brings in its share of that as revenue.
+pub fn value_shipment(st: &mut GameState, kind: ItemKind, worth: f64) {
+    let gain = product_value(st, kind) * worth;
     st.company.valuation += gain;
     if charges(st) {
         st.company.cash += gain * CASH.revenue_share;
     }
     st.company.shipped_valued += 1;
+}
+
+/// $ from one customer who renews, right now.
+pub fn renewal_value(st: &GameState) -> f64 {
+    feature_value(st) * CASH.revenue_share * TICKETS.renewal
 }
 
 /// Products of `kind` shipped since the round began. A pitch bought this tick opens the next round

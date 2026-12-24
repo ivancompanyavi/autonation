@@ -1,10 +1,12 @@
 //! Stage 5: generators burn down, the training run advances, tutorial steps are checked, then the
-//! company (valuation, history, benchmarks, remarks) catches up with the tick. Funding rounds close
+//! company (valuation, history, benchmarks, remarks, sprints, findings) catches up with the tick. Funding rounds close
 //! when the player buys their pitch (upgrades.rs), not here.
 
 use crate::company::update_company;
 use crate::config::research;
 use crate::jobs::update_jobs;
+use crate::research::look_for_findings;
+use crate::sprints::update_sprints;
 use crate::tutorial::check_tutorial;
 use crate::types::LineType;
 use crate::world::{EventLevel, World};
@@ -55,5 +57,7 @@ pub fn stage_consumption(w: &mut World) {
 
     check_tutorial(w);
     update_company(w);
+    update_sprints(w);
+    look_for_findings(w);
     update_jobs(w);
 }

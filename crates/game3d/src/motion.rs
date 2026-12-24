@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
-use autonation_client::people::{self, Carry, Figure};
+use autonation_client::people::{self, Figure};
 use autonation_client::row;
 use autonation_sim::MachineType;
 use bevy::asset::RenderAssetUsages;
@@ -43,8 +43,6 @@ pub struct Mover(pub u32, pub MachineType);
 pub enum Person {
     /// one of the people who work at a machine
     Worker { machine: u32, who: usize },
-    /// somebody on a belt, and what they bring
-    Rider { item: u32, carry: Carry },
     Founder(usize),
     /// somebody on Runway Row
     Passer(usize),
@@ -63,7 +61,11 @@ struct Bone {
 
 /// What a person carries, shown when it is in their hands.
 #[derive(Component)]
-struct Carried(Entity);
+struct Carried {
+    person: Entity,
+    /// its node in the model
+    thing: String,
+}
 
 /// On the root of a belt cell.
 #[derive(Component, Clone, Copy)]
@@ -155,7 +157,7 @@ fn find_bones(
                 }
             }
             None => {
-                commands.entity(e).insert(Carried(person));
+                commands.entity(e).insert(Carried { person, thing: name.to_string() });
             }
         }
     }
@@ -175,7 +177,6 @@ fn pose_people(
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
             Person::Worker { machine, who } => motion.0.worker(machine, who),
-            Person::Rider { item, carry } => Some(motion.0.rider(item, carry)),
             Person::Founder(i) => {
                 let f = game.0.crowd.founder(i, motion.0.now());
                 *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));
@@ -198,8 +199,8 @@ fn pose_people(
         }
     }
     for (thing, mut vis) in &mut things {
-        let Some(f) = figure(thing.0) else { continue };
-        vis.set_if_neq(if f.carrying { Visibility::Inherited } else { Visibility::Hidden });
+        let Some(f) = figure(thing.person) else { continue };
+        vis.set_if_neq(if f.carrying.node() == Some(thing.thing.as_str()) { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
 

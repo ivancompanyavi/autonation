@@ -8,7 +8,7 @@ use crate::jobs::room_changed;
 use crate::cash::money;
 use crate::config::UNDO_LIMIT;
 use crate::recipes::empty;
-use crate::types::{Action, ActionKind, Entity, ItemKind};
+use crate::types::{Action, ActionKind, Entity, ItemKind, Worker};
 use crate::world::{EventLevel, World};
 
 /// Actions that change what is where, and so can be undone.
@@ -25,6 +25,10 @@ pub fn undoable(a: &ActionKind) -> bool {
             | ActionKind::SetFilter { .. }
             | ActionKind::SetRecipe { .. }
             | ActionKind::ClearRoom { .. }
+            | ActionKind::Hire { .. }
+            | ActionKind::Assign { .. }
+            | ActionKind::Relieve { .. }
+            | ActionKind::LetGo { .. }
     )
 }
 
@@ -35,6 +39,8 @@ struct Step {
     before: IndexMap<u32, Option<Entity>>,
     /// $ the step took from the bank (negative: it refunded); undoing gives it back
     spent: f64,
+    /// who was without a post before the step
+    bench: Vec<Worker>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -51,6 +57,7 @@ impl UndoHistory {
     pub fn record(&mut self, w: &mut World, a: &Action, apply: impl FnOnce(&mut World)) {
         let before: BTreeMap<u32, Entity> = w.state.entities.clone();
         let cash = w.state.company.cash;
+        let bench = w.state.bench.clone();
         apply(w);
         let spent = cash - w.state.company.cash;
         let mut changed: IndexMap<u32, Option<Entity>> = IndexMap::new();
@@ -67,7 +74,7 @@ impl UndoHistory {
                 changed.insert(*id, None);
             }
         }
-        if changed.is_empty() {
+        if changed.is_empty() && bench == w.state.bench {
             return;
         }
         if let Some(last) = self.steps.last_mut() {
@@ -84,6 +91,7 @@ impl UndoHistory {
             group: a.group,
             before: changed,
             spent,
+            bench,
         });
         if self.steps.len() > UNDO_LIMIT {
             self.steps.remove(0);
@@ -105,6 +113,8 @@ impl UndoHistory {
             ));
         }
         w.state.company.cash += step.spent;
+        // everything that moves people is a step of its own, so nobody has moved since
+        w.state.bench = step.bench;
         let touched = step.before.iter().filter_map(|(id, old)| old.as_ref().or_else(|| w.state.entities.get(id)));
         let touched: Vec<(i32, i32)> = touched.map(|e| (e.x(), e.y())).collect();
         for (x, y) in touched {
@@ -137,6 +147,7 @@ fn same_placement(a: &Entity, b: &Entity) -> bool {
         && model(a) == model(b)
         && filter(a) == filter(b)
         && recipe(a) == recipe(b)
+        && staff(a) == staff(b)
         && a.paid() == b.paid()
 }
 
@@ -160,8 +171,11 @@ fn recipe(e: &Entity) -> Option<&str> {
     e.as_machine().and_then(|m| m.recipe.as_deref())
 }
 
-/// Put `old`'s placement on `now`. A model is only restored when the old
-/// entity had one, and the approver flag is not part of the placement.
+fn staff(e: &Entity) -> &[Worker] {
+    e.as_machine().map_or(&[], |m| &m.staff)
+}
+
+/// Put `old`'s placement on `now`. A model is only restored when the old entity had one.
 fn restore_placement(now: &mut Entity, old: &Entity) {
     now.set_pos(old.x(), old.y());
     now.set_dir(old.dir());
@@ -175,6 +189,7 @@ fn restore_placement(now: &mut Entity, old: &Entity) {
         (Entity::Machine(n), Entity::Machine(o)) => {
             n.ty = o.ty;
             n.filter = o.filter;
+            n.staff = o.staff.clone();
             if n.recipe != o.recipe {
                 n.recipe = o.recipe.clone();
                 empty(n);

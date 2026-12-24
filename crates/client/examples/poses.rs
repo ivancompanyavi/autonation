@@ -1,13 +1,13 @@
 //! Prints named poses of people as JSON, for pictures made in Blender (`crates/game3d/tools/icons.py`):
-//! `{name: {"hips": [x, y, z], "turns": [[x, y, z, w], ...], "carrying": bool}}`, joints in the order of
+//! `{name: {"hips": [x, y, z], "turns": [[x, y, z, w], ...], "carrying": "carry_mug" or null}}`, joints in the order of
 //! `people::SKELETON`.
 //!   cargo run -q -p autonation-client --example poses > poses.json
 
-use autonation_client::people::{Carry, Figure, Job, crew, sitting, standing, walking, writing};
+use autonation_client::people::{Carry, Figure, Job, seats, sitting, standing, walking, writing};
 use autonation_sim::MachineType;
 
 fn main() {
-    let desk = |t: MachineType| match crew(t)[0].job {
+    let desk = |t: MachineType| match seats(t)[0].job {
         Job::Desk(seat) => seat,
         _ => unreachable!("{t:?} has a desk"),
     };
@@ -23,7 +23,7 @@ fn main() {
         ("walk_3", walking(0.42, 1.0, Carry::Nothing)),
         ("walk_box", walking(0.6, 1.0, Carry::Box)),
         ("type", sitting(desk(MachineType::Office), 2.0, 1.0)),
-        ("type_stool", sitting(desk(MachineType::BugBash), 2.0, 1.0)),
+        ("type_stool", sitting(desk(MachineType::Lab), 2.0, 1.0)),
         ("rest", sitting(desk(MachineType::Office), 2.0, 0.0)),
         ("write", writing(2.0, 1.0)),
     ];
@@ -31,7 +31,7 @@ fn main() {
         .into_iter()
         .map(|(name, f)| {
             let turns: Vec<[f32; 4]> = f.turns.iter().map(|q| q.to_array()).collect();
-            (name.to_string(), serde_json::json!({ "hips": f.hips.to_array(), "turns": turns, "carrying": f.carrying }))
+            (name.to_string(), serde_json::json!({ "hips": f.hips.to_array(), "turns": turns, "carrying": f.carrying.node() }))
         })
         .collect();
     println!("{}", serde_json::Value::Object(out));

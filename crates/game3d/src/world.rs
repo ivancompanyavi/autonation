@@ -6,7 +6,6 @@
 use std::collections::HashMap;
 
 use autonation_client::models::{self, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
-use autonation_client::people::{crew, hired};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark};
 use autonation_client::{room, shop};
 use autonation_client::surroundings::{self, Detail};
@@ -91,7 +90,7 @@ fn load_models(mut commands: Commands, server: Res<AssetServer>) {
 
 #[derive(Resource, Default)]
 pub struct Spawned {
-    entities: HashMap<u32, (Entity, ModelKey, Vec3, f32)>,
+    entities: HashMap<u32, (Entity, scene::Drawn)>,
     /// with the model file each one shows
     items: HashMap<u32, (Entity, &'static str)>,
 }
@@ -144,8 +143,8 @@ fn sync_entities(
 ) {
     let drawn = scene::drawn(&game.0.sim);
     let want: HashMap<u32, &scene::Drawn> = drawn.iter().map(|d| (d.id, d)).collect();
-    spawned.entities.retain(|id, (e, key, pos, yaw)| match want.get(id) {
-        Some(d) if d.key == *key && d.pos == *pos && d.yaw == *yaw => true,
+    spawned.entities.retain(|id, (e, was)| match want.get(id) {
+        Some(d) if **d == *was => true,
         _ => {
             commands.entity(*e).despawn();
             false
@@ -157,7 +156,6 @@ fn sync_entities(
         }
         let pos = d.pos;
         let whole = |file: &'static str| vec![Placed { file, pos: Vec3::ZERO, yaw: 0.0 }];
-        let workers = if let ModelKey::Machine(t) = d.key { crew(t) } else { &[] };
         let (parts, machine, top, files) = match d.key {
             ModelKey::Machine(t) => {
                 let mut files = machine_model(t).map(|m| whole(m.file)).unwrap_or_default();
@@ -176,7 +174,7 @@ fn sync_entities(
                 for f in &files {
                     p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)), still));
                 }
-                for (who, w) in workers.iter().enumerate() {
+                for (who, w) in d.crew.iter().enumerate() {
                     let at = Transform::from_translation(w.pos).with_rotation(Quat::from_rotation_y(w.yaw));
                     p.spawn((WorldAssetRoot(models.get(w.file)), at, Visibility::default(), Person::Worker { machine: d.id, who }));
                 }
@@ -201,7 +199,7 @@ fn sync_entities(
             }
             ModelKey::Line(..) => {}
         }
-        spawned.entities.insert(d.id, (root, d.key, pos, d.yaw));
+        spawned.entities.insert(d.id, (root, d.clone()));
     }
 }
 
@@ -230,11 +228,7 @@ fn sync_items(
             continue;
         }
         let file = item_model(v.kind, v.look).file;
-        let mut root = commands.spawn((place, Visibility::default(), ItemModel, OnFloor(shop::room_at(v.pos)), WorldAssetRoot(models.get(file))));
-        if let Some((_, carry)) = hired(v.kind) {
-            root.insert(Person::Rider { item: v.id, carry });
-        }
-        let root = root.id();
+        let root = commands.spawn((place, Visibility::default(), ItemModel, OnFloor(shop::room_at(v.pos)), WorldAssetRoot(models.get(file)))).id();
         spawned.items.insert(v.id, (root, file));
     }
 }

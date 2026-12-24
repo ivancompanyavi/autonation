@@ -55,12 +55,12 @@ fn builds_where_the_crosshair_points_and_pays_for_it() {
     let mut g = Game::new(Start::Tutorial(7));
     let cash = g.sim.state().company.cash;
     stand(&mut g, 10.5, 7.5);
-    pick(&mut g, EntityType::Machine(MachineType::University));
+    pick(&mut g, EntityType::Machine(MachineType::Reception));
     let anchor = g.target.anchor.expect("aims at the ground");
     assert_eq!(g.target.blocked, None);
     click(&mut g);
     let e = g.sim.entity_at(anchor.0, anchor.1, Layer::Building).expect("built").clone();
-    assert_eq!(e.ty(), EntityType::Machine(MachineType::University));
+    assert_eq!(e.ty(), EntityType::Machine(MachineType::Reception));
     assert!(g.sim.state().company.cash < cash);
 }
 
@@ -209,10 +209,8 @@ fn blender_models_match_their_files() {
     use autonation_client::models::{ITEM_MODELS, item_model};
     use autonation_client::workplaces;
     let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../game3d/assets");
-    // the places of the client chain have a model before the sim has a building for them
     let mut files = autonation_client::models::model_files();
     files.extend(workplaces::ALL.iter().map(|w| w.model.file));
-    files.extend(workplaces::ITEMS.map(|(file, _)| file));
     for file in files {
         let path = assets.join(file);
         let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -248,9 +246,6 @@ fn blender_models_match_their_files() {
         if let Some(w) = workplaces::ALL.iter().find(|w| w.model.file == file) {
             assert!((top - w.model.height as f64).abs() < 0.05, "{file} is {top} m tall, workplaces.rs says {}", w.model.height);
             assert!(half <= w.cells as f64 * CELL as f64 / 2.0 + 0.01, "{file} reaches {half} m from its centre");
-        }
-        if workplaces::ITEMS.iter().any(|&(f, _)| f == file) {
-            assert!(half <= 0.65, "{file} is {} m wide", half * 2.0);
         }
         // items fit on a belt (1.2 m wide) and are as tall as models.rs says
         if let Some(&(k, look)) = ITEM_MODELS.iter().find(|&&(k, look)| item_model(k, look).file == file) {

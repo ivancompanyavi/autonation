@@ -105,7 +105,7 @@ impl Crowd {
         if m.pause > 0.0 {
             let holds = f.figure.carrying;
             // the one who does the rounds has a mug, the other a pen that is nowhere in the way
-            f.figure = f.figure.blend(&standing(now, if i == 1 { Carry::Mug } else { Carry::Nothing }), smooth(m.pause));
+            f.figure = f.figure.blend(&standing(now, if i == 1 { Carry::Mug } else { Carry::Pen }), smooth(m.pause));
             f.figure.carrying = holds;
         }
         f.yaw = turn(f.yaw, m.toward, m.turned);

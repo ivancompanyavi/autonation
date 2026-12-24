@@ -3,6 +3,7 @@
 use autonation_sim::config::{AREAS, LEVEL_ROWS, LinkRoute, MILESTONES, ROUTES, building, tiers_of};
 use autonation_sim::inspect::{dismantle_view, link_view, machine_status, placement_view, research_view};
 use autonation_sim::links::{interval, link_of, partner};
+use autonation_sim::sprints::finish_sprints;
 use autonation_sim::types::RemoveLayer;
 use autonation_sim::{Action, ActionKind, CreateOptions, EntityType, EventLevel, Layer, LineType, MachineType as M, Sim};
 
@@ -18,6 +19,7 @@ fn campaign(areas: &[&str], rounds: u32) -> Sim {
     let mut sim = Sim::create(1, CreateOptions { campus: true, campaign: true, tutorial: false });
     sim.state_mut().company.cash = 1e8;
     sim.state_mut().milestones_reached = (1..=rounds).collect();
+    finish_sprints(sim.state_mut());
     sim.state_mut().upgrades = areas.iter().map(|a| a.to_string()).collect();
     sim
 }
@@ -138,7 +140,7 @@ fn a_click_places_both_ends_and_one_removal_takes_both() {
 fn a_link_needs_room_and_an_owned_area_at_both_ends() {
     let mut sim = campaign(&["office-hall"], 1);
     let warned = act(&mut sim, vec![place(M::BeltLift, X, 5, 1)]);
-    assert_eq!(warned, ["Locked: finish the current onboarding step first."]);
+    assert_eq!(warned, ["Locked: it is not open yet."]);
     let view = placement_view(sim.world(), M::BeltLift.into(), X, 5, 0);
     assert!(view.problems[0].contains("Series A"), "{view:?}");
 

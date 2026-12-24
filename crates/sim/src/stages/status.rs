@@ -2,13 +2,13 @@
 //! changes no item, cycle or network, so it never alters what the line produces.
 
 use crate::entities::{has_inputs, needs_compute, needs_power, work};
-use crate::humans::unstaffed;
 use crate::layout::Layout;
+use crate::staff::unstaffed;
 use crate::types::{LineType, StallReason};
 use crate::world::World;
 
 use super::generation::is_burner;
-use super::machines::{has_room, model_ready};
+use super::machines::{has_room, has_tickets, model_ready};
 
 pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     let m = w.state.machine(id)?;
@@ -38,7 +38,7 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     if m.jammed {
         return Some(StallReason::Jammed);
     }
-    if !m.running && unstaffed(m) {
+    if unstaffed(m) {
         return Some(StallReason::NoStaff);
     }
     if power == 0.0 {
@@ -47,7 +47,7 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     if compute == 0.0 {
         return Some(StallReason::NoCompute);
     }
-    if !m.running && !has_room(w, m) && (def.input.is_some() || def.output.is_some()) {
+    if !m.running && !has_room(m) && (def.input.is_some() || def.output.is_some()) {
         return Some(StallReason::Blocked);
     }
     if is_burner(ty) {
@@ -60,7 +60,7 @@ pub fn stall_reason(w: &mut World, id: u32) -> Option<StallReason> {
     if def.labels_training.is_some() && w.state.training.is_none() && !m.running {
         return Some(StallReason::Starved);
     }
-    if !model_ready(w, def) {
+    if !model_ready(w, def) || !m.running && !has_tickets(w, def) {
         return Some(StallReason::Starved);
     }
     if def.input.is_some() && !m.running && !has_inputs(m) {

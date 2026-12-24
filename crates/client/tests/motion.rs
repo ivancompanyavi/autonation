@@ -4,12 +4,12 @@
 use std::collections::HashSet;
 
 use autonation_client::models::{ITEM_MODELS, fittings, item_model, machine_model};
-use autonation_client::people::{Carry, crew, hired};
+use autonation_client::people::crew;
 use autonation_client::scene::footprint_centre;
 use autonation_client::motion::{Fume, Motion, Move, FLUE_TOP, belt_held, rig, vents};
 use autonation_client::{Game, Start};
 use autonation_sim::scenarios::{on_campus, series_a_line};
-use autonation_sim::{Action, CreateOptions, Entity, EntityType, LineType, MachineType, Sim};
+use autonation_sim::{Action, ActionKind, CreateOptions, Entity, EntityType, LineType, MachineType, Sim};
 use glam::Vec3;
 
 /// The names of a model's moving nodes.
@@ -111,8 +111,8 @@ fn a_cycle_only_runs_forward() {
     let mut g = Game::new(Start::Garage);
     let mut m = Motion::default();
     run(&mut g.sim, &mut m, 600);
-    let uni = id_of(&g.sim, MachineType::University);
-    let at = |m: &Motion| m.gait(uni).map(|g| g.cycles as f32 + g.cycle).unwrap();
+    let desk = id_of(&g.sim, MachineType::Reception);
+    let at = |m: &Motion| m.gait(desk).map(|g| g.cycles as f32 + g.cycle).unwrap();
     let (mut last, first) = (at(&m), at(&m));
     for _ in 0..800 {
         g.sim.step();
@@ -123,7 +123,7 @@ fn a_cycle_only_runs_forward() {
             last = now;
         }
     }
-    assert!(last > first + 1.0, "it trained somebody");
+    assert!(last > first + 1.0, "it took a request");
 }
 
 #[test]
@@ -221,52 +221,22 @@ fn smoke_leaves_through_the_roof() {
 }
 
 #[test]
-fn people_walk_while_the_belt_carries_them() {
-    let mut g = Game::new(Start::Garage);
-    let mut m = Motion::default();
-    let (mut walked, mut stood) = (0, 0);
-    let feet_apart = |f: autonation_client::people::Figure| {
-        let j = f.joints();
-        let foot = |n: &str| j[autonation_client::people::SKELETON.iter().position(|b| b.name == n).unwrap()].0;
-        (foot("foot_l").z - foot("foot_r").z).abs()
-    };
-    let mut held: std::collections::HashMap<u32, u32> = Default::default();
-    for _ in 0..1500 {
-        run(&mut g.sim, &mut m, 1);
-        for i in autonation_client::scene::items(&g.sim, 0.5) {
-            let Some((_, carry)) = hired(i.kind) else { continue };
-            let still = held.entry(i.id).or_insert(0);
-            *still = if i.moving { 0 } else { *still + 1 };
-            let apart = feet_apart(m.rider(i.id, carry));
-            walked += (i.moving && apart > 0.3) as u32;
-            // a second after the belt stops, both feet are together
-            if *still > 20 {
-                assert!(apart < 0.05, "still walking in the queue");
-                stood += 1;
-            }
-        }
-    }
-    assert!(walked > 0 && stood > 0, "{walked} walked, {stood} waited");
-    assert_eq!(hired(autonation_sim::ItemKind::Junior).unwrap().1, Carry::Box);
-}
-
-#[test]
-fn a_chair_is_empty_until_somebody_comes() {
-    // A human job on its own: nobody was belted in to work there.
-    let job = MachineType::ALL.into_iter().find(|&t| autonation_sim::config::building(t).crew.is_some() && !crew(t).is_empty()).unwrap();
+fn a_chair_is_empty_until_somebody_is_hired() {
+    use autonation_sim::config::Level;
+    use autonation_client::people::looks;
     let mut sim = Sim::create(1, CreateOptions::default());
-    sim.queue(Action::place(job, 4, 4, 0));
+    sim.queue(Action::place(MachineType::Lab, 4, 4, 0));
+    sim.apply_pending();
+    let id = id_of(&sim, MachineType::Lab);
+    let files = |sim: &Sim| crew(sim.state().machine(id).unwrap()).iter().map(|w| w.file).collect::<Vec<_>>();
+    assert!(files(&sim).is_empty());
+    for level in [Level::Senior, Level::Junior] {
+        sim.queue(Action::new(ActionKind::Hire { x: 4, y: 4, level }));
+    }
+    sim.apply_pending();
+    assert_eq!(files(&sim), [looks(Level::Senior), looks(Level::Junior)], "one in each chair, and one sees who is good");
     let mut m = Motion::default();
     run(&mut sim, &mut m, 40);
-    let id = id_of(&sim, job);
-    assert_eq!(sim.state().machine(id).unwrap().stall, Some(autonation_sim::types::StallReason::NoStaff));
-    assert_eq!(m.worker(id, 0), None);
-    let mut g = Game::new(Start::Garage);
-    let mut m = Motion::default();
-    run(&mut g.sim, &mut m, 2400);
-    let uni = id_of(&g.sim, MachineType::BugBash);
-    for who in 0..crew(MachineType::BugBash).len() {
-        assert!(m.worker(uni, who).is_some());
-    }
-    assert_eq!(m.worker(uni, 9), None);
+    assert!(m.worker(id, 0).is_some() && m.worker(id, 1).is_some());
+    assert_eq!(m.worker(id, 9), None);
 }

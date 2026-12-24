@@ -6,6 +6,7 @@ use autonation_sim::entities::has_filter;
 use autonation_sim::inspect::{
     StatusState, dismantle_view, filter_view, machine_io, machine_status, run_view, unlock_hint,
 };
+use autonation_sim::sprints::finish_sprints;
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Entity, EntityType, Item, ItemKind, Layer, MachineType, Sim,
     StallReason,
@@ -278,9 +279,11 @@ fn they_open_with_the_rounds_that_say_so() {
         assert_eq!(round, if has_filter(ty) { 2 } else { 1 });
         assert!(unlock_hint(sim.world(), ty.into()).is_some());
         let m = &MILESTONES[round as usize - 1];
-        assert!(m.unlocks.iter().any(|u| u.to_lowercase().contains(&building(ty).name.to_lowercase())), "{ty:?}");
+        // a sprint opens the smart one, and says so
+        assert!(has_filter(ty) || m.unlocks.iter().any(|u| u.to_lowercase().contains(&building(ty).name.to_lowercase())), "{ty:?}");
     }
     sim.state_mut().milestones_reached = vec![1, 2];
+    finish_sprints(sim.state_mut());
     for ty in [MachineType::Splitter, MachineType::Merger, MachineType::SmartSplitter] {
         assert_eq!(unlock_hint(sim.world(), ty.into()), None);
     }

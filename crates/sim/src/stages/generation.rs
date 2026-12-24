@@ -1,9 +1,10 @@
-//! Stage 1: extraction (producers that need no power, e.g. coal mines and universities), generators taking coal.
+//! Stage 1: extraction (producers that need no power, e.g. coal mines, receptions and R&D labs), generators taking coal.
 
 use crate::config::{Unit, building};
 use crate::entities::{is_extractor, work};
 use crate::layout::Layout;
 use crate::jobs::next_application;
+use crate::staff::staff_speed;
 use crate::types::{ItemKind, MachineType};
 use crate::upgrades::upgrade_speed;
 use crate::world::World;
@@ -21,7 +22,7 @@ pub fn stage_generation(w: &mut World, layout: &Layout) {
             let def = work(m);
             if is_extractor(def) {
                 // Extractors need no power, so they run before the networks are balanced. Upgrades can speed them up.
-                let speed = upgrade_speed(&w.state, m.ty);
+                let speed = upgrade_speed(&w.state, m.ty) * staff_speed(m);
                 let out = def.output.expect("extractors have an output");
                 advance_cycle(w, m, speed, |w, m, _| match out {
                     ItemKind::Application => vec![next_application(w, m)],

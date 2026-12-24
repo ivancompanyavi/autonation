@@ -15,6 +15,7 @@ use crate::game::Game;
 use crate::gear::{self, Copier};
 use crate::motion::belt_held;
 use crate::models::{BeltShape, Look, Placed, belt_model, fittings, height, line_models, machine_model};
+use crate::people::{Worker, crew};
 use crate::place::{cell_size, corner, scale_at};
 use crate::run::Run;
 
@@ -27,7 +28,7 @@ pub enum ModelKey {
     Line(LineType, usize, [bool; 4]),
 }
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Drawn {
     pub id: u32,
     pub key: ModelKey,
@@ -36,6 +37,8 @@ pub struct Drawn {
     pub yaw: f32,
     /// belts and lines are smaller in the back room of a shop; machines are made in their real size
     pub scale: f32,
+    /// who is in it
+    pub crew: Vec<Worker>,
 }
 
 /// Rotation (around +Y) that turns a model's front (-Z) to face `dir`.
@@ -86,6 +89,7 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
                 pos: footprint_centre(m.x, m.y, size_of(e.ty())),
                 yaw: yaw_of(m.dir),
                 scale: 1.0,
+                crew: crew(m),
             },
             Entity::Belt(b) => Drawn {
                 id: b.id,
@@ -93,6 +97,7 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
                 pos: footprint_centre(b.x, b.y, 1),
                 yaw: yaw_of(b.dir),
                 scale: scale_at(b.x, b.y),
+                crew: vec![],
             },
             Entity::Line(l) => {
                 let mut links = [false; 4];
@@ -102,7 +107,7 @@ pub fn drawn(sim: &Sim) -> Vec<Drawn> {
                 for &d in plugs.get(&(l.ty, l.x, l.y)).into_iter().flatten() {
                     links[d] = true;
                 }
-                Drawn { id: l.id, key: ModelKey::Line(l.ty, l.tier, links), pos: footprint_centre(l.x, l.y, 1), yaw: 0.0, scale: scale_at(l.x, l.y) }
+                Drawn { id: l.id, key: ModelKey::Line(l.ty, l.tier, links), pos: footprint_centre(l.x, l.y, 1), yaw: 0.0, scale: scale_at(l.x, l.y), crew: vec![] }
             }
         })
         .collect()

@@ -13,13 +13,13 @@ use std::f32::consts::{PI, TAU};
 use autonation_sim::config::{BELT_TIERS, TICKS_PER_SECOND};
 use autonation_sim::entities::size_of;
 use autonation_sim::inspect::cycle_progress;
-use autonation_sim::types::StallReason;
 use autonation_sim::{Entity, MachineType, Sim};
 use glam::{Quat, Vec3};
 
 use crate::room;
-use crate::people::{self, Carry, Figure, Job, bump, look_around, smooth};
-use crate::scene::{self, footprint_centre, yaw_of};
+use crate::people::{self, Figure, Job, bump, look_around, smooth};
+use crate::scene::{footprint_centre, yaw_of};
+use crate::workplaces;
 
 /// Where a moving part is, relative to how the model was made: turned around its pivot, shifted (metres,
 /// in the frame of the part it is attached to) and scaled. A part that is not `shown` is not drawn: lights
@@ -167,12 +167,12 @@ const TRAY_GAP: Vec3 = Vec3::new(0.0, 1.2, 0.0);
 const RINGS: [Joint; 3] =
     [blink("move_ring_0", 0.6, 0.4, 0.66), blink("move_ring_1", 0.6, 0.4, 0.33), blink("move_ring_2", 0.6, 0.4, 0.0)];
 
-/// How far the two leaves of a door open, outwards.
-const DOOR: f32 = 1.35;
-
 /// The moving parts of a building's model.
 pub fn rig(t: MachineType) -> Vec<Joint> {
     use MachineType as M;
+    if let Some(place) = workplaces::of(t) {
+        return place.rig.concat();
+    }
     let parts: &[&[Joint]] = match t {
         M::Generator => &[
             &[
@@ -225,14 +225,6 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
         M::SeniorDesk => &[&SCREEN, &SCREEN_2, &[j("move_quiet", Move::Lit)]],
         M::CopilotDesk => &[&SCREEN, &[j("move_bot", Move::Head { seed: 3.1 })]],
         M::Coder | M::Reviewer => &[&ROBOT, &LEDS, &SCREEN],
-        M::ProductStudio => &[&[
-            j("move_shutter", Move::Shutter),
-            j("move_arm", Move::Swing { axis: Vec3::Y, angle: 0.2, hz: 0.23 }),
-            j("move_fore", Move::Swing { axis: Vec3::Z, angle: 0.05, hz: 0.61 }),
-            blink("move_spark", 6.0, 0.35, 0.0),
-            j("move_fan_0", Move::Spin { axis: Vec3::Y, hz: 1.2 }),
-            j("move_fan_1", Move::Spin { axis: Vec3::Y, hz: 1.3 }),
-        ]],
         M::ShipIt => &[&[
             // boxes roll out all day; with every delivery the truck rocks and its lights come on
             j("move_truck", Move::Shake),
@@ -242,34 +234,11 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             blink("move_beacon", 0.7, 0.5, 0.0),
         ]],
         M::Trash => &[&[j("move_lid", Move::Aside { axis: Vec3::X, angle: 1.1 })]],
-        M::University => &[&[
-            j("move_door_l", Move::Door { angle: -DOOR }),
-            j("move_door_r", Move::Door { angle: DOOR }),
-            j("move_cap", Move::Toss { by: Vec3::new(0.0, 1.6, 0.0) }),
-        ]],
         M::ProductOwner => &[&[
             j("move_note_0", Move::During { from: 0.2, to: 1.0 }),
             j("move_note_1", Move::During { from: 0.4, to: 1.0 }),
             j("move_note_2", Move::During { from: 0.6, to: 1.0 }),
             j("move_note_3", Move::During { from: 0.8, to: 1.0 }),
-        ]],
-        M::BugBash => &[
-            &SCREEN_A,
-            &SCREEN_B,
-            &[
-                j("move_zap", Move::Flicker),
-                j("move_bug_0", Move::Scurry { seed: 0.3 }),
-                j("move_bug_1", Move::Scurry { seed: 1.9 }),
-                j("move_bug_2", Move::Scurry { seed: 3.3 }),
-                j("move_bug_3", Move::Scurry { seed: 4.4 }),
-                j("move_bug_4", Move::Scurry { seed: 5.8 }),
-            ],
-        ],
-        M::Hackathon => &[&SCREEN_A, &SCREEN_B],
-        M::CoffeeMachine => &[&[
-            j("move_needle_0", Move::Swing { axis: Vec3::Z, angle: 0.9, hz: 0.4 }),
-            j("move_needle_1", Move::Swing { axis: Vec3::Z, angle: 0.7, hz: 0.55 }),
-            j("move_pour", Move::During { from: 0.15, to: 0.8 }),
         ]],
         // the lights over the gates take turns, as the belts do
         M::Splitter => &[&[
@@ -389,14 +358,6 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             j("move_sheet", Move::Lit),
         ]],
         // the ram comes down on the binders, and one line of them is left
-        M::AlignmentOffice => &[&[
-            j("move_ram", Move::Stroke { by: Vec3::new(0.0, -0.66, 0.0), cycles: 1.0 }),
-            j("move_line", Move::Lit),
-            j("move_drive", Move::During { from: 0.5, to: 1.0 }),
-            blink("move_led_0", 1.0, 0.6, 0.0),
-            blink("move_led_1", 2.3, 0.5, 0.3),
-            blink("move_led_2", 1.6, 0.7, 0.6),
-        ]],
         // the company goes up floor by floor, the chart goes up with it, and the bell rings on the sale
         M::Boardroom => &[
             &[
@@ -472,6 +433,8 @@ pub fn rig(t: MachineType) -> Vec<Joint> {
             blink("move_led_1", 0.5, 0.33, 0.67),
             blink("move_led_2", 0.5, 0.33, 0.33),
         ]],
+        // the ones in `workplaces` were answered above
+        _ => &[],
     };
     parts.concat()
 }
@@ -525,7 +488,6 @@ const fn stack(x: f32) -> Vent {
 }
 const STACKS: [Vent; 2] = [stack(-1.5), stack(1.5)];
 const FOUR_STACKS: [Vent; 4] = [stack(-4.5), stack(-1.5), stack(1.5), stack(4.5)];
-const ESPRESSO: [Vent; 2] = [vent(Fume::Steam, [-0.6, 1.55, 0.5], 0.14, 0.7, 1.4, 5.0), vent(Fume::Steam, [1.4, 1.55, 0.5], 0.14, 0.7, 1.4, 4.0)];
 /// The truck at the shipping dock, from under its side.
 const EXHAUST: [Vent; 1] = [Vent { size: 0.3, grow: 0.8, rate: 5.0, ..exhaust(-0.85, -2.3, Vec3::new(0.7, 0.0, 0.0)) }];
 
@@ -533,7 +495,6 @@ pub fn vents(t: MachineType) -> &'static [Vent] {
     match t {
         MachineType::Generator => &STACKS,
         MachineType::TurbineHall => &FOUR_STACKS,
-        MachineType::CoffeeMachine => &ESPRESSO,
         MachineType::ShipIt => &EXHAUST,
         _ => &[],
     }
@@ -576,8 +537,6 @@ pub struct Gait {
     pub cycles: u32,
     /// 0..1, the share of the current cycle
     pub cycle: f32,
-    /// false while it waits for somebody to come and work here: the chair is empty
-    pub staffed: bool,
     /// 0..1, the show after a delivery, eased
     pub delivery: f32,
     /// sim time (seconds)
@@ -604,28 +563,16 @@ struct Born {
     seed: f32,
 }
 
-/// How somebody on a belt gets along: they walk while it carries them, and stand when it holds them.
-#[derive(Clone, Copy, Debug)]
-struct Walk {
-    /// 0 stands, 1 walks, eased
-    pace: f32,
-    /// cycles walked so far
-    cycle: f32,
-}
-
-/// Cycles a second of somebody walking along a belt.
-const HURRY: f32 = 1.05;
-
 /// Everything's movement. Call `update` once a frame, then ask for poses.
 #[derive(Default)]
 pub struct Motion {
     machines: HashMap<u32, Gait>,
-    walks: HashMap<u32, Walk>,
     /// sim time in seconds, with the part of the next tick already elapsed
     now: f32,
     tick: u64,
 }
 
+/// Everything moves its own way.
 fn seed_of(id: u32) -> f32 {
     (id as f32 * 0.618_034).fract()
 }
@@ -644,7 +591,6 @@ impl Motion {
         // Another game was loaded, or this is the first look at it: nothing to ease from.
         if tick < self.tick || now - self.now > 5.0 {
             self.machines.clear();
-            self.walks.clear();
         }
         let dt = (now - self.now).max(0.0);
         let ticked = tick != self.tick;
@@ -654,7 +600,6 @@ impl Motion {
         self.machines.retain(|id, _| sim.state().machine(*id).is_some());
         for (id, ty) in ids {
             let speed = pace_of(sim, id);
-            let staffed = staffed(sim, id);
             let cycle = cycle_progress(sim.world(), id).map(|c| c as f32);
             let delivered = sim.state().machine(id).and_then(|m| m.flow.as_ref()).map_or(0, |f| f.inp.values().sum());
             let g = self.machines.entry(id).or_insert_with(|| Gait::found(ty, id, now, speed, cycle.unwrap_or(0.0), delivered));
@@ -671,19 +616,10 @@ impl Motion {
                 g.delivered = delivered;
                 g.delivered_at = now;
             }
-            g.staffed = staffed;
             let at = sim.state().machine(id).map(|m| footprint_centre(m.x, m.y, size_of(ty.into()))).unwrap_or_default();
             g.indoors = room::indoors(at);
             g.hooded = room::under_a_floor(at);
             g.advance(now, dt, speed, alpha);
-        }
-        let people: HashMap<u32, bool> =
-            scene::items(sim, alpha).iter().filter(|i| people::hired(i.kind).is_some()).map(|i| (i.id, i.moving)).collect();
-        self.walks.retain(|id, _| people.contains_key(id));
-        for (id, moving) in people {
-            let w = self.walks.entry(id).or_insert(Walk { pace: moving as u32 as f32, cycle: seed_of(id) });
-            w.pace = approach(w.pace, moving as u32 as f32, dt, 0.4);
-            w.cycle += dt * HURRY * w.pace;
         }
     }
 
@@ -696,10 +632,10 @@ impl Motion {
         self.machines.get(&id).map_or(Pose::REST, |g| g.pose(moves))
     }
 
-    /// How somebody who works at a machine sits or stands now; nobody is there when the job has no staff.
+    /// How somebody in one of the seats of a building sits or stands now.
     pub fn worker(&self, id: u32, who: usize) -> Option<Figure> {
-        let g = self.machines.get(&id).filter(|g| g.staffed)?;
-        let w = people::crew(g.ty).get(who)?;
+        let g = self.machines.get(&id)?;
+        let w = people::seats(g.ty).get(who)?;
         let busy = g.pace.clamp(0.0, 1.0);
         let t = g.now + (g.seed + w.seed) * 11.0;
         Some(match w.job {
@@ -707,16 +643,6 @@ impl Motion {
             Job::Board => people::writing(t, busy),
             Job::Stand(carry) => people::standing(t, carry),
         })
-    }
-
-    /// How somebody on a belt walks or waits now.
-    pub fn rider(&self, item: u32, carry: Carry) -> Figure {
-        let t = self.now + seed_of(item) * 40.0;
-        let still = people::standing(t, carry);
-        match self.walks.get(&item) {
-            Some(w) if w.pace > 0.0 => still.blend(&people::walking(w.cycle, t, carry), smooth(w.pace)),
-            _ => still,
-        }
     }
 
     /// Seconds into the game, as everything that moves counts them.
@@ -754,13 +680,6 @@ fn pace_of(sim: &mut Sim, id: u32) -> f32 {
         return 0.0;
     }
     sim.machine_speed(id) as f32
-}
-
-/// Is somebody there? An agent's robot always is, even when it waits for a human to approve its work.
-fn staffed(sim: &Sim, id: u32) -> bool {
-    sim.state()
-        .machine(id)
-        .is_some_and(|m| m.stall != Some(StallReason::NoStaff) || matches!(m.ty, MachineType::Coder | MachineType::Reviewer | MachineType::Swarm))
 }
 
 /// Is the belt standing still under something that can't move on?
@@ -807,7 +726,6 @@ impl Gait {
             worked: now * pace + seed * 10.0,
             cycles: id % 7,
             cycle,
-            staffed: true,
             delivery: 0.0,
             now,
             seed,

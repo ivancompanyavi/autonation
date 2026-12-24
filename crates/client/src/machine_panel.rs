@@ -7,10 +7,9 @@ use autonation_sim::entities::{entity_name, work};
 use autonation_sim::jobs::{ReaderView, check_view, readers};
 use autonation_sim::config::Unit;
 use autonation_sim::world::World;
-use autonation_sim::ItemKind;
 use autonation_sim::inspect::{
     IoWhat, NetLink, RecipeView, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num, known_quirk,
-    ladder_view, link_view, machine_io, machine_status, rate, recipes_view, stock_view,
+    PersonView, PostsView, ladder_view, link_view, machine_io, machine_status, posts_view, rate, recipes_view, stock_view,
 };
 
 use crate::game::{Command, Game};
@@ -25,6 +24,11 @@ pub const FILTER: &str = "Out of its filter port goes";
 pub const RECIPES: &str = "What it does here";
 /// Title of a screening bot's list.
 pub const READS_WITH: &str = "It reads with";
+
+/// Title of the list of who is waiting for a post.
+pub const BENCH: &str = "Hired, without a post";
+/// People without a post shown at once: the best ones.
+const WAITING: usize = 4;
 
 /// What waits inside a machine, kind by kind.
 #[derive(Clone, Debug, PartialEq)]
@@ -52,6 +56,8 @@ pub struct MachinePanel {
     pub needs: Vec<Row>,
     pub makes: Vec<Row>,
     pub holds: Vec<Hold>,
+    /// its posts: who has them, who could be hired, who is waiting for one
+    pub people: Vec<Section>,
     /// something to choose: its recipe, or what a smart splitter picks
     pub choice: Option<Section>,
     /// who works here, its model, its speed: (what, how much)
@@ -65,7 +71,7 @@ fn network(link: &NetLink) -> String {
 
 fn hold(l: &StockLine, ready: bool) -> Hold {
     Hold {
-        icon: Icon::Item(l.kind.unwrap_or(ItemKind::Junior)),
+        icon: l.kind.map_or(Icon::Sign(Sign::People), Icon::Item),
         name: l.name.into(),
         count: format!("{} / {}", l.count, js_num(l.capacity)),
         fill: (l.count as f64 / l.capacity).clamp(0.0, 1.0) as f32,
@@ -83,6 +89,64 @@ fn recipes(all: Vec<RecipeView>) -> Section {
         ..Button::new(r.name, Command::Recipe(r.id))
     };
     Section { title: RECIPES.into(), columns: 4, buttons: all.into_iter().map(card).collect() }
+}
+
+/// "0.5x".
+fn times(speed: f64) -> String {
+    format!("{}x", js_num(speed))
+}
+
+/// "Kim Nguyen (senior)", or that somebody is missing.
+pub(crate) fn who(p: &PostsView) -> String {
+    let all: Vec<_> = p.people.iter().map(|s| format!("{} ({})", s.name, s.title.to_lowercase())).collect();
+    match (all.is_empty(), p.optional) {
+        (false, _) => all.join("\n"),
+        (true, true) => "nobody signs it off".into(),
+        (true, false) => "nobody yet".into(),
+    }
+}
+
+/// The posts of a building. Whoever is in one can be taken out of it; a free one can be filled from the agency
+/// or with somebody who waits for a post.
+fn posts(p: &PostsView) -> Vec<Section> {
+    let free = p.count - p.people.len();
+    let sign = Some(Icon::Sign(Sign::People));
+    let person = |s: &PersonView, detail: &str, command: Command| Button {
+        detail: detail.into(),
+        icon: sign,
+        badge: times(s.speed),
+        badge_tone: Tone::Good,
+        ..Button::new(format!("{}, {}", s.name, s.title.to_lowercase()), command)
+    };
+    let mut out = Vec::new();
+    if !p.people.is_empty() {
+        let buttons = p.people.iter().map(|s| person(s, "Works here. Take them off to give them another post", Command::Relieve(s.id)));
+        out.push(Section { title: format!("People: {} of {}", p.people.len(), p.count), columns: 2, buttons: buttons.collect() });
+    }
+    if free > 0 {
+        let hire = p.hire.iter().map(|h| Button {
+            detail: h.locked.clone().unwrap_or_else(|| format!("Works at {} speed", times(h.speed))),
+            icon: if h.locked.is_some() { Some(Icon::Sign(Sign::Locked)) } else { sign },
+            badge: if h.price > 0.0 { money(h.price) } else { String::new() },
+            badge_tone: if h.locked.is_some() { Tone::Plain } else if h.affordable { Tone::Good } else { Tone::Bad },
+            // nobody in: this is what it waits for
+            weight: if p.people.is_empty() && !p.optional && h.affordable { Weight::Primary } else { Weight::Normal },
+            enabled: h.affordable,
+            ..Button::new(format!("Hire: {}", h.title), Command::Hire(h.level))
+        });
+        let posts = if free == 1 { "a free post".to_string() } else { format!("{free} free posts") };
+        let why = if p.optional { ", to sign off what the agent does" } else { "" };
+        out.push(Section { title: format!("Hire & Sons, for {posts}{why}. Paid once"), columns: 4, buttons: hire.collect() });
+        let mut bench: Vec<_> = p.bench.iter().collect();
+        bench.sort_by(|a, b| b.speed.total_cmp(&a.speed));
+        if !bench.is_empty() {
+            let more = bench.len().saturating_sub(WAITING);
+            let title = if more > 0 { format!("{BENCH} (and {more} more)") } else { BENCH.into() };
+            let buttons = bench.into_iter().take(WAITING).map(|s| person(s, "Costs nothing: put them to work here", Command::Assign(s.id)));
+            out.push(Section { title, columns: 2, buttons: buttons.collect() });
+        }
+    }
+    out
 }
 
 /// "code blocks and data".
@@ -172,18 +236,22 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     if let Some(s) = v.supplies {
         fact("Supplying now", format!("{} {}", rate(s.amount), s.unit.key()));
     }
-    if let Some(h) = &v.human {
-        fact(h.title, format!("{}, {}", h.name, if h.staffed { "at work" } else { "nobody here" }));
-    }
-    if let Some(o) = &v.office {
-        fact("Developer", o.developer.to_string());
-    }
 
     facts.extend(link_facts(w, id));
     let check = check_view(w, id);
     let readers = readers(w, id);
     if let Some(last) = check.as_ref().and_then(|c| c.last.clone()) {
         facts.push(("The last one it wondered about".into(), last));
+    }
+
+    let staff = posts_view(w, id);
+    if let Some(p) = &staff {
+        if let Some(c) = p.catch_chance {
+            facts.push(("Mistakes they catch".into(), pct(c)));
+        }
+    }
+    if let Some(o) = &v.office {
+        facts.push(("Bugs".into(), format!("{} / {}", o.bugs, js_num(o.bug_storage))));
     }
 
     let choice = filter_view(w, id).map(|options| Section {
@@ -235,7 +303,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
                 badge_tone: if afford { Tone::Good } else { Tone::Bad },
                 weight: Weight::Primary,
                 enabled: up.unlocked && afford,
-                ..Button::new(format!("Automate to {}", up.title), Command::Automate)
+                ..Button::new(format!("Automate to {}", up.name), Command::Automate)
             });
         }
     }
@@ -280,6 +348,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         needs,
         makes: io.makes.iter().map(row).collect(),
         holds: held.inputs.iter().map(|l| hold(l, false)).chain(held.outputs.iter().map(|l| hold(l, true))).collect(),
+        people: staff.as_ref().map(posts).unwrap_or_default(),
         choice,
         facts,
         buttons,

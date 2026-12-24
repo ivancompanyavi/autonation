@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::{Vec2, Vec3};
 
-use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND};
+use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND, building};
 use autonation_sim::copies::copy_from;
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
@@ -179,13 +179,13 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "garage-yard" => walk(m(30.0, 8.5), 1.25, 0.08),
         // Over the shoulder of whoever sits in the office, at their screen.
         "garage-desk" => walk(m(8.17, 4.13), -2.22, -0.33),
-        // Juniors on the belt to the bug bash.
+        // Along the belts of the line, from one of its ends.
         "garage-riders" => walk(m(4.4, 3.35), 0.95, -0.1),
         // From the south end, looking north over the whole line.
         "line" => walk(hall(12.0, 14.0), 0.0, -0.08),
         // At the Copilot office: a person and a robot helper at one desk.
         "copilot" => walk(hall(6.8, 8.2), 0.15, -0.3),
-        // The people's corner: bug bash, coffee and hackathon.
+        // The people's end of the line.
         "people" => walk(hall(11.0, 7.6), 0.0, -0.06),
         // The shipping dock from its loading side, with the product studio behind it.
         "ship" => walk(hall(26.6, 9.4), 0.95, 0.06),
@@ -324,11 +324,11 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             g.panel = Some(Panel::Build);
             g.hovered = Some(EntityType::Machine(MachineType::Office));
         }
-        // the machine aimed at, or else the first one built
+        // the machine aimed at, or else the first one with posts for people
         "machine" => {
             g.aim();
             let machine = |id: &u32| g.sim.state().machine(*id).is_some();
-            let first = || g.sim.state().entities.values().find_map(|e| e.as_machine().map(|m| m.id));
+            let first = || g.sim.state().entities.values().find_map(|e| e.as_machine().filter(|m| building(m.ty).posts.is_some()).map(|m| m.id));
             g.panel = g.target.entity.filter(machine).or_else(first).map(Panel::Machine);
         }
         "research" => g.panel = Some(Panel::Research),

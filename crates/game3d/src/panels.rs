@@ -394,6 +394,7 @@ fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
             });
         });
     }
+    draw_sections(w, skin, &p.people);
     draw_sections(w, skin, p.choice.as_slice());
     if !p.facts.is_empty() {
         w.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(28), row_gap: px(6), ..default() }).with_children(|r| {
