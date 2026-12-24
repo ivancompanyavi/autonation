@@ -22,40 +22,46 @@ def hatch(x, y, side, m="teal", w=1.25, h=1.15, z=0.0):
 
 # ---------------------------------------------------------------- rooms of 2x2 cells
 
-def room(words, m, top=4.4, ins=False, back="cladding", size=0.6, ink="white", font="plain", frames=None, name=True):
+def room(words, m, top=4.4, ins=False, back="cladding", size=0.6, ink="white", font="plain", frames=None, name=True, bars="steel", sign=None,
+         one_out=False):
     """Walls round the open floor of a canopy: solid at the back, glass over a low wall at the sides, and a
     glass front with a doorway in the middle, the name over it, and a hatch for each belt. `ins`: hatches at the
-    back too. `frames`: the colours of the two front hatches (-X first), when they let out different things."""
+    back too. `frames`: the colours of the two front hatches (-X first), when they let out different things.
+    `bars`: what holds the glass. `sign`: the colour behind the name, when it isn't the walls'.
+    `one_out`: belts leave at +X only, and there is a wall where the other hatch would be."""
     H = top + 0.05
     box((0, 3.5, 0.33 + (H - 0.33) / 2), (6.9, 0.16, H - 0.33), back, bevel=0)
     for x in (-3.5, 3.5):
         box((x, 0, 0.8), (0.14, 6.8, 0.95), m, bevel=0.02)
         box((x, 0, 2.75), (0.05, 6.8, 2.95), "glass", bevel=0)
         for y in (-1.15, 1.15):
-            box((x, y, 2.75), (0.09, 0.09, 2.95), "steel", bevel=0.01)
-        box((x, 0, 3.0), (0.09, 6.8, 0.07), "steel", bevel=0)
+            box((x, y, 2.75), (0.09, 0.09, 2.95), bars, bevel=0.01)
+        box((x, 0, 3.0), (0.09, 6.8, 0.07), bars, bevel=0)
     for sx in (-1, 1):
         x = 2.05 * sx
-        hatch(x, -3.5, -1, frames[sx > 0] if frames else m, z=0.3)
+        if one_out and sx < 0:
+            box((x, -3.5, 1.0), (1.7, 0.12, 1.4), m, bevel=0.01)
+        else:
+            hatch(x, -3.5, -1, frames[sx > 0] if frames else m, z=0.3)
         box((x, -3.5, 3.05), (2.55, 0.05, 2.45), "glass", bevel=0)
         for px in (0.78, 3.32):
-            box((px * sx, -3.5, 2.35), (0.1, 0.12, 4.0), "steel", bevel=0.01)
-        box((x, -3.5, 1.72), (2.55, 0.1, 0.08), "steel", bevel=0)
+            box((px * sx, -3.5, 2.35), (0.1, 0.12, 4.0), bars, bevel=0.01)
+        box((x, -3.5, 1.72), (2.55, 0.1, 0.08), bars, bevel=0)
         # the wall beside the hatch
         for px in (1.02, 3.05):
             box((px * sx, -3.5, 1.0), (0.42, 0.12, 1.4), m, bevel=0.01)
         if ins:
             hatch(x, 3.56, 1, m, z=0.3)
     # over the doorway: a lintel, and a pane up to the roof
-    box((0, -3.5, 2.75), (1.5, 0.12, 0.1), "steel", bevel=0.01)
+    box((0, -3.5, 2.75), (1.5, 0.12, 0.1), bars, bevel=0.01)
     box((0, -3.5, 3.55), (1.46, 0.05, 1.5), "glass", bevel=0)
     if not name:
         return
     # the name on the edge of the roof
-    box((0, -3.68, top + 0.62), (6.4, 0.2, 0.95), m, bevel=0.05)
+    box((0, -3.68, top + 0.62), (6.4, 0.2, 0.95), sign or m, bevel=0.05)
     letters(words, (0, -3.79, top + 0.62), size, ink, font=font, deep=0.03, wide=5.9)
     for x in (-2.4, 2.4):
-        box((x, -3.5, top + 0.45), (0.12, 0.2, 0.4), "steel", bevel=0)
+        box((x, -3.5, top + 0.45), (0.12, 0.2, 0.4), bars, bevel=0)
 
 
 def notes(x, y, z, cols, rows, step=0.36, size=0.28, seed=0):

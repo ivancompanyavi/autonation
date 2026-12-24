@@ -13,7 +13,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 from library.kit import board, letters, placed
-from places import chair, hatch, room
+from places import chair, hatch, notes, room
+from rounds import agent_desk
 from shapes import (Ctx, bollard, box, cable, cyl, hazard_edge, limb, monitor, on_floor, pad, part, sphere, torus)
 
 # the floor of a room, over the pad
@@ -535,6 +536,588 @@ def product_studio(items):
     hazard_edge(12, -5.75)
 
 
+# ---------------------------------------------------------------- demo room
+
+def theatre_seat(x, y):
+    """It faces the back, where the screen is."""
+    box((x, y, 0.42), (0.52, 0.5, 0.14), "tape_red", bevel=0.05)
+    box((x, y - 0.27, 0.78), (0.52, 0.12, 0.72), "tape_red", bevel=0.05)
+    for s in (-1, 1):
+        box((x + 0.31 * s, y - 0.03, 0.36), (0.07, 0.5, 0.72), "wood", bevel=0.02)
+
+
+def poster(top, words, m, ink):
+    """What hangs outside where a room has no second hatch."""
+    box((-2.05, -3.58, 1.02), (1.5, 0.04, 1.24), "dark", bevel=0.01)
+    box((-2.05, -3.605, 1.02), (1.38, 0.02, 1.12), m, bevel=0)
+    letters(top, (-2.05, -3.62, 1.45), 0.15, "tape_red", deep=0)
+    letters(words, (-2.05, -3.62, 0.94), 0.25, ink, font="tall", deep=0, wide=1.2)
+
+
+def demo_room(canopy):
+    """Demo room: the client sees the feature before paying for it, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    canopy()
+    room("", "tape_red", ins=True, back="dark", name=False, one_out=True)
+    poster("NEXT WEEK", "IT WORKS\nON YOUR\nMACHINE", "sticky", "black")
+    # what the client did not ask for goes back by the side
+    with placed(turn=-math.pi / 2):
+        hatch(2.05, -3.5, -1, "line_yellow", z=0.3)
+        board("CHANGES", (2.05, -3.55, 1.82), 1.2, 0.26, "line_yellow", "black", size=0.17, y_deep=0.04)
+    # the screen over the hatches, and the curtain that opens for every feature
+    box((0, 3.34, 2.95), (5.3, 0.08, 2.25), "black", bevel=0.02)
+    with part("move_show", (0, 3.29, 2.95)):
+        box((0, 3.29, 2.95), (5.1, 0.01, 2.05), "screen_cyan", bevel=0)
+        for k, h in enumerate((0.25, 0.4, 0.38, 0.62, 0.85, 1.25)):
+            box((-2.1 + 0.36 * k, 3.28, 2.1 + h / 2), (0.24, 0.01, h), "glow_cyan" if k < 5 else "glow_green", bevel=0)
+        letters("IT WORKS", (1.15, 3.28, 3.35), 0.62, "glow_white", font="tall", deep=0)
+        letters("(please don't click anything)", (1.15, 3.28, 2.82), 0.19, "glow_cyan", font="type", deep=0)
+        box((1.15, 3.28, 2.35), (1.1, 0.01, 0.36), "glow_amber", bevel=0)
+        letters("BUY", (1.15, 3.27, 2.35), 0.26, "black", font="plain", deep=0)
+    cyl((0, 3.08, 4.18), 0.045, 6.7, "brass", axis="X", seg=14, bevel=0)
+    with part("move_curtain", (0, 3.08, 4.13)):
+        for k in range(18):
+            cyl((-2.72 + 0.32 * k, 3.08 + 0.03 * (-1) ** k, 2.92), 0.175, 2.42, "case_red", seg=10, bevel=0)
+    with on_floor(FLOOR):
+        # the stage, with the feature in the light
+        box((0, 2.1, 0.14), (2.3, 1.7, 0.28), "wood", bevel=0.03)
+        box((0, 1.24, 0.14), (2.3, 0.03, 0.1), "glow_lamp", bevel=0)
+        cyl((0, 2.1, 0.63), 0.4, 0.7, "white", seg=28, bevel=0.02)
+        cyl((0, 2.1, 1.0), 0.46, 0.05, "brass", seg=28, bevel=0.01)
+        # the microphone nobody turns off
+        cyl((-0.85, 1.6, 0.3), 0.16, 0.03, "dark", seg=18, bevel=0)
+        limb((-0.85, 1.6, 0.3), (-0.85, 1.6, 1.5), 0.014, "steel", seg=8, joint=False)
+        limb((-0.85, 1.6, 1.5), (-0.8, 1.68, 1.62), 0.04, "black", seg=10)
+    with part("move_feature", (0, 2.1, FLOOR + 1.03)):
+        box((0, 2.1, FLOOR + 1.35), (0.86, 0.66, 0.58), "cardboard", bevel=0.02)
+        box((0, 2.1, FLOOR + 1.35), (0.12, 0.68, 0.6), "tape_red", bevel=0.005)
+        box((0, 2.1, FLOOR + 1.35), (0.88, 0.12, 0.6), "tape_red", bevel=0.005)
+    with on_floor(FLOOR):
+        # stalls for the client, the client's boss and the client's boss's nephew, who knows about computers
+        for x in (-2.65, -1.95, 1.95, 2.65):
+            for y in (0.2, -1.15):
+                theatre_seat(x, y)
+        for x, y, words in ((-2.65, -1.15, "RESERVED"), (1.95, 0.2, "NEPHEW")):
+            board(words, (x, y - 0.35, 0.92), 0.46, 0.17, "paper", "black", font="type", size=0.07, y_deep=0.01)
+        # popcorn: demos run long
+        box((3.0, -2.45, 0.5), (0.5, 0.5, 1.0), "tape_red", bevel=0.03)
+        box((3.0, -2.45, 1.32), (0.46, 0.46, 0.62), "glass", bevel=0)
+        for k in range(16):
+            a = k * 2.4
+            r = 0.05 * math.sqrt(k)
+            sphere((3.0 + r * math.cos(a), -2.45 + r * math.sin(a), 1.12 + 0.012 * (16 - k)), 0.055, "sticky", seg=6)
+        box((3.0, -2.45, 1.68), (0.56, 0.56, 0.12), "tape_red", bevel=0.03)
+    # spotlights on the middle beam
+    for x in (-1.1, 0.0, 1.1):
+        limb((x, 0, 4.5), (x, 0.05, 4.25), 0.03, "dark", seg=8, joint=False)
+        cone((x, -0.12, 4.3), (x * 0.9, 0.3, 4.02), 0.1, 0.17, "black", seg=16)
+        cone((x * 0.9, 0.3, 4.02), (x * 0.89, 0.31, 4.01), 0.14, 0.14, "glow_lamp", seg=16)
+    # told when to clap
+    box((0, -3.3, 3.55), (1.36, 0.1, 0.42), "black", bevel=0.02)
+    with part("move_applause", (0, -3.37, 3.55)):
+        letters("APPLAUSE", (0, -3.56, 3.55), 0.25, "glow_red", deep=0)
+    # the marquee
+    box((0, -3.68, 5.35), (6.7, 0.3, 1.75), "case_red", bevel=0.05)
+    box((0, -3.72, 5.35), (6.35, 0.3, 1.4), "white", bevel=0.03)
+    letters("DEMO ROOM", (0, -3.885, 5.6), 0.82, "black", font="tall", deep=0.02, wide=5.6)
+    letters("NOW SHOWING: IT WORKED THIS MORNING", (0, -3.885, 4.93), 0.27, "tape_red", font="tall", deep=0, wide=5.8)
+    bulbs = [(-3.24 + 0.36 * k, z) for z in (4.57, 6.13) for k in range(19)] + [(x, 4.83 + 0.35 * k) for x in (-3.26, 3.26) for k in range(4)]
+    for g in range(3):
+        with part(f"move_bulbs_{g}", (0, -3.84, 5.35)):
+            for k, (x, z) in enumerate(bulbs):
+                if k % 3 == g:
+                    sphere((x, -3.85, z), 0.062, "glow_lamp", seg=8)
+    hazard_edge(8, -3.8)
+
+
+# ---------------------------------------------------------------- support desk
+
+def phone(x, y, who):
+    """A red telephone that is ringing."""
+    box((x, y, 0.79), (0.24, 0.24, 0.07), "tape_red", bevel=0.02)
+    box((x, y - 0.02, 0.83), (0.11, 0.11, 0.012), "paper", bevel=0)
+    with part(f"move_phone_{who}", (x, y, 0.84)):
+        box((x, y + 0.08, 0.875), (0.34, 0.07, 0.045), "tape_red", bevel=0.015)
+        for s in (-1, 1):
+            box((x + 0.14 * s, y + 0.08, 0.85), (0.08, 0.085, 0.06), "tape_red", bevel=0.02)
+
+
+def support_desk(canopy):
+    """Support desk: where a product goes on after it was delivered, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    canopy()
+    room("SUPPORT DESK", "jacket_blue", back="stucco_blue", size=0.7, frames=("tape_red", "jacket_yellow"))
+    for (x, words, m, ink) in ((-2.05, "BUGS", "tape_red", "white"), (2.05, "NEW WISHES", "jacket_yellow", "black")):
+        board(words, (x, -3.62, 1.68), 1.25, 0.24, m, ink, size=0.17, y_deep=0.05)
+    # a proud record
+    box((-1.2, 3.36, 3.05), (4.1, 0.08, 1.9), "white", bevel=0.03)
+    letters("DAYS WITHOUT A TICKET", (-1.2, 3.31, 3.72), 0.3, "jacket_blue", deep=0, wide=3.7)
+    box((-1.2, 3.32, 2.82), (1.3, 0.06, 1.2), "black", bevel=0.02)
+    letters("0", (-1.2, 3.28, 2.82), 1.15, "glow_red", font="tech", deep=0)
+    letters("our record: 0", (0.18, 3.31, 2.4), 0.17, "black", font="type", deep=0)
+    # every ticket is important to us
+    with on_floor(FLOOR):
+        box((2.3, 3.3, 1.95), (2.0, 0.06, 3.0), "wood", bevel=0.01)
+        for r in range(5):
+            for c in range(4):
+                n = r * 4 + c
+                box((1.62 + 0.45 * c, 3.25 - 0.01 * (n % 2), 3.1 - 0.55 * r), (0.4, 0.012, 0.46), ("sticky", "paper", "pink", "paper", "stucco_blue")[(n * 3) % 5], bevel=0, rot=(0, 0.16 * math.sin(n * 1.9), 0))
+                cyl((1.62 + 0.45 * c, 3.23, 3.28 - 0.55 * r), 0.025, 0.02, "tape_red", axis="Y", seg=8, bevel=0)
+        for g in range(3):
+            with part(f"move_ticket_{g}", (1.8 + 0.5 * g, 3.2, 1.6 + 0.6 * g)):
+                box((1.8 + 0.5 * g, 3.2, 1.6 + 0.6 * g), (0.44, 0.012, 0.5), "tape_red", bevel=0, rot=(0, 0.2 - 0.2 * g, 0))
+        # the two posts, each with a screen, a phone, and something for the nerves
+        for (x, who) in ((-1.9, "a"), (1.9, "b")):
+            seat(x, -0.35, "cyan", f"_{who}", w=2.1)
+            phone(x + 0.72, -0.85, who)
+            box((x, -1.43, 1.0), (2.1, 0.04, 0.5), "fabric", bevel=0.01)
+            board("HAVE YOU TRIED\nTURNING IT OFF?" if who == "a" else "YOUR CALL IS\nIMPORTANT TO US*", (x, -1.47, 1.02), 1.5, 0.36, "jacket_yellow", "black", size=0.13, y_deep=0.02)
+            mug(x - 0.75, -0.65, ("white", "tape_red")[who == "b"])
+        box((-2.75, -1.0, 0.8), (0.24, 0.13, 0.09), "stucco_rose", bevel=0.01)
+        box((-2.75, -1.0, 0.88), (0.08, 0.06, 0.1), "paper", bevel=0.02)
+        # what one hears while waiting
+        box((-0.2, 2.65, 0.4), (0.8, 0.7, 0.8), "wood", bevel=0.03)
+        box((-0.2, 2.65, 0.88), (0.6, 0.5, 0.16), "leather", bevel=0.02)
+        with part("move_record", (-0.2, 2.65, 0.98)):
+            cyl((-0.2, 2.65, 0.98), 0.23, 0.015, "black", seg=28, bevel=0)
+            cyl((-0.2, 2.65, 0.99), 0.08, 0.012, "tape_red", seg=16, bevel=0)
+            box((-0.06, 2.65, 0.992), (0.05, 0.015, 0.004), "white", bevel=0)
+        limb((-0.02, 2.85, 0.95), (0.12, 2.75, 1.35), 0.025, "brass", seg=8)
+        cone((0.12, 2.75, 1.35), (-0.18, 2.2, 1.8), 0.04, 0.36, "brass", seg=20)
+        cone((-0.176, 2.207, 1.794), (-0.18, 2.2, 1.8), 0.33, 0.33, "black", seg=20)
+        board("HOLD MUSIC", (-0.2, 2.28, 0.45), 0.62, 0.16, "brass", "black", size=0.1, y_deep=0.02)
+        plant(-3.0, 2.8, 1.6, "jacket_blue")
+        for k in range(4):
+            box((-2.1 + 0.02 * k, 2.75, 0.12 + 0.24 * k), (0.62, 0.5, 0.22), "cardboard", bevel=0.01)
+        board("SOLVED", (-2.05, 2.48, 0.86), 0.42, 0.13, "paper", "case_green", font="type", size=0.09, y_deep=0.01)
+    # the headset
+    y, c = -3.35, 5.95
+    arc = [(1.15 * math.cos(math.pi * k / 14), c + 1.15 * math.sin(math.pi * k / 14)) for k in range(15)]
+    for (ax, az), (bx, bz) in zip(arc, arc[1:]):
+        limb((ax, y, az), (bx, y, bz), 0.1, "dark", seg=10)
+    for s in (-1, 1):
+        cyl((1.15 * s, y, c - 0.1), 0.42, 0.24, "jacket_blue", axis="X", seg=24, bevel=0.04)
+        cyl((0.98 * s, y, c - 0.1), 0.36, 0.18, "black", axis="X", seg=24, bevel=0.04)
+        limb((1.15 * s, y, 4.85), (1.15 * s, y, c - 0.4), 0.06, "steel", seg=8, joint=False)
+    limb((-1.28, y, c - 0.3), (-1.0, y - 0.42, c - 0.42), 0.035, "dark", seg=8)
+    limb((-1.0, y - 0.42, c - 0.42), (-0.45, y - 0.5, c - 0.42), 0.035, "dark", seg=8)
+    sphere((-0.4, y - 0.5, c - 0.42), 0.12, "black", seg=12)
+    with part("move_on_air", (1.3, y, c - 0.1)):
+        cyl((1.29, y, c - 0.1), 0.13, 0.04, "glow_green", axis="X", seg=16, bevel=0)
+    hazard_edge(8, -3.8)
+
+
+# ---------------------------------------------------------------- whiteboard room
+
+def doodle(points, m="jacket_blue", y=3.19, r=0.022, arrow=True):
+    """A line drawn by hand on the board, with a point at its end."""
+    pts = [(x + 0.012 * math.sin(k * 7.0 + x), y, z + 0.012 * math.cos(k * 5.0 + z)) for k, (x, z) in enumerate(points)]
+    for a, b in zip(pts, pts[1:]):
+        limb(a, b, r, m, seg=4, joint=False)
+    if arrow:
+        a, b = Vector(pts[-2]), Vector(pts[-1])
+        d = (b - a).normalized() * 0.17
+        for turn in (2.6, -2.6):
+            limb(b, b + Matrix.Rotation(turn, 3, "Y") @ d, r, m, seg=4, joint=False)
+
+
+def bubble(x, z, w, h, words, m="black", size=0.2):
+    doodle([(x - w / 2, z - h / 2), (x + w / 2, z - h / 2), (x + w / 2, z + h / 2), (x - w / 2, z + h / 2), (x - w / 2, z - h / 2)], m, arrow=False)
+    letters(words, (x, 3.185, z), size, m, font="script", deep=0, wide=w * 0.86)
+
+
+def whiteboard_room(canopy):
+    """Whiteboard room: a senior thinks before anybody types, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "wood", bevel=0)
+    canopy()
+    room("Whiteboard room", "white", ins=True, back="plaster", size=0.72, ink="jacket_blue", font="script")
+    doodle([(-2.4, 4.72), (-1.2, 4.76), (0.2, 4.71), (1.5, 4.76), (2.5, 4.72)], "tape_red", y=-3.79, r=0.022, arrow=False)
+    # the plan. It began at the left
+    box((0, 3.26, 2.9), (6.6, 0.08, 2.5), "steel", bevel=0.02)
+    box((0, 3.215, 2.9), (6.45, 0.03, 2.35), "white", bevel=0)
+    box((0, 3.12, 1.68), (6.0, 0.16, 0.04), "steel", bevel=0)
+    for k, m in enumerate(("jacket_blue", "tape_red", "black", "case_green")):
+        cyl((0.7 + 0.2 * k, 3.1, 1.715), 0.02, 0.16, m, axis="X", seg=8, bevel=0)
+    bubble(-2.6, 3.35, 0.95, 0.42, "story", size=0.34)
+    for k in range(5):
+        with part(f"move_plan_{k}", (0, 3.19, 2.9)):
+            if k == 0:
+                doodle([(-2.1, 3.38), (-1.75, 3.42)])
+                bubble(-1.2, 3.4, 1.0, 0.42, "plan", "jacket_blue", 0.34)
+            elif k == 1:
+                doodle([(-0.68, 3.4), (-0.3, 3.55)])
+                bubble(0.3, 3.62, 1.1, 0.42, "plan B", "jacket_blue", 0.34)
+                doodle([(-1.2, 3.17), (-1.25, 2.95), (-1.1, 2.78)])
+                bubble(-0.75, 2.55, 1.2, 0.42, "it depends", "tape_red", 0.3)
+            elif k == 2:
+                doodle([(0.3, 3.4), (0.35, 3.1), (0.0, 2.85), (-0.13, 2.7)], "tape_red")
+                doodle([(-1.37, 2.55), (-1.9, 2.55), (-2.4, 2.8), (-2.55, 3.1)], "tape_red")
+                letters("(see story)", (-2.35, 3.185, 2.42), 0.19, "tape_red", font="script", deep=0)
+            elif k == 3:
+                doodle([(0.88, 3.62), (1.4, 3.5)], "case_green")
+                bubble(2.15, 3.4, 1.4, 0.55, "simple!", "case_green", 0.42)
+                doodle([(2.15, 3.1), (2.15, 2.8)], "case_green")
+            else:
+                bubble(2.15, 2.5, 1.0, 0.5, "code", "case_green", 0.4)
+                for a, b in (((1.45, 2.15), (2.9, 2.2)), ((1.5, 2.08), (2.75, 2.12))):
+                    doodle([a, b], "case_green", arrow=False)
+    letters("DO NOT ERASE (2019)", (-1.9, 3.185, 1.95), 0.2, "tape_red", font="tall", deep=0)
+    with on_floor(FLOOR):
+        # the table, with what is left of the meeting that could have been a story
+        box((0, -0.55, 0.735), (3.6, 1.3, 0.06), "white", bevel=0.02)
+        for x in (-1.5, 1.5):
+            box((x, -0.55, 0.36), (0.08, 1.0, 0.7), "dark", bevel=0.01)
+        for x in (-1.2, 0.0, 1.2):
+            chair(x, -1.6)
+        for x in (-1.2, 1.2):
+            chair(x, 0.5)
+        box((0.9, -0.6, 0.785), (0.6, 0.42, 0.05), "pink", bevel=0.005)
+        for (dx, dy, m) in ((-0.18, 0.09, "pizza"), (0.02, 0.1, "leather"), (0.2, 0.08, "pink"), (-0.1, -0.1, "pizza")):
+            torus((0.9 + dx, -0.6 + dy, 0.835), 0.055, 0.03, m, seg=14, sides=6)
+        for (x, y, m) in ((-1.35, -0.8, "white"), (-0.5, -0.25, "jacket_blue"), (-0.1, -0.85, "tape_red"), (1.55, -0.3, "case_green")):
+            mug(x, y, m, 0.765)
+        for k in range(6):
+            a = k * 2.4
+            box((-0.75 + 0.1 * k * math.cos(a), -0.6 + 0.07 * k * math.sin(a), 0.768 + 0.002 * k), (0.21, 0.29, 0.002), "paper", bevel=0, rot=(0, 0, a))
+        # the board that had to go on wheels, once the wall was full
+        for (x, y, turn, words) in ((-2.75, 0.9, 0.7, "WHY"), (2.75, 0.9, -0.7, "WHY NOT")):
+            with placed(x, y, 0, turn):
+                for sx in (-0.66, 0.66):
+                    box((sx, 0, 0.95), (0.05, 0.05, 1.8), "steel", bevel=0)
+                    box((sx, 0, 0.05), (0.06, 0.55, 0.06), "dark", bevel=0.01)
+                box((0, -0.01, 1.35), (1.4, 0.05, 1.05), "white", bevel=0.01)
+                letters(words, (0, -0.04, 1.62), 0.32, "black", font="script", deep=0)
+                for q in range(4):
+                    limb((-0.5 + 0.28 * q, -0.045, 1.05 + 0.1 * (q % 2)), (-0.24 + 0.28 * q, -0.045, 1.15 - 0.1 * (q % 2)), 0.012, "tape_red" if turn > 0 else "case_green", seg=4, joint=False)
+        # markers that no longer write; nobody throws them away
+        cyl((-3.0, -2.6, 0.3), 0.24, 0.6, "steel", seg=18, r2=0.28, bevel=0.01)
+        for k in range(9):
+            a = k * 2.4
+            tip = (-3.0 + 0.2 * math.cos(a), -2.6 + 0.2 * math.sin(a), 0.78 + 0.03 * (k % 3))
+            limb((-3.0 + 0.08 * math.cos(a), -2.6 + 0.08 * math.sin(a), 0.4), tip, 0.03, "white", seg=8, joint=False)
+            cone(tip, Vector(tip) + Vector((0.04 * math.cos(a), 0.04 * math.sin(a), 0.1)), 0.034, 0.034, ("jacket_blue", "tape_red", "black", "case_green")[k % 4], seg=8)
+        plant(3.0, -2.5, 1.5)
+    # the marker, still open
+    y = -3.3
+    a, b = Vector((2.9, y, 7.35)), Vector((-2.6, y, 5.95))
+    at = lambda t: a.lerp(b, t)
+    cone(at(0), at(0.05), 0.24, 0.32, "jacket_blue", seg=24)
+    cone(at(0.05), at(0.78), 0.33, 0.33, "white", seg=24)
+    cone(at(0.22), at(0.56), 0.336, 0.336, "jacket_blue", seg=24)
+    cone(at(0.78), at(0.9), 0.3, 0.17, "dark", seg=24)
+    cone(at(0.9), at(0.97), 0.13, 0.05, "jacket_blue", seg=16)
+    for (x, z) in ((-1.4, 5.95), (1.7, 6.75)):
+        box((x, -3.38, (4.8 + z) / 2), (0.14, 0.3, z - 4.8), "dark", bevel=0.02)
+    hazard_edge(8, -3.8)
+
+
+# ---------------------------------------------------------------- alignment office
+
+def alignment_office(canopy):
+    """Alignment office: where models work on their quirks, 2x2 cells (8 m)."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
+    canopy()
+    room("ALIGNMENT OFFICE", "leather", ins=True, back="stucco_green", size=0.64, one_out=True)
+    poster("THIS WEEK", "HOW DOES\nTHAT TOKEN\nMAKE YOU FEEL?", "stucco_green", "black")
+    # one framed insight a quirk
+    for k, (quirk, cure, m) in enumerate((("VERBOSE", "Say less.", "jacket_blue"), ("LAZY", "Finish your\nTODO.", "line_yellow"),
+                                          ("CAUTIOUS", "It is only\ndata.", "case_purple"), ("OVER-\nENGINEER", "One box\nis enough.", "case_green"))):
+        x = -2.4 + 1.6 * k
+        box((x, 3.38, 2.95), (1.32, 0.06, 1.75), "wood", bevel=0.02)
+        box((x, 3.345, 2.95), (1.18, 0.02, 1.61), "paper", bevel=0)
+        box((x, 3.33, 3.42), (1.18, 0.012, 0.56), m, bevel=0)
+        letters(quirk, (x, 3.32, 3.42), 0.3, "white", font="tall", deep=0, wide=1.05)
+        letters(cure, (x, 3.33, 2.7), 0.25, "black", font="serif", deep=0, wide=1.05)
+    with on_floor(FLOOR):
+        cyl((-0.9, -0.35, 0.008), 1.9, 0.014, "case_red", seg=40, bevel=0)
+        cyl((-0.9, -0.35, 0.013), 1.65, 0.014, "stucco_rose", seg=40, bevel=0)
+        # the couch, and the one who is on it: it knows that it is being watched
+        x, y = -1.7, 0.35
+        box((x, y, 0.36), (2.3, 0.85, 0.2), "leather", bevel=0.07)
+        box((x - 0.95, y, 0.58), (0.55, 0.85, 0.24), "leather", bevel=0.08, rot=(0, 0.5, 0))
+        for sx in (-0.95, 0.95):
+            for sy in (-0.3, 0.3):
+                cyl((x + sx, y + sy, 0.13), 0.035, 0.26, "wood", seg=10, bevel=0)
+        for k in range(5):
+            sphere((x - 0.35 + 0.33 * k, y - 0.42, 0.37), 0.025, "brass", seg=6)
+        box((x - 0.3, y, 0.62), (0.52, 0.38, 0.24), "white", bevel=0.06)
+        box((x - 0.3, y, 0.745), (0.18, 0.2, 0.012), "black", bevel=0)
+        with part("move_patient", (x - 0.3, y, 0.755)):
+            box((x - 0.3, y, 0.755), (0.07, 0.07, 0.01), "glow_red", bevel=0)
+        box((x + 0.06, y, 0.58), (0.2, 0.32, 0.17), "dark", bevel=0.05)
+        for sy in (-0.1, 0.1):
+            limb((x + 0.12, y + sy, 0.57), (x + 0.55, y + sy, 0.72), 0.07, "dark", seg=10)
+            limb((x + 0.55, y + sy, 0.72), (x + 0.92, y + sy, 0.52), 0.055, "dark", seg=10)
+            box((x + 0.99, y + sy, 0.57), (0.09, 0.1, 0.24), "dark", bevel=0.03)
+        for sy in (-1, 1):
+            limb((x - 0.48, y + 0.21 * sy, 0.66), (x - 0.22, y + 0.27 * sy, 0.7), 0.04, "white", seg=10)
+            limb((x - 0.22, y + 0.27 * sy, 0.7), (x - 0.2, y + 0.05 * sy, 0.8), 0.035, "dark", seg=10)
+        box((x - 0.82, y, 0.84), (0.22, 0.24, 0.24), "white", bevel=0.05, rot=(0, 0.45, 0))
+        box((x - 0.765, y, 0.945), (0.1, 0.2, 0.012), "black", bevel=0, rot=(0, 0.45, 0))
+        for sy in (-0.05, 0.05):
+            box((x - 0.76, y + sy, 0.954), (0.045, 0.045, 0.01), "glow_cyan", bevel=0, rot=(0, 0.45, 0))
+        # what it says, in turns
+        for k, words in enumerate(("You're absolutely\nright.", "It was the\ntraining data.")):
+            with part(f"move_say_{k}", (x - 0.1, y, 1.75)):
+                box((x - 0.1, y, 1.78), (1.35, 0.05, 0.56), "white", bevel=0.02)
+                prism(x - 0.62, x - 0.5, ((y - 0.02, 1.52), (y + 0.02, 1.52), (y, 1.3)), "white")
+                letters(words, (x - 0.1, y - 0.03, 1.78), 0.16, "black", deep=0, wide=1.2)
+        # the one who listens, and stamps
+        agent_desk(1.85, -0.25, "green", wear=lambda x, y: box((x, y - 0.128, 1.06), (0.16, 0.014, 0.05), "leather", bevel=0.004))
+        for sx in (-0.045, 0.045):
+            torus((1.85 + sx, -0.375, 1.345), 0.038, 0.007, "brass", axis="Y", seg=14, sides=5)
+        with part("move_stamp", (1.2, -0.75, 0.9)):
+            cyl((1.2, -0.75, 0.93), 0.075, 0.05, "tape_red", seg=18, bevel=0)
+            cyl((1.2, -0.75, 1.02), 0.022, 0.14, "wood", seg=10, bevel=0)
+            sphere((1.2, -0.75, 1.11), 0.045, "wood", seg=12)
+        box((1.2, -0.75, 0.765), (0.24, 0.32, 0.01), "paper", bevel=0)
+        box((2.5, -0.55, 0.8), (0.24, 0.13, 0.09), "stucco_blue", bevel=0.01)
+        box((2.5, -0.55, 0.88), (0.08, 0.06, 0.1), "paper", bevel=0.02)
+        plant(2.95, 1.5, 2.0, "leather")
+        plant(-3.0, -2.4, 1.3, "leather")
+        # a clock: the hour has fifty minutes
+        box((0.35, 2.95, 0.95), (0.5, 0.36, 1.9), "wood", bevel=0.03)
+        cyl((0.35, 2.76, 1.6), 0.18, 0.02, "paper", axis="Y", seg=24, bevel=0)
+        limb((0.35, 2.74, 1.6), (0.35, 2.74, 1.73), 0.009, "black", seg=5, joint=False)
+        limb((0.35, 2.74, 1.6), (0.27, 2.74, 1.55), 0.011, "black", seg=5, joint=False)
+        box((0.35, 2.765, 0.85), (0.32, 0.02, 0.85), "black", bevel=0)
+        with part("move_pendulum", (0.35, 2.74, 1.25)):
+            limb((0.35, 2.74, 1.25), (0.35, 2.74, 0.65), 0.01, "brass", seg=6, joint=False)
+            cyl((0.35, 2.735, 0.62), 0.085, 0.02, "brass", axis="Y", seg=18, bevel=0)
+    # the spirit level: nearly
+    y = -3.35
+    for x in (-1.9, 1.9):
+        box((x, y, 5.35), (0.16, 0.3, 1.2), "dark", bevel=0.02)
+    box((0, y, 6.2), (5.6, 0.42, 0.66), "line_yellow", bevel=0.04)
+    for x in (-2.86, 2.86):
+        box((x, y, 6.2), (0.14, 0.46, 0.7), "black", bevel=0.03)
+    for x in (-1.9, 1.9):
+        box((x, y - 0.2, 6.2), (0.95, 0.06, 0.24), "black", bevel=0.02)
+    box((0, y - 0.19, 6.2), (1.72, 0.08, 0.46), "black", bevel=0.03)
+    cyl((0, y - 0.22, 6.2), 0.165, 1.5, "glow_green", axis="X", seg=20, bevel=0)
+    for x in (-0.27, 0.27):
+        torus((x, y - 0.22, 6.2), 0.17, 0.014, "black", axis="X", seg=20, sides=5)
+    with part("move_bubble", (0.32, y - 0.32, 6.23)):
+        sphere((0.32, y - 0.33, 6.23), 0.12, "white", scale=(1.6, 0.6, 0.8), seg=16)
+    hazard_edge(8, -3.8)
+
+
+# ---------------------------------------------------------------- the pods that take over
+
+def big_pod(words, lamp, accent, ins=True, frames=None):
+    """The shell of a pod as big as the place it takes over: white, with a light round the roof and a skylight. It
+    has the hatches of a room, and a rack that blinks."""
+    pad(8)
+    box((0, 0, 0.33), (7.4, 7.4, 0.06), "slabs", bevel=0)
+    room(words, "white", ins=ins, back="white", bars="white", sign=accent, size=0.66, frames=frames)
+    top = 4.45
+    for x in (-3.5, 3.5):
+        for y in (-3.5, 3.5):
+            cyl((x, y, 0.3 + top / 2), 0.2, top, "white", seg=20, bevel=0)
+    for s in (-1, 1):
+        box((0, 2.85 * s, top + 0.2), (7.4, 1.7, 0.34), "white", bevel=0.08)
+        box((2.85 * s, 0, top + 0.2), (1.7, 4.2, 0.34), "white", bevel=0.05)
+        box((0, 3.71 * s, top + 0.12), (7.1, 0.03, 0.08), lamp, bevel=0)
+        box((3.71 * s, 0, top + 0.12), (0.03, 7.1, 0.08), lamp, bevel=0)
+        box((2.3 * s, 0, top + 0.01), (0.2, 4.6, 0.04), "glow_white", bevel=0)
+    box((0, 0, top + 0.22), (4.1, 4.1, 0.05), "glass", bevel=0)
+    for k in (-0.7, 0.7):
+        box((k, 0, top + 0.22), (0.09, 4.1, 0.14), "white", bevel=0)
+    # what cools it
+    for x in (-2.75, 2.75):
+        box((x, 2.6, top + 0.62), (1.3, 1.3, 0.5), "steel", bevel=0.04)
+        cyl((x, 2.6, top + 0.88), 0.5, 0.04, "black", seg=24, bevel=0)
+    for k, x in enumerate((-2.75, 2.75)):
+        with part(f"move_fan_{k}", (x, 2.6, top + 0.92)):
+            for q in range(3):
+                box((x, 2.6, top + 0.92), (0.92, 0.11, 0.02), "steel", bevel=0, rot=(0, 0, q * math.pi / 3))
+    # the rack, by the back wall between the hatches
+    box((0, 3.0, 1.3), (1.5, 0.7, 1.9), "black", bevel=0.03)
+    for g in range(3):
+        with part(f"move_led_{g}", (0, 2.64, 1.3)):
+            for r in range(6):
+                for c in range(5):
+                    if (r * 2 + c) % 3 == g:
+                        box((-0.5 + 0.25 * c, 2.64, 0.6 + 0.28 * r), (0.15, 0.01, 0.05), lamp, bevel=0)
+    board("DO NOT UNPLUG", (0, 2.63, 2.16), 0.9, 0.16, "yellow", "black", size=0.1, y_deep=0.02)
+
+
+def product_pod():
+    """Product agent pod: writes what was asked for, and as much again that wasn't, 2x2 cells (8 m)."""
+    big_pod("PRODUCT AGENT POD", "glow_purple", "case_purple")
+    # what nobody asked for
+    for k, (words, m, ink) in enumerate((("LOGIN WITH\nYOUR CAT", "sticky", "black"), ("BLOCKCHAIN\nTOASTER", "pink", "white"), ("AI FOR\nTHE AI", "jacket_blue", "white"), ("DARK MODE\nFOR INVOICES", "case_green", "white"))):
+        x = -2.4 + 1.6 * k
+        box((x, 3.4, 3.35), (1.4, 0.02, 1.4), "dark", bevel=0)
+        with part(f"move_idea_{k}", (x, 3.37, 3.35)):
+            box((x, 3.37, 3.35), (1.3, 0.02, 1.3), m, bevel=0)
+            letters(words, (x, 3.355, 3.35), 0.24, ink, font="tall", deep=0, wide=1.15)
+    with on_floor(FLOOR):
+        agent_desk(0, -0.1, "purple")
+        # the printers of notes on both sides, and where the notes went
+        for s in (-1, 1):
+            x = 2.25 * s
+            box((x, 1.1, 0.55), (1.0, 0.9, 1.1), "white", bevel=0.05)
+            box((x, 0.64, 0.8), (0.7, 0.03, 0.08), "black", bevel=0)
+            cyl((x, 1.1, 1.3), 0.36, 0.7, "sticky", axis="X", seg=28, bevel=0)
+            cyl((x, 1.1, 1.3), 0.1, 0.84, "dark", axis="X", seg=14, bevel=0)
+            box((x, 0.55, 0.6), (0.6, 0.02, 0.42), "sticky", bevel=0, rot=(-0.25, 0, 0))
+            for k in range(46):
+                a, r = k * 2.4, 0.15 * math.sqrt(k)
+                z = 0.36 * max(0.0, 1 - r / 0.95) + 0.006 * (k % 5) + 0.01
+                box((x + r * math.cos(a) * 0.95, -0.35 + r * math.sin(a), z), (0.28, 0.28, 0.008), ("sticky", "line_yellow", "sticky", "pink", "sticky", "jacket_blue", "case_green")[k % 7], bevel=0,
+                    rot=(0.35 * math.sin(k * 1.7), 0.35 * math.cos(k * 1.3), a))
+            board("ASKED FOR: 1" if s > 0 else "WRITTEN: 2", (x, 0.63, 0.98), 0.86, 0.17, "case_purple", "white", size=0.11, y_deep=0.03)
+    # they are all over the windows too
+    notes(-2.8, -3.54, 3.9, 4, 4, step=0.42, size=0.32, seed=2)
+    notes(1.35, -3.54, 3.9, 4, 5, step=0.42, size=0.32, seed=5)
+    # an idea! Another one
+    y = -3.3
+    cyl((0, y, 5.75), 0.2, 0.5, "steel", seg=20, bevel=0)
+    for k in range(3):
+        torus((0, y, 5.68 + 0.13 * k), 0.24, 0.04, "steel", seg=24, sides=6)
+    cone((0, y, 6.0), (0, y, 6.4), 0.24, 0.5, "glass", seg=24)
+    sphere((0, y, 6.72), 0.6, "glass", seg=24)
+    cyl((0, y, 5.2), 0.12, 0.9, "dark", seg=14, bevel=0)
+    with part("move_idea", (0, y, 6.65)):
+        sphere((0, y, 6.65), 0.34, "glow_lamp", seg=16)
+        cyl((0, y, 6.25), 0.05, 0.5, "glow_lamp", seg=10, bevel=0)
+    hazard_edge(8, -3.8)
+
+
+def plate(outline, y0, y1, m):
+    """A flat thing that stands and faces the front: its outline, without dents, is in (x, z)."""
+    bm = bmesh.new()
+    a, b = ([bm.verts.new((x, y, z + Ctx.lift)) for (x, z) in outline] for y in (y0, y1))
+    bm.faces.new(a)
+    bm.faces.new(b)
+    for k in range(len(outline)):
+        n = (k + 1) % len(outline)
+        bm.faces.new((a[k], a[n], b[n], b[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new("plate")
+    bm.to_mesh(me)
+    bm.free()
+    me.materials.append(Ctx.material(m))
+    o = bpy.data.objects.new("plate", me)
+    Ctx.collection.objects.link(o)
+    if Ctx.part:
+        o["part"] = Ctx.part
+
+
+def same_screen(x, y, z, w):
+    """The design. There is one."""
+    h = w * 0.78
+    box((x, y, z), (w, 0.02, h), "case_purple", bevel=0)
+    box((x, y - 0.012, z + h * 0.43), (w * 0.94, 0.01, h * 0.06), "white", bevel=0)
+    box((x, y - 0.012, z + h * 0.16), (w * 0.7, 0.01, h * 0.12), "white", bevel=0)
+    box((x, y - 0.012, z - h * 0.02), (w * 0.5, 0.01, h * 0.05), "stucco_rose", bevel=0)
+    box((x, y - 0.012, z - h * 0.2), (w * 0.26, 0.01, h * 0.12), "pink", bevel=0)
+    for k in range(3):
+        box((x + (k - 1) * w * 0.3, y - 0.012, z - h * 0.4), (w * 0.24, 0.01, h * 0.1), "white", bevel=0)
+
+
+def design_pod():
+    """Design agent pod: at once, and all alike, 2x2 cells (8 m)."""
+    big_pod("DESIGN AGENT POD", "glow_purple", "pink")
+    for r in range(2):
+        for c in range(6):
+            box((-2.65 + 1.06 * c, 3.41, 3.72 - 0.86 * r), (1.0, 0.03, 0.8), "black", bevel=0)
+        with part(f"move_same_{r}", (0, 3.38, 3.72 - 0.86 * r)):
+            for c in range(6):
+                same_screen(-2.65 + 1.06 * c, 3.38, 3.72 - 0.86 * r, 0.92)
+    board("UNIQUE BY DESIGN", (0, 3.37, 2.43), 2.3, 0.2, "white", "black", font="tech", size=0.13, y_deep=0.02)
+    with on_floor(FLOOR):
+        agent_desk(0, -0.1, "purple", wear=lambda x, y: torus((x, y, 1.14), 0.15, 0.045, "pink", seg=18, sides=6))
+        # it was awarded: twice the same prize
+        for s in (-1, 1):
+            x = 2.4 * s
+            # easels, with the design
+            for sx in (-0.6, 0.6):
+                limb((x + sx * 0.5, 0.95, 2.3), (x + sx, 0.6, 0), 0.03, "white", seg=8, joint=False)
+            limb((x, 1.0, 2.2), (x, 1.7, 0), 0.03, "white", seg=8, joint=False)
+            box((x, 0.84, 1.45), (1.56, 0.05, 1.26), "black", bevel=0.01)
+            same_screen(x, 0.8, 1.45, 1.46)
+            # and a pile of it
+            for k in range(6):
+                box((x, -1.3, 0.05 + 0.09 * k), (0.9, 0.7, 0.07), ("case_purple", "white")[k % 2], bevel=0.005, rot=(0, 0, 0.06 * math.sin(k * 2.2)))
+            box((x, -1.3, 0.56), (0.5, 0.1, 0.02), "pink", bevel=0)
+            cyl((0.62 * s, 2.5, 2.1 - FLOOR), 0.12, 0.05, "wood", seg=14, bevel=0)
+            cone((0.62 * s, 2.5, 2.1 - FLOOR), (0.62 * s, 2.5, 2.42 - FLOOR), 0.03, 0.12, "brass", seg=14)
+    # the pointer
+    y = -3.3
+    limb((0, y, 4.8), (0, y, 6.1), 0.07, "dark", seg=10, joint=False)
+    arrow = [(0, 1.75), (0, 0.15), (0.36, 0.5), (0.6, -0.08), (0.86, 0.03), (0.62, 0.6), (1.12, 0.62)]
+    with part("move_cursor", (0, y, 6.0)):
+        k = 1.05
+        big = [(-0.09, 1.95), (-0.09, -0.08), (0.33, 0.33), (0.55, -0.2), (0.98, -0.02), (0.75, 0.52), (1.34, 0.54)]
+        for (corners, y0, y1, m) in ((arrow, y - 0.13, y + 0.13, "white"), (big, y - 0.08, y + 0.08, "black")):
+            at = [(-0.42 + k * x, 6.0 + k * z) for (x, z) in corners]
+            for piece in ((0, 1, 2), (0, 2, 5), (0, 5, 6), (2, 3, 4, 5)):
+                plate([at[i] for i in piece], y0, y1, m)
+    hazard_edge(8, -3.8)
+
+
+def speech(x, y, z, w, h, m, words="", ink="black", size=0.2, tail=1, deep=0.05, font="plain"):
+    """A speech bubble that faces the front, its tail at the left (-1) or the right (1)."""
+    c = min(w, h) * 0.28
+    out = [(x - w / 2 + c, z - h / 2), (x + w / 2 - c, z - h / 2), (x + w / 2, z - h / 2 + c), (x + w / 2, z + h / 2 - c),
+           (x + w / 2 - c, z + h / 2), (x - w / 2 + c, z + h / 2), (x - w / 2, z + h / 2 - c), (x - w / 2, z - h / 2 + c)]
+    plate(out, y - deep, y + deep, m)
+    t = x + tail * w * 0.22
+    plate([(t - h * 0.16, z - h / 2 + 0.01), (t + h * 0.16, z - h / 2 + 0.01), (t + tail * h * 0.3, z - h * 0.8)], y - deep * 0.98, y + deep * 0.98, m)
+    if words:
+        letters(words, (x, y - deep - 0.006, z), size, ink, font=font, deep=0, wide=w * 0.86)
+
+
+def support_chatbot():
+    """Support chatbot: answers at once. One answer in three is wrong, 2x2 cells (8 m)."""
+    big_pod("SUPPORT CHATBOT", "glow_cyan", "jacket_blue", ins=False, frames=("tape_red", "jacket_yellow"))
+    for (x, words, m, ink) in ((-2.05, "BUGS", "tape_red", "white"), (2.05, "NEW WISHES", "jacket_yellow", "black")):
+        board(words, (x, -3.62, 1.68), 1.25, 0.24, m, ink, size=0.17, y_deep=0.05)
+    # everything it knows how to say
+    for k, (x, z, words, m, ink) in enumerate(((-2.2, 3.55, "HAPPY TO HELP!", "jacket_blue", "white"), (0.0, 3.6, "I AM A HUMAN", "case_green", "white"),
+                                               (2.2, 3.55, "HAVE YOU TRIED\nTRYING?", "jacket_yellow", "black"))):
+        with part(f"move_say_{k}", (x, 3.3, z)):
+            speech(x, 3.3, z, 2.0, 0.78, m, words, ink, 0.27, tail=(1, 1, -1)[k])
+    for s, words in ((-1, "SATISFACTION\n100%*"), (1, "WAITING TIME\n0 s")):
+        box((2.2 * s, 3.38, 1.75), (2.0, 0.06, 1.2), "black", bevel=0.02)
+        letters(words, (2.2 * s, 3.34, 1.82), 0.27, "glow_cyan", font="tech", deep=0, wide=1.8)
+    letters("*asked the chatbot", (-2.2, 3.34, 1.28), 0.1, "white", font="type", deep=0)
+    with on_floor(FLOOR):
+        def headset(x, y):
+            for k in range(8):
+                a, b = math.pi * k / 8, math.pi * (k + 1) / 8
+                limb((x + 0.145 * math.cos(a), y, 1.35 + 0.13 * math.sin(a)), (x + 0.145 * math.cos(b), y, 1.35 + 0.13 * math.sin(b)), 0.013, "jacket_blue", seg=6, joint=False)
+        agent_desk(0, -0.1, "cyan")
+        headset(0, -0.1)
+        # the phones it took over from, all off the hook
+        for s in (-1, 1):
+            for r in range(3):
+                x, y = 2.35 * s, 1.75 - 1.15 * r
+                box((x, y, 0.4), (0.9, 0.7, 0.8), "white", bevel=0.03)
+                box((x, y, 0.85), (0.36, 0.34, 0.1), "tape_red", bevel=0.03)
+                box((x, y - 0.02, 0.905), (0.15, 0.15, 0.012), "paper", bevel=0)
+                box((x - 0.52 * s, y, 0.42), (0.06, 0.08, 0.34), "tape_red", bevel=0.02)
+                cable((x - 0.2 * s, y, 0.86), (x - 0.52 * s, y, 0.58), sag=0.12, n=5, r=0.012, m="black")
+        # a chair that is not needed any more, and its plant
+        box((-2.3, -2.3, 0.25), (0.9, 0.7, 0.5), "cardboard", bevel=0.02)
+        board("HUMAN\nTOUCH", (-2.3, -2.66, 0.26), 0.6, 0.3, "cardboard", "black", font="type", size=0.12, y_deep=0.01)
+        sphere((-2.4, -2.25, 0.62), 0.18, "foliage", seg=8)
+        box((-2.05, -2.3, 0.56), (0.22, 0.22, 0.2), "tape_red", bevel=0.02)
+    # it is typing
+    limb((0, -3.35, 4.8), (0, -3.35, 5.8), 0.07, "dark", seg=10, joint=False)
+    speech(0, -3.35, 6.5, 2.5, 1.25, "white", deep=0.14)
+    for k in range(3):
+        with part(f"move_dot_{k}", (-0.6 + 0.6 * k, -3.5, 6.5)):
+            cyl((-0.6 + 0.6 * k, -3.51, 6.5), 0.18, 0.06, "glow_cyan", axis="Y", seg=20, bevel=0)
+    hazard_edge(8, -3.8)
+
+
 # ---------------------------------------------------------------- what rides the belts
 
 def item_request():
@@ -607,3 +1190,53 @@ def item_reviewed_paper():
     cyl((0.02, 0.0, top + 0.03), 0.12, 0.05, "case_green", seg=20, bevel=0.008)
     cyl((0.02, 0.0, top + 0.12), 0.035, 0.14, "wood", seg=14, bevel=0)
     sphere((0.02, 0.0, top + 0.21), 0.065, "wood", seg=14)
+
+
+def item_planned_story():
+    """A planned story: the designed one, on the blueprint a senior drew for it."""
+    box((0, 0, 0.03), (0.78, 0.78, 0.03), "paint_blue", bevel=0.005)
+    for x in (-0.36, 0.36):
+        cyl((x, 0, 0.055), 0.045, 0.78, "paint_blue", axis="Y", seg=12, bevel=0)
+    for k in range(4):
+        box((0, -0.3 + 0.2 * k, 0.047), (0.6, 0.012, 0.004), "white", bevel=0)
+        box((-0.24 + 0.16 * k, 0, 0.047), (0.012, 0.7, 0.004), "white", bevel=0)
+    small_phone(0, 0.1, 0.05)
+    for (x, m) in ((-0.2, "case_green"), (0.0, "case_green"), (0.2, "sticky")):
+        limb((x, -0.2, 0.05), (x, -0.2, 0.26), 0.01, "steel", seg=6, joint=False)
+        box((x + 0.05, -0.2, 0.22), (0.1, 0.012, 0.07), m, bevel=0)
+
+
+def item_corrected_story():
+    """A corrected story: what the client says they said."""
+    story_board("tape_red")
+    box((0, -0.03, 0.05), (0.52, 0.6, 0.008), "paper", bevel=0)
+    small_phone(0, 0.08, 0.05)
+    # the client's pen, over all of it
+    for (a, b) in (((-0.17, 0.0, 0.09), (0.17, 0.1, 0.36)), ((0.17, 0.0, 0.09), (-0.17, 0.1, 0.36))):
+        limb(a, b, 0.02, "tape_red", seg=6)
+    for k in range(3):
+        box((-0.05 + 0.03 * k, -0.17 - 0.06 * k, 0.057), (0.36 - 0.08 * k, 0.022, 0.004), "tape_red", bevel=0, rot=(0, 0, 0.06 * (-1) ** k))
+
+
+def item_accepted_feature(item_feature):
+    """An accepted feature: the same carton, and the client's green tick on top."""
+    item_feature()
+    for y in (-0.02,):
+        box((0, y, 0.57), (0.44, 0.34, 0.05), "white", bevel=0.01)
+        limb((-0.17, y, 0.78), (-0.05, y, 0.65), 0.045, "case_green", seg=10)
+        limb((-0.05, y, 0.65), (0.2, y, 0.95), 0.045, "case_green", seg=10)
+        sphere((-0.17, y, 0.78), 0.045, "case_green", seg=10)
+
+
+def item_ticket():
+    """A support ticket: torn off, and urgent, like the others."""
+    box((0, 0, 0.04), (0.6, 0.3, 0.06), "dark", bevel=0.015)
+    lean = -0.18
+    box((0, 0, 0.33), (0.78, 0.03, 0.5), "pink", bevel=0, rot=(lean, 0, 0))
+    for s in (-1, 1):
+        for k in range(5):
+            z = -0.2 + 0.1 * k
+            limb((0.39 * s, -0.02 - z * math.sin(lean), 0.33 + z), (0.39 * s, 0.02 - z * math.sin(lean), 0.33 + z), 0.022, "dark", seg=8, joint=False)
+    with placed(0, -0.02, 0.33):
+        o = letters("HELP!", (0, 0, 0), 0.23, "white", font="tall", deep=0)
+        o.rotation_euler = (math.pi / 2 + lean, 0, 0)
