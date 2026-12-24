@@ -108,6 +108,12 @@ fn the_scooter_gathers_speed_and_stops_at_walls() {
     }
 }
 
+/// The web build leaves the library's models behind and has the scooter: were it one of them, it would never load.
+#[test]
+fn the_scooter_is_no_model_of_the_library() {
+    assert!(autonation_client::library::card(autonation_client::gear::SCOOTER).is_none());
+}
+
 #[test]
 fn the_scooter_is_got_on_and_off_and_shows() {
     let mut g = Game::new(Start::Sandbox(1));
