@@ -389,16 +389,22 @@ fn run_shapes(g: &Game, run: &Run) -> HashMap<(i32, i32), BeltShape> {
     belt_feeds(g.sim.state(), &laid).into_iter().map(|(cell, f)| (cell, BeltShape::of(f))).collect()
 }
 
-/// The box around what the crosshair points at.
+/// What marks the thing the crosshair points at.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Highlight {
+    /// the red box around what a click would dismantle; with the empty hand nothing gets a box
+    /// (Ivan, 2026-12-24)
+    pub dismantle: Option<Around>,
+    pub ports: Vec<PortMark>,
+}
+
+/// A box around a building or a belt.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Around {
     pub centre: Vec3,
     /// width of the footprint and height, in metres
     pub width: f32,
     pub height: f32,
-    /// it would be dismantled by a click
-    pub dismantle: bool,
-    pub ports: Vec<PortMark>,
 }
 
 pub fn highlight(g: &Game) -> Option<Highlight> {
@@ -406,12 +412,14 @@ pub fn highlight(g: &Game) -> Option<Highlight> {
         return None;
     }
     let id = g.target.entity?;
+    if !g.dismantling {
+        return Some(Highlight { dismantle: None, ports: port_marks(&g.sim, id) });
+    }
     let (x, y, size) = footprint(&g.sim, id)?;
-    Some(Highlight {
+    let around = Around {
         centre: footprint_centre(x, y, size),
         width: size as f32 * cell_size(x, y),
         height: height(g.sim.state().entities[&id].ty()).max(0.4 * scale_at(x, y)),
-        dismantle: g.dismantling,
-        ports: if g.dismantling { Vec::new() } else { port_marks(&g.sim, id) },
-    })
+    };
+    Some(Highlight { dismantle: Some(around), ports: Vec::new() })
 }

@@ -52,7 +52,6 @@ pub struct Palette {
     pub outline: Handle<StandardMaterial>,
     pub ghost_ok: Handle<StandardMaterial>,
     pub ghost_bad: Handle<StandardMaterial>,
-    pub highlight: Handle<StandardMaterial>,
 }
 
 impl Palette {
@@ -88,7 +87,6 @@ fn setup_palette(mut commands: Commands, mut materials: ResMut<Assets<StandardMa
         }),
         ghost_ok: materials.add(ghost(Color::srgba(0.35, 0.75, 0.45, 0.45))),
         ghost_bad: materials.add(ghost(Color::srgba(0.9, 0.3, 0.25, 0.45))),
-        highlight: materials.add(ghost(Color::srgba(1.0, 0.85, 0.2, 0.30))),
     });
 }
 

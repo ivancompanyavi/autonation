@@ -243,12 +243,13 @@ fn dismantle_mode_shows_the_refund_pays_it_and_z_undoes() {
     let paid = g.sim.entity(id).unwrap().paid().unwrap();
     stand(&mut g, 11.0, 7.4);
     assert_eq!(g.target.entity, Some(id));
-    assert!(!highlight(&g).unwrap().dismantle);
+    let hand = highlight(&g).unwrap();
+    assert!(hand.dismantle.is_none() && !hand.ports.is_empty(), "the hand shows the ports and no box");
     run(&mut g, Command::Hold(TRASH)); // locked: nothing in hand
     run(&mut g, Command::Hold(RECEPTION));
     run(&mut g, Command::ToggleDismantle);
     assert!(g.dismantling && g.hand.is_none(), "the tool replaces what was in hand");
-    assert!(highlight(&g).unwrap().dismantle);
+    assert!(highlight(&g).unwrap().dismantle.is_some());
     let text = look(&mut g).target;
     let back = autonation_sim::cash::money(paid);
     assert!(text.starts_with("Dismantle Reception") && text.contains(&format!("{back} back")), "{text}");
