@@ -4,8 +4,9 @@ use autonation_sim::config::building;
 use autonation_sim::copies::{Copy, MAX_SIDE, copy_from, copy_view};
 use autonation_sim::entities::size_of;
 use autonation_sim::ports::ports_of;
+use autonation_sim::recipes::{recipe_hint, recipe_of};
 use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions, junction_line_actions};
-use autonation_sim::{Action, CreateOptions, Entity, Sim};
+use autonation_sim::{Action, ActionKind, CreateOptions, Entity, MachineType, Sim};
 
 fn played(actions: Vec<Action>) -> Sim {
     let mut sim = Sim::create(1, CreateOptions::default());
@@ -101,6 +102,39 @@ fn how_a_building_is_set_up_is_copied() {
     let mut other = played(vec![]);
     lay(&mut other, &copy, 3, 3);
     assert_eq!(filters(&other), 1);
+}
+
+/// Every building with recipes, set to each of them, copied into an empty map as one undo.
+#[test]
+fn what_a_building_is_set_to_make_is_copied() {
+    for ty in MachineType::ALL {
+        let b = building(ty);
+        for r in b.recipes {
+            let set = ActionKind::SetRecipe { x: 10, y: 10, recipe: r.id.into() };
+            let mut sim = played(vec![Action::place(ty, 10, 10, 0), set.into()]);
+            let end = 9 + b.size;
+            let copy = copy_from(sim.world(), (10, 10), (end, end)).unwrap();
+            let mut other = played(vec![]);
+            assert_eq!(copy_view(other.world(), &copy, 3, 3).problems, Vec::<String>::new());
+            lay(&mut other, &copy, 3, 3);
+            let there = other.state().entities.values().find_map(|e| e.as_machine()).unwrap();
+            assert_eq!(recipe_of(there).unwrap().id, r.id, "{}", b.name);
+            other.queue(ActionKind::Undo);
+            other.apply_pending();
+            assert!(other.state().entities.is_empty(), "{} {}", b.name, r.id);
+        }
+    }
+}
+
+#[test]
+fn a_recipe_that_is_not_open_yet_stops_a_copy() {
+    let set = ActionKind::SetRecipe { x: 10, y: 10, recipe: "app".into() };
+    let mut sim = played(vec![Action::place(MachineType::ProductStudio, 10, 10, 0), set.into()]);
+    let copy = copy_from(sim.world(), (10, 10), (15, 15)).unwrap();
+    let mut company = Sim::create(1, CreateOptions { campaign: true, ..CreateOptions::default() });
+    let app = building(MachineType::ProductStudio).recipes.iter().find(|r| r.id == "app").unwrap();
+    let hint = recipe_hint(company.state(), app).unwrap();
+    assert!(copy_view(company.world(), &copy, 2, 2).problems.contains(&hint));
 }
 
 #[test]
