@@ -43,7 +43,7 @@ import room  # noqa: E402
 import rounds  # noqa: E402
 import shapes  # noqa: E402
 from shapes import (Ctx, bollard, box, cable, cyl, desk, drum, gauge, hazard_edge, lamp_wall, lattice,  # noqa: E402
-                    limb, monitor, on_floor, pad, part, pipe, railing, robot, sphere, text, torus, tree, valve)
+                    limb, monitor, on_floor, pad, part, pipe, railing, robot, sphere, text, torus, valve)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.normpath(os.path.join(HERE, "..", "assets", "models"))
@@ -337,88 +337,6 @@ def fan(c, r, blades=5):
     for k in range(blades):
         a = k * math.tau / blades
         box((x + 0.58 * r * math.cos(a), y + 0.58 * r * math.sin(a), z), (r * 0.8, r * 0.34, 0.015), "teal" if k == 0 else "steel", bevel=0, rot=(0.35, 0, a))
-
-
-def assembler():
-    """Feature assembly hall, 3x3 cells (12 m)."""
-    H = 5.6
-    pad(12)
-    box((0, 0.6, 0.3 + H / 2), (10.0, 9.4, H), "cladding")
-    for x in (-5.05, 5.05):
-        for y in (-4.15, 5.35):
-            box((x, y, 0.3 + (H + 0.6) / 2), (0.45, 0.45, H + 0.6), "teal")
-    for x in (-5.03, 5.03):
-        box((x, 0.6, 4.3), (0.08, 8.0, 0.8), "window", bevel=0.01)
-    box((0, 0.6, 0.3 + H + 0.2), (10.6, 10.0, 0.4), "teal")
-    box((0, 1.0, H + 1.3), (5.0, 4.0, 1.4), "cladding")
-    box((0, 1.0, H + 2.05), (5.4, 4.4, 0.15), "teal")
-    box((0, -1.02, H + 1.3), (4.6, 0.05, 0.9), "window", bevel=0)
-    railing(-5.0, 5.0, -4.2, 5.4, 6.3)
-    for x in (-3.6, 3.6):
-        box((x, 3.0, H + 1.0), (1.8, 2.4, 0.9), "steel")
-        cyl((x, 3.0, H + 1.47), 0.6, 0.06, "black", seg=24, bevel=0)
-        with part("move_fan_0" if x < 0 else "move_fan_1", (x, 3.0, H + 1.52)):
-            fan((x, 3.0, H + 1.52), 0.55)
-    # roller door with hazard frame, sign, lamps
-    box((0, -4.15, 2.1), (4.2, 0.1, 3.6), "black", bevel=0.01)
-    # what is being built inside, seen when the shutter is up
-    box((0, -4.19, 1.1), (3.6, 0.02, 0.08), "glow_amber", bevel=0)
-    for x in (-1.1, 0.0, 1.1):
-        box((x, -4.18, 0.75), (0.7, 0.04, 0.6), "cardboard", bevel=0.01)
-    with part("move_shutter", (0, -4.22, 3.7)):
-        for k in range(14):
-            box((0, -4.235, 0.45 + k * 0.24), (3.9, 0.06, 0.2), "steel", bevel=0.02)
-        box((0, -4.225, 2.02), (3.9, 0.02, 3.3), "dark", bevel=0)
-    for (cx, cz, sx, sz) in ((-2.2, 2.1, 0.25, 3.9), (2.2, 2.1, 0.25, 3.9), (0, 4.05, 4.65, 0.25)):
-        box((cx, -4.22, cz), (sx, 0.12, sz), "hazard", bevel=0.02)
-    box((0, -4.25, 4.85), (4.6, 0.12, 0.9), "teal")
-    text("ASSEMBLER", (0, -4.33, 4.85), 0.6, "white")
-    for x in (-1.5, 1.5):
-        box((x, -4.35, 4.25), (0.4, 0.2, 0.08), "dark", bevel=0.01)
-        box((x, -4.35, 4.2), (0.32, 0.14, 0.02), "glow_white", bevel=0)
-    # personnel door, awning, exit sign, wall lamps, fire cabinet
-    box((-3.5, -4.17, 1.4), (1.2, 0.08, 2.3), "dark", bevel=0.02)
-    box((-3.5, -4.21, 1.35), (1.0, 0.04, 2.15), "steel", bevel=0.01)
-    box((-3.5, -4.6, 2.75), (1.6, 0.9, 0.08), "teal", bevel=0.02, rot=(-0.12, 0, 0))
-    box((-3.5, -4.22, 3.05), (0.5, 0.04, 0.2), "glow_green", bevel=0)
-    for x in (-4.2, 4.2):
-        lamp_wall((x, -4.17, 4.6))
-    box((2.9, -4.2, 1.4), (0.5, 0.12, 0.7), "red", bevel=0.02)
-    box((2.9, -4.27, 1.4), (0.4, 0.01, 0.55), "white", bevel=0)
-    # gutter and downspouts, louvres, duct, ladder
-    box((0, -4.42, 6.05), (10.6, 0.18, 0.15), "dark", bevel=0.02)
-    for x in (-4.7, 4.7):
-        limb((x, -4.45, 6.0), (x, -4.45, 0.55), 0.07, "dark")
-    for x in (-5.06, 5.06):
-        for y in (-2.0, 2.5):
-            box((x, y, 2.4), (0.08, 1.4, 1.0), "dark", bevel=0.01)
-            for k in range(6):
-                box((x + (0.05 if x > 0 else -0.05), y, 2.0 + k * 0.16), (0.06, 1.3, 0.05), "steel", bevel=0, rot=(0, 0.5 if x > 0 else -0.5, 0))
-    box((5.4, 3.0, 3.2), (0.7, 0.7, 5.8), "steel", bevel=0.03)
-    box((4.6, 3.0, 6.3), (1.8, 0.7, 0.7), "steel", bevel=0.03)
-    for z in range(16):
-        box((-5.15, 4.2, 0.6 + z * 0.37), (0.05, 0.45, 0.035), "steel", bevel=0)
-    for sy in (-0.22, 0.22):
-        box((-5.15, 4.2 + sy, 3.3), (0.05, 0.04, 6.0), "steel", bevel=0)
-    # robot arm on the pad
-    rx, ry = 3.9, -5.0
-    cyl((rx, ry, 0.55), 0.5, 0.5, "dark", seg=32)
-    with part("move_arm", (rx, ry, 0.8)):
-        cyl((rx, ry, 0.95), 0.38, 0.3, "yellow", seg=32)
-        sphere((rx, ry, 1.1), 0.26, "dark")
-        limb((rx, ry, 1.0), (rx - 0.4, ry + 0.2, 2.6), 0.2, "yellow")
-        sphere((rx - 0.4, ry + 0.2, 2.6), 0.26, "dark")
-        with part("move_fore", (rx - 0.4, ry + 0.2, 2.6)):
-            limb((rx - 0.4, ry + 0.2, 2.6), (rx - 1.5, ry - 0.2, 2.2), 0.15, "yellow")
-            limb((rx - 1.5, ry - 0.2, 2.2), (rx - 1.6, ry - 0.2, 1.7), 0.08, "dark")
-            for d in (-0.08, 0.08):
-                box((rx - 1.6 + d, ry - 0.2, 1.55), (0.04, 0.12, 0.2), "steel", bevel=0)
-            with part("move_spark", (rx - 1.6, ry - 0.2, 1.42)):
-                sphere((rx - 1.6, ry - 0.2, 1.42), 0.07, "glow_lamp", seg=8)
-    # the feature it is welding, on a stand
-    box((rx - 1.6, ry - 0.2, 0.6), (0.9, 0.7, 0.6), "dark", bevel=0.03)
-    box((rx - 1.6, ry - 0.2, 1.12), (0.7, 0.55, 0.44), "cardboard", bevel=0.02)
-    hazard_edge(12, -5.75)
 
 
 def server():
@@ -821,38 +739,6 @@ def filter_splitter():
             box((x, 1.9, 0.5), (0.14, 0.14, 0.16), "steel", bevel=0.01)
 
 
-def university():
-    """University: a lecture hall with columns where juniors are trained, 2x2 cells (8 m)."""
-    pad(8)
-    box((0, 0.8, 2.2), (6.4, 4.4, 3.8), "white")
-    box((0, 0.8, 4.2), (6.8, 4.8, 0.25), "dark")
-    # pediment and columns
-    for x in [-2.6 + k * 1.04 for k in range(6)]:
-        cyl((x, -2.0, 2.15), 0.22, 3.6, "white", seg=20)
-        box((x, -2.0, 0.42), (0.5, 0.5, 0.15), "white", bevel=0.02)
-        box((x, -2.0, 3.93), (0.5, 0.5, 0.12), "white", bevel=0.02)
-    box((0, -1.3, 4.15), (6.6, 1.9, 0.35), "white")
-    o = box((0, -1.3, 4.65), (6.6, 1.9, 0.9), "white", rot=(0, 0, 0))
-    text("UNIVERSITY", (0, -2.27, 4.15), 0.32, "black")
-    for k in range(3):
-        box((0, -2.6 - k * 0.3, 0.38 - k * 0.04), (5.6 - k * 0.3, 0.6, 0.12), "concrete", bevel=0.02)
-    box((0, -1.42, 1.5), (1.4, 0.04, 2.4), "black", bevel=0)
-    for sx, side in ((-1, "l"), (1, "r")):
-        with part(f"move_door_{side}", (0.7 * sx, -1.47, 1.5)):
-            box((0.35 * sx, -1.47, 1.5), (0.69, 0.06, 2.4), "wood", bevel=0.02)
-            sphere((0.08 * sx, -1.53, 1.45), 0.04, "steel", seg=8)
-    for x in (-2.3, -1.3, 1.3, 2.3):
-        box((x, -1.43, 2.4), (0.7, 0.04, 1.2), "window", bevel=0)
-    # mortarboard on the roof, a tree, a student
-    with part("move_cap", (0, 0.8, 4.4)):
-        box((0, 0.8, 4.62), (1.6, 1.6, 0.1), "black", bevel=0.01, rot=(0, 0, math.pi / 4))
-        cyl((0, 0.8, 4.45), 0.5, 0.3, "black", seg=20, bevel=0)
-        limb((0, 0.8, 4.68), (0.0, -0.28, 4.7), 0.02, "yellow", seg=6)
-        limb((0.0, -0.28, 4.7), (0.0, -0.3, 4.4), 0.035, "yellow", seg=6, joint=False)
-    tree(-2.8, 2.8, 4.5)
-    hazard_edge(8, -3.75)
-
-
 def stool(x, y):
     cyl((x, y, 0.44), 0.2, 0.06, "chair", seg=20, bevel=0.02)
     cyl((x, y, 0.23), 0.03, 0.4, "steel", seg=10, bevel=0)
@@ -874,112 +760,6 @@ def canopy(top=4.4):
             limb((x, y, top + 0.1), (x, y, top - 0.6), 0.01, "black", seg=4, joint=False)
             cyl((x, y, top - 0.65), 0.28, 0.12, "dark", seg=16)
             cyl((x, y, top - 0.72), 0.24, 0.02, "glow_white", seg=16, bevel=0)
-
-
-def bug_bash():
-    """Bug bash room: people hunting bugs around a bug zapper, 2x2 cells (8 m)."""
-    pad(8)
-    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
-    # two people at one desk, and a second desk behind them
-    with on_floor(0.36):
-        for y in (-0.6, 1.9):
-            box((0, y, 0.735), (3.0, 0.8, 0.04), "white", bevel=0.01)
-            for x in (-1.4, 1.4):
-                box((x, y, 0.36), (0.05, 0.7, 0.72), "dark", bevel=0.01)
-        for (x, who) in ((-0.8, "_a"), (0.8, "_b")):
-            stool(x, 0.0)
-            box((x, -0.87, 0.82), (0.05, 0.05, 0.16), "dark", bevel=0)
-            box((x, -0.87, 0.76), (0.24, 0.18, 0.015), "dark", bevel=0)
-            box((x, -0.48, 0.765), (0.44, 0.15, 0.02), "dark", bevel=0.004)
-            monitor(x, -0.86, 1.08, "red", who)
-    # the zapper
-    cyl((2.4, 2.6, 0.6), 0.4, 0.6, "dark", seg=20)
-    cyl((2.4, 2.6, 2.0), 0.3, 2.2, "window", seg=20)
-    with part("move_zap", (2.4, 2.6, 2.0)):
-        cyl((2.4, 2.6, 2.0), 0.35, 2.2, "glow_purple", seg=20)
-    for k in range(12):
-        a = k * math.tau / 12
-        limb((2.4 + 0.45 * math.cos(a), 2.6 + 0.45 * math.sin(a), 0.9), (2.4 + 0.45 * math.cos(a), 2.6 + 0.45 * math.sin(a), 3.1), 0.015, "steel", seg=4, joint=False)
-    cyl((2.4, 2.6, 3.2), 0.55, 0.15, "dark", seg=20)
-    # bugs on the floor and on the desks
-    for i, (x, y, z) in enumerate(((-2.6, 2.4, 0.47), (-2.2, 0.9, 0.47), (0.9, 1.9, 1.22), (-2.8, -2.4, 0.47), (2.7, -1.6, 0.47))):
-        with part(f"move_bug_{i}", (x, y, z)):
-            sphere((x, y, z), 0.18, "bug", scale=(0.8, 1.2, 0.6), seg=10)
-            sphere((x, y - 0.21, z), 0.08, "black", seg=8)
-            for k in (-1, 1):
-                for dy in (-0.1, 0.0, 0.1):
-                    limb((x, y + dy, z), (x + 0.24 * k, y + dy * 1.6, z - 0.1), 0.012, "black", seg=4, joint=False)
-    box((-2.0, 3.3, 1.6), (3.0, 0.08, 1.4), "white", bevel=0.01)
-    text("BUGS FOUND: 0", (-2.0, 3.25, 1.6), 0.25, "red")
-    canopy()
-    places.room("BUG BASH", "red", ins=True)
-    hazard_edge(8, -3.75)
-
-
-def hackathon():
-    """Hackathon hall: a long night at a long table, pizza included, 2x2 cells (8 m)."""
-    pad(8)
-    box((0, 0, 0.33), (7.4, 7.4, 0.06), "carpet", bevel=0)
-    with on_floor(0.36):
-        box((0, -0.6, 0.735), (4.0, 1.0, 0.04), "wood", bevel=0.01)
-        for x in (-1.9, 1.9):
-            box((x, -0.6, 0.36), (0.06, 0.9, 0.72), "dark", bevel=0.01)
-        for (x, who) in ((-0.9, "_a"), (0.9, "_b")):
-            stool(x, 0.1)
-            box((x, -0.38, 0.765), (0.4, 0.26, 0.02), "steel", bevel=0.005)
-            monitor(x, -0.52, 0.91, "cyan", who, w=0.42, h=0.28)
-        for x in (-1.6, 0.0, 1.55):
-            box((x, -0.8, 0.775), (0.45, 0.45, 0.04), "cardboard", bevel=0.005)
-        cyl((0.0, -0.8, 0.8), 0.19, 0.015, "pizza", seg=20, bevel=0)
-        for k in range(5):
-            cyl((-1.2 + k * 0.5, -1.0, 0.815), 0.035, 0.12, "red" if k % 2 else "teal", seg=10, bevel=0)
-    # a banner on a frame and beanbags
-    for x in (-3.0, 3.0):
-        box((x, 2.8, 1.5), (0.1, 0.1, 3.0), "steel", bevel=0)
-    box((0, 2.8, 2.7), (6.0, 0.04, 0.8), "teal", bevel=0)
-    text("NIGHT 2 OF 1", (0, 2.77, 2.7), 0.45, "white")
-    for (x, y, m) in ((-2.6, 1.8, "red"), (2.6, 1.6, "yellow")):
-        sphere((x, y, 0.62), 0.55, m, scale=(1.1, 1.1, 0.6), seg=12)
-    canopy()
-    places.room("HACKATHON HALL", "teal", ins=True)
-    hazard_edge(8, -3.75)
-
-
-def coffee_machine():
-    """Coffee machine: an espresso bar that keeps the people going, 2x2 cells (8 m)."""
-    pad(8)
-    box((0, 0, 0.33), (7.4, 7.4, 0.06), "concrete", bevel=0)
-    box((0, 0.8, 0.85), (5.0, 1.0, 1.0), "wood", bevel=0.02)
-    box((0, 0.8, 1.38), (5.2, 1.1, 0.06), "dark", bevel=0.01)
-    # the machine
-    box((0.6, 1.0, 1.85), (2.2, 0.8, 0.9), "steel", bevel=0.04)
-    for x in (-0.1, 0.6, 1.3):
-        cyl((x, 0.56, 1.7), 0.08, 0.15, "dark", axis="Y", seg=12)
-        cyl((x, 0.5, 1.55), 0.05, 0.12, "dark", seg=10, bevel=0)
-    for x in (0.1, 1.1):
-        gauge((x, 0.58, 2.1))
-        with part("move_needle_0" if x < 1 else "move_needle_1", (x, 0.55, 2.08)):
-            box((x, 0.548, 2.115), (0.012, 0.004, 0.07), "red", bevel=0)
-    # the pour, and the cup under it
-    cyl((0.6, 0.5, 1.45), 0.05, 0.09, "white", seg=12, bevel=0)
-    with part("move_pour", (0.6, 0.5, 1.52)):
-        cyl((0.6, 0.5, 1.5), 0.012, 0.12, "coffee", seg=8, bevel=0)
-    cyl((1.9, 1.0, 2.6), 0.35, 1.4, "white", seg=20)
-    cyl((1.9, 1.0, 3.4), 0.4, 0.2, "dark", seg=20)
-    for k in range(4):
-        cyl((-1.8 + k * 0.25, 0.5, 1.47), 0.05, 0.1, "white", seg=10, bevel=0)
-        cyl((-1.8 + k * 0.25, 0.5, 1.52), 0.045, 0.005, "coffee", seg=10, bevel=0)
-    # sacks of beans and a chalk menu
-    for (x, y) in ((-3.0, 2.8), (-2.4, 3.0), (-2.7, 2.3)):
-        sphere((x, y, 0.65), 0.35, "cardboard", scale=(1, 0.8, 0.9), seg=10)
-    box((0, 3.4, 2.2), (3.0, 0.1, 1.6), "black", bevel=0.02)
-    text("COFFEE 0.00", (0, 3.34, 2.4), 0.3, "white")
-    text("(paid in sleep)", (0, 3.34, 1.9), 0.18, "white")
-    for x in (-1.5, 0.0, 1.5):
-        cyl((x, -0.4, 0.75), 0.22, 0.06, "dark", seg=16)
-        cyl((x, -0.4, 0.5), 0.04, 0.45, "steel", seg=8, bevel=0)
-    canopy()
-    hazard_edge(8, -3.75)
 
 
 def ai_lab():
@@ -1144,53 +924,6 @@ def binder(x, y, z, m, rot=0.0):
     box((x, y, z), (0.7, 0.55, 0.13), "paper", bevel=0, rot=(0, 0, rot))
     for d in (-0.075, 0.075):
         box((x, y, z + d), (0.74, 0.6, 0.02), m, bevel=0, rot=(0, 0, rot))
-
-
-def summarizer():
-    """Summarizer: a press that squeezes a tower of binders into one line, 2x2 cells (8 m)."""
-    pad(8)
-    box((0, 0, 0.33), (7.4, 7.4, 0.06), "concrete", bevel=0)
-    # the press: four columns, a head on top, and a ram that comes down on the binders
-    for x in (-1.9, 1.9):
-        for y in (-1.9, 0.9):
-            cyl((x, y, 2.4), 0.16, 4.1, "steel", seg=20, bevel=0)
-            cyl((x, y, 0.5), 0.32, 0.3, "dark", seg=20, bevel=0.02)
-    box((0, -0.5, 4.65), (4.7, 3.7, 0.9), "teal", bevel=0.1)
-    box((0, -0.5, 0.75), (4.5, 3.5, 0.75), "teal", bevel=0.08)
-    box((0, -0.5, 1.16), (3.0, 2.4, 0.08), "steel", bevel=0.02)
-    text("TL;DR", (0, -2.37, 4.65), 0.72, "glow_white")
-    box((0, -2.27, 0.75), (4.5, 0.02, 0.16), "hazard", bevel=0)
-    cyl((0, -0.5, 5.4), 0.55, 0.7, "dark", seg=28, bevel=0.03)
-    pipe([(0.5, -0.5, 5.5), (2.0, -0.5, 5.5), (2.0, 2.4, 5.5), (2.0, 2.4, 3.4)], 0.11, "steel", flanges=False)
-    with part("move_ram", (0, -0.5, 3.6)):
-        cyl((0, -0.5, 4.0), 0.32, 2.1, "steel", seg=28, bevel=0)
-        box((0, -0.5, 3.0), (3.0, 2.3, 0.3), "yellow", bevel=0.05)
-        box((0, -0.5, 2.83), (2.8, 2.1, 0.06), "dark", bevel=0.01)
-    colours = ("jacket_blue", "tape_red", "case_green", "line_yellow", "case_purple")
-    for k in range(5):
-        binder(-0.7 + 0.05 * (k % 2), -0.5, 1.29 + k * 0.17, colours[k], 0.12 * (k % 3 - 1))
-        if k < 4:
-            binder(0.55, -0.45, 1.29 + k * 0.17, colours[(k + 2) % 5], -0.1 * (k % 3 - 1))
-    # the backlog, on pallets, higher than it should be
-    for (x, y, n) in ((-2.6, 2.7, 13), (-1.5, 2.8, 9), (-0.4, 2.7, 15)):
-        box((x, y, 0.43), (0.95, 0.85, 0.14), "wood", bevel=0.01)
-        for k in range(n):
-            binder(x + 0.04 * math.sin(k * 2.1), y + 0.04 * math.cos(k * 1.7), 0.6 + k * 0.17, colours[(k * 3 + n) % 5], 0.1 * math.sin(k * 1.3))
-    # what is left of it: one drive, under a lamp
-    box((2.4, 2.4, 1.85), (2.0, 1.7, 3.0), "white", bevel=0.08)
-    box((2.4, 1.53, 2.45), (1.5, 0.04, 1.0), "black", bevel=0.01)
-    with part("move_line", (2.4, 1.5, 2.45)):
-        box((2.3, 1.5, 2.45), (0.9, 0.01, 0.07), "glow_cyan", bevel=0)
-    for k in range(3):
-        with part(f"move_led_{k}", (1.9 + k * 0.5, 1.5, 1.65)):
-            box((1.9 + k * 0.5, 1.5, 1.65), (0.16, 0.03, 0.08), ("glow_green", "glow_amber", "glow_cyan")[k], bevel=0)
-    box((2.4, 1.35, 0.85), (1.2, 0.7, 0.06), "steel", bevel=0.01)
-    with part("move_drive", (2.4, 1.3, 1.0)):
-        box((2.4, 1.3, 1.0), (0.6, 0.4, 0.2), "dark", bevel=0.03)
-        box((2.4, 1.09, 1.0), (0.5, 0.02, 0.08), "glow_cyan", bevel=0)
-    for x in (-1.3, 1.3):
-        bollard((x, -3.72))
-    hazard_edge(8, -3.75)
 
 
 def boardroom():
@@ -1455,18 +1188,6 @@ def item_story():
         box((x, y, 0.058), (0.16, 0.16, 0.006), "sticky", bevel=0, rot=(0, 0, a))
 
 
-def item_coffee():
-    """Coffee: a pump airpot."""
-    cyl((0, 0, 0.03), 0.17, 0.06, "black", seg=24, bevel=0.01)
-    cyl((0, 0, 0.29), 0.15, 0.46, "steel", seg=24, bevel=0.01)
-    cyl((0, 0, 0.55), 0.155, 0.08, "black", seg=24, bevel=0.01)
-    cyl((0, 0, 0.61), 0.06, 0.05, "black", seg=16, bevel=0.01)
-    limb((0, -0.12, 0.6), (0, -0.24, 0.58), 0.02, "black", seg=6, joint=False)
-    limb((0, 0.15, 0.5), (0, 0.22, 0.4), 0.02, "black", seg=6)
-    limb((0, 0.22, 0.4), (0, 0.15, 0.2), 0.02, "black", seg=6)
-    box((0, -0.151, 0.3), (0.12, 0.004, 0.12), "coffee", bevel=0)
-
-
 def item_bug():
     """A bug: a big red beetle."""
     sphere((0, 0, 0.2), 0.26, "bug", scale=(0.8, 1.2, 0.6), seg=14)
@@ -1520,7 +1241,6 @@ def line_run(kind, tier):
 MODELS = {
     "generator": (generator, True),
     "generator_flue": (generator_flue, False),
-    "assembler": (assembler, True),
     "server": (server, True),
     "office": (office, False),
     "copilot_desk": (lambda: office("teal", copilot_extra), False),
@@ -1535,7 +1255,6 @@ MODELS = {
     "splitter": (splitter, True),
     "merger": (merger, True),
     "filter_splitter": (filter_splitter, True),
-    "university": (university, True),
     "product_owner": (lambda: places.product_department(canopy), True),
     "reception": (lambda: chain.reception(canopy), True),
     "design_studio": (lambda: chain.design_studio(canopy), True),
@@ -1548,12 +1267,8 @@ MODELS = {
     "product_pod": (chain.product_pod, True),
     "design_pod": (chain.design_pod, True),
     "support_chatbot": (chain.support_chatbot, True),
-    "bug_bash": (bug_bash, True),
-    "hackathon": (hackathon, True),
-    "coffee_machine": (coffee_machine, True),
     "ai_lab": (ai_lab, True),
     "eval_bench": (eval_bench, True),
-    "summarizer": (summarizer, True),
     "boardroom": (boardroom, True),
     "manager": (rounds.manager, True),
     "turbine_hall": (rounds.turbine_hall, True),
@@ -1584,7 +1299,6 @@ MODELS = {
     "item_story": (item_story, False),
     **{f"item_{name}": (getattr(chain, f"item_{name}"), False) for name in ("request", "designed_story", "paper", "reviewed_paper", "planned_story", "corrected_story", "ticket")},
     "item_accepted_feature": (lambda: chain.item_accepted_feature(item_feature), False),
-    "item_coffee": (item_coffee, False),
     "item_bug": (item_bug, False),
 }
 for _kind in LINE:
