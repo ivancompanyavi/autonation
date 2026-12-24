@@ -464,16 +464,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "autonation-sim-wasm"
-version = "0.1.0"
-dependencies = [
- "autonation-sim",
- "serde",
- "serde_json",
- "wasm-bindgen",
-]
-
-[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

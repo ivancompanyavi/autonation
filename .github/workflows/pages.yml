@@ -15,10 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -29,19 +25,16 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@0.2.130
-      - run: npm ci
-      # The 2D game runs on the Rust sim, built to WebAssembly.
-      - run: npm run build:wasm
-      - run: npm test
-      - run: npm run build
-      # The first-person 3D game, served at /3d/. No screenshots here: deploys stay fast (Ivan, 2026-12-19).
-      - name: Build the 3D game
+      # No screenshots here: deploys stay fast (Ivan, 2026-12-19).
+      - name: Build the game
         run: |
           crates/game3d/tools/build-web.sh
-          cp -r crates/game3d/dist packages/game/dist/3d
+          # it used to be at /3d/, next to the 2D game: old links go on working
+          mkdir crates/game3d/dist/3d
+          echo '<!doctype html><meta charset="utf-8"><script>location.replace("../" + location.search + location.hash)</script>' > crates/game3d/dist/3d/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: packages/game/dist
+          path: crates/game3d/dist
   deploy:
     needs: build
     runs-on: ubuntu-latest

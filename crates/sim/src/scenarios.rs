@@ -752,7 +752,7 @@ pub fn company_line(seed: u32, dx: i32, dy: i32) -> Sim {
 }
 
 /// A sandbox on the campus, where every area is owned, with a layout already built. The other lines here
-/// stand on an open map, for tests and the 2D game.
+/// stand on an open map, for tests.
 pub fn on_campus(seed: u32, actions: Vec<Action>) -> Sim {
     let mut sim = Sim::create(seed, CreateOptions { campus: true, ..CreateOptions::default() });
     for a in actions {
