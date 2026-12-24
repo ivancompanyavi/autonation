@@ -83,11 +83,11 @@ def lobby_board():
     letters("AGENTS", (6.15, FACE - 0.004, 2.4), 0.24, "glow_cyan", "plain", deep=0.001, align="RIGHT")
     figure("people", 3, 1.95, 1.94, 0.44, "glow_amber")
     figure("agents", 3, 5.26, 1.94, 0.44, "glow_cyan")
-    letters("vs", (3.95, FACE - 0.004, 1.94), 0.26, "paper", "script", deep=0.001)
+    letters("VS", (3.95, FACE - 0.004, 1.94), 0.24, "paper", "plain", deep=0.001)
     # the track is 4.4 m: the mark stands nearer to whoever there are more of
-    box((3.95, FACE - 0.006, 1.5), (4.4, 0.006, 0.05), "dark", bevel=0)
+    box((3.95, FACE - 0.006, 1.5), (4.4, 0.006, 0.05), "tarp", bevel=0)
     for s in range(5):
-        box((1.75 + s * 1.1, FACE - 0.008, 1.5), (0.015, 0.006, 0.13), "steel", bevel=0)
+        box((1.75 + s * 1.1, FACE - 0.008, 1.5), (0.015, 0.006, 0.13), "paper", bevel=0)
     with part("move_mark", (3.95, FACE - 0.02, 1.5)):
         box((3.95, FACE - 0.02, 1.5), (0.09, 0.016, 0.2), "glow_white", bevel=0)
     letters("This is not a competition.", (3.95, FACE - 0.004, 1.28), 0.11, "paper", "type", deep=0.001)
