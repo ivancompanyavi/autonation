@@ -17,6 +17,15 @@ pub fn building_def(t: MachineType) -> &'static BuildingDef {
     building(t)
 }
 
+/// What a machine does right now: its building, with the numbers of the recipe chosen in it.
+pub fn work(m: &MachineEntity) -> &'static BuildingDef {
+    let def = building(m.ty);
+    match &m.recipe {
+        Some(id) => def.recipes.iter().find(|r| r.id == id).map_or(def, |r| &r.work),
+        None => def,
+    }
+}
+
 pub fn is_agent(t: EntityType) -> bool {
     t.machine().is_some_and(|m| building(m).agent.is_some())
 }
@@ -40,14 +49,12 @@ pub fn size_of(t: EntityType) -> i32 {
     }
 }
 
-pub fn needs_power(t: EntityType) -> bool {
-    t.machine()
-        .is_some_and(|m| building(m).power > 0.0 || building(m).agent.is_some())
+pub fn needs_power(def: &BuildingDef) -> bool {
+    def.power > 0.0 || def.agent.is_some()
 }
 
-pub fn needs_compute(t: EntityType) -> bool {
-    t.machine()
-        .is_some_and(|m| building(m).agent.is_some() || building(m).compute.unwrap_or(0.0) > 0.0)
+pub fn needs_compute(def: &BuildingDef) -> bool {
+    def.agent.is_some() || def.compute.unwrap_or(0.0) > 0.0
 }
 
 pub fn is_developer(kind: ItemKind) -> bool {
@@ -86,9 +93,8 @@ pub fn has_overflow(t: MachineType) -> bool {
 }
 
 /// Produces its output with no input and no power: runs in stage 1.
-pub fn is_extractor(t: MachineType) -> bool {
-    let def = building(t);
-    def.output.is_some() && def.input.is_none() && !needs_power(t.into())
+pub fn is_extractor(def: &BuildingDef) -> bool {
+    def.output.is_some() && def.input.is_none() && !needs_power(def)
 }
 
 /// An agent's numbers: its model's spec sheet, changed by the model's applied blueprint.
@@ -114,13 +120,13 @@ pub fn team_size(t: MachineType) -> f64 {
 pub fn power_demand(m: &MachineEntity, src: BlueprintSource) -> f64 {
     agent_stats(m, src)
         .map(|s| s.power)
-        .unwrap_or(building(m.ty).power)
+        .unwrap_or(work(m).power)
 }
 
 pub fn compute_demand(m: &MachineEntity, src: BlueprintSource) -> f64 {
     agent_stats(m, src)
         .map(|s| s.compute)
-        .unwrap_or(building(m.ty).compute.unwrap_or(0.0))
+        .unwrap_or(work(m).compute.unwrap_or(0.0))
 }
 
 /// The developer an office works with: the one in its current cycle, else the next one waiting,
@@ -136,7 +142,7 @@ pub fn office_developer(m: &MachineEntity) -> DeveloperKind {
 
 /// Ticks per cycle at full speed (0 for machines that run no cycle). Offices: by the developer's level.
 pub fn cycle_ticks(m: &MachineEntity, src: BlueprintSource) -> f64 {
-    let def = building(m.ty);
+    let def = work(m);
     if let Some(writes) = def.writes_code {
         return js_round(developer(office_developer(m)).cycle_ticks / writes.speed_factor);
     }
@@ -146,8 +152,7 @@ pub fn cycle_ticks(m: &MachineEntity, src: BlueprintSource) -> f64 {
 }
 
 /// Every kind of input a building takes, one slot per kind (most buildings have one).
-pub fn slots_of(t: MachineType) -> Vec<&'static InputSlot> {
-    let def = building(t);
+pub fn slots_of(def: &'static BuildingDef) -> Vec<&'static InputSlot> {
     match &def.input {
         Some(first) => std::iter::once(first)
             .chain(def.more_inputs.iter())
@@ -161,16 +166,15 @@ pub fn slot_takes(slot: &InputSlot, kind: ItemKind) -> bool {
     slot.kind == kind || slot.also_accepts.contains(&kind)
 }
 
-fn is_first_slot(t: MachineType, slot: &InputSlot) -> bool {
-    building(t)
-        .input
+fn is_first_slot(def: &BuildingDef, slot: &InputSlot) -> bool {
+    def.input
         .as_ref()
         .is_some_and(|first| std::ptr::eq(first, slot))
 }
 
 /// How many items of `slot` one cycle consumes.
 pub fn slot_per_cycle(m: &MachineEntity, slot: &InputSlot) -> f64 {
-    if building(m.ty).agent == Some(AgentRole::Coder) && is_first_slot(m.ty, slot) {
+    if building(m.ty).agent == Some(AgentRole::Coder) && is_first_slot(work(m), slot) {
         return get_model(m.model.as_deref().expect("agents run a model"))
             .coder
             .data_per_block
@@ -187,12 +191,12 @@ pub fn slot_capacity(m: &MachineEntity, slot: &InputSlot) -> f64 {
 
 /// How many input items one cycle consumes, all slots together.
 pub fn input_per_cycle(m: &MachineEntity) -> f64 {
-    slots_of(m.ty).iter().map(|s| slot_per_cycle(m, s)).sum()
+    slots_of(work(m)).iter().map(|s| slot_per_cycle(m, s)).sum()
 }
 
 /// How many input items the buffer holds, all slots together.
 pub fn input_capacity(m: &MachineEntity) -> f64 {
-    slots_of(m.ty).iter().map(|s| slot_capacity(m, s)).sum()
+    slots_of(work(m)).iter().map(|s| slot_capacity(m, s)).sum()
 }
 
 /// The item kind a machine takes on its first input slot, or None.
@@ -201,21 +205,21 @@ pub fn input_kind(t: EntityType) -> Option<ItemKind> {
 }
 
 /// Whether a machine's input ports take items of `kind` into an input slot.
-pub fn accepts_kind(t: MachineType, kind: ItemKind) -> bool {
-    slots_of(t).iter().any(|s| slot_takes(s, kind))
+pub fn accepts_kind(def: &'static BuildingDef, kind: ItemKind) -> bool {
+    slots_of(def).iter().any(|s| slot_takes(s, kind))
 }
 
 /// Whether every input slot has what one cycle needs.
 pub fn has_inputs(m: &MachineEntity) -> bool {
-    slots_of(m.ty).iter().all(|slot| {
+    slots_of(work(m)).iter().all(|slot| {
         m.input.iter().filter(|i| slot_takes(slot, i.kind)).count() as f64
             >= slot_per_cycle(m, slot)
     })
 }
 
 /// The slot an item belongs in, if any.
-pub fn slot_for(t: MachineType, kind: ItemKind) -> Option<&'static InputSlot> {
-    slots_of(t).into_iter().find(|s| slot_takes(s, kind))
+pub fn slot_for(def: &'static BuildingDef, kind: ItemKind) -> Option<&'static InputSlot> {
+    slots_of(def).into_iter().find(|s| slot_takes(s, kind))
 }
 
 /// Count items of a kind in a list.
@@ -282,24 +286,16 @@ pub const PLACEABLE: &[EntityType] = &[
     EntityType::Machine(MachineType::Swarm),
     EntityType::Machine(MachineType::Reviewer),
     EntityType::Machine(MachineType::Manager),
-    EntityType::Machine(MachineType::Assembler),
+    EntityType::Machine(MachineType::ProductStudio),
     EntityType::Machine(MachineType::AiLab),
-    EntityType::Machine(MachineType::IntegrationDesk),
-    EntityType::Machine(MachineType::AppStudio),
     EntityType::Machine(MachineType::EvalBench),
-    EntityType::Machine(MachineType::PlatformTeam),
-    EntityType::Machine(MachineType::FineTuningRig),
     EntityType::Machine(MachineType::Boardroom),
-    EntityType::Machine(MachineType::Summarizer),
-    EntityType::Machine(MachineType::Finisher),
-    EntityType::Machine(MachineType::ComplianceDesk),
-    EntityType::Machine(MachineType::Simplifier),
+    EntityType::Machine(MachineType::AlignmentOffice),
     EntityType::Machine(MachineType::ShipIt),
     EntityType::Machine(MachineType::Trash),
     EntityType::Machine(MachineType::Splitter),
     EntityType::Machine(MachineType::Merger),
-    EntityType::Machine(MachineType::FilterSplitter),
-    EntityType::Machine(MachineType::OverflowSplitter),
+    EntityType::Machine(MachineType::SmartSplitter),
     EntityType::Line(LineType::PowerLine),
     EntityType::Line(LineType::ComputeLine),
     EntityType::Machine(MachineType::BeltLift),

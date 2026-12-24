@@ -7,11 +7,12 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use crate::config::{
-    AgentRole, BELT_TIERS, BUILDINGS, TICKS_PER_MINUTE, TICKS_PER_SECOND, building, developer, get_model,
+    AgentRole, BELT_TIERS, BuildingDef, TICKS_PER_MINUTE, TICKS_PER_SECOND, building, developer, get_model,
 };
 use crate::entities::{
-    crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of, team_size,
+    crew_of_m, cycle_ticks, needs_compute, needs_power, office_developer, slot_per_cycle, slots_of, team_size, work,
 };
+use crate::recipes::recipe_of;
 use crate::types::{BlueprintSource, Entity, GameState, ItemKind, LineType, MachineEntity, MachineType};
 use crate::world::World;
 
@@ -163,9 +164,9 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
     if cycle <= 0.0 {
         return None; // sinks and servers run no cycle
     }
-    let def = building(m.ty);
+    let def = work(m);
     let mut takes = PerMinute::new();
-    for slot in slots_of(m.ty) {
+    for slot in slots_of(work(m)) {
         takes.insert(
             slot.kind.key().to_string(),
             per(cycle, slot_per_cycle(m, slot)),
@@ -214,6 +215,9 @@ pub struct LinkView {
     #[serde(rename = "type")]
     pub ty: MachineType,
     pub name: &'static str,
+    /// what they are set to make, if they could make something else
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recipe: Option<&'static str>,
     /// machines of this type on the map
     pub count: usize,
     /// features per minute all of them could support at their current speed, inputs never short
@@ -228,6 +232,15 @@ pub struct SlowestLink {
     pub slowest: Option<LinkView>,
 }
 
+/// Everything a building can be set to do: most do one thing, some have recipes.
+fn jobs() -> impl Iterator<Item = (MachineType, Option<&'static str>, &'static BuildingDef)> {
+    MachineType::ALL.into_iter().flat_map(|ty| {
+        let def = building(ty);
+        let one = def.recipes.is_empty().then_some((ty, None, def));
+        one.into_iter().chain(def.recipes.iter().map(move |r| (ty, Some(r.id), &r.work)))
+    })
+}
+
 /// Item kinds that end up in a feature, with how many of each one feature takes.
 fn units_per_feature(machines: &[&MachineEntity], src: BlueprintSource) -> IndexMap<String, f64> {
     let mut units = IndexMap::from([("feature".to_string(), 1.0)]);
@@ -235,22 +248,21 @@ fn units_per_feature(machines: &[&MachineEntity], src: BlueprintSource) -> Index
     let mut changed = true;
     while changed {
         changed = false;
-        for (i, def) in BUILDINGS.iter().enumerate() {
-            let ty = MachineType::ALL[i];
+        for (ty, id, def) in jobs() {
             let Some(output) = def.output.map(|o| o.key()) else {
                 continue;
             };
             if !units.contains_key(output) {
                 continue;
             }
-            for slot in slots_of(ty) {
+            for slot in slots_of(def) {
                 let kind = slot.kind.key();
                 if units.contains_key(kind) {
                     continue;
                 }
                 // Agents' and offices' input per output depends on their model or developer: average the ones on the map.
                 let (mut in_sum, mut out_sum) = (0.0, 0.0);
-                for m in machines.iter().filter(|m| m.ty == ty) {
+                for m in machines.iter().filter(|m| m.ty == ty && recipe_of(m).map(|r| r.id) == id) {
                     if let Some(r) = machine_max_rates(m, src) {
                         in_sum += r.inp.get(kind).copied().unwrap_or(0.0);
                         out_sum += r.out.get(output).copied().unwrap_or(0.0);
@@ -272,7 +284,7 @@ fn units_per_feature(machines: &[&MachineEntity], src: BlueprintSource) -> Index
     units
 }
 
-/// The production chain from raw data to the shipping dock, one entry per machine type, and the one that caps
+/// The production chain from raw data to the shipping dock, one entry per machine type and recipe, and the one that caps
 /// how many features per minute the line can ship.
 pub fn slowest_link(w: &mut World) -> SlowestLink {
     let ids: Vec<u32> = w
@@ -286,14 +298,15 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
             ids.iter().map(|id| w.state.machine(*id).unwrap()).collect();
         units_per_feature(&machines, Some(&w.state.blueprints))
     };
-    let mut by_type: IndexMap<MachineType, LinkView> = IndexMap::new();
+    let mut by_type: IndexMap<(MachineType, Option<&'static str>), LinkView> = IndexMap::new();
     for id in ids {
         let m = w.state.machine(id).unwrap();
         let Some(r) = machine_max_rates(m, Some(&w.state.blueprints)) else {
             continue;
         };
         let ty = m.ty;
-        let def = building(ty);
+        let def = work(m);
+        let recipe = recipe_of(m);
         // A machine's place in the chain is what it makes, or for a checker like the reviewer, what it takes.
         let kind = match (def.output, def.input) {
             (Some(o), _) if units.contains_key(o.key()) => o.key(),
@@ -311,9 +324,10 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
         } else {
             1.0
         };
-        let mut link = by_type.get(&ty).cloned().unwrap_or(LinkView {
+        let mut link = by_type.get(&(ty, recipe.map(|r| r.id))).cloned().unwrap_or(LinkView {
             ty,
             name: def.name,
+            recipe: recipe.map(|r| r.name),
             count: 0,
             features_per_minute: 0.0,
             limited_by: None,
@@ -321,12 +335,12 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
         link.count += 1;
         link.features_per_minute += (per_min * speed) / units[kind];
         if speed < 1.0 && link.limited_by.is_none() {
-            let power = if needs_power(ty.into()) {
+            let power = if needs_power(def) {
                 w.ratio_of(id, LineType::PowerLine).unwrap_or(0.0)
             } else {
                 1.0
             };
-            let compute = if needs_compute(ty.into()) {
+            let compute = if needs_compute(def) {
                 w.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0)
             } else {
                 1.0
@@ -337,7 +351,7 @@ pub fn slowest_link(w: &mut World) -> SlowestLink {
                 Limit::Compute
             });
         }
-        by_type.insert(ty, link);
+        by_type.insert((ty, recipe.map(|r| r.id)), link);
     }
     let mut links: Vec<LinkView> = by_type.into_values().collect();
     // Stable sort, highest first, like Array.prototype.sort.

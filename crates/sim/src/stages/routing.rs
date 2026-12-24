@@ -1,4 +1,4 @@
-//! Splitters, mergers, filter and overflow splitters (`routes` in the BUILDINGS table). They hold one item at
+//! Splitters, mergers, smart splitters (`routes` in the BUILDINGS table). They hold one item at
 //! a time: stage 3 takes it from a belt, stage 4 puts it on the next free one, so they keep up with
 //! the fastest belt.
 
@@ -54,7 +54,8 @@ fn item_ready(w: &World, port: &Port, layout: &Layout) -> bool {
             && b.progress >= BELT_TIERS[b.tier].ticks_per_cell.unwrap())
 }
 
-/// The kind of port the next finished item leaves by: a filter splitter's chosen kind has its own.
+/// The kind of port the next finished item leaves by: a smart splitter's chosen kind has its
+/// own, and waits for it.
 pub fn out_port(m: &MachineEntity, output: &[Item]) -> PortKind {
     let chosen = |i: &Item| has_filter(m.ty) && m.filter == Some(i.kind);
     if output.first().is_some_and(chosen) {

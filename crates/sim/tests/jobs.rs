@@ -342,7 +342,7 @@ fn a_shop_keeps_to_itself() {
 fn a_job_in_progress_survives_a_save() {
     let mut a = with_line(9, &PHONE_BESIDE_THE_BOT, "1.0", 2);
     a.run(1000);
-    let mut b = Sim::deserialize_on_campus(&a.serialize()).unwrap().0;
+    let mut b = Sim::deserialize(&a.serialize()).unwrap();
     a.run(3000);
     b.run(3000);
     assert_eq!(a.serialize(), b.serialize());

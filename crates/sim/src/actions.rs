@@ -14,6 +14,7 @@ use crate::humans::{become_step, human_name, ladder_position};
 use crate::links::{Partner, link_of, partner, peer_of};
 use crate::moves::do_move;
 use crate::ports::ports_of;
+use crate::recipes::set_recipe;
 use crate::tutorial::{is_unlocked, skip_tutorial};
 use crate::types::{
     Action, ActionKind, BeltEntity, BeltTag, Dir, Entity, EntityType, Layer, LineEntity,
@@ -134,10 +135,11 @@ pub fn apply_action(w: &mut World, a: &Action) {
                 .and_then(|id| w.state.machine_mut(id))
                 .filter(|m| has_filter(m.ty))
             else {
-                return w.warn("Only filter splitters choose an item.");
+                return w.warn("Only smart splitters choose an item.");
             };
             m.filter = *item;
         }
+        ActionKind::SetRecipe { x, y, recipe } => set_recipe(w, *x, *y, recipe),
         ActionKind::Move { .. } => do_move(w, &a.kind),
         ActionKind::BlueprintPlace { model, piece, x, y } => {
             blueprint_place(w, model, *piece, *x, *y)

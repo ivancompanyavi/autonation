@@ -1,4 +1,4 @@
-//! What each round adds: manager agents, swarms, the halls, the overflow splitter, and the narrator's
+//! What each round adds: manager agents, swarms, the halls, the smart splitter's overflow, and the narrator's
 //! remarks about rounds, products, areas and people leaving.
 
 use autonation_sim::config::{
@@ -76,8 +76,10 @@ fn every_round_offers_buildings_and_upgrades() {
     let round = |i: usize| if i == 0 { "Garage" } else { MILESTONES[i - 1].round };
     for i in 0..=MILESTONES.len() {
         let new: Vec<_> = PLACEABLE.iter().filter(|t| required_milestone(**t) == i as u32).collect();
+        let recipes = PLACEABLE.iter().filter_map(|t| match t { EntityType::Machine(m) => Some(building(*m).recipes), _ => None });
+        let recipes: Vec<_> = recipes.flat_map(|all| all.iter().skip(1)).filter(|r| r.work.requires_milestone.unwrap_or(0) == i as u32).map(|r| r.name).collect();
         let tiers = UPGRADES.iter().filter(|u| matches!(u.effect, UpgradeEffect::Tier { .. }) && u.requires_milestone == i as u32).count();
-        assert!(new.len() + tiers >= 3, "{}: {new:?} and {tiers} tiers", round(i));
+        assert!(new.len() + recipes.len() + tiers >= 3, "{}: {new:?}, {recipes:?} and {tiers} tiers", round(i));
         let upgrades = UPGRADES
             .iter()
             .filter(|u| u.requires_milestone == i as u32 && !matches!(u.effect, UpgradeEffect::Area { .. } | UpgradeEffect::Tier { .. }))
@@ -194,13 +196,13 @@ fn a_turbine_hall_burns_the_coal_of_two_mines() {
     assert_eq!(lit, 1000);
 }
 
-// ------------------------------------------------------------------ the overflow splitter
+// ------------------------------------------------------------------ the smart splitter's overflow
 
-/// An overflow splitter at (10, 10): straight on to a trash, or to a dead end when `shut`.
+/// A smart splitter at (10, 10): straight on to a trash, or to a dead end when `shut`.
 fn overflow(shut: bool, tier: i64) -> (Sim, [u32; 3]) {
     let mut sim = Sim::create(1, CreateOptions::default());
     belts(&mut sim, 7, 10, E, 3, tier);
-    let id = put(&mut sim, MachineType::OverflowSplitter, 10, 10, E);
+    let id = put(&mut sim, MachineType::SmartSplitter, 10, 10, E);
     belts(&mut sim, 11, 10, E, 2, tier);
     belts(&mut sim, 10, 11, S, 1, tier);
     let side = put(&mut sim, MachineType::Trash, 10, 12, E);
@@ -209,7 +211,7 @@ fn overflow(shut: bool, tier: i64) -> (Sim, [u32; 3]) {
 }
 
 #[test]
-fn an_overflow_splitter_leaks_nothing_while_the_belt_ahead_moves() {
+fn a_smart_splitter_leaks_nothing_while_the_belt_ahead_moves() {
     for tier in 0..3 {
         let (mut sim, [_, front, side]) = overflow(false, tier);
         for _ in 0..600 {
@@ -222,7 +224,7 @@ fn an_overflow_splitter_leaks_nothing_while_the_belt_ahead_moves() {
 }
 
 #[test]
-fn an_overflow_splitter_sends_the_rest_aside_when_the_belt_ahead_is_full() {
+fn a_smart_splitter_sends_the_rest_aside_when_the_belt_ahead_is_full() {
     let (mut sim, [id, _, side]) = overflow(true, 0);
     let mut fed = 0;
     for _ in 0..800 {

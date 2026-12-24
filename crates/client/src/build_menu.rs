@@ -5,7 +5,7 @@ use autonation_sim::cash::{charges, money};
 use autonation_sim::areas::area;
 use autonation_sim::config::{ROUTES, building};
 use autonation_sim::entities::entity_name;
-use autonation_sim::inspect::{BuildingTypeView, describe_building_type, js_num, rate, unlock_hint};
+use autonation_sim::inspect::{BuildingTypeView, describe_building_type, recipes_of_type, js_num, rate, unlock_hint};
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, MachineType, src};
 
@@ -60,8 +60,7 @@ impl Category {
                 M::Trash
                 | M::Splitter
                 | M::Merger
-                | M::FilterSplitter
-                | M::OverflowSplitter
+                | M::SmartSplitter
                 | M::BeltLift
                 | M::BeltLiftExit
                 | M::BeltBridge
@@ -74,9 +73,9 @@ impl Category {
                 | M::JoiningTray => Category::Logistics,
                 M::PowerRiser | M::ComputeRiser | M::PowerTrunk | M::ComputeTrunk => Category::Lines,
                 M::University | M::ProductOwner | M::CoffeeMachine | M::Hackathon => Category::People,
-                M::Office | M::CopilotDesk | M::Coder | M::Swarm | M::Manager | M::Assembler | M::ShipIt | M::MatchingDesk => Category::Production,
-                M::AiLab | M::IntegrationDesk | M::AppStudio | M::PlatformTeam | M::FineTuningRig | M::Boardroom => Category::Products,
-                M::BugBash | M::SeniorDesk | M::Reviewer | M::EvalBench | M::Summarizer | M::Finisher | M::ComplianceDesk | M::Simplifier | M::ScreeningBot | M::ReferencePhone => Category::Quality,
+                M::Office | M::CopilotDesk | M::Coder | M::Swarm | M::Manager | M::ProductStudio | M::ShipIt | M::MatchingDesk => Category::Production,
+                M::AiLab | M::Boardroom => Category::Products,
+                M::BugBash | M::SeniorDesk | M::Reviewer | M::EvalBench | M::AlignmentOffice | M::ScreeningBot | M::ReferencePhone => Category::Quality,
                 M::CoalMine | M::Generator | M::TurbineHall | M::DataMine | M::Server | M::GpuHall | M::LabelDesk | M::PowerStrip | M::Router => Category::PowerAndCompute,
             },
         }
@@ -196,6 +195,14 @@ fn terms(g: &mut Game, ty: EntityType, v: &BuildingTypeView) -> Vec<(String, Str
         let name = |id: &str| area(id).map_or("", |a| a.name);
         for r in ROUTES.iter().filter(|r| l.routes.contains(&r.route)) {
             facts.push(("Joins".into(), format!("{} and {}", name(r.between[0]), name(r.between[1]).to_lowercase())));
+        }
+    }
+    if let Some(m) = ty.machine() {
+        // those of rounds to come say so
+        let all = recipes_of_type(g.sim.world(), m).into_iter().map(|r| if r.locked.is_some() { format!("{} (later)", r.name) } else { r.name.to_string() });
+        let all: Vec<_> = all.collect();
+        if !all.is_empty() {
+            facts.push(("Recipes".into(), all.join("\n")));
         }
     }
     facts

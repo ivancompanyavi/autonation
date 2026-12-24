@@ -894,7 +894,7 @@ fn research(g: &mut Game) -> Vec<Section> {
             let (label, detail) = match (research_def(&id), quirk) {
                 (Some(r), Some(q)) => (
                     format!("Train model {}", r.unlocks_model),
-                    format!("{}: it {}. {} makes up for it.\n{where_}", q.name, q.what, capital(&a(entity_name(q.counter.into())))),
+                    format!("{}: it {}. {} set to {} makes up for it.\n{where_}", q.name, q.what, capital(&a(entity_name(q.counter.into()))), q.recipe),
                 ),
                 _ => ("Start training run".to_string(), where_.to_string()),
             };

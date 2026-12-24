@@ -4,6 +4,7 @@
 use crate::areas::{area, area_at};
 use crate::cash::{charges, price_of, research_price};
 use crate::config::{MILESTONES, OBJECTIVES, ObjectiveGoal, RESEARCH, STARTING_ROUND, Unit, building, upgrade_def};
+use crate::recipes::recipe_of;
 use crate::types::{ItemKind, LineType, MachineEntity, MachineType};
 use crate::upgrades::{next_pitch, owns_upgrade, pitch_product};
 use crate::world::World;
@@ -77,7 +78,7 @@ pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
 /// It asks for a part of the factory, not for something to buy or to sell.
 fn is_building(goal: ObjectiveGoal) -> bool {
     use ObjectiveGoal as G;
-    matches!(goal, G::Stand { .. } | G::StandIn { .. } | G::Feed { .. } | G::Power { .. } | G::Compute { .. } | G::Make { .. })
+    matches!(goal, G::Stand { .. } | G::Run { .. } | G::PowerFor { .. } | G::StandIn { .. } | G::Feed { .. } | G::Power { .. } | G::Compute { .. } | G::Make { .. })
 }
 
 fn view(w: &mut World, goal: ObjectiveGoal, text: String, how: String, open: bool) -> ObjectiveView {
@@ -91,7 +92,7 @@ fn price(w: &World, goal: ObjectiveGoal) -> Option<f64> {
     }
     match goal {
         ObjectiveGoal::Own { upgrade } => upgrade_def(upgrade).map(|u| u.price),
-        ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } => Some(price_of(building.into(), 0)),
+        ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::Run { building, .. } | ObjectiveGoal::StandIn { building, .. } => Some(price_of(building.into(), 0)),
         ObjectiveGoal::Train { model } => RESEARCH.iter().find(|r| r.unlocks_model == model).map(|r| research_price(r.id)),
         ObjectiveGoal::Pitch => next_pitch(&w.state).map(|m| m.price),
         _ => None,
@@ -126,8 +127,10 @@ fn met(w: &mut World, goal: ObjectiveGoal) -> bool {
             standing(w, building).any(|m| area_at(m.x, m.y).is_some_and(|at| at.id == a.id))
         }
         ObjectiveGoal::Feed { item, to } => standing(w, to).any(|m| m.flow.as_ref().and_then(|f| f.inp.get(item.key())).is_some_and(|n| *n > 0)),
-        ObjectiveGoal::Power { building } => supplied(w, building, LineType::PowerLine, Unit::MW),
-        ObjectiveGoal::Compute { building } => supplied(w, building, LineType::ComputeLine, Unit::TokS),
+        ObjectiveGoal::Run { building, recipe } => standing(w, building).any(|m| recipe_of(m).is_some_and(|r| r.id == recipe)),
+        ObjectiveGoal::PowerFor { building, recipe } => supplied(w, building, Some(recipe), LineType::PowerLine, Unit::MW),
+        ObjectiveGoal::Power { building } => supplied(w, building, None, LineType::PowerLine, Unit::MW),
+        ObjectiveGoal::Compute { building } => supplied(w, building, None, LineType::ComputeLine, Unit::TokS),
         ObjectiveGoal::Make { item, count } => made(w, item) >= count,
         ObjectiveGoal::Train { model } => w.state.model_unlocked(model),
         ObjectiveGoal::Score { model } => w.state.company.leaderboard.as_ref().is_some_and(|l| l.bests.iter().any(|b| b.model == model)),
@@ -139,8 +142,8 @@ fn met(w: &mut World, goal: ObjectiveGoal) -> bool {
 
 /// Whether one of these is on a network that something supplies, whatever it is short of right now: running
 /// out of coal for a moment does not undo the work.
-fn supplied(w: &mut World, ty: MachineType, line: LineType, unit: Unit) -> bool {
-    let ids: Vec<u32> = standing(w, ty).map(|m| m.id).collect();
+fn supplied(w: &mut World, ty: MachineType, recipe: Option<&str>, line: LineType, unit: Unit) -> bool {
+    let ids: Vec<u32> = standing(w, ty).filter(|m| recipe.is_none_or(|id| recipe_of(m).is_some_and(|r| r.id == id))).map(|m| m.id).collect();
     ids.into_iter().any(|id| {
         let on = w.network_of(id, line).map(|n| n.machines).unwrap_or_default();
         on.iter().any(|m| w.state.machine(*m).and_then(|m| building(m.ty).supplies).is_some_and(|s| s.unit == unit))

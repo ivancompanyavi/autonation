@@ -4,7 +4,7 @@ use std::collections::HashSet;
 
 use crate::company::value_shipment;
 use crate::config::{BELT_TIERS, FAKE_GREEN_NARRATION, PortKind, Sink, VERBOSE_NARRATION, building};
-use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes};
+use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_takes, work};
 use crate::grid::{DX, DY, opposite};
 use crate::humans::{accept_crew, crew_takes};
 use crate::jobs::deliver;
@@ -19,7 +19,7 @@ use crate::world::{EventLevel, FlowDir, World};
 pub fn stage_belts(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
         let m = w.state.machine_mut(id).unwrap();
-        if building(m.ty).refuses_defective {
+        if work(m).refuses_defective {
             m.jammed = false;
         }
     }
@@ -136,7 +136,7 @@ pub fn advance_belt(w: &mut World, id: u32, layout: &Layout, visited: &mut HashS
 /// A machine takes an item from a belt at one of its input ports, or refuses it (the belt then
 /// waits: a jam). On success the item is moved into the machine (the caller's copy is stale).
 pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
-    let def = building(m.ty);
+    let def = work(m);
     if def.sink == Some(Sink::Destroy) && def.small {
         return true; // not the factory's rubbish
     }
@@ -152,7 +152,7 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
     if crew_takes(m, item) {
         return accept_crew(m, item.clone());
     }
-    if !accepts_kind(m.ty, item.kind) {
+    if !accepts_kind(def, item.kind) {
         if item.kind == ItemKind::Docs && !item.refused {
             item.refused = true;
             narrate_once(w, "verbose", |w| w.narrate(VERBOSE_NARRATION, EventLevel::Info));
@@ -168,7 +168,7 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return true;
     }
     if def.refuses_defective && item.defective {
-        // An assembler or an integration desk refuses defective blocks, fake-green ones included: the line jams.
+        // A product studio refuses defective blocks, fake-green ones included: the line jams.
         m.jammed = true;
         if !item.refused {
             item.refused = true;
@@ -197,7 +197,7 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         }
         return false;
     }
-    let slot = slot_for(m.ty, item.kind).expect("an accepted kind has a slot");
+    let slot = slot_for(def, item.kind).expect("an accepted kind has a slot");
     let held = m.input.iter().filter(|i| slot_takes(slot, i.kind)).count() as f64;
     if held >= slot_capacity(m, slot) {
         return false;
@@ -208,7 +208,7 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
 
 /// Campaign games, from the milestone in `requires_review_from` on: code blocks must be validated first.
 fn needs_review(w: &World, m: &MachineEntity, item: &Item) -> bool {
-    let Some(from) = building(m.ty).requires_review_from else {
+    let Some(from) = work(m).requires_review_from else {
         return false;
     };
     w.state.campaign

@@ -1,32 +1,14 @@
 //! Saved games, headless: the slots, the autosave, the format, and saves from every phase of the game so far.
 //!
-//! `tests/saves/` holds saves as the game wrote them at the end of each phase (the commits are in the list
-//! below), and one per save format since. They are never edited: when the format or the rules change, old
-//! saves must still load. At the end of a phase, or when `FORMAT` goes up, add one.
+//! `tests/saves/` holds one save per format it still reads, as the game wrote it, and two from before the
+//! rules changed (2026-12-24), which it must refuse with a reason. They are never edited: when `FORMAT` goes
+//! up, add one.
 
 use autonation_client::menu::Act;
-use autonation_client::saves::{self, AUTOSAVE_SECONDS, FORMAT, Found, Memory, OLD_SAVE, Place};
+use autonation_client::saves::{self, AUTOSAVE_SECONDS, FORMAT, Found, Memory, OLDEST, OLD_SAVE, Place};
 use autonation_client::{Command, Game, Input, Start, Storage};
-use autonation_sim::{EntityType, MachineType};
-
-/// (file, things built, features shipped by then)
-const OLD: [(&str, usize, u64); 10] = [
-    // the retired TypeScript sim (8f57ea5)
-    ("before-the-phases-garage", 39, 6),
-    ("before-the-phases-series-a", 85, 10),
-    // c4de13c
-    ("phase-1-campaign", 38, 5),
-    ("phase-1-sandbox", 85, 10),
-    // ebead96
-    ("phase-2-campaign", 38, 5),
-    ("phase-2-sandbox", 376, 0),
-    // c45f706
-    ("phase-3-campaign", 38, 5),
-    ("phase-3-sandbox", 480, 0),
-    // c88053d
-    ("phase-4-campaign", 38, 5),
-    ("phase-4-sandbox", 145, 56),
-];
+use autonation_sim::scenarios::{GarageLineOptions, garage_line_actions};
+use autonation_sim::{ActionKind, EntityType, MachineType};
 
 fn file(name: &str) -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/saves").join(format!("{name}.json"));
@@ -42,56 +24,30 @@ fn menu(g: &mut Game, disk: &mut Memory, acts: Vec<Act>) {
 }
 
 #[test]
-fn a_save_of_every_earlier_phase_loads_and_plays_on() {
-    for (name, built, shipped) in OLD {
+fn every_save_format_has_a_file_that_loads_and_plays_on() {
+    for format in OLDEST..=FORMAT {
+        let mut l = saves::read(&file(&format!("format-{format}"))).unwrap_or_else(|e| panic!("format {format}: {e}"));
+        assert_eq!((l.head.name.as_str(), l.head.round.as_str()), ("Hallucorp", "Garage"));
+        assert!(l.head.player().is_some() && l.head.hotbar().iter().flatten().count() > 0);
+        let st = l.sim.state();
+        assert!(st.campaign && st.campus && st.entities.len() > 30);
+        let (tick, sold) = (st.tick, st.stats.shipped);
+        assert!(sold > 0);
+        l.sim.run(4000);
+        assert_eq!(l.sim.state().tick, tick + 4000);
+        assert!(l.sim.state().stats.shipped > sold, "format {format} stands still");
+    }
+}
+
+#[test]
+fn a_company_from_the_old_rules_says_why_it_cannot_go_on() {
+    for name in ["before-the-phases-garage", "format-2"] {
         let mut disk = Memory::default();
         disk.files.insert(OLD_SAVE.into(), file(name));
         let mut g = Game::title();
         menu(&mut g, &mut disk, vec![Act::Load(Place::Slot(1))]);
-        assert!(!g.at_title(), "{name}: {:?}", g.notice);
-        let st = g.sim.state();
-        assert!(st.campus, "{name} moves to the campus");
-        // what has no room there is refunded, and the player is told
-        let homeless = saves::read(&file(name)).unwrap().homeless;
-        assert_eq!(st.entities.len() + homeless, built, "{name}");
-        assert_eq!(homeless > 0, g.notice.as_ref().unwrap().0.contains("refunded"), "{name}");
-        assert_eq!(st.stats.shipped, shipped, "{name}");
-        let tick = st.tick;
-        g.sim.run(2400);
-        assert_eq!(g.sim.state().tick, tick + 2400, "{name}");
-        // and it can be saved in today's format and read again
-        let now = g.sim.serialize();
-        press(&mut g, &mut disk, vec![Command::Save]);
-        let again = saves::load(&disk, Place::Slot(1)).unwrap().unwrap();
-        assert!(again.sim.serialize() == now, "{name} changed on its way to the disk and back");
-    }
-}
-
-#[test]
-fn a_factory_from_an_earlier_phase_still_works() {
-    // (the campaigns are small Garage lines that had filled up with bugs)
-    for (name, ..) in OLD.into_iter().filter(|(name, ..)| !name.ends_with("campaign")) {
-        let mut l = saves::read(&file(name)).unwrap();
-        if l.homeless > 0 {
-            // the sprawling line of phase 2, from before there were walls: the player rebuilds what was refunded
-            assert_eq!(name, "phase-2-sandbox");
-            continue;
-        }
-        let made = |l: &saves::Loaded| l.sim.state().stats.produced.values().sum::<u64>();
-        let before = made(&l);
-        l.sim.run(2400);
-        assert!(made(&l) > before + 20, "{name} stands still");
-    }
-}
-
-#[test]
-fn every_save_format_has_a_file_that_loads() {
-    // format 1 is the bare state, in the files above
-    for format in 2..=FORMAT {
-        let l = saves::read(&file(&format!("format-{format}"))).unwrap_or_else(|e| panic!("format {format}: {e}"));
-        assert_eq!((l.head.name.as_str(), l.head.round.as_str()), ("Hallucorp", "Garage"));
-        assert!(l.head.player().is_some() && l.head.hotbar().iter().flatten().count() > 0);
-        assert!(l.sim.state().entities.len() == 38 && l.sim.state().campaign);
+        assert!(g.at_title() && g.notice.as_ref().unwrap().0.contains("older version"), "{name}: {:?}", g.notice);
+        assert_eq!(disk.files[OLD_SAVE], file(name), "the file is left alone");
     }
 }
 
@@ -128,12 +84,15 @@ fn a_slot_brings_back_the_factory_the_player_and_the_hotbar() {
 #[test]
 fn what_cannot_be_loaded_says_why_and_changes_nothing() {
     let newer = format!("{{\"format\":{},\"head\":{{}},\"world\":[]}}", FORMAT + 1);
-    let unknown = file("phase-4-campaign").replace("\"rng\"", "\"dice\"");
+    let unknown = file(&format!("format-{FORMAT}")).replace("\"rng\"", "\"dice\"");
     for (text, why) in [("{\"tick\": 12", "damaged"), ("not json", "damaged"), (newer.as_str(), "newer version"), (unknown.as_str(), "can't read its factory"), ("[]", "damaged")] {
         let mut disk = Memory::default();
         disk.files.insert(Place::Slot(3).file(), text.into());
-        let Found::Broken(said) = saves::look(&disk, Place::Slot(3)) else { panic!("reads {why}") };
-        assert!(said.contains(why), "{said}");
+        match saves::look(&disk, Place::Slot(3)) {
+            Found::Broken(said) => assert!(said.contains(why), "{said}"),
+            // the list doesn't look inside a factory
+            _ => assert_eq!(text, unknown),
+        }
         let mut g = Game::new(Start::Tutorial(1));
         let before = g.sim.serialize();
         press(&mut g, &mut disk, vec![Command::Load, Command::Menu(Act::Load(Place::Slot(3)))]);
@@ -206,11 +165,15 @@ fn a_full_disk_is_no_way_to_lose_a_company() {
 #[ignore = "writes a file"]
 fn write_a_save_in_the_newest_format() {
     let mut disk = Memory { now: 1_798_000_000, ..Memory::default() };
-    disk.files.insert(OLD_SAVE.into(), file("phase-4-campaign"));
-    let mut g = Game::title();
-    menu(&mut g, &mut disk, vec![Act::Load(Place::Slot(1))]);
+    let mut g = Game::new(Start::Tutorial(1));
+    g.sim.state_mut().company.cash = 1e6;
+    g.sim.queue(ActionKind::SkipTutorial);
+    for a in garage_line_actions(&GarageLineOptions::default()) {
+        g.sim.queue(a);
+    }
+    g.sim.run(6000);
     g.company.name = "Hallucorp".into();
-    press(&mut g, &mut disk, vec![Command::Save]);
+    press(&mut g, &mut disk, vec![Command::OpenMenu, Command::Menu(Act::Open(autonation_client::menu::Page::Save)), Command::Menu(Act::SaveTo(1))]);
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("tests/saves/format-{FORMAT}.json"));
     std::fs::write(path, &disk.files[&Place::Slot(1).file()]).unwrap();
 }

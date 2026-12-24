@@ -6,6 +6,7 @@ use autonation_sim::company::{feature_value, product_value};
 use autonation_sim::config::{BUILDINGS, BuildingDef, CASH, MILESTONES, PRODUCTS, VERBOSE_NARRATION, building, milestone, product};
 use autonation_sim::entities::accepts_kind;
 use autonation_sim::inspect::{machine_status, products_view, research_view};
+use autonation_sim::recipes::open_recipes;
 use autonation_sim::scenarios::{
     AI_LAB, At, COMPANY_LINE, GarageLineOptions, PRODUCT_LINE, company_line, company_line_actions, garage_line_actions, moved, product_line,
     product_line_actions, seed_addition_actions, seed_line, series_a_line,
@@ -77,15 +78,20 @@ fn makes(b: &BuildingDef, kind: ItemKind) -> bool {
     b.output == Some(kind) || b.sells == Some(kind)
 }
 
+/// What each building does, recipe by recipe.
+fn jobs() -> impl Iterator<Item = &'static BuildingDef> {
+    BUILDINGS.iter().chain(BUILDINGS.iter().flat_map(|b| b.recipes.iter().map(|r| &r.work)))
+}
+
 #[test]
 fn the_tables_agree() {
     let mut last = 0.0;
     for p in PRODUCTS {
         assert!(p.value > last, "{:?} is worth more than the one before", p.kind);
         last = p.value;
-        let maker = BUILDINGS.iter().find(|b| makes(b, p.kind)).expect("something makes it");
+        let maker = jobs().find(|b| makes(b, p.kind)).expect("something makes it");
         // a building that sells what it makes has no use for the shipping dock
-        assert_eq!(accepts_kind(MachineType::ShipIt, p.kind), maker.sells.is_none(), "{:?}", p.kind);
+        assert_eq!(accepts_kind(building(MachineType::ShipIt), p.kind), maker.sells.is_none(), "{:?}", p.kind);
         // it sells for more than what goes into it
         let parts: f64 = maker
             .input
@@ -97,12 +103,12 @@ fn the_tables_agree() {
     }
     // the shipping dock takes nothing else
     for kind in ItemKind::ALL {
-        assert!(!accepts_kind(MachineType::ShipIt, kind) || product(kind).is_some(), "{kind:?}");
+        assert!(!accepts_kind(building(MachineType::ShipIt), kind) || product(kind).is_some(), "{kind:?}");
     }
     // what a pitch asks for can be made before that round closes
     for m in MILESTONES {
         let Some(goal) = m.requires_product else { continue };
-        let maker = BUILDINGS.iter().find(|b| makes(b, goal.kind)).unwrap();
+        let maker = jobs().find(|b| makes(b, goal.kind)).unwrap();
         assert!(maker.requires_milestone.unwrap_or(0) < m.index, "{}", m.round);
     }
 }
@@ -170,28 +176,6 @@ fn a_sandbox_asks_for_nothing() {
     assert!(research_view(sim.world()).pitch.unwrap().product.is_none());
     pitch(&mut sim);
     assert_eq!(sim.state().milestones_reached, [1]);
-}
-
-#[test]
-fn old_saves_keep_their_rounds_and_count_their_features() {
-    let mut sim = campaign();
-    ship_n(&mut sim, ItemKind::Feature, 30);
-    pitch(&mut sim);
-    ship_n(&mut sim, ItemKind::Feature, 7);
-    let mut save: serde_json::Value = serde_json::from_str(&sim.serialize()).unwrap();
-    // as saves were before there were several products
-    save["stats"].as_object_mut().unwrap().remove("products");
-    save["company"]["roundStart"].as_object_mut().unwrap().remove("products");
-    let old = Sim::deserialize(&save.to_string()).unwrap();
-    assert_eq!(old.state(), sim.state());
-
-    // a round closed long ago stays closed, and the next one asks for its product from zero
-    save["milestonesReached"] = serde_json::json!([1, 2, 3]);
-    save["company"]["roundsSeen"] = serde_json::json!(3);
-    let mut old = Sim::deserialize(&save.to_string()).unwrap();
-    old.run(5);
-    assert_eq!(old.state().milestones_reached, [1, 2, 3]);
-    assert_eq!(research_view(old.world()).pitch.unwrap().round, "Series C");
 }
 
 #[test]
@@ -305,14 +289,15 @@ fn reports_nobody_wants_never_hold_up_the_code() {
 }
 
 #[test]
-fn an_integration_desk_wants_reviewed_code() {
+fn an_integration_wants_reviewed_code() {
     let mut sim = campaign();
     sim.state_mut().milestones_reached = vec![1, 2];
     let at = PRODUCT_LINE.integration_desk;
     build(
         &mut sim,
         vec![
-            Action::place(MachineType::IntegrationDesk, at.x, at.y, 1),
+            Action::place(MachineType::ProductStudio, at.x, at.y, 1),
+            ActionKind::SetRecipe { x: at.x, y: at.y, recipe: "integration".into() }.into(),
             Action::place(EntityType::Belt, at.x - 1, at.y, 1),
         ],
     );
@@ -320,7 +305,7 @@ fn an_integration_desk_wants_reviewed_code() {
     let belt = sim.entity_at(at.x - 1, at.y, Layer::Building).unwrap().id();
     sim.state_mut().belt_mut(belt).unwrap().item = Some(block);
     let said: Vec<String> = sim.run(20).into_iter().map(|e| e.text).collect();
-    assert!(said.iter().any(|t| t.starts_with("Integration desk jammed on a code block nobody reviewed")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("Product studio jammed on a code block nobody reviewed")), "{said:?}");
     assert_eq!(status(&mut sim, at), "jammed");
 }
 
@@ -421,7 +406,7 @@ fn playthrough() {
     close_round(&mut sim, 2);
 
     // Series A: a new line, with a reviewer, that makes apps; and model 2.0
-    assert!(sim.buildable_types().contains(&MachineType::AppStudio.into()));
+    assert!(open_recipes(sim.state(), MachineType::ProductStudio).any(|r| r.id == "app"));
     buy(&mut sim, "senior-track");
     buy(&mut sim, "copilot-licences");
     save_up_and_build(&mut sim, "the app line", moved(product_line_actions(false), 0, 14));
@@ -435,7 +420,7 @@ fn playthrough() {
     close_round(&mut sim, 3);
 
     // Series B: platforms
-    assert!(sim.buildable_types().contains(&MachineType::PlatformTeam.into()));
+    assert!(open_recipes(sim.state(), MachineType::ProductStudio).any(|r| r.id == "platform"));
     save_up_and_build(&mut sim, "the platform line", moved(product_line_actions(true), 0, 34));
     close_round(&mut sim, 4);
 
@@ -500,7 +485,7 @@ fn a_verbose_model_writes_docs_with_every_block() {
 #[test]
 fn docs_jam_a_machine_that_does_not_take_them() {
     let mut sim = company_line(3, 1, 20);
-    // no filter splitter: a plain belt carries the docs on to the reviewer
+    // no smart splitter: a plain belt carries the docs on to the reviewer
     let at = (1 + COMPANY_LINE.filter_splitter.x, 20 + COMPANY_LINE.filter_splitter.y);
     sim.queue(ActionKind::Remove { x: at.0, y: at.1, layer: Some(RemoveLayer::Building) });
     sim.queue(Action::place(EntityType::Belt, at.0, at.1, 1));
@@ -512,7 +497,7 @@ fn docs_jam_a_machine_that_does_not_take_them() {
 }
 
 #[test]
-fn a_fine_tuning_rig_waits_for_its_model() {
+fn an_agent_suite_waits_for_its_model() {
     let mut sim = company_line(3, 1, 20);
     let id = sim.entity_at(1 + COMPANY_LINE.fine_tuning_rig.x, 20 + COMPANY_LINE.fine_tuning_rig.y, Layer::Building).unwrap().id();
     sim.state_mut().unlocked_models.retain(|m| m != "3.0");

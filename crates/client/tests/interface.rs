@@ -201,7 +201,7 @@ fn after_the_ipo_the_research_window_shows_the_leaderboard_and_the_next_quirk() 
     run(&mut g, 0.0, vec![Command::ToggleResearch]);
     let next = section(&mut g, "Funding and models").buttons.remove(0);
     assert_eq!(next.label, "Train model 7.0");
-    assert!(next.detail.starts_with("Lazy: it leaves") && next.detail.contains("A Finishing shop makes up for it."), "{}", next.detail);
+    assert!(next.detail.starts_with("Lazy: it leaves") && next.detail.contains("An Alignment office set to Finish makes up for it."), "{}", next.detail);
 
     // half a minute at full speed: on its way to a score
     let mut on_trial = false;

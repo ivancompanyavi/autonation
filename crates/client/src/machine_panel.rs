@@ -3,23 +3,26 @@
 
 use autonation_sim::actions::next_model;
 use autonation_sim::cash::money;
-use autonation_sim::entities::entity_name;
+use autonation_sim::entities::{entity_name, work};
 use autonation_sim::jobs::{ReaderView, check_view, readers};
-use autonation_sim::config::{Unit, building};
+use autonation_sim::config::Unit;
 use autonation_sim::world::World;
 use autonation_sim::ItemKind;
 use autonation_sim::inspect::{
-    IoWhat, NetLink, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num, known_quirk,
-    ladder_view, link_view, machine_io, machine_status, rate, stock_view,
+    IoWhat, NetLink, RecipeView, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num, known_quirk,
+    ladder_view, link_view, machine_io, machine_status, rate, recipes_view, stock_view,
 };
 
 use crate::game::{Command, Game};
+use crate::guidance::{and, lower};
 use crate::hud::{Button, Row, Section, Tone, Weight, pct, row, tone_of};
 use crate::keys::Bind;
 use crate::icons::{Icon, Sign};
 
-/// Title of a filter splitter's list.
-pub const FILTER: &str = "Straight on goes";
+/// Title of a smart splitter's list.
+pub const FILTER: &str = "Out of its filter port goes";
+/// Title of the list of what a building can be set to.
+pub const RECIPES: &str = "What it does here";
 /// Title of a screening bot's list.
 pub const READS_WITH: &str = "It reads with";
 
@@ -49,7 +52,7 @@ pub struct MachinePanel {
     pub needs: Vec<Row>,
     pub makes: Vec<Row>,
     pub holds: Vec<Hold>,
-    /// something to choose: what a filter splitter picks
+    /// something to choose: its recipe, or what a smart splitter picks
     pub choice: Option<Section>,
     /// who works here, its model, its speed: (what, how much)
     pub facts: Vec<(String, String)>,
@@ -68,6 +71,24 @@ fn hold(l: &StockLine, ready: bool) -> Hold {
         fill: (l.count as f64 / l.capacity).clamp(0.0, 1.0) as f32,
         ready,
     }
+}
+
+/// A card for each recipe, with what goes into it, or how it opens.
+fn recipes(all: Vec<RecipeView>) -> Section {
+    let card = |r: RecipeView| Button {
+        detail: r.locked.clone().unwrap_or_else(|| format!("From {}", ingredients(&r))),
+        icon: r.makes.map(Icon::Item),
+        weight: if r.chosen { Weight::Primary } else { Weight::Normal },
+        enabled: r.locked.is_none(),
+        ..Button::new(r.name, Command::Recipe(r.id))
+    };
+    Section { title: RECIPES.into(), columns: 4, buttons: all.into_iter().map(card).collect() }
+}
+
+/// "code blocks and data".
+fn ingredients(r: &RecipeView) -> String {
+    let items = r.io.needs.iter().filter(|l| l.kind.is_some()).map(|l| lower(l.text.split(": ").next().unwrap_or_default()));
+    and(&items.collect::<Vec<_>>())
 }
 
 /// What a link carries, and what is at its other end. Nothing for any other building.
@@ -90,7 +111,7 @@ pub(crate) fn link_facts(w: &mut World, id: u32) -> Vec<(String, String)> {
 /// The panel of machine `id`, or None if it is gone.
 pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     let m = g.sim.state().machine(id)?.clone();
-    let def = building(m.ty);
+    let def = work(&m);
     let w = g.sim.world();
     let v = describe_machine(w, id)?;
     let status = machine_status(w, id)?;
@@ -135,7 +156,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         fact("Model", model.clone());
         if let Some(q) = known_quirk(model) {
             fact("Its quirk", q.name.to_string());
-            fact("What makes up for it", entity_name(q.counter.into()).to_string());
+            fact("What makes up for it", format!("{}: {}", entity_name(q.counter.into()), q.recipe));
         }
     }
     if let Some(f) = v.failure_rate {
@@ -178,6 +199,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
             })
             .collect(),
     });
+    let choice = choice.or_else(|| recipes_view(w, id).map(recipes));
     let choice = choice.or_else(|| {
         let card = |r: &ReaderView| Button {
             detail: if r.blind { "Trusts them all: it writes the fabricated ones" } else { "Doubts every fabricated one" }.into(),

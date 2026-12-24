@@ -3,7 +3,7 @@
 use autonation_client::menu::Act;
 use autonation_client::saves::{Memory, Place};
 use autonation_client::build_menu::{Category, menu_order};
-use autonation_client::hud::{Hud, Tone, hud};
+use autonation_client::hud::{Hud, Tone, Weight, hud};
 use autonation_client::models::CELL;
 use autonation_client::scene::{highlight, hologram};
 use autonation_client::{Command, Game, Input, Panel, Start, View};
@@ -546,10 +546,44 @@ fn a_building_aimed_at_says_what_it_takes_and_supplies() {
         (fact(&h, "Takes"), fact(&h, "Supplies"))
     };
     let some = |s: &str| Some(s.to_string());
-    assert_eq!(aimed(&mut g, MachineType::Assembler, 30), (some("Code blocks, up to 60/min"), some("Features, up to 12/min")));
+    assert_eq!(aimed(&mut g, MachineType::ProductStudio, 30), (some("Code blocks, up to 60/min"), some("Features, up to 12/min")));
     // several things, one a line
     assert_eq!(aimed(&mut g, MachineType::BugBash, 34), (some("Juniors, up to 6/min\nBugs, up to 12/min"), some("Intermediates, up to 6/min")));
     // what it supplies right now: nothing without power
     assert_eq!(aimed(&mut g, MachineType::Server, 38), (None, some("Compute, 0 tok/s")));
     assert_eq!(aimed(&mut g, MachineType::ShipIt, 42), (some("Any product, as many as arrive"), some("Cash and valuation")));
+}
+
+// ---- recipes ----
+
+#[test]
+fn the_panel_sets_a_building_to_another_recipe() {
+    let mut g = Game::new(Start::Sandbox(1));
+    let id = put(&mut g, MachineType::ProductStudio.into(), 30, 30);
+    g.panel = Some(Panel::Machine(id));
+    let panel = |g: &mut Game| hud(g, false).machine.unwrap();
+    let choice = panel(&mut g).choice.unwrap();
+    assert_eq!(choice.title, autonation_client::machine_panel::RECIPES);
+    let labels: Vec<_> = choice.buttons.iter().map(|b| b.label.as_str()).collect();
+    assert_eq!(labels, ["Feature", "Integration", "App", "Platform"]);
+    assert_eq!(choice.buttons[1].detail, "From code blocks and data");
+    let before = panel(&mut g).summary;
+    run(&mut g, choice.buttons[2].command.clone());
+    frame(&mut g, Input::default());
+    let now = panel(&mut g);
+    assert_ne!(now.summary, before);
+    assert!(now.makes[0].name.contains("Apps"), "{:?}", now.makes);
+    assert!(now.needs.iter().any(|r| r.name.contains("Integrations")), "{:?}", now.needs);
+    let on: Vec<_> = now.choice.unwrap().buttons.into_iter().filter(|b| b.weight == Weight::Primary).map(|b| b.label).collect();
+    assert_eq!(on, ["App"]);
+}
+
+#[test]
+fn a_recipe_of_a_later_round_says_when_it_opens() {
+    let mut g = Game::new(Start::Tutorial(1));
+    g.sim.queue(ActionKind::SkipTutorial);
+    let id = put(&mut g, MachineType::ProductStudio.into(), 8, 6);
+    g.panel = Some(Panel::Machine(id));
+    let app = hud(&mut g, false).machine.unwrap().choice.unwrap().buttons.remove(2);
+    assert!(!app.enabled && app.detail.contains("Series A"), "{app:?}");
 }

@@ -1,7 +1,7 @@
 //! What is heard, headless: cues for what happened, loops for the machines at work, volume and mute.
 
 use autonation_client::menu::Act;
-use autonation_client::saves::{Memory, OLD_SAVE, Place};
+use autonation_client::saves::{self, Head, Memory, Place};
 use autonation_client::settings::FILE;
 use autonation_client::models::CELL;
 use autonation_client::sound::{Bed, Cue, Hum, MAX_VOLUME, Settings, Source, VOICES, files, heard, mix};
@@ -159,7 +159,7 @@ fn a_burst_of_the_same_cue_does_not_pile_up() {
 /// Spoil the next code block that reaches the assembler, and run until it jams on it.
 fn jam(g: &mut Game, fake_green: bool) -> Vec<Cue> {
     let (x, y) = {
-        let m = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::Assembler).unwrap();
+        let m = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::ProductStudio).unwrap();
         (m.x, m.y)
     };
     let mut heard = Vec::new();
@@ -200,10 +200,10 @@ fn a_fake_green_jam_has_its_own_alarm() {
 fn a_loaded_game_does_not_ring_its_old_jams() {
     let mut g = Game::new(Start::SeriesA);
     jam(&mut g, true);
-    let json = g.sim.serialize();
+    let text = saves::write(&Head::default(), &g.sim);
     let mut g = Game::new(Start::Sandbox(1));
     let mut disk = Memory::default();
-    disk.files.insert(OLD_SAVE.into(), json);
+    disk.files.insert(Place::Slot(1).file(), text);
     g.settings.sound.volume = 3;
     g.frame(&Input { dt: 0.05, commands: vec![Command::Load, Command::Menu(Act::Load(Place::Slot(1)))], ..Input::default() }, &mut disk);
     assert!(g.sound.cues.iter().all(|c| !matches!(c.cue, Cue::Jam | Cue::FakeGreen | Cue::Ship)));

@@ -1,8 +1,8 @@
-//! Stage 4: agents, data mines and assemblers run their cycles and push items out of their ports.
+//! Stage 4: agents, data mines and studios run their cycles and push items out of their ports.
 
-use crate::config::{AgentRole, CAUTIOUS_NARRATION, DeveloperKind, PortKind, Treatment, building, developer, get_model};
+use crate::config::{AgentRole, BuildingDef, CAUTIOUS_NARRATION, DeveloperKind, PortKind, Treatment, building, developer, get_model};
 use crate::entities::{
-    cycle_ticks, has_inputs, has_overflow, is_extractor, slot_per_cycle, slot_takes, slots_of, team_size,
+    cycle_ticks, has_inputs, has_overflow, is_extractor, slot_per_cycle, slot_takes, slots_of, team_size, work,
 };
 use crate::grid::opposite;
 use crate::humans::{approver_catch_chance, end_shift, human_share_of, record_work, staff_cycle};
@@ -27,7 +27,7 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
     match m.ty {
         _ if building(m.ty).checks.is_some() => check(w, m, building(m.ty).checks.unwrap(), consumed[0].clone()),
         MachineType::MatchingDesk => place_person(w, consumed),
-        _ if building(m.ty).treats.is_some() => consumed.iter().flat_map(|i| treat(w, building(m.ty).treats.unwrap(), i)).collect(),
+        _ if work(m).treats.is_some() => consumed.iter().flat_map(|i| treat(w, work(m).treats.unwrap(), i)).collect(),
         _ if building(m.ty).team.is_some() && building(m.ty).agent == Some(AgentRole::Coder) => {
             let mut made = vec![];
             for _ in 0..team_size(m.ty) as usize {
@@ -85,13 +85,13 @@ fn produce(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Item>
                 ..block
             }]
         }
-        _ if building(m.ty).sells.is_some() => {
-            let kind = building(m.ty).sells.unwrap();
+        _ if work(m).sells.is_some() => {
+            let kind = work(m).sells.unwrap();
             ship(w, kind);
             World::count(m, FlowDir::Out, kind.key(), 1);
             vec![]
         }
-        _ => vec![w.new_item(building(m.ty).output.expect("producers have an output"))],
+        _ => vec![w.new_item(work(m).output.expect("producers have an output"))],
     }
 }
 
@@ -200,17 +200,16 @@ fn test_code(w: &mut World, m: &mut MachineEntity, consumed: &[Item]) -> Vec<Ite
 
 pub fn stage_machines(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
-        let ty = w.state.machine(id).unwrap().ty;
-        let def = building(ty);
+        let def = work(w.state.machine(id).unwrap());
         // Extractors already ran in stage 1.
-        if (def.output.is_none() && def.labels_training.is_none() && def.sells.is_none()) || is_extractor(ty) {
+        if (def.output.is_none() && def.labels_training.is_none() && def.sells.is_none()) || is_extractor(def) {
             continue;
         }
         // Labellers rank answers for a model in training: with no training run they wait.
         if def.labels_training.is_some() && w.state.training.is_none() {
             continue;
         }
-        if !model_ready(w, ty) {
+        if !model_ready(w, def) {
             continue;
         }
         let speed = w.speed_of(id);
@@ -226,7 +225,7 @@ pub fn stage_machines(w: &mut World, layout: &Layout) {
             let mut out = std::mem::take(&mut m.output);
             let port = out_port(m, &out);
             push_out(w, m, &mut out, port, layout, None);
-            if has_overflow(m.ty) && !out.is_empty() && out_is_stuck(w, m, layout) {
+            if port == PortKind::Out && has_overflow(m.ty) && !out.is_empty() && out_is_stuck(w, m, layout) {
                 push_out(w, m, &mut out, PortKind::Overflow, layout, None);
             }
             m.output = out;
@@ -291,17 +290,17 @@ pub fn reviewer_rejects(reviewer_model: &str, block: &Item) -> bool {
 }
 
 /// Whether the model a machine works with, if it needs one, is trained.
-pub fn model_ready(w: &World, ty: MachineType) -> bool {
-    building(ty).requires_model.is_none_or(|m| w.state.model_unlocked(m))
+pub fn model_ready(w: &World, def: &BuildingDef) -> bool {
+    def.requires_model.is_none_or(|m| w.state.model_unlocked(m))
 }
 
 /// Whether a machine has room to store what its next cycle makes (Satisfactory-style output storage).
 pub fn has_room(w: &World, m: &MachineEntity) -> bool {
-    if building(m.ty).tests_code.is_some() {
+    if work(m).tests_code.is_some() {
         // reports never hold up the code
         return m.rejects.is_empty() && m.passed.as_ref().is_none_or(Vec::is_empty);
     }
-    if m.output.len() >= building(m.ty).storage.unwrap_or(1) || !m.rejects.is_empty() {
+    if m.output.len() >= work(m).storage.unwrap_or(1) || !m.rejects.is_empty() {
         return false;
     }
     (m.bugs.as_ref().map_or(0, Vec::len) as f64) < bug_storage(&w.state)
@@ -338,7 +337,7 @@ pub fn advance_cycle(
 /// Take one cycle's worth of every input slot out of the buffer, oldest first.
 fn take_inputs(m: &mut MachineEntity) -> Vec<Item> {
     let mut taken = vec![];
-    for slot in slots_of(m.ty) {
+    for slot in slots_of(work(m)) {
         let mut need = slot_per_cycle(m, slot);
         let mut i = 0;
         while i < m.input.len() && need > 0.0 {

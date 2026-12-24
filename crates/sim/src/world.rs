@@ -7,7 +7,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use crate::config::{NARRATOR_VOICES, Narration, Unit, building, model_order};
-use crate::entities::{needs_compute, needs_power};
+use crate::entities::{needs_compute, needs_power, work};
 use crate::jobs::in_a_shop;
 use crate::layout::{Layout, build_layout};
 use crate::stages::networks::{stage_networks, training_network_index};
@@ -195,14 +195,14 @@ impl World {
 
     /// The share it gets of the power and compute it asks for (the lower of the two).
     pub fn fed(&mut self, id: u32) -> f64 {
-        let Some(ty) = self.state.machine(id).map(|m| m.ty) else {
+        let Some(def) = self.state.machine(id).map(work) else {
             return 1.0;
         };
         let mut speed: f64 = 1.0;
-        if needs_power(ty.into()) {
+        if needs_power(def) {
             speed = speed.min(self.ratio_of(id, LineType::PowerLine).unwrap_or(0.0));
         }
-        if needs_compute(ty.into()) {
+        if needs_compute(def) {
             speed = speed.min(self.ratio_of(id, LineType::ComputeLine).unwrap_or(0.0));
         }
         speed

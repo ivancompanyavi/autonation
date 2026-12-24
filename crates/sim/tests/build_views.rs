@@ -37,7 +37,7 @@ fn placement_agrees_with_can_place_everywhere() {
     let mut sim = series_a_line(42);
     let (w, h) = (sim.state().width, sim.state().height);
     for ty in [
-        EntityType::Machine(MachineType::Assembler),
+        EntityType::Machine(MachineType::ProductStudio),
         EntityType::Machine(MachineType::Trash),
         EntityType::Belt,
         EntityType::Line(LineType::PowerLine),
@@ -89,7 +89,7 @@ fn locked_buildings_say_how_they_open() {
         },
     );
     assert_eq!(
-        hint(&mut new, MachineType::Assembler).as_deref(),
+        hint(&mut new, MachineType::ProductStudio).as_deref(),
         Some("Opens at onboarding step 2")
     );
     // every type is either buildable or says how it opens

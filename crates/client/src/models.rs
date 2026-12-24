@@ -171,7 +171,7 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
     use MachineType as M;
     Some(match t {
         M::Generator => model("models/generator.gltf", 10.02, [-1.6, 1.4, -3.3]),
-        M::Assembler => model("models/assembler.gltf", 7.72, [0.0, 5.45, -4.25]),
+        M::ProductStudio => model("models/assembler.gltf", 7.72, [0.0, 5.45, -4.25]),
         M::Server => model("models/server.gltf", 4.98, [-2.9, 1.4, -3.55]),
         M::Office => model("models/office.gltf", 1.34, DESK_LAMP),
         M::CopilotDesk => model("models/copilot_desk.gltf", 1.34, DESK_LAMP),
@@ -190,23 +190,15 @@ pub fn machine_model(t: MachineType) -> Option<Model> {
         M::CoffeeMachine => model("models/coffee_machine.gltf", 4.85, [2.2, 1.41, 0.8]),
         M::Splitter => model("models/splitter.gltf", 2.90, JUNCTION_LAMP),
         M::Merger => model("models/merger.gltf", 3.11, JUNCTION_LAMP),
-        M::FilterSplitter => model("models/filter_splitter.gltf", 2.82, JUNCTION_LAMP),
-        M::OverflowSplitter => model("models/overflow_splitter.gltf", 3.20, JUNCTION_LAMP),
+        M::SmartSplitter => model("models/filter_splitter.gltf", 2.82, JUNCTION_LAMP),
         M::Manager => model("models/manager.gltf", 6.19, [-1.3, 0.9, -3.72]),
         M::Swarm => model("models/swarm.gltf", 5.82, [-1.3, 0.9, -3.72]),
-        M::Finisher => model("models/finisher.gltf", 4.75, [-1.3, 0.9, -3.72]),
-        M::ComplianceDesk => model("models/compliance.gltf", 6.15, [-1.3, 0.9, -3.72]),
-        M::Simplifier => model("models/simplifier.gltf", 5.10, [-1.3, 0.9, -3.72]),
         M::TurbineHall => model("models/turbine_hall.gltf", 10.02, [-2.0, 0.9, -5.72]),
         M::GpuHall => model("models/gpu_hall.gltf", 7.37, [-1.5, 0.9, -5.72]),
         M::AiLab => model("models/ai_lab.gltf", 5.81, [-1.45, 0.9, -3.72]),
-        M::IntegrationDesk => model("models/integration_desk.gltf", 6.07, [-2.6, 0.9, -3.72]),
-        M::AppStudio => model("models/app_studio.gltf", 7.38, [-2.0, 0.9, -5.72]),
         M::EvalBench => model("models/eval_bench.gltf", 5.70, [-1.3, 0.9, -3.72]),
-        M::PlatformTeam => model("models/platform_team.gltf", 9.43, [-2.0, 0.9, -5.72]),
-        M::FineTuningRig => model("models/fine_tuning_rig.gltf", 8.43, [-2.0, 0.9, -5.72]),
         M::Boardroom => model("models/boardroom.gltf", 8.72, [-2.0, 0.9, -5.72]),
-        M::Summarizer => model("models/summarizer.gltf", 5.75, [-1.3, 0.9, -3.72]),
+        M::AlignmentOffice => model("models/summarizer.gltf", 5.75, [-1.3, 0.9, -3.72]),
         M::BeltLift => model("models/belt_lift.gltf", 5.46, LIFT_LAMP),
         M::BeltLiftExit => model("models/belt_lift_exit.gltf", 5.46, LIFT_LAMP),
         M::BeltBridge => model("models/belt_bridge.gltf", 3.79, BRIDGE_LAMP),
@@ -387,7 +379,7 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             robot(&mut o, [0.0, 0.0, 0.35], Ink::Blue);
             o.push(h(Shape::Torus, Ink::Dark, [0.55, 1.3, 0.0], [0.45, 0.45, 0.45]).rot(Quat::from_rotation_x(FRAC_PI_2)).plain());
         }
-        M::Assembler => {
+        M::ProductStudio => {
             base(&mut o, s, Ink::Grey);
             o.push(p(Shape::Cube, Ink::Yellow, [0.0, 1.4, 0.0], [4.6, 2.6, 4.6]).mood());
             o.push(p(Shape::Torus, Ink::Dark, [0.0, 3.0, 0.0], [1.6, 1.6, 1.6]));
@@ -493,31 +485,18 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cube, Ink::Paper, [0.0, 1.3, 0.0], [3.4, 2.2, 3.4]).mood());
             sign(&mut o, s, 2.0, Ink::Purple);
         }
-        M::IntegrationDesk
-        | M::AppStudio
-        | M::EvalBench
-        | M::PlatformTeam
-        | M::FineTuningRig
+        M::EvalBench
         | M::Boardroom
         | M::Manager
         | M::Swarm
         | M::TurbineHall
         | M::GpuHall
-        | M::Finisher
-        | M::ComplianceDesk
-        | M::Simplifier
-        | M::Summarizer => {
+        | M::AlignmentOffice => {
             let (height, ink) = match t {
-                M::IntegrationDesk => (2.4, Ink::Yellow),
-                M::AppStudio => (3.0, Ink::Blue),
                 M::EvalBench => (2.0, Ink::Paper),
-                M::FineTuningRig => (3.4, Ink::Purple),
                 M::Boardroom => (3.2, Ink::Brown),
-                M::Summarizer => (2.4, Ink::Blue),
+                M::AlignmentOffice => (2.4, Ink::Blue),
                 M::Manager => (2.6, Ink::Green),
-                M::Finisher => (2.4, Ink::Yellow),
-                M::ComplianceDesk => (2.6, Ink::Paper),
-                M::Simplifier => (2.4, Ink::Green),
                 M::TurbineHall => (4.0, Ink::Red),
                 M::GpuHall => (3.4, Ink::Paper),
                 _ => (3.6, Ink::Dark),
@@ -527,11 +506,10 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
             o.push(p(Shape::Cube, ink, [0.0, 0.2 + height / 2.0, 0.0], [wide, height, wide]).mood());
             sign(&mut o, s, height, Ink::Paper);
         }
-        M::Splitter | M::Merger | M::FilterSplitter | M::OverflowSplitter => {
+        M::Splitter | M::Merger | M::SmartSplitter => {
             let ink = match t {
                 M::Splitter => Ink::Blue,
                 M::Merger => Ink::Yellow,
-                M::OverflowSplitter => Ink::Red,
                 _ => Ink::Paper,
             };
             for (x, z) in [(-1.5, -1.5), (1.5, -1.5), (-1.5, 1.5), (1.5, 1.5)] {

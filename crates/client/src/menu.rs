@@ -302,7 +302,7 @@ fn new_page() -> Vec<Block> {
                 b("Company line", "Agents only: model 3.0, its docs, agent suites and a Boardroom", Start::Company),
                 b("Halls line", "A coder hive, its manager, a turbine hall and a GPU hall in the yard", Start::Halls),
                 b("Public company", "After the IPO: model 6.0 at work and on the leaderboard", Start::AfterIpo),
-                b("Belt junctions", "Splitters, mergers and filter splitters", Start::Junctions),
+                b("Belt junctions", "Splitters, mergers and smart splitters", Start::Junctions),
             ],
         ),
     ]
@@ -692,10 +692,7 @@ impl Game {
             Some(Err(why)) => return self.refuse(format!("Could not load the save. {why}")),
             Some(Ok(l)) => l,
         };
-        let say = match loaded.homeless {
-            0 => format!("{} loaded.", loaded.head.name),
-            n => format!("{} loaded. The company moved to the new campus: {n} pieces had no room there and were refunded.", loaded.head.name),
-        };
+        let say = format!("{} loaded.", loaded.head.name);
         let mut next = Game::with_sim(loaded.sim);
         next.restore(&loaded.head);
         next.company = Company {

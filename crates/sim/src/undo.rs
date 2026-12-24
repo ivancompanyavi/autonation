@@ -7,6 +7,7 @@ use indexmap::IndexMap;
 use crate::jobs::room_changed;
 use crate::cash::money;
 use crate::config::UNDO_LIMIT;
+use crate::recipes::empty;
 use crate::types::{Action, ActionKind, Entity, ItemKind};
 use crate::world::{EventLevel, World};
 
@@ -22,6 +23,7 @@ pub fn undoable(a: &ActionKind) -> bool {
             | ActionKind::Automate { .. }
             | ActionKind::Move { .. }
             | ActionKind::SetFilter { .. }
+            | ActionKind::SetRecipe { .. }
             | ActionKind::ClearRoom { .. }
     )
 }
@@ -134,6 +136,7 @@ fn same_placement(a: &Entity, b: &Entity) -> bool {
         && tier(a) == tier(b)
         && model(a) == model(b)
         && filter(a) == filter(b)
+        && recipe(a) == recipe(b)
         && a.paid() == b.paid()
 }
 
@@ -153,7 +156,11 @@ fn filter(e: &Entity) -> Option<ItemKind> {
     e.as_machine().and_then(|m| m.filter)
 }
 
-/// Put `old`'s placement on `now`. Like the TypeScript sim, a model is only restored when the old
+fn recipe(e: &Entity) -> Option<&str> {
+    e.as_machine().and_then(|m| m.recipe.as_deref())
+}
+
+/// Put `old`'s placement on `now`. A model is only restored when the old
 /// entity had one, and the approver flag is not part of the placement.
 fn restore_placement(now: &mut Entity, old: &Entity) {
     now.set_pos(old.x(), old.y());
@@ -168,6 +175,10 @@ fn restore_placement(now: &mut Entity, old: &Entity) {
         (Entity::Machine(n), Entity::Machine(o)) => {
             n.ty = o.ty;
             n.filter = o.filter;
+            if n.recipe != o.recipe {
+                n.recipe = o.recipe.clone();
+                empty(n);
+            }
             n.tier = o.tier;
             if o.model.is_some() {
                 n.model = o.model.clone();

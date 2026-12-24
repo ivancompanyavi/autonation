@@ -180,7 +180,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "copilot" => walk(hall(6.8, 8.2), 0.15, -0.3),
         // The people's corner: bug bash, coffee and hackathon.
         "people" => walk(hall(11.0, 7.6), 0.0, -0.06),
-        // The shipping dock from its loading side, with the assembler behind it.
+        // The shipping dock from its loading side, with the product studio behind it.
         "ship" => walk(hall(26.6, 9.4), 0.95, 0.06),
         // The generator, its coal and its smoke.
         "power" => walk(hall(6.75, 11.2), 2.14, 0.22),
@@ -190,13 +190,13 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "server" => walk(hall(11.4, 10.2), 1.9, 0.08),
         // The AI lab, and the AI features on their way to the shipping dock.
         "ai-lab" => walk(m(34.3, 7.5), 0.86, 0.04),
-        // The buildings of Series A and B: the Integration desk and the App studio in the hall, the Eval bench
-        // over it, and the Platform deck in the annex.
+        // The buildings of Series A and B: the product studios that make integrations and apps in the hall, the Eval bench
+        // over it, and the one that makes platforms in the annex.
         "products-desk" => walk(m(43.7, 14.9), 0.94, 0.05),
         "products-app" => walk(m(52.6, 11.0), 0.89, 0.09),
         "products-bench" => walk(up(43.6, 7.3), 0.86, 0.06),
         "products-platform" => walk(up(72.5, 9.7), 0.77, 0.12),
-        // Series C: the Summarizer and the docs it lives on, over the hall; the Fine-tuning rig and the
+        // Series C: the Alignment office and the docs it lives on, over the hall; the lab of agent suites and the
         // Boardroom in the annex.
         "company-docs" => walk(up(31.7, 3.9), 2.55, 0.06),
         "company-rig" => walk(up(70.0, 6.5), -0.5, 0.14),
@@ -214,12 +214,12 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "campus-data" => walk(m(54.5, 53.8), 0.95, 0.05),
         "campus-yard" => walk(m(61.5, 36.0), 0.75, 0.13),
         // The last rounds' buildings in the yard, from its south-east corner; the turbine hall; the GPU hall;
-        // the swarm, its manager and the overflow splitter that feeds the reviewers.
+        // the swarm, its manager and the smart splitter that feeds the reviewers.
         "halls" => walk(m(56.5, 37.5), 0.95, 0.06),
         "halls-power" => walk(m(33.3, 28.4), 0.8, 0.2),
         "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
         "halls-swarm" => walk(m(45.6, 36.2), 0.42, 0.06),
-        // After the IPO: Compliance, and the swarm it signs for; the Finisher and the Simplifier behind it.
+        // After the IPO: the alignment office that signs, the swarm it signs for, and the two others behind it.
         "after-ipo" => walk(m(38.4, 34.8), 0.42, 0.02),
         "after-ipo-razor" => walk(m(47.6, 35.3), 0.7, 0.02),
         // What lies outside: the street behind the Garage, the lawn and its trees, the town from a window
@@ -228,7 +228,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "campus-lawn" => walk(m(9.0, 45.0), 0.6, 0.08),
         "campus-window" => walk(up(25.0, 2.9), 1.35, 0.06),
         "campus-town" => walk(m(70.0, 46.0), -1.15, 0.12),
-        // Merger, filter splitter and splitter, from the south-east.
+        // Merger, smart splitter and splitter, from the south-east.
         "junctions" => walk(hall(12.6, 9.7), 0.62, -0.1),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
         "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),

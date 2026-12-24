@@ -1,10 +1,9 @@
 //! Saved games: three named slots and one autosave, each a file (or a browser entry) of its own.
 //!
 //! A save is a small head, for the list, and the sim's own state as it serializes itself:
-//! `{"format": 2, "head": {...}, "game": {...}}`. Format 1 is everything written before the slots: the bare
-//! state, without a head. The state's own upgrades (`Sim::deserialize_on_campus`) take care of what the rules
-//! changed since. Bump `FORMAT` when this envelope changes in a way older games can't read, and keep reading
-//! the old ones: `tests/saves.rs` loads a save of every phase of the game.
+//! `{"format": 3, "head": {...}, "game": {...}}`. Bump `FORMAT` when this changes in a way older games can't
+//! read. Formats before `OLDEST` hold companies from other rules, with buildings that are gone (Ivan,
+//! 2026-12-24: old games may break for a better one): the list says so and leaves the file alone.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +16,9 @@ use serde_json::value::RawValue;
 use crate::player::Player;
 
 /// The newest save format this game writes and reads.
-pub const FORMAT: u32 = 2;
+pub const FORMAT: u32 = 3;
+/// The oldest one it still reads.
+pub const OLDEST: u32 = 3;
 /// How many slots the player has, besides the autosave.
 pub const SLOTS: usize = 3;
 /// Seconds of play between two autosaves.
@@ -157,7 +158,6 @@ impl Found {
 
 #[derive(Deserialize)]
 struct File<'a> {
-    format: u32,
     #[serde(default)]
     head: Head,
     #[serde(borrow)]
@@ -170,39 +170,31 @@ struct Stamp {
     format: Option<u32>,
 }
 
-/// The head and the state of a save's text. Format 1 has no head.
-fn open(text: &str) -> Result<(Option<Head>, &str), String> {
+/// The head and the state of a save's text. The first format was the bare state, with no number.
+fn open(text: &str) -> Result<(Head, &str), String> {
     let damaged = |e: serde_json::Error| format!("The file is damaged ({e}).");
     let stamp: Stamp = serde_json::from_str(text).map_err(damaged)?;
-    match stamp.format {
-        None => Ok((None, text)),
-        Some(f) if f > FORMAT => Err(format!("A newer version of the game wrote it (save format {f}; this version reads up to {FORMAT}).")),
-        Some(_) => {
+    match stamp.format.unwrap_or(1) {
+        f if f > FORMAT => Err(format!("A newer version of the game wrote it (save format {f}; this version reads up to {FORMAT}).")),
+        f if f < OLDEST => Err("It is from an older version of the game. Its factory has buildings that are gone, so that company can't go on.".into()),
+        _ => {
             let file: File = serde_json::from_str(text).map_err(damaged)?;
-            debug_assert!(file.format <= FORMAT);
-            Ok((Some(file.head), file.game.get()))
+            Ok((file.head, file.game.get()))
         }
     }
-}
-
-fn revive(game: &str) -> Result<(Sim, usize), String> {
-    Sim::deserialize_on_campus(game).map_err(|e| format!("This version can't read its factory ({e})."))
 }
 
 /// A save, ready to play.
 pub struct Loaded {
     pub sim: Sim,
     pub head: Head,
-    /// things that had no room on the campus and were refunded (saves from before it)
-    pub homeless: usize,
 }
 
-/// Read a save from its text, whatever version of the game wrote it.
+/// Read a save from its text.
 pub fn read(text: &str) -> Result<Loaded, String> {
     let (head, game) = open(text)?;
-    let (mut sim, homeless) = revive(game)?;
-    let head = head.unwrap_or_else(|| Head { name: "Old save".into(), ..Head::of(&mut sim) });
-    Ok(Loaded { sim, head, homeless })
+    let sim = Sim::deserialize(game).map_err(|e| format!("This version can't read its factory ({e})."))?;
+    Ok(Loaded { sim, head })
 }
 
 /// The text of a save.
@@ -220,11 +212,7 @@ pub fn load(storage: &dyn Storage, place: Place) -> Option<Result<Loaded, String
 pub fn look(storage: &dyn Storage, place: Place) -> Found {
     let Some(text) = place.text(storage) else { return Found::Nothing };
     match open(&text) {
-        Ok((Some(head), _)) => Found::Game(head),
-        Ok((None, _)) => match read(&text) {
-            Ok(l) => Found::Game(l.head),
-            Err(e) => Found::Broken(e),
-        },
+        Ok((head, _)) => Found::Game(head),
         Err(e) => Found::Broken(e),
     }
 }
