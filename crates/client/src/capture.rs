@@ -49,6 +49,7 @@ impl Params {
             Some(view) if view == "garage-start" || view == "campus-shut" => "tutorial".into(),
             // the company line stands on four areas
             Some(view) if view == "campus-lift" => "products".into(),
+            Some(view) if view.starts_with("test-map") || view.starts_with("map-test") => "test-map".into(),
             Some(view) if view.starts_with("campus") || view.starts_with("map-") => "company".into(),
             Some(view) if view.starts_with("garage") || view.starts_with("row-") || view == "title" => "garage".into(),
             Some(view) if view.starts_with("ai-lab") => "seed".into(),
@@ -56,7 +57,6 @@ impl Params {
             Some(view) if view.starts_with("company") => "company".into(),
             Some(view) if view.starts_with("halls") => "halls".into(),
             Some(view) if view.starts_with("after-ipo") => "after-ipo".into(),
-            Some(view) if view.starts_with("test-map") => "test-map".into(),
             Some(view) if view.starts_with("junctions") => "junctions".into(),
             Some("agency-empty") => "agency".into(),
             Some(view) if view.starts_with("agency") => "agency-line".into(),
@@ -114,8 +114,8 @@ pub const VIEWPOINTS: [&str; 75] = [
     "test-map-hall",
     "test-map-annex",
     "test-map-yard",
-    "test-map-ground",
-    "test-map-upper",
+    "map-test-ground",
+    "map-test-upper",
     "campus-shut",
     "campus-hall",
     "campus-stairs",
@@ -288,7 +288,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
             g.overhead = Overhead { distance: 75.0, pitch: 0.95, ..Overhead::frame(hall(4.0, 0.0), hall(20.0, 14.0)) };
             (View::Overhead, None)
         }
-        "map-ground" | "map-upper" | "test-map-ground" | "test-map-upper" => {
+        "map-ground" | "map-upper" | "map-test-ground" | "map-test-upper" => {
             let y = if name.ends_with("upper") { LEVEL_HEIGHT } else { 0.0 };
             g.overhead = Overhead::frame(Vec3::new(20.0, y, 0.0), Vec3::new(330.0, y, 210.0));
             (View::Overhead, None)
