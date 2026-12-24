@@ -4,7 +4,7 @@ use autonation_client::menu::Act;
 use autonation_client::saves::{self, Head, Memory, Place};
 use autonation_client::settings::FILE;
 use autonation_client::models::CELL;
-use autonation_client::sound::{Bed, Cue, Hum, MAX_VOLUME, Settings, Source, VOICES, files, heard, mix};
+use autonation_client::sound::{Bed, Cue, FAR, Hum, MAX_VOLUME, NEAR, Settings, Source, VOICES, files, heard, mix};
 use autonation_client::{Command, Game, Input, Start};
 use autonation_sim::config::{SPRINTS, milestone};
 use autonation_sim::{Action, ActionKind, Entity, EntityType, ItemKind, LineType, MachineType};
@@ -53,6 +53,12 @@ fn every_sound_has_its_file_and_no_file_is_left_over() {
         std::fs::read_dir(dir.join("sounds")).unwrap().map(|e| format!("sounds/{}", e.unwrap().file_name().to_string_lossy())).collect();
     there.sort();
     assert_eq!(files(), there);
+    // with one channel the engine flips left and right at random (see `sounds/build.py`)
+    for file in files() {
+        let bytes = std::fs::read(dir.join(file)).unwrap();
+        let header = bytes.windows(7).position(|w| w == b"\x01vorbis").unwrap();
+        assert_eq!(bytes[header + 11], 2, "{file} has two channels");
+    }
 }
 
 #[test]
@@ -290,8 +296,78 @@ fn the_room_and_the_yard_have_their_own_air() {
 #[test]
 fn distance_softens() {
     assert_eq!(heard(0.0), 1.0);
-    assert_eq!(heard(5.0), 1.0);
-    assert!(heard(20.0) < heard(10.0));
+    assert_eq!(heard(NEAR), 1.0);
+    for d in 3..FAR as i32 {
+        assert!(heard(d as f32 + 1.0) < heard(d as f32), "{d} m");
+    }
+    assert_eq!(heard(FAR), 0.0);
+}
+
+/// A machine alone in the hall, with the player `away` metres from its south side.
+fn beside_a_machine(away: f32) -> Game {
+    let mut g = sandbox();
+    // a server with no power complains until somebody comes
+    g.sim.queue(Action::new(ActionKind::Place { ty: EntityType::Machine(MachineType::Server), x: 11, y: 2, dir: Some(1), model: None, tier: None }));
+    idle(&mut g, 1200);
+    let size = autonation_sim::entities::size_of(EntityType::Machine(MachineType::Server));
+    g.player.feet = Vec3::new(12.0 * CELL, 0.0, (2 + size) as f32 * CELL + away);
+    g
+}
+
+#[test]
+fn a_machine_is_much_louder_beside_it_than_across_the_hall() {
+    let gain = |away| {
+        let m = mix(&mut beside_a_machine(away));
+        assert_eq!(m.loops.len(), 1, "at {away} m");
+        // it is heard from the side the player is at, not from its middle
+        assert!((m.loops[0].pos.distance(m.ears) - away).abs() < 0.2, "at {away} m");
+        m.loops[0].gain
+    };
+    let (beside, close, across) = (gain(1.0), gain(6.0), gain(12.0));
+    assert!(beside > 3.0 * close, "{beside} {close}");
+    assert!(beside > 10.0 * across, "{beside} {across}");
+}
+
+#[test]
+fn a_dock_rings_where_it_stands() {
+    let ring = |dx: f32| {
+        let mut g = Game::new(Start::SeriesA);
+        let (x, y) = {
+            let m = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::ShipIt).unwrap();
+            (m.x, m.y)
+        };
+        stand(&mut g, x as f32 + dx, y as f32 + 0.5);
+        for _ in 0..2400 {
+            frame(&mut g, Input::default());
+            if let Some(c) = g.sound.cues.iter().find(|c| c.cue == Cue::Ship) {
+                assert!(c.at.is_some());
+                return c.gain;
+            }
+        }
+        panic!("nothing shipped");
+    };
+    let (beside, far) = (ring(-0.5), ring(-12.0));
+    assert!(beside > 8.0 * far && far > 0.0, "{beside} {far}");
+}
+
+#[test]
+fn an_alarm_is_softer_from_afar_but_never_lost() {
+    let alarm = |away: f32| {
+        let mut g = Game::new(Start::SeriesA);
+        idle(&mut g, 1);
+        let (x, y) = {
+            let m = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::ProductStudio).unwrap();
+            (m.x, m.y)
+        };
+        stand(&mut g, x as f32 + away, y as f32 - 0.25);
+        jam(&mut g, true);
+        let c = g.sound.cues.iter().find(|c| c.cue == Cue::FakeGreen).expect("the alarm rings the moment it jams");
+        assert!(c.at.is_some());
+        c.gain
+    };
+    let (beside, far) = (alarm(0.5), alarm(-25.0));
+    assert!(beside > 3.0 * far, "{beside} {far}");
+    assert!(far > 0.05, "{far}");
 }
 
 #[test]

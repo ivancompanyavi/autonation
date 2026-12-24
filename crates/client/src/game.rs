@@ -758,7 +758,7 @@ impl Game {
 
     /// Run one frame.
     pub fn frame(&mut self, input: &Input, storage: &mut dyn Storage) {
-        self.sound.begin_frame(input.dt);
+        self.sound.begin_frame(input.dt, sound::ears(self).0);
         let (panel, tool, menu) = (self.panel, (self.hand, self.dismantling, self.copier.is_some()), self.menu.is_some());
         self.tend_menu(input.dt, storage);
         if let Some((_, t)) = &mut self.notice {
