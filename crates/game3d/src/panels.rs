@@ -126,6 +126,36 @@ fn window(commands: &mut Commands, skin: &Skin, which: Window, title: Option<&st
                     Scrolls,
                 ))
                 .with_children(body);
+                // what the building pointed at is, and what one can do with a placed one, are always in sight
+                if which == Window::Build {
+                    // of one height, so the list above never moves under the pointer
+                    f.spawn((
+                        Node {
+                            height: px(174),
+                            padding: UiRect::axes(px(20), px(14)),
+                            column_gap: px(20),
+                            flex_shrink: 0.0,
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                        BackgroundColor(WELL),
+                        Part::Card,
+                    ));
+                }
+                if which == Window::Machine {
+                    f.spawn((
+                        Node {
+                            padding: UiRect::axes(px(20), px(12)),
+                            flex_wrap: FlexWrap::Wrap,
+                            flex_shrink: 0.0,
+                            column_gap: px(8),
+                            row_gap: px(8),
+                            ..default()
+                        },
+                        BackgroundColor(WELL),
+                        Part::MachineButtons,
+                    ));
+                }
             });
         });
 }
@@ -134,19 +164,6 @@ pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
     let still = |node: Node| Node { flex_shrink: 0.0, ..node };
     window(&mut commands, &skin, Window::Build, Some(client_hud::BUILD_TITLE), 1370.0, |b| {
         b.spawn((still(Node { column_gap: px(12), align_items: AlignItems::Start, ..default() }), Part::Columns));
-        // a fixed height, so the list above never moves under the pointer
-        b.spawn((
-            still(Node {
-                height: px(174),
-                padding: UiRect::axes(px(16), px(14)),
-                border_radius: BorderRadius::all(px(5)),
-                column_gap: px(20),
-                overflow: Overflow::clip(),
-                ..default()
-            }),
-            BackgroundColor(WELL),
-            Part::Card,
-        ));
     });
     window(&mut commands, &skin, Window::Machine, None, 780.0, |b| {
         b.spawn((still(column(16.0)), Part::MachineBody));
@@ -158,7 +175,6 @@ pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
             .with_child((Node { width: percent(0), height: percent(100), ..default() }, BackgroundColor(YELLOW), ProgressFill));
             p.spawn((skin.text("", 14.0, Face::Body, DIM), ProgressText));
         });
-        b.spawn((still(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(8), row_gap: px(8), ..default() }), Part::MachineButtons));
     });
     window(&mut commands, &skin, Window::Research, Some(client_hud::RESEARCH_TITLE), 1120.0, |b| {
         b.spawn((still(column(20.0)), Part::Research));
@@ -363,7 +379,7 @@ fn spawn_hold(w: &mut ChildSpawnerCommands, skin: &Skin, h: &Hold) {
 
 fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
     w.spawn(Node { align_items: AlignItems::Start, ..row(18.0) }).with_children(|r| {
-        r.spawn(skin.icon(p.icon, 104.0, LIGHT));
+        r.spawn(skin.icon(p.icon, 84.0, LIGHT));
         r.spawn(Node { flex_shrink: 1.0, flex_grow: 1.0, ..column(8.0) }).with_children(|c| {
             c.spawn(skin.text(p.summary.clone(), 15.0, Face::Body, DIM));
             // how it is doing, in its colour
@@ -382,18 +398,21 @@ fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
     });
     w.spawn(Node { column_gap: px(24), align_items: AlignItems::Start, ..default() }).with_children(|r| {
         spawn_rows(r, skin, client_hud::NEEDS, &p.needs);
-        spawn_rows(r, skin, client_hud::MAKES, &p.makes);
-    });
-    if !p.holds.is_empty() {
-        w.spawn(column(7.0)).with_children(|c| {
-            c.spawn(skin.label(client_hud::INSIDE, YELLOW));
-            c.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(8), row_gap: px(8), ..default() }).with_children(|r| {
-                for h in &p.holds {
-                    spawn_hold(r, skin, h);
-                }
+        r.spawn(Node { flex_grow: 1.0, flex_basis: px(0), ..column(14.0) }).with_children(|c| {
+            spawn_rows(c, skin, client_hud::MAKES, &p.makes);
+            if p.holds.is_empty() {
+                return;
+            }
+            c.spawn(column(7.0)).with_children(|c| {
+                c.spawn(skin.label(client_hud::INSIDE, YELLOW));
+                c.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(8), row_gap: px(8), ..default() }).with_children(|r| {
+                    for h in &p.holds {
+                        spawn_hold(r, skin, h);
+                    }
+                });
             });
         });
-    }
+    });
     draw_sections(w, skin, &p.people);
     draw_sections(w, skin, p.choice.as_slice());
     if !p.facts.is_empty() {

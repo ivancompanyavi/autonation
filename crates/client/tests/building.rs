@@ -77,7 +77,7 @@ fn a_new_game_shows_prices_and_how_locked_buildings_open() {
     let find = |ty| entries.iter().find(|e| e.ty == ty).unwrap();
     assert!(find(RECEPTION).unlocked && find(RECEPTION).note.starts_with('$'));
     assert!(!find(GENERATOR).unlocked);
-    assert_eq!(find(GENERATOR).note, "Opens when you close the Seed round");
+    assert_eq!(find(GENERATOR).note, "Opens at Seed");
     // a locked building can't be taken in hand, and says why
     run(&mut g, Command::Hold(GENERATOR));
     assert_eq!(g.hand, None);

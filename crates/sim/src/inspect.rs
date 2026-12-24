@@ -2208,7 +2208,7 @@ pub fn unlock_hint(w: &World, ty: EntityType) -> Option<String> {
         let needs = required_milestone(ty);
         if needs > 0 && !st.milestone_reached(needs) {
             let round = milestone(needs).map_or("next", |m| m.round);
-            return Some(format!("Opens when you close the {round} round"));
+            return Some(format!("Opens at {round}"));
         }
         let upgrade = ty
             .machine()

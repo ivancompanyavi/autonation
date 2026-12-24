@@ -195,7 +195,7 @@ fn screenshots_can_show_each_part_of_the_interface() {
         }
         assert!(!h.hotbar.is_empty());
         let open = (h.build_menu.is_some(), h.machine.is_some(), h.research.is_some());
-        assert_eq!(open, (ui == "build", ui == "machine", ui == "research"), "{ui}");
+        assert_eq!(open, (ui == "build", ui == "machine" || ui == "hire", ui == "research"), "{ui}");
         assert_eq!(h.list.is_some(), ui == "laptop" || ui == "car", "{ui}");
         assert_eq!(g.target.copying.is_some(), ui == "copy", "{ui}");
         assert_eq!(g.hand.is_some(), ["hand", "run", "drone"].contains(&ui));

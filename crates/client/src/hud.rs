@@ -1003,20 +1003,19 @@ fn research(g: &mut Game) -> Vec<Section> {
         }
     };
     // what research points pay for, a subject at a time; what opens a subject is said until it is open
-    let points = v.points.map_or(String::new(), |p| format!(": {} points", js_num(p.floor())));
-    let mut title = format!("Research{points}. ");
+    let mut points = v.points.map_or(String::new(), |p| format!(" ({} points)", js_num(p.floor())));
     for s in &v.subjects {
         let mut buttons: Vec<Button> = v.upgrades.iter().filter(|u| u.subject == Some(s.name)).map(&card).collect();
         if !s.known {
             buttons = vec![Button {
-                detail: s.when.into(),
+                detail: format!("Opens with {}", s.when),
                 icon: Some(Icon::Sign(Sign::Locked)),
                 enabled: false,
                 ..Button::new("Nothing to study yet", Command::ToggleResearch)
             }];
         }
         if !buttons.is_empty() {
-            out.push(Section { title: format!("{}{}", std::mem::take(&mut title), s.name), columns: 3, buttons });
+            out.push(Section { title: format!("Research{}: {}", std::mem::take(&mut points), crate::guidance::lower(s.name)), columns: 3, buttons });
         }
     }
     let upgrades = v.upgrades.iter().filter(|u| u.subject.is_none()).map(&card).collect();

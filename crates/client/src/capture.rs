@@ -7,6 +7,7 @@ use glam::{Vec2, Vec3};
 
 use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND, building};
 use autonation_sim::copies::copy_from;
+use autonation_sim::inspect::posts_view;
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
 use crate::crowd::Who;
@@ -297,8 +298,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 25] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "research", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 26] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -330,6 +331,16 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             let machine = |id: &u32| g.sim.state().machine(*id).is_some();
             let first = || g.sim.state().entities.values().find_map(|e| e.as_machine().filter(|m| building(m.ty).posts.is_some()).map(|m| m.id));
             g.panel = g.target.entity.filter(machine).or_else(first).map(Panel::Machine);
+        }
+        // the same one, with its people taken off
+        "hire" => {
+            apply_interface(g, "machine");
+            let Some(Panel::Machine(id)) = g.panel else { return true };
+            let there: Vec<u32> = posts_view(g.sim.world(), id).iter().flat_map(|p| &p.people).map(|p| p.id).collect();
+            for worker in there {
+                g.sim.queue(ActionKind::Relieve { worker });
+            }
+            g.sim.step();
         }
         "research" => g.panel = Some(Panel::Research),
         "laptop" => g.panel = Some(Panel::Laptop),

@@ -79,16 +79,20 @@ fn hold(l: &StockLine, ready: bool) -> Hold {
     }
 }
 
-/// A card for each recipe, with what goes into it, or how it opens.
+/// A card for each recipe, with what goes into it, or how it opens. Two that take the same things say what they do.
 fn recipes(all: Vec<RecipeView>) -> Section {
-    let card = |r: RecipeView| Button {
-        detail: r.locked.clone().unwrap_or_else(|| format!("From {}", ingredients(&r))),
-        icon: r.makes.map(Icon::Item),
-        weight: if r.chosen { Weight::Primary } else { Weight::Normal },
-        enabled: r.locked.is_none(),
-        ..Button::new(r.name, Command::Recipe(r.id))
+    let from: Vec<_> = all.iter().map(ingredients).collect();
+    let card = |(i, r): (usize, RecipeView)| {
+        let alike = from.iter().filter(|f| **f == from[i]).count() > 1;
+        Button {
+            detail: r.locked.clone().unwrap_or_else(|| if alike { r.summary.into() } else { format!("From {}", from[i]) }),
+            icon: r.makes.map(Icon::Item),
+            weight: if r.chosen { Weight::Primary } else { Weight::Normal },
+            enabled: r.locked.is_none(),
+            ..Button::new(r.name, Command::Recipe(r.id))
+        }
     };
-    Section { title: RECIPES.into(), columns: 4, buttons: all.into_iter().map(card).collect() }
+    Section { title: RECIPES.into(), columns: all.len().clamp(2, 4), buttons: all.into_iter().enumerate().map(card).collect() }
 }
 
 /// "0.5x".
@@ -132,11 +136,11 @@ fn posts(p: &PostsView) -> Vec<Section> {
             // nobody in: this is what it waits for
             weight: if p.people.is_empty() && !p.optional && h.affordable { Weight::Primary } else { Weight::Normal },
             enabled: h.affordable,
-            ..Button::new(format!("Hire: {}", h.title), Command::Hire(h.level))
+            ..Button::new(h.title, Command::Hire(h.level))
         });
         let posts = if free == 1 { "a free post".to_string() } else { format!("{free} free posts") };
         let why = if p.optional { ", to sign off what the agent does" } else { "" };
-        out.push(Section { title: format!("Hire & Sons, for {posts}{why}. Paid once"), columns: 4, buttons: hire.collect() });
+        out.push(Section { title: format!("Hire somebody at Hire & Sons, for {posts}{why}. Paid once"), columns: 4, buttons: hire.collect() });
         let mut bench: Vec<_> = p.bench.iter().collect();
         bench.sort_by(|a, b| b.speed.total_cmp(&a.speed));
         if !bench.is_empty() {

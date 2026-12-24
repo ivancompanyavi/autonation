@@ -21,7 +21,7 @@ pub fn recipe_hint(state: &GameState, ty: MachineType, r: &RecipeDef) -> Option<
         return None;
     }
     if let Some(round) = r.work.requires_milestone.filter(|&i| i > 0 && !state.milestone_reached(i)) {
-        return Some(format!("Opens when you close the {} round", milestone(round).map_or("next", |m| m.round)));
+        return Some(format!("Opens at {}", milestone(round).map_or("next", |m| m.round)));
     }
     if let Some(hint) = opens_when(state, Opens::Recipe(ty, r.id)) {
         return Some(hint);

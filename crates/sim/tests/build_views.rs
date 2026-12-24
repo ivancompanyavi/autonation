@@ -78,7 +78,7 @@ fn locked_buildings_say_how_they_open() {
     assert_eq!(hint(&mut sim, MachineType::Office), None);
     assert_eq!(
         hint(&mut sim, MachineType::Generator).as_deref(),
-        Some("Opens when you close the Seed round")
+        Some("Opens at Seed")
     );
     let mut new = Sim::create(
         1,
