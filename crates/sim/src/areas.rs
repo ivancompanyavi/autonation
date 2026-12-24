@@ -3,8 +3,8 @@
 //! in the Research shop. The upper floors lie below the ground floor on the map, `LEVEL_ROWS` rows
 //! further down each, so one grid holds the whole campus and two floors never touch on it.
 //!
-//! A game without a campus (`GameState::campus` is false) is played on one open map: the frozen 2D
-//! game, which has no way to show or sell areas, and layouts for tests.
+//! A game without a campus (`GameState::campus` is false) is played on one open map: that is for
+//! tests.
 
 use crate::cash::refund;
 use crate::config::{AREAS, AreaDef, CAMPUS_HEIGHT, CAMPUS_WIDTH, GATES, LEVEL_ROWS, UPGRADES, UpgradeEffect, building, job};

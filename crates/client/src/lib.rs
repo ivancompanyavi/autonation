@@ -3,7 +3,7 @@
 //! `Input`, calls `Game::frame` and draws `scene` and `hud`. Keeping this free of Bevy lets it be
 //! tested headless and survive Bevy's API changes (Ivan, 2026-12-21).
 //!
-//! Like the 2D game, it holds no game rule: every rule and number comes from `autonation-sim`.
+//! It holds no game rule: every rule and number comes from `autonation-sim`.
 
 pub mod build_menu;
 pub mod campus_guide;
@@ -40,6 +40,7 @@ pub mod surroundings;
 pub mod talk;
 pub mod touch;
 pub mod version;
+pub mod workplaces;
 
 pub use game::{Command, Game, Input, Panel, Start, View};
 pub use saves::Storage;

@@ -155,7 +155,7 @@ fn a_link_needs_room_and_an_owned_area_at_both_ends() {
     let warned = act(&mut sim, vec![place(M::BeltLift, 3, 3, 1), place(M::BeltBridge, 40, UP + 4, 1)]);
     assert!(warned[0].starts_with("A lift needs a floor") && warned[1].starts_with("A bridge starts at the wall"), "{warned:?}");
     assert_eq!(sim.state().entities.len(), 1);
-    // an open map (the 2D game) has no links
+    // an open map has no links
     let flat = Sim::create(1, CreateOptions::default());
     assert!(!flat.buildable_types().iter().any(|t| link_of(*t).is_some()));
 }

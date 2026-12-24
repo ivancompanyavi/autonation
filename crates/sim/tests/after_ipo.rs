@@ -109,7 +109,7 @@ fn training_runs_come_one_after_the_other() {
     sim.state_mut().unlocked_models.push("4.0".into());
     sim.state_mut().completed_research.push("train-4.0".into());
     assert_eq!(sim.available_research(), ["train-5.0"]);
-    // the 2D game plays on an open map, and ends with the IPO
+    // a game on an open map ends with the IPO
     sim.state_mut().campus = false;
     assert!(sim.available_research().is_empty());
 }
