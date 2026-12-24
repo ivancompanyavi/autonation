@@ -16,6 +16,7 @@ mod hud;
 mod icon;
 mod input;
 mod loading;
+mod lobby;
 mod look;
 mod menus;
 mod motion;
@@ -95,6 +96,7 @@ fn main() -> AppExit {
             look::LookPlugin,
             room::RoomPlugin,
             row::RowPlugin,
+            lobby::LobbyPlugin,
             outdoors::OutdoorsPlugin,
             still::StillPlugin,
             input::InputPlugin,

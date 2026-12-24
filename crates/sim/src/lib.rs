@@ -8,6 +8,7 @@ pub mod blueprint;
 pub mod cash;
 pub mod company;
 pub mod config;
+pub mod copies;
 pub mod entities;
 pub mod export;
 pub mod grid;

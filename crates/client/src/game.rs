@@ -18,6 +18,7 @@ use glam::{Vec2, Vec3};
 
 use crate::build_menu::menu_order;
 use crate::crowd::{Crowd, Who};
+use crate::gear::{self, Copier, Copying, Gear};
 use crate::frames::{FrameMeter, Load, Screen};
 use crate::guidance::{self, Guide};
 use crate::menu::{Act, Company, Menu, Page};
@@ -51,6 +52,12 @@ pub enum Command {
     Answer(usize),
     /// machine panel: dismantle the machine it shows
     DismantleOpen,
+    /// something the founder carries
+    Use(Gear),
+    /// the laptop: open the panel of a building, wherever it is
+    OpenMachine(u32),
+    /// the company car: go to a stop, by its number
+    Drive(usize),
     NextSlot,
     PrevSlot,
     Rotate,
@@ -221,6 +228,8 @@ pub struct Input {
     pub secondary_pressed: bool,
     /// the mouse is captured: looking around and building are on
     pub pointer_locked: bool,
+    /// where the free pointer is on the screen, -1..1 to the right and up, and the screen's width over its height
+    pub pointer: Option<(Vec2, f32)>,
     pub commands: Vec<Command>,
 }
 
@@ -242,6 +251,10 @@ pub enum Panel {
     Machine(u32),
     /// a conversation (`Game::talking`)
     Talk,
+    /// the laptop's list of every building
+    Laptop,
+    /// where the company car can go
+    Car,
 }
 
 /// What the crosshair points at.
@@ -265,6 +278,8 @@ pub struct Target {
     pub aim: Option<Aim>,
     /// with a belt or line in hand: what a click would lay (before the first one: where it starts)
     pub run: Option<Run>,
+    /// with the copy machine: what a click would do
+    pub copying: Option<Copying>,
 }
 
 /// Slots on the hotbar, not counting the empty hand.
@@ -279,6 +294,8 @@ const NOTICE_SECONDS: f32 = 4.0;
 const REMARK_SECONDS: f32 = 14.0;
 /// Metres the build tool reaches on foot.
 pub const REACH: f32 = 30.0;
+/// No building is taller than this (metres).
+const TALLEST: f32 = 15.0;
 /// Seconds a shutter takes to go up.
 const SHUTTER_SECONDS: f32 = 4.0;
 const SPEEDS: [u32; 5] = [0, 1, 2, 4, 8];
@@ -292,6 +309,12 @@ pub struct Game {
     pub hand: Option<EntityType>,
     /// dismantle mode: a click removes what the crosshair points at (the hand is empty then)
     pub dismantling: bool,
+    /// the copy machine, while it is in use (the hand is empty then)
+    pub copier: Option<Copier>,
+    /// on the scooter
+    pub riding: bool,
+    /// the open machine panel was opened from the laptop, and closes to it
+    from_laptop: bool,
     /// the hotbar's types; new types take the free slots, the build menu can reassign them
     bar: [Option<EntityType>; HOTBAR_SLOTS],
     /// types that already had their chance at a free slot
@@ -425,6 +448,9 @@ impl Game {
             overhead,
             hand: None,
             dismantling: false,
+            copier: None,
+            riding: false,
+            from_laptop: false,
             bar: [None; HOTBAR_SLOTS],
             bar_seen: Vec::new(),
             hovered: None,
@@ -607,8 +633,9 @@ impl Game {
     }
 
     /// Take something in hand, or empty it. Either way dismantle mode ends.
-    fn hold(&mut self, ty: Option<EntityType>) {
+    pub(crate) fn hold(&mut self, ty: Option<EntityType>) {
         self.hand = ty;
+        self.copier = None;
         self.dismantling = false;
         self.run_from = None;
     }
@@ -625,7 +652,8 @@ impl Game {
         }
     }
 
-    fn toggle(&mut self, panel: Panel) {
+    pub(crate) fn toggle(&mut self, panel: Panel) {
+        self.from_laptop = false;
         self.panel = if self.panel == Some(panel) { None } else { Some(panel) };
         self.hovered = None;
     }
@@ -699,7 +727,7 @@ impl Game {
     /// Run one frame.
     pub fn frame(&mut self, input: &Input, storage: &mut dyn Storage) {
         self.sound.begin_frame(input.dt);
-        let (panel, tool, menu) = (self.panel, (self.hand, self.dismantling), self.menu.is_some());
+        let (panel, tool, menu) = (self.panel, (self.hand, self.dismantling, self.copier.is_some()), self.menu.is_some());
         self.tend_menu(input.dt, storage);
         if let Some((_, t)) = &mut self.notice {
             *t -= input.dt;
@@ -757,10 +785,17 @@ impl Game {
                 let jump = free && input.pointer_locked && input.jump;
                 let solid = |x, y| self.solid_at(x, y);
                 let mut p = self.player;
-                p.walk(input.dt, wish, input.sprint, jump, self.deeds(), solid);
+                if self.riding {
+                    p.ride(input.dt, wish, jump, self.deeds(), solid);
+                } else {
+                    p.walk(input.dt, wish, input.sprint, jump, self.deeds(), solid);
+                }
                 self.step_aside(&mut p);
-                self.sound.walked(self.player.feet, p.feet, (!self.player.grounded(), !p.grounded()), input.sprint);
+                // wheels make no steps
+                let from = if self.riding { p.feet.with_y(self.player.feet.y) } else { self.player.feet };
+                self.sound.walked(from, p.feet, (!self.player.grounded(), !p.grounded()), input.sprint);
                 self.player = p;
+                self.riding &= shop::room_at(p.feet).is_none();
                 self.aim();
                 if free && input.pointer_locked {
                     self.act(input);
@@ -772,13 +807,22 @@ impl Game {
                 if free {
                     self.overhead.control(input.dt, input.wish, input.turn, input.wheel, room::bounds());
                 }
-                self.target = Target::default();
-                self.dragging = None;
+                // a picture keeps what it was set up to show
+                if !self.frozen {
+                    self.target = Target::default();
+                }
+                match input.pointer.filter(|_| free && gear::at_work(self)) {
+                    Some((at, aspect)) => {
+                        self.aim_from_above(gear::ray(self, at, aspect));
+                        self.act(input);
+                    }
+                    None => self.dragging = None,
+                }
             }
         }
         if self.panel != panel {
             self.sound.play(if self.panel.is_some() { Cue::MenuOpen } else { Cue::MenuClose }, None);
-        } else if (self.hand, self.dismantling) != tool {
+        } else if (self.hand, self.dismantling, self.copier.is_some()) != tool {
             self.sound.play(Cue::Pick, None);
         }
         self.advance(input.dt);
@@ -876,6 +920,7 @@ impl Game {
     fn command(&mut self, c: Command, storage: &mut dyn Storage) {
         let cell = self.acting_cell();
         let on_foot = self.view == View::Walk;
+        let at_work = gear::at_work(self);
         // a menu is all there is while it is open
         let c = match c {
             Command::Close | Command::OpenMenu if self.menu.is_some() => Command::Menu(Act::Back),
@@ -916,25 +961,39 @@ impl Game {
                 }
                 Some(why) => self.refuse(why),
             },
-            Command::ToggleBuildMenu if on_foot => self.toggle(Panel::Build),
+            Command::ToggleBuildMenu if at_work => self.toggle(Panel::Build),
             Command::Hover(ty) => self.hovered = Some(ty),
-            Command::ToggleDismantle if on_foot => {
-                self.hand = None;
-                self.run_from = None;
+            Command::ToggleDismantle if at_work => {
+                let on = !self.dismantling;
+                self.hold(None);
                 self.layer = None;
-                self.dismantling = !self.dismantling;
+                self.dismantling = on;
                 self.panel = None;
             }
             Command::Interact if on_foot => self.interact(),
             Command::ToggleBuildMenu | Command::ToggleDismantle | Command::Interact => {}
+            Command::Use(gear) => gear::take(self, gear),
+            Command::OpenMachine(id) => {
+                if gear::owns(self, Gear::Laptop) && self.sim.state().machine(id).is_some() {
+                    self.panel = Some(Panel::Machine(id));
+                    self.from_laptop = true;
+                }
+            }
+            Command::Drive(i) => gear::drive(self, i),
             Command::DismantleOpen => {
                 if let Some(Panel::Machine(id)) = self.panel {
                     self.gesture += 1;
                     self.dismantle(id);
-                    self.panel = None;
+                    self.close_panel();
                 }
             }
             Command::Rotate if self.dismantling => self.next_layer(),
+            Command::Rotate if self.copier.is_some() => {
+                if let Some(Copier::Holding(copy)) = &mut self.copier {
+                    *copy = copy.turned();
+                    self.sound.play(Cue::Rotate, None);
+                }
+            }
             Command::Rotate => match cell {
                 Some((x, y)) if self.hand.is_none() || matches!(self.panel, Some(Panel::Machine(_))) => {
                     self.queue(ActionKind::Rotate { x, y })
@@ -974,8 +1033,10 @@ impl Game {
                 self.toggle(Panel::Research);
             }
             Command::Close => {
-                if self.panel.take().is_none() {
-                    if self.hand.is_none() && !self.dismantling {
+                if self.panel.is_some() {
+                    self.close_panel();
+                } else {
+                    if self.hand.is_none() && !self.dismantling && self.copier.is_none() {
                         return self.pause_at(None);
                     }
                     self.put_away();
@@ -1075,10 +1136,41 @@ impl Game {
         Some(price_of(ty, tier))
     }
 
+    /// Close the open window. A panel opened from the laptop goes back to it.
+    fn close_panel(&mut self) {
+        let machine = matches!(self.panel, Some(Panel::Machine(_)));
+        self.panel = (machine && self.from_laptop).then_some(Panel::Laptop);
+        self.from_laptop = false;
+    }
+
+    /// With the drone: what the pointer is on, on the storey the map shows. The first building in the way of the
+    /// ray, or the floor.
+    pub(crate) fn aim_from_above(&mut self, (eye, dir): (Vec3, Vec3)) {
+        let floor = floor_of(level_at(self.overhead.focus.y));
+        if dir.y > -1e-3 {
+            return;
+        }
+        let to = |y: f32| (eye.y - y).max(0.0) / -dir.y;
+        let (mut t, end) = (to(floor + TALLEST), to(floor));
+        let mut p = eye + dir * t;
+        while t < end {
+            p = eye + dir * t;
+            if cell_at(p).and_then(|(x, y)| self.solid_at(x, y)).is_some_and(|h| p.y - floor < h) {
+                break;
+            }
+            t += 0.1;
+        }
+        if t >= end {
+            p = eye + dir * end;
+        }
+        let Some(cell) = cell_at(p.with_y(floor)) else { return };
+        self.point_at(cell, p, Vec3::ZERO);
+    }
+
     /// March along the view ray: the first solid building, or the ground, is the target.
     pub(crate) fn aim(&mut self) {
         self.target = Target { person: talk::aimed(self), ..Target::default() };
-        if self.target.person.is_some() && self.hand.is_none() && !self.dismantling {
+        if self.target.person.is_some() && self.hand.is_none() && !self.dismantling && self.copier.is_none() {
             // they are what one is looking at, not the floor behind them
             return;
         }
@@ -1087,7 +1179,8 @@ impl Game {
         let deeds = self.deeds();
         let mut hit = None;
         let mut t = 0.0;
-        while t < REACH {
+        let reach = gear::reach(self);
+        while t < reach {
             let p = origin + dir * t;
             let cell = cell_at(p);
             let over = p.y - floor_of(level_at(p.y));
@@ -1102,6 +1195,11 @@ impl Game {
             t += 0.05;
         }
         let Some((cell, point)) = hit else { return };
+        self.point_at(cell, point, dir);
+    }
+
+    /// The crosshair is on `cell`, at `point`, looking `f`: what is there, and what the tool in hand would do.
+    fn point_at(&mut self, cell: (i32, i32), point: Vec3, f: Vec3) {
         let st = self.sim.state();
         if cell.0 < 0 || cell.1 < 0 || cell.0 >= st.width || cell.1 >= st.height {
             return;
@@ -1110,6 +1208,9 @@ impl Game {
         let layers = self.layers_at(cell);
         let preferred = layers.iter().find(|(l, _)| self.dismantling && Some(*l) == self.layer);
         self.target.entity = preferred.or(layers.first()).map(|&(_, id)| id);
+        if self.copier.is_some() {
+            return gear::aim(self, cell);
+        }
         let Some(ty) = self.hand else { return };
         if is_run(ty) {
             return self.aim_run(ty, Aim { cell, at: Vec2::new(point.x, point.z) });
@@ -1117,10 +1218,11 @@ impl Game {
         let size = size_of(ty);
         // The aimed cell is the footprint's near edge, centred across the view: a big building
         // goes in front of the player rather than on top of them.
-        let f = self.player.forward();
         let centred = |c: i32| c - (size - 1) / 2;
         let ahead = |c: i32, d: f32| if d >= 0.0 { c } else { c - (size - 1) };
-        let anchor = if f.x.abs() > f.z.abs() { (ahead(cell.0, f.x), centred(cell.1)) } else { (centred(cell.0), ahead(cell.1, f.z)) };
+        let anchor = if f == Vec3::ZERO {
+            (centred(cell.0), centred(cell.1))
+        } else if f.x.abs() > f.z.abs() { (ahead(cell.0, f.x), centred(cell.1)) } else { (centred(cell.0), ahead(cell.1, f.z)) };
         self.target.anchor = Some(anchor);
         self.target.blocked = self.why_not(ty, anchor);
     }
@@ -1170,7 +1272,7 @@ impl Game {
     /// Talk to the person or open the panel of the machine aimed at, or close what is open of the two.
     fn interact(&mut self) {
         if let Some(Panel::Machine(_) | Panel::Talk) = self.panel {
-            self.panel = None;
+            self.close_panel();
         } else if let Some(who) = self.target.person {
             talk::begin(self, who);
         } else if let Some(id) = self.target.entity.filter(|&id| self.sim.state().machine(id).is_some()) {
@@ -1216,7 +1318,9 @@ impl Game {
 
     /// Call off the run being laid; with none, empty the hand.
     fn put_away(&mut self) {
-        if self.run_from.take().is_none() {
+        if self.copier.is_some() {
+            gear::call_off(self);
+        } else if self.run_from.take().is_none() {
             self.hold(None);
         }
     }
@@ -1233,8 +1337,14 @@ impl Game {
         if self.dismantling {
             return self.sweep(input);
         }
-        if self.touch && self.hand.is_none() && input.primary_pressed {
-            // by touch, a tap uses what the crosshair points at
+        if self.copier.is_some() {
+            if input.primary_pressed {
+                gear::click(self, self.gesture as f64);
+            }
+            return;
+        }
+        if (self.touch || self.view == View::Overhead) && self.hand.is_none() && input.primary_pressed {
+            // by touch, a tap uses what the crosshair points at; over the map, a click what the pointer is on
             return self.interact();
         }
         let Some(ty) = self.hand else { return };

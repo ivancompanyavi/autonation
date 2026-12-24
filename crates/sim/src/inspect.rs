@@ -2095,7 +2095,7 @@ pub fn run_view(w: &World, ty: EntityType, cells: usize, tier: usize, at: (i32, 
 }
 
 /// Why the bank, or the client whose room it is, can't pay `price` now, if they can't.
-fn too_expensive(w: &World, price: f64, (x, y): (i32, i32)) -> Option<String> {
+pub(crate) fn too_expensive(w: &World, price: f64, (x, y): (i32, i32)) -> Option<String> {
     if let Some(job) = job_at(x, y).filter(|_| w.state.campus) {
         return over_budget(&w.state, job, price);
     }

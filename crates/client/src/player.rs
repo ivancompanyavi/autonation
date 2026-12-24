@@ -16,6 +16,11 @@ const SPRINT_SPEED: f32 = 12.0;
 /// `kit.py`): change both together.
 const JUMP_SPEED: f32 = 7.75;
 const GRAVITY: f32 = 20.0;
+/// On the scooter: twice as fast as running, once it has got going, which takes this many seconds.
+pub const RIDE_SPEED: f32 = 2.0 * SPRINT_SPEED;
+const RIDE_START: f32 = 0.8;
+/// The longest step (metres) that can't go through a wall.
+const LONGEST_STEP: f32 = 0.3;
 /// A building this tall is not jumped onto, though the feet get higher: one would come down inside it.
 const TOO_TALL: f32 = 1.0;
 /// The highest step up that is taken without a jump, and down without a fall.
@@ -32,6 +37,8 @@ pub struct Player {
     pub yaw: f32,
     pub pitch: f32,
     pub vy: f32,
+    /// how fast the scooter goes, metres a second
+    pub rolling: f32,
 }
 
 /// Look rotation: yaw around Y, then pitch around X (the camera looks down -Z).
@@ -41,7 +48,7 @@ pub fn rotation(yaw: f32, pitch: f32) -> Quat {
 
 impl Player {
     pub fn at(feet: Vec3, yaw: f32, pitch: f32) -> Player {
-        Player { feet, yaw, pitch, vy: 0.0 }
+        Player { feet, yaw, pitch, vy: 0.0, rolling: 0.0 }
     }
 
     pub fn eye(&self) -> Vec3 {
@@ -74,8 +81,21 @@ impl Player {
     /// of what stands on a cell, if anything blocks it; the buildings' walls and props block too, and the
     /// doors of those that `deeds` say are not ours.
     pub fn walk(&mut self, dt: f32, wish: Vec2, sprint: bool, jump: bool, deeds: Deeds, solid: impl Fn(i32, i32) -> Option<f32>) {
+        self.rolling = 0.0;
+        self.go(dt.min(0.05), wish, if sprint { SPRINT_SPEED } else { WALK_SPEED }, jump, deeds, &solid);
+    }
+
+    /// The same on the scooter: it gathers speed, and stops when nobody asks it to go on.
+    pub fn ride(&mut self, dt: f32, wish: Vec2, jump: bool, deeds: Deeds, solid: impl Fn(i32, i32) -> Option<f32>) {
         let dt = dt.min(0.05);
-        let speed = if sprint { SPRINT_SPEED } else { WALK_SPEED };
+        self.rolling = if wish == Vec2::ZERO { 0.0 } else { (self.rolling + RIDE_SPEED * dt / RIDE_START).clamp(WALK_SPEED, RIDE_SPEED) };
+        let steps = (self.rolling * dt / LONGEST_STEP).ceil().max(1.0);
+        for i in 0..steps as u32 {
+            self.go(dt / steps, wish, self.rolling, jump && i == 0, deeds, &solid);
+        }
+    }
+
+    fn go(&mut self, dt: f32, wish: Vec2, speed: f32, jump: bool, deeds: Deeds, solid: &impl Fn(i32, i32) -> Option<f32>) {
         let forward = Vec2::new(-self.yaw.sin(), -self.yaw.cos());
         let right = Vec2::new(-forward.y, forward.x);
         let step = (forward * wish.y + right * wish.x).normalize_or_zero() * speed * dt;
@@ -93,7 +113,7 @@ impl Player {
         for axis in 0..2 {
             let mut next = p;
             next[axis] += step[axis];
-            if !blocked(next, feet_y, &solid) && !room::blocked(next, feet_y, RADIUS, deeds) && (room::within(next, RADIUS) || !room::within(p, RADIUS)) {
+            if !blocked(next, feet_y, solid) && !room::blocked(next, feet_y, RADIUS, deeds) && (room::within(next, RADIUS) || !room::within(p, RADIUS)) {
                 p = next;
             }
         }

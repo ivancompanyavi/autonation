@@ -17,6 +17,7 @@ use crate::build_menu::{BuildMenu, build_menu, in_hand};
 use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::guidance::{self, Objectives};
 use crate::game::{Command, Game, Panel, View, is_run};
+use crate::gear::{self, Copier, Gear};
 use crate::icons::{Icon, Sign};
 use crate::keys::Bind;
 use crate::machine_panel::{MachinePanel, link_facts, machine_panel};
@@ -255,6 +256,8 @@ pub struct Hud {
     pub frames: Option<(String, String)>,
     /// the Research window, when open
     pub research: Option<Vec<Section>>,
+    /// what the laptop or the company car lists, when open: the window's title and its buttons
+    pub list: Option<(&'static str, Vec<Section>)>,
     /// names over the areas, on the map
     pub areas: Vec<AreaLabel>,
     /// the build menu, when open
@@ -402,6 +405,8 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
         Some(Panel::Research) => h.research = Some(research(g)),
         Some(Panel::Build) => h.build_menu = Some(build_menu(g)),
         Some(Panel::Machine(id)) => h.machine = machine_panel(g, id),
+        Some(Panel::Laptop) => h.list = Some((gear::LAPTOP_TITLE, gear::laptop(g))),
+        Some(Panel::Car) => h.list = Some((gear::CAR_TITLE, gear::car(g))),
         Some(Panel::Talk) => h.conversation = talk::conversation(g),
         None => {}
     }
@@ -439,6 +444,8 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             // the replies have their keys on them
             Panel::Talk => hints.push(b(&[Bind::Open], "Leave")),
             Panel::Research => hints.push(b(&[Bind::Research], "Close")),
+            Panel::Laptop => hints.push(b(&[Bind::Laptop], "Close")),
+            Panel::Car => hints.push(b(&[Bind::CompanyCar], "Close")),
         }
         return one("", hints);
     }
@@ -448,20 +455,31 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
     }
     if g.view == View::Overhead {
         let here = level_at(g.overhead.focus.y);
-        return one(
-            storey_name(here),
-            vec![
-                b(&[Bind::Storey], storey_name(1 - here)),
-                b(&walk, "Move"),
-                b(&[Bind::TurnLeft, Bind::TurnRight], "Turn"),
-                k(&["Wheel"], "Zoom"),
-                b(&[Bind::Research], "Research"),
-                b(&[Bind::Map], "Back on foot"),
-            ],
-        );
+        let mut hints = vec![
+            b(&[Bind::Storey], storey_name(1 - here)),
+            b(&walk, "Move"),
+            b(&[Bind::TurnLeft, Bind::TurnRight], "Turn"),
+            k(&["Wheel"], "Zoom"),
+            b(&[Bind::Research], "Research"),
+            b(&[Bind::Map], "Back on foot"),
+        ];
+        let drone = gear::owns(g, Gear::Drone);
+        if drone {
+            hints.extend([b(&[Bind::DroneMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Undo], "Undo")]);
+        }
+        let mut groups = one(storey_name(here), hints);
+        if let Some(copier) = g.copier.as_ref().filter(|_| drone) {
+            groups.push(KeyGroup { title: COPY_TITLE, hints: copy_hints(copier, &k, &b) });
+        }
+        return groups;
     }
     if g.all_keys {
-        return vec![
+        let carried: Vec<KeyHint> = [(Gear::Scooter, Bind::Scooter, "Scooter"), (Gear::Laptop, Bind::Laptop, "Laptop"), (Gear::CopyMachine, Bind::CopyMachine, "Copy a line"), (Gear::CompanyCar, Bind::CompanyCar, "Company car")]
+            .into_iter()
+            .filter(|(gear, ..)| gear::owns(g, *gear))
+            .map(|(_, bind, does)| b(&[bind], does))
+            .collect();
+        let mut groups = vec![
             KeyGroup {
                 title: "Move",
                 hints: vec![
@@ -510,6 +528,10 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                 ],
             },
         ];
+        if !carried.is_empty() {
+            groups.insert(3, KeyGroup { title: "Gear", hints: carried });
+        }
+        return groups;
     }
     let all = b(&[Bind::AllKeys], "All keys");
     if g.dismantling {
@@ -519,6 +541,11 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
         }
         hints.extend([b(&[Bind::Undo], "Undo"), b(&[Bind::Dismantle], "Done"), all]);
         return one("Dismantle", hints);
+    }
+    if let Some(copier) = &g.copier {
+        let mut hints = copy_hints(copier, &k, &b);
+        hints.extend([b(&[Bind::Undo], "Undo"), all]);
+        return one(COPY_TITLE, hints);
     }
     if let Some(ty) = g.hand {
         if g.run_from.is_some() {
@@ -552,6 +579,19 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
     }
     hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), all]);
     one("", hints)
+}
+
+const COPY_TITLE: &str = "Copy machine";
+
+type Hint<'a, K> = &'a dyn Fn(&[K], &str) -> KeyHint;
+
+/// What to do next with the copy machine.
+fn copy_hints(copier: &Copier, k: Hint<&'static str>, b: Hint<Bind>) -> Vec<KeyHint> {
+    match copier {
+        Copier::Ready => vec![k(&["Click"], "One corner of what to copy"), b(&[Bind::CopyMachine], "Put away")],
+        Copier::From(_) => vec![k(&["Click"], "The corner across from it"), k(&["Right click"], "Start over")],
+        Copier::Holding(_) => vec![k(&["Click"], "Lay it"), b(&[Bind::Rotate], "Rotate"), k(&["Right click"], "Copy something else")],
+    }
 }
 
 fn top(g: &mut Game) -> TopBar {
@@ -657,7 +697,7 @@ fn run_text(ty: EntityType, run: &Run, started: bool) -> (String, Tone) {
 
 fn target(g: &mut Game, h: &mut Hud) {
     // an open window says it all
-    if g.view != View::Walk || g.panel.is_some() {
+    if !gear::at_work(g) || g.panel.is_some() {
         return;
     }
     if let (Some(ty), Some(_)) = (g.hand, g.target.anchor) {
@@ -670,6 +710,9 @@ fn target(g: &mut Game, h: &mut Hud) {
                 None => (format!("Build {}{price}", a(entity_name(ty))), Tone::Good),
             },
         };
+    }
+    if let Some(c) = &g.target.copying {
+        (h.target, h.target_tone) = (c.text.clone(), gear::tone(c));
     }
     if g.dismantling {
         h.target = dismantle_text(g);

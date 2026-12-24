@@ -14,6 +14,7 @@ use crate::build_menu::menu_order;
 use crate::capture::{VIEWPOINTS, apply_viewpoint};
 use crate::crowd::Who;
 use crate::game::{Command, Game, Input, Panel, View};
+use crate::gear::Gear;
 use crate::hud::{Button, Hud};
 use crate::menu::{Act, Away, Block, Page};
 use crate::row;
@@ -104,6 +105,9 @@ impl Soak {
         if g.view == View::Overhead {
             input.turn = input.wish.x;
             input.wheel = if self.roll() % 4 == 0 { self.swing().signum() } else { 0.0 };
+            // with the drone it builds from up there too
+            input.pointer = Some((Vec2::new(self.swing(), self.swing()), 16.0 / 9.0));
+            input.primary_pressed = self.roll() % 12 == 0;
         }
         input
     }
@@ -180,9 +184,16 @@ impl Soak {
                 self.left = 1.0;
                 if g.dismantling { Vec::new() } else { vec![Command::ToggleDismantle] }
             }
+            // copies what it sees and lays it somewhere
+            12 if self.below(2) == 0 => {
+                g.player.pitch = -0.35;
+                self.doing = Doing::Build { turn: self.swing() * BRISK, clicked: false };
+                self.left = 1.0;
+                if g.copier.is_some() { vec![Command::Rotate] } else { vec![Command::Use(Gear::CopyMachine)] }
+            }
             12 => vec![Command::Undo],
             13 | 14 => {
-                let window = [Command::ToggleBuildMenu, Command::ToggleResearch, Command::Interact][self.below(3)].clone();
+                let window = [Command::ToggleBuildMenu, Command::ToggleResearch, Command::Interact, Command::Use(Gear::Laptop), Command::Use(Gear::CompanyCar)][self.below(5)].clone();
                 vec![Command::Slot(0), window]
             }
             // the panel of any machine, near or far
@@ -206,7 +217,7 @@ impl Soak {
                 use Command as C;
                 let keys = [
                     C::Upgrade, C::Automate, C::ClearJam, C::Rotate, C::NextSlot, C::PrevSlot, C::Close, C::ToggleKeys, C::ToggleFrames,
-                    C::Slower, C::Faster, C::Pause, C::ToggleMute, C::Louder, C::Softer, C::Train, C::Pitch, C::SkipTutorial,
+                    C::Slower, C::Faster, C::Pause, C::ToggleMute, C::Louder, C::Softer, C::Train, C::Use(Gear::Scooter), C::Pitch, C::SkipTutorial,
                 ];
                 vec![keys[self.below(keys.len())].clone()]
             }
@@ -228,7 +239,7 @@ impl Soak {
     /// One of the buttons of the open window or menu. Not those that leave this game for another one.
     fn press(&mut self, shown: &Hud) -> Option<Command> {
         let live = |b: &Button| b.enabled.then(|| b.command.clone());
-        let mut all: Vec<Command> = shown.research.iter().flatten().flat_map(|s| &s.buttons).filter_map(live).collect();
+        let mut all: Vec<Command> = shown.research.iter().flatten().chain(shown.list.iter().flat_map(|l| &l.1)).flat_map(|s| &s.buttons).filter_map(live).collect();
         if let Some(m) = &shown.machine {
             all.extend(m.buttons.iter().chain(m.choice.iter().flat_map(|c| &c.buttons)).filter_map(live));
         }
