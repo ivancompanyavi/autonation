@@ -169,16 +169,16 @@ fn draw_top(w: &mut ChildSpawnerCommands, skin: &Skin, t: &TopBar) {
                 .with_child(skin.text(t.speed.clone(), 14.0, Face::Sign, if t.paused { ON_YELLOW } else { LIGHT }));
             });
         });
-        b.spawn(Node { flex_shrink: 0.0, ..row(30.0) }).with_children(|m| {
+        // with nothing left to pitch for, the numbers have the right end of the bar for themselves
+        let end = if t.goal.is_some() { 0.0 } else { MARGIN };
+        b.spawn(Node { flex_shrink: 0.0, padding: UiRect::right(px(end)), ..row(26.0) }).with_children(|m| {
             for s in &t.stats {
                 draw_stat(m, skin, s);
             }
         });
-        b.spawn(Node { padding: UiRect::axes(px(16), px(0)), width: px(330), ..row(12.0) }).with_children(|r| {
-            if let Some(g) = &t.goal {
-                draw_goal(r, skin, g);
-            }
-        });
+        if let Some(g) = &t.goal {
+            b.spawn(Node { padding: UiRect::axes(px(16), px(0)), width: px(330), ..row(12.0) }).with_children(|r| draw_goal(r, skin, g));
+        }
     });
 }
 
