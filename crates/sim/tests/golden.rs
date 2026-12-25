@@ -33,7 +33,6 @@ fn start(s: &Value) -> Sim {
         }),
         "garageLine" => garage_line(&GarageLineOptions {
             seed: opts["seed"].as_u64().map(|v| v as u32),
-            trash: opts["trash"].as_bool(),
             ..Default::default()
         }),
         "seriesALine" => series_a_line(s["seed"].as_u64().unwrap_or(42) as u32),
@@ -251,7 +250,6 @@ golden! {
     basic_2_0 => "basic-2.0",
     no_reviewer => "no-reviewer",
     garage => "garage",
-    garage_no_trash => "garage-no-trash",
     series_a => "series-a",
     big => "big",
     campaign => "campaign",

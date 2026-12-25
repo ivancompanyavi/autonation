@@ -76,6 +76,7 @@ pub fn sprint_view(w: &mut World) -> Option<SprintView> {
     let count = if counts(def.goal) { total.saturating_sub(since) } else { total }.min(target);
     let also = match def.goal {
         SprintGoal::ShipWith { building, at_work, .. } => working(w, building).count() >= at_work,
+        SprintGoal::HandOver { nobody_in, .. } => !people_at(w, nobody_in),
         _ => true,
     };
     let number = of_round(def.round).position(|s| s.id == def.id).unwrap() + 1;
@@ -84,21 +85,21 @@ pub fn sprint_view(w: &mut World) -> Option<SprintView> {
 
 /// Goals that count things from the moment the sprint begins. The others are so or not.
 fn counts(goal: SprintGoal) -> bool {
-    matches!(goal, SprintGoal::Ship { .. } | SprintGoal::ShipWith { .. } | SprintGoal::Work { .. } | SprintGoal::Tickets { .. })
+    matches!(goal, SprintGoal::Ship { .. } | SprintGoal::ShipWith { .. } | SprintGoal::Work { .. } | SprintGoal::HandOver { .. } | SprintGoal::Tickets { .. })
 }
 
 fn target(goal: SprintGoal) -> u64 {
     match goal {
-        SprintGoal::Ship { count, .. } | SprintGoal::ShipWith { count, .. } | SprintGoal::Work { count, .. } | SprintGoal::Tickets { count } => count,
+        SprintGoal::Ship { count, .. } | SprintGoal::ShipWith { count, .. } | SprintGoal::Work { count, .. } | SprintGoal::HandOver { count, .. } | SprintGoal::Tickets { count } => count,
         SprintGoal::Compute { tok_s } => tok_s as u64,
-        SprintGoal::Model { .. } | SprintGoal::NoPeople { .. } => 1,
+        SprintGoal::Model { .. } => 1,
     }
 }
 
 fn measure(w: &mut World, goal: SprintGoal) -> u64 {
     match goal {
         SprintGoal::Ship { item, .. } | SprintGoal::ShipWith { item, .. } => w.state.stats.products_of(item),
-        SprintGoal::Work { by, item, .. } => by.iter().filter_map(|b| w.state.stats.work.get(&work_key(*b, item.key()))).sum(),
+        SprintGoal::Work { by, item, .. } | SprintGoal::HandOver { by, item, .. } => by.iter().filter_map(|b| w.state.stats.work.get(&work_key(*b, item.key()))).sum(),
         SprintGoal::Tickets { .. } => w.state.stats.answered,
         SprintGoal::Compute { .. } => {
             // what servers give, whether or not a line leads away from them yet
@@ -107,10 +108,6 @@ fn measure(w: &mut World, goal: SprintGoal) -> u64 {
             (all + 1e-6) as u64
         }
         SprintGoal::Model { model } => w.state.model_unlocked(model) as u64,
-        SprintGoal::NoPeople { at_work } => {
-            let agents = at_work.iter().all(|&ty| machines(w).any(|m| m.ty == ty && m.stall.is_none()));
-            (agents && !machines(w).any(|m| makes_the_product(m) && !m.staff.is_empty())) as u64
-        }
     }
 }
 
@@ -123,12 +120,13 @@ fn working(w: &World, ty: MachineType) -> impl Iterator<Item = &MachineEntity> {
     machines(w).filter(move |m| (m.ty == ty || ty == MachineType::Office && m.ty == MachineType::CopilotDesk) && !unstaffed(m) && work(m).output == building(m.ty).output && work(m).writes_code.is_some() == building(m.ty).writes_code.is_some())
 }
 
-/// A place between the client's request and the reviewed code where people would sit.
-fn makes_the_product(m: &MachineEntity) -> bool {
-    use MachineType as M;
-    let place = matches!(m.ty, M::ProductOwner | M::DesignStudio | M::Office | M::CopilotDesk | M::SeniorDesk);
-    let research = work(m).points.is_some() || work(m).output == Some(crate::types::ItemKind::ReviewedPaper);
-    place && !research
+/// Whether anybody still works in one of these places, doing its job. Offices that do
+/// research count with the R&D lab.
+pub fn people_at(w: &World, places: &[MachineType]) -> bool {
+    machines(w).any(|m| {
+        let paper = work(m).points.is_some() || work(m).output == Some(ItemKind::ReviewedPaper);
+        (if paper { places.contains(&MachineType::Lab) } else { places.contains(&m.ty) }) && !m.staff.is_empty()
+    })
 }
 
 /// Under which `stats.work` keeps what buildings of a type send on.
@@ -144,7 +142,7 @@ fn let_through(state: &mut GameState, kind: ItemKind) {
             Entity::Machine(m) => m.output.iter_mut().chain(m.carrying.iter_mut().flatten().map(|c| &mut c.item)).collect(),
             Entity::Line(_) => vec![],
         };
-        for i in items.into_iter().filter(|i| i.kind == kind && !i.defective) {
+        for i in items.into_iter().filter(|i| i.kind == kind) {
             i.validated = true;
         }
     }

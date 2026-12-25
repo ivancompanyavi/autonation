@@ -89,7 +89,6 @@ pub struct BasicLine {
     pub server: At,
     pub coder: At,
     pub reviewer: At,
-    pub trash: At,
     pub assembler: At,
     pub ship_it: At,
     /// a compute-line cell, used to pick the network for a training run
@@ -106,7 +105,6 @@ pub const BASIC_LINE: BasicLine = BasicLine {
     server: at(14, 6),
     coder: at(14, 9),
     reviewer: at(16, 9),
-    trash: at(16, 12),
     assembler: at(19, 8),
     ship_it: at(24, 9),
     compute_cell: at(15, 8),
@@ -147,9 +145,6 @@ pub fn basic_line_actions(opts: &BasicLineOptions) -> Vec<Action> {
             E,
             opts.reviewer_model.as_deref().unwrap_or("1.0"),
         ));
-        // Rejects leave by the reviewer's reject port (south when facing east).
-        a.extend(belts(&[(16, 10, S), (16, 11, S)]));
-        a.push(place(M::Trash, l.trash, S));
     } else {
         a.extend(belts(&[(16, 9, E)]));
     }
@@ -186,7 +181,6 @@ pub struct GarageLine {
     pub design_studio: At,
     pub office: At,
     pub second_office: At,
-    pub trash: At,
     pub assembler: At,
     pub ship_it: At,
 }
@@ -197,7 +191,6 @@ pub const GARAGE_LINE: GarageLine = GarageLine {
     design_studio: at(6, 3),
     office: at(9, 3),
     second_office: at(9, 7),
-    trash: at(9, 1),
     assembler: at(13, 3),
     ship_it: at(17, 4),
 };
@@ -205,8 +198,6 @@ pub const GARAGE_LINE: GarageLine = GarageLine {
 #[derive(Clone, Debug, Default)]
 pub struct GarageLineOptions {
     pub seed: Option<u32>,
-    /// Some(false) leaves out the trash: bugs pile up and the office stops
-    pub trash: Option<bool>,
     /// how good everybody is; juniors if left out
     pub level: Option<Level>,
     /// a second office shares the stories of the design studio
@@ -232,11 +223,6 @@ pub fn garage_line_actions(opts: &GarageLineOptions) -> Vec<Action> {
     a.extend(belts(&[(16, 4, E)]));
     a.push(place(M::ShipIt, g.ship_it, E));
     a.extend([g.product_owner, g.design_studio, g.office].map(|p| hire(p, level)));
-    if opts.trash.unwrap_or(true) {
-        // Bugs leave the office north.
-        a.extend(belts(&[(9, 2, N)]));
-        a.push(place(M::Trash, g.trash, N));
-    }
     if opts.two_offices {
         a.extend(second_office_actions(level));
     }
@@ -248,8 +234,7 @@ pub fn second_office_actions(level: Level) -> Vec<Action> {
     use MachineType as M;
     let mut a = belts(&[(8, 4, S), (8, 5, S), (8, 6, S), (8, 7, E)]);
     a.push(place(M::Office, GARAGE_LINE.second_office, E));
-    a.extend(belts(&[(10, 7, N), (10, 6, N), (10, 5, N), (10, 4, N), (9, 6, N)]));
-    a.push(place(M::Trash, at(9, 5), N));
+    a.extend(belts(&[(10, 7, N), (10, 6, N), (10, 5, N), (10, 4, N)]));
     a.push(hire(GARAGE_LINE.second_office, level));
     a
 }
@@ -347,18 +332,15 @@ pub fn garage_review_actions() -> Vec<Action> {
     let desk = GARAGE_REVIEW;
     let mut a = remove_belts(&[(desk.x, desk.y)]);
     a.push(place(MachineType::SeniorDesk, desk, E));
-    a.extend(belts(&[(11, 4, S)]));
-    a.push(place(MachineType::Trash, at(11, 5), S));
     a.push(hire(desk, Level::Senior));
     a
 }
 
-/// A demo room before the first AI lab.
+/// A demo room before the first AI lab, with somebody in it.
+pub const GARAGE_DEMO: At = at(26, 4);
 pub fn garage_demo_actions() -> Vec<Action> {
     let mut a = remove_belts(&[(26, 4), (27, 4)]);
-    a.push(place(MachineType::DemoRoom, at(26, 4), E));
-    a.extend(belts(&[(27, 6, S)]));
-    a.push(place(MachineType::Trash, at(27, 7), S));
+    a.extend([place(MachineType::DemoRoom, GARAGE_DEMO, E), hire(GARAGE_DEMO, Level::Intermediate)]);
     a
 }
 
@@ -382,7 +364,6 @@ pub struct SeriesALine {
     pub design_studio: At,
     pub copilot_desk: At,
     pub senior_desk: At,
-    pub trash: At,
     pub assembler: At,
     pub ship_it: At,
     pub coal_mine: At,
@@ -393,10 +374,10 @@ pub struct SeriesALine {
 pub const SERIES_A_LINE: SeriesALine = SeriesALine {
     reception: at(0, 1),
     product_owner: at(3, 1),
-    design_studio: at(3, 3),
+    // room behind it for the lines of the agent that takes it over
+    design_studio: at(3, 4),
     copilot_desk: at(6, 6),
     senior_desk: at(15, 6),
-    trash: at(15, 9),
     assembler: at(17, 5),
     ship_it: at(22, 6),
     coal_mine: at(0, 12),
@@ -422,21 +403,15 @@ fn reviewed_code_actions() -> Vec<Action> {
     let l = &SERIES_A_LINE;
     let mut a = vec![place(M::Reception, l.reception, E)];
     a.extend(belts(&[(2, 1, E)]));
-    // Discovery takes its time and never gets a client wrong.
-    a.extend(set_to(M::ProductOwner, l.product_owner, E, "discovery"));
+    a.push(place(M::ProductOwner, l.product_owner, E));
     a.push(place(M::DesignStudio, l.design_studio, W));
-    a.extend(belts(&[(5, 2, S), (5, 3, W)]));
+    a.extend(belts(&[(5, 2, S), (5, 3, S), (5, 4, W)]));
     // Designed stories round into the Copilot office's west port.
     a.extend(belts(&[(2, 4, S), (2, 5, S), (2, 6, E), (3, 6, E), (4, 6, E), (5, 6, E)]));
     a.push(place(M::CopilotDesk, l.copilot_desk, E));
-    // Bugs north into a trash.
-    a.extend(belts(&[(6, 5, N)]));
-    a.push(place(M::Trash, at(6, 4), N));
-    // Code east into the review room; rejects south to a trash; reviewed code goes on.
+    // Code east into the review room; reviewed code goes on.
     a.extend(belts(&(7..15).map(|x| (x, 6, E)).collect::<Vec<_>>()));
     a.push(place(M::SeniorDesk, l.senior_desk, E));
-    a.extend(belts(&[(15, 7, S), (15, 8, S)]));
-    a.push(place(M::Trash, l.trash, S));
     a.extend(belts(&[(16, 6, E)]));
     a.extend([l.product_owner, l.design_studio, l.copilot_desk, l.senior_desk].map(|p| hire(p, Level::Senior)));
     a
@@ -520,8 +495,6 @@ fn product_part_actions(platforms: bool) -> Vec<Action> {
     let mut a = vec![];
     if platforms {
         a.push(place(M::EvalBench, l.eval_bench, E));
-        a.extend(belts(&[(17, 7, S)]));
-        a.push(place(M::Trash, at(17, 8), S));
         a.extend(row(6, 19, 19));
         // reports go over the top to the platform team
         a.extend(belts(&(1..=4).map(|y| (17, y, N)).collect::<Vec<_>>()));
@@ -605,9 +578,7 @@ fn product_part_actions(platforms: bool) -> Vec<Action> {
 /// The demo room of the line above, between its product studio and its AI lab.
 fn demo_actions() -> Vec<Action> {
     let mut a = remove_belts(&[(26, 6), (27, 6), (28, 6)]);
-    a.push(place(MachineType::DemoRoom, PRODUCT_LINE.demo_room, E));
-    a.extend(belts(&[(27, 7, W)]));
-    a.push(place(MachineType::Trash, at(26, 7), W));
+    a.extend([place(MachineType::DemoRoom, PRODUCT_LINE.demo_room, E), hire(PRODUCT_LINE.demo_room, Level::Intermediate)]);
     a
 }
 
@@ -626,9 +597,6 @@ pub fn product_line(seed: u32, platforms: bool) -> Sim {
 /// Where the machines of the company line stand.
 pub struct CompanyLine {
     pub coder: At,
-    /// takes the docs off the code belt
-    pub filter_splitter: At,
-    pub summarizer: At,
     pub reviewer: At,
     pub eval_bench: At,
     pub integration_desk: At,
@@ -642,8 +610,6 @@ pub struct CompanyLine {
 
 pub const COMPANY_LINE: CompanyLine = CompanyLine {
     coder: at(6, 6),
-    filter_splitter: at(8, 6),
-    summarizer: at(5, 3),
     reviewer: at(10, 6),
     eval_bench: at(13, 5),
     integration_desk: at(19, 9),
@@ -655,7 +621,7 @@ pub const COMPANY_LINE: CompanyLine = CompanyLine {
 };
 
 /// The whole chain in one line, from data to a company, with nobody in it. A coder on model 3.0 writes the
-/// code and too many docs, which an alignment office turns back into its data. The code goes three ways: features
+/// code. It goes three ways: features
 /// for the boardroom, AI features and integrations. Half of the apps go to the boardroom, the rest become
 /// platforms, then agent suites. It goes up to two rows above y = 0.
 pub fn company_line_actions() -> Vec<Action> {
@@ -664,7 +630,7 @@ pub fn company_line_actions() -> Vec<Action> {
     let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
     let column = |x: i32, y0: i32, y1: i32, dir: Dir| belts(&(y0..=y1).map(|y| (x, y, dir)).collect::<Vec<_>>());
     let mut a = vec![];
-    // Data, some of it recycled, into the coder.
+    // Data into the coder.
     a.push(place(M::DataMine, at(0, 5), E));
     a.push(place(M::DataMine, at(0, 8), E));
     a.extend(row(6, 2, 3));
@@ -673,34 +639,18 @@ pub fn company_line_actions() -> Vec<Action> {
     a.push(place(M::Merger, at(4, 6), E));
     a.extend(row(6, 5, 5));
     a.push(place_model(M::Coder, l.coder, E, "3.0"));
-    // Code goes straight on; docs go up to the alignment office, and come back as data.
-    a.extend(row(6, 7, 7));
-    a.push(place(M::SmartSplitter, l.filter_splitter, E));
-    a.push(Action::new(ActionKind::SetFilter {
-        x: l.filter_splitter.x,
-        y: l.filter_splitter.y,
-        item: Some(ItemKind::Docs),
-    }));
-    a.extend(belts(&[(8, 5, N), (8, 4, W), (7, 4, W)]));
-    a.push(place(M::AlignmentOffice, l.summarizer, W));
-    a.extend(column(4, 4, 5, S));
     // Reviewed by an older model, then tested.
-    a.extend(row(6, 9, 9));
+    a.extend(row(6, 7, 9));
     a.push(place_model(M::Reviewer, l.reviewer, E, "2.0"));
-    a.extend(column(10, 7, 7, S));
-    a.push(place(M::Trash, at(10, 8), S));
     a.extend(row(6, 11, 12));
     a.push(place(M::EvalBench, l.eval_bench, E));
-    a.extend(column(13, 7, 7, S));
-    a.push(place(M::Trash, at(13, 8), S));
     a.extend(row(6, 15, 15));
     a.push(place(M::Splitter, at(16, 6), E));
-    // Straight on: features, accepted by the client, then AI features, for the apps. Data asks for exactly
-    // what it gets, so the demo rooms send nothing back.
+    // Straight on: features, accepted by the client, then AI features, for the apps.
     a.extend(belts(&[(17, 6, N), (17, 5, E)]));
     a.push(place(M::ProductStudio, at(18, 3), E));
     a.extend(belts(&[(21, 4, N), (21, 3, E), (22, 3, S)]));
-    a.push(place(M::DemoRoom, at(22, 4), S));
+    a.push(place(M::DemoAgent, at(22, 4), S));
     a.extend(belts(&[(23, 6, W), (22, 6, W), (21, 6, S), (21, 7, E)]));
     a.push(place(M::AiLab, at(22, 7), E));
     a.extend(belts(&[(24, 7, N), (24, 6, N), (24, 5, E), (25, 5, E)]));
@@ -720,7 +670,7 @@ pub fn company_line_actions() -> Vec<Action> {
     a.push(place(M::ProductStudio, at(18, 0), E));
     a.extend(column(21, 0, 1, N));
     a.extend(row(-1, 21, 21));
-    a.push(place(M::DemoRoom, at(22, -1), E));
+    a.push(place(M::DemoAgent, at(22, -1), E));
     a.extend(row(-1, 24, 26));
     a.extend(belts(&[(27, -1, S), (27, 0, W)]));
     // Apps, to the boardroom and to the platform studio.
@@ -756,8 +706,7 @@ pub fn company_line_actions() -> Vec<Action> {
     for kind in [LineType::PowerLine, LineType::ComputeLine] {
         for (x0, y0, x1, y1) in [
             (3, 16, 17, 16),
-            (3, 2, 3, 15),
-            (4, 2, 6, 2),
+            (3, 4, 3, 15),
             (4, 5, 11, 5),
             (17, 11, 17, 15),
             (18, 11, 18, 12),
@@ -770,6 +719,11 @@ pub fn company_line_actions() -> Vec<Action> {
             (28, -1, 28, 3),
             (25, -1, 27, -1),
             (29, -1, 35, -1),
+            // to the demos
+            (24, 6, 24, 9),
+            (21, 6, 23, 6),
+            (21, 1, 21, 5),
+            (22, 1, 22, 1),
         ] {
             a.extend(line(kind, x0, y0, x1, y1));
         }
@@ -778,6 +732,7 @@ pub fn company_line_actions() -> Vec<Action> {
     for (x0, y0, x1, y1) in power {
         a.extend(line(LineType::PowerLine, x0, y0, x1, y1));
     }
+    a.extend(line(LineType::ComputeLine, 23, 1, 23, 1));
     a.extend(line(LineType::ComputeLine, 11, 6, 11, 7));
     a.extend(line(LineType::ComputeLine, 12, 7, 14, 7));
     a
@@ -855,6 +810,9 @@ pub fn campus_demo_actions() -> Vec<Action> {
     moved(demo_actions(), APPS_AT.0, APPS_AT.1)
 }
 
+/// The office of the second floor that writes the code.
+pub const UPSTAIRS_OFFICE: At = at(PEOPLE_AT.0 + 6, PEOPLE_AT.1 + 6);
+
 /// The review room of the second floor, and power and compute for the agent that takes it over.
 pub const UPSTAIRS_REVIEW: At = at(PEOPLE_AT.0 + 15, PEOPLE_AT.1 + 6);
 pub fn upstairs_review_supply_actions() -> Vec<Action> {
@@ -862,14 +820,88 @@ pub fn upstairs_review_supply_actions() -> Vec<Action> {
     moved(lines, PEOPLE_AT.0, PEOPLE_AT.1)
 }
 
-/// A support desk in the annex, with somebody in both of its posts. Bugs and new ideas go to the trash.
+/// The design studio of the second floor, and power and compute for the agents that take over it and the one in the
+/// Garage.
+pub const UPSTAIRS_DESIGN: At = at(PEOPLE_AT.0 + 3, PEOPLE_AT.1 + 4);
+pub fn design_supply_actions() -> Vec<Action> {
+    let mut a = vec![];
+    for (kind, x) in [(LineType::PowerLine, 4), (LineType::ComputeLine, 3)] {
+        a.extend(line(kind, x, 3, 7, 3));
+        a.extend(line(kind, 7, 4, 7, 4));
+    }
+    let mut a = moved(a, PEOPLE_AT.0, PEOPLE_AT.1);
+    for (kind, x) in [(LineType::PowerLine, 6), (LineType::ComputeLine, 7)] {
+        a.extend(line(kind, x, 5, x, 6));
+        a.extend(line(kind, x + 1, 6, 8, 6));
+    }
+    a
+}
+
+/// Two more generators and servers along the north wall of the hall, for the agents that take over. Their lines make one
+/// network of the first line's and the app line's.
+pub fn hall_north_actions() -> Vec<Action> {
+    use MachineType as M;
+    let mut a = vec![place(M::CoalMine, at(40, 0), E)];
+    a.extend(belts(&[(42, 0, E), (42, 1, S), (42, 2, E)]));
+    a.extend([(M::Generator, at(43, 0)), (M::Generator, at(43, 2)), (M::Server, at(34, 0)), (M::Server, at(37, 0))].map(|(ty, p)| place(ty, p, E)));
+    a.extend(line(LineType::PowerLine, 45, 1, 45, 3));
+    a.extend(line(LineType::PowerLine, 37, 4, 44, 4));
+    a.extend(line(LineType::PowerLine, 37, 2, 37, 3));
+    a.extend(line(LineType::PowerLine, 34, 2, 34, 2));
+    a.extend(line(LineType::ComputeLine, 38, 4, 43, 4));
+    a.extend(line(LineType::ComputeLine, 38, 2, 38, 3));
+    a.extend(line(LineType::ComputeLine, 35, 2, 35, 2));
+    for (kind, x0, x1) in [(LineType::PowerLine, 31, 36), (LineType::ComputeLine, 32, 37)] {
+        a.extend(line(kind, x0, 6, 32, 6));
+        a.extend(line(kind, 32, 3, 32, 5));
+        a.extend(line(kind, 33, 3, x1, 3));
+    }
+    a
+}
+
+/// The demo room of the app line, and power and compute for the agent that takes it over. The one of the first line
+/// stands next to its lines.
+pub const APP_DEMO: At = at(PRODUCT_LINE.demo_room.x + APPS_AT.0, PRODUCT_LINE.demo_room.y + APPS_AT.1);
+pub fn demo_supply_actions() -> Vec<Action> {
+    let (x, y) = (APP_DEMO.x, APP_DEMO.y + 2);
+    let mut a = line(LineType::PowerLine, x, y, x + 1, y);
+    a.extend(line(LineType::ComputeLine, x + 1, y, x + 2, y));
+    a
+}
+
+/// Power and compute for the agents that take over the research and the support, in the Garage, and the last two
+/// offices out of their way. The R&D lab becomes the research agent pod.
+pub const LAB: At = RESEARCH_LINE[0];
+pub fn last_jobs_actions() -> Vec<Action> {
+    use MachineType as M;
+    let mut a = remove_belts(&[(RESEARCH_LINE[1].x, RESEARCH_LINE[1].y), (RESEARCH_LINE[2].x, RESEARCH_LINE[2].y), (2, 7), (4, 7)]);
+    a.extend(line(LineType::PowerLine, 2, 5, 2, 9));
+    a.extend(line(LineType::PowerLine, 0, 9, 1, 9));
+    a.extend(line(LineType::PowerLine, 0, 8, 0, 8));
+    a.extend(line(LineType::ComputeLine, 2, 5, 3, 5));
+    a.extend(line(LineType::ComputeLine, 2, 6, 2, 8));
+    a.extend(line(LineType::ComputeLine, 1, 8, 1, 8));
+    a.push(place(M::SupportChatbot, at(16, 7), E));
+    a.extend(line(LineType::PowerLine, 15, 7, 15, 9));
+    a.extend(line(LineType::PowerLine, 16, 9, 16, 9));
+    a.extend(line(LineType::ComputeLine, 18, 7, 18, 9));
+    a.extend(line(LineType::ComputeLine, 17, 9, 17, 9));
+    a
+}
+
+/// Power and compute on from there to the product department of the Garage.
+pub fn product_supply_actions() -> Vec<Action> {
+    let mut a = line(LineType::PowerLine, 3, 5, 5, 5);
+    a.extend(line(LineType::ComputeLine, 4, 5, 6, 5));
+    a
+}
+
+/// A support desk in the annex, with somebody in both of its posts. New ideas go to the trash.
 pub fn support_actions(level: Level) -> Vec<Action> {
     use MachineType as M;
     let mut a = vec![place(M::SupportDesk, at(14, 14), E), hire(at(14, 14), level), hire(at(14, 14), level)];
-    for y in [14, 15] {
-        a.extend(belts(&[(16, y, E)]));
-        a.push(place(M::Trash, at(17, y), E));
-    }
+    a.extend(belts(&[(16, 14, E)]));
+    a.push(place(M::Trash, at(17, 14), E));
     moved(a, 64, UP)
 }
 
@@ -880,8 +912,7 @@ pub fn campus_platforms_actions() -> Vec<Action> {
     let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());
     let (px, py) = PEOPLE_AT;
     let mut a = remove_belts(&[(17 + px, 6 + py), (18 + px, 6 + py)]);
-    let mut upstairs = vec![place(M::EvalBench, at(17, 5), E), place(M::Trash, at(17, 8), S)];
-    upstairs.extend(belts(&[(17, 7, S)]));
+    let mut upstairs = vec![place(M::EvalBench, at(17, 5), E)];
     upstairs.extend(row(4, 17, 30));
     upstairs.push(place(M::BeltBridge, at(31, 4), E));
     upstairs.push(place(M::PowerTrunk, at(31, 12), E));
@@ -948,7 +979,12 @@ pub fn campus_company_actions() -> Vec<Action> {
     // three belts, power and compute cross to the annex
     main.extend(row(-2, 24, 30));
     main.extend(row(1, 21, 24));
-    main.push(place(M::DemoRoom, at(25, 1), E));
+    main.push(place(M::DemoAgent, at(25, 1), E));
+    main.extend(line(LineType::PowerLine, 23, 1, 23, 1));
+    for (kind, x1) in [(LineType::PowerLine, 25), (LineType::ComputeLine, 26)] {
+        main.extend(line(kind, 24, 1, 24, 3));
+        main.extend(line(kind, 25, 3, x1, 3));
+    }
     main.extend(row(1, 27, 30));
     main.extend(row(5, 30, 30));
     for y in [-2, 1, 5] {
@@ -990,6 +1026,30 @@ pub fn campus_company_actions() -> Vec<Action> {
     a
 }
 
+/// The first line of all goes on in the Garage, with the company line in the hall: its features get a demo agent
+/// and a dock at the gate. Its agents have power and compute of their own, from the east of the hall: plain lines
+/// carry no more than one line needs.
+pub fn garage_after_hall_actions() -> Vec<Action> {
+    use MachineType as M;
+    let mut a = vec![place(M::DemoAgent, at(23, 4), E), place(M::ShipIt, at(26, 3), E)];
+    a.extend(belts(&[(25, 4, E)]));
+    for y in [8, 12] {
+        a.push(place(M::CoalMine, at(43, y), E));
+        a.extend(belts(&[(45, y, N), (45, y - 1, E), (45, y + 1, E)]));
+        a.extend([place(M::Generator, at(46, y - 1), E), place(M::Generator, at(46, y + 1), E)]);
+    }
+    a.extend((43..=49).step_by(2).map(|x| place(M::Server, at(x, 3), E)));
+    a.extend(line(LineType::PowerLine, 48, 6, 48, 14));
+    for kind in LineType::ALL {
+        a.extend(line(kind, 23, 6, 25, 6));
+        a.extend(line(kind, 25, 1, 25, 5));
+        a.extend(line(kind, 26, 1, 42, 1));
+        a.extend(line(kind, 42, 2, 42, 5));
+        a.extend(line(kind, 43, 5, 50, 5));
+    }
+    a
+}
+
 /// What the last two rounds sell, at work in the campus yard: a turbine hall and a GPU hall feed an agent
 /// swarm, and a manager agent hurries it and the reviewers next to it. The swarm writes more than one reviewer
 /// reads, so a smart splitter calls in two more.
@@ -1009,12 +1069,11 @@ pub fn halls_line_actions() -> Vec<Action> {
         place(M::Splitter, at(22, 10), S),
         place(M::ProductStudio, at(27, 7), E),
         place(M::DemoRoom, at(30, 9), S),
+        hire(at(30, 9), Level::Intermediate),
         place(M::ShipIt, at(30, 12), S),
     ];
     for y in [8, 10, 12] {
         a.push(place(M::Reviewer, at(24, y), E));
-        a.extend(row(y + 1, 24, 24));
-        a.push(place(M::Trash, at(25, y + 1), E));
     }
     // coal, from two mines on two belts
     a.extend(row(1, 3, 4));
@@ -1045,8 +1104,7 @@ pub fn halls_line_actions() -> Vec<Action> {
     moved(a, yard.x, yard.row())
 }
 
-/// After the IPO, in the campus yard: a swarm on `model`, a manager over it, and all three agents that make up
-/// for a quirk in its belts, so that any later model can run here.
+/// After the IPO, in the campus yard: a swarm on `model`, a manager over it, and reviewers on the same model.
 pub fn after_ipo_line_actions(model: &str) -> Vec<Action> {
     use MachineType as M;
     let mut a = vec![
@@ -1058,29 +1116,26 @@ pub fn after_ipo_line_actions(model: &str) -> Vec<Action> {
         place_model(M::Swarm, at(16, 8), E, model),
         place(M::Manager, at(19, 4), E),
         place(M::ProductStudio, at(28, 7), E),
-        place(M::DemoRoom, at(30, 10), S),
+        place(M::DemoAgent, at(30, 10), S),
         place(M::ShipIt, at(28, 12), W),
     ];
-    for (x, recipe) in [(13, "signOff"), (19, "finish"), (22, "simplify")] {
-        a.extend(set_to(M::AlignmentOffice, at(x, 8), E, recipe));
-    }
     for y in [8, 11] {
         a.push(place_model(M::Reviewer, at(25, y), E, model));
-        a.push(place(M::Trash, at(26, y + 1), E));
     }
     a.extend(belts(&[(3, 1, E), (4, 1, E), (3, 3, N), (3, 2, E), (4, 2, E)]));
-    for x in [12, 15, 18, 21] {
+    for x in (12..16).chain(18..24) {
         a.extend(belts(&[(x, 8, E), (x, 9, E)]));
     }
     a.extend(belts(&[(24, 8, E), (24, 9, S), (24, 10, S), (24, 11, E)]));
-    a.extend(belts(&[(25, 9, E), (25, 12, E), (26, 8, E), (27, 8, E), (26, 11, E), (27, 11, N), (27, 10, N), (27, 9, N)]));
+    a.extend(belts(&[(26, 8, E), (27, 8, E), (26, 11, E), (27, 11, N), (27, 10, N), (27, 9, N)]));
     a.extend(belts(&[(31, 8, S), (31, 9, S), (31, 12, W), (30, 12, W)]));
     for (x0, y0, x1, y1) in [(8, 3, 8, 7), (4, 7, 7, 7), (4, 8, 4, 11), (5, 11, 5, 11)] {
         a.extend(line(LineType::PowerLine, x0, y0, x1, y1));
     }
     a.extend(line(LineType::ComputeLine, 7, 11, 9, 11));
+    a.extend(line(LineType::ComputeLine, 29, 11, 29, 11));
     for ty in [LineType::PowerLine, LineType::ComputeLine] {
-        for (x0, y0, x1, y1) in [(9, 7, 25, 7), (9, 8, 9, 9), (9, 10, 25, 10), (19, 6, 20, 6)] {
+        for (x0, y0, x1, y1) in [(9, 7, 25, 7), (9, 8, 9, 9), (9, 10, 29, 10), (19, 6, 20, 6)] {
             a.extend(line(ty, x0, y0, x1, y1));
         }
     }
@@ -1095,7 +1150,7 @@ pub fn after_ipo_line_actions(model: &str) -> Vec<Action> {
 }
 
 /// A sandbox campus after the IPO, with the models up to `model` trained and the line above running it, on two
-/// GPU halls and the upgrades that feed them: an over-engineer needs both.
+/// GPU halls and the upgrades that feed them.
 pub fn after_ipo_line(seed: u32, model: &str) -> Sim {
     let mut sim = on_campus(seed, vec![]);
     let st = sim.state_mut();

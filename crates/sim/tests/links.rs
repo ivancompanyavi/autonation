@@ -21,6 +21,8 @@ fn campaign(areas: &[&str], rounds: u32) -> Sim {
     sim.state_mut().milestones_reached = (1..=rounds).collect();
     finish_sprints(sim.state_mut());
     sim.state_mut().upgrades = areas.iter().map(|a| a.to_string()).collect();
+    // these tests build with trashes, which a study opens
+    sim.state_mut().upgrades.push("spring-cleaning".into());
     sim
 }
 

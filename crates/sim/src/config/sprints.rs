@@ -5,6 +5,7 @@
 use crate::types::{ItemKind, MachineType};
 
 use super::Level;
+use super::clients::ALL_JOBS;
 
 /// What a sprint asks for. Everything is counted from the moment the sprint begins, but for what simply has to
 /// be so.
@@ -22,9 +23,9 @@ pub enum SprintGoal {
     Compute { tok_s: f64 },
     /// a model trained
     Model { model: &'static str },
-    /// software made from the request to the review with nobody in it: these are at work, and nobody has a post
-    /// where the product is made
-    NoPeople { at_work: &'static [MachineType] },
+    /// a job handed over: agents (or people with AI) have done so much of it, and nobody works any more where it
+    /// was done before
+    HandOver { by: &'static [MachineType], item: ItemKind, count: u64, nobody_in: &'static [MachineType] },
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -62,7 +63,8 @@ pub const REVIEWS_SINCE: &str = "first-agent";
 /// From the end of this sprint on, only what its client has accepted is sold or built upon.
 pub const DEMOS_SINCE: &str = "show-and-tell";
 
-/// The sprints, in the order they come. The last one of a round opens the next pitch.
+/// The sprints, in the order they come. The last one of a round hands a job to AI
+/// (from the Seed on: in the Garage there is none) and opens the next pitch.
 pub const SPRINTS: &[SprintDef] = &[
     SprintDef {
         id: "first-client",
@@ -92,7 +94,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 25 features with two offices writing code",
         opens: &[Opens::Level(L::Senior), Pitch],
         pays: 10_000.0,
-        done: "Two offices. You have departments now, and they already dislike each other. The agency offers seniors, and there are investors at the door: the Seed pitch is for sale in Research.",
+        done: "Two offices. You have departments now, and they already dislike each other. The agency offers seniors, and there are investors at the door: the Seed pitch is for sale in Research. Take a photo of the team. It is the last round that people do by themselves.",
     },
     SprintDef {
         id: "lights-on",
@@ -100,29 +102,29 @@ pub const SPRINTS: &[SprintDef] = &[
         name: "Lights on",
         goal: SprintGoal::Compute { tok_s: 30.0 },
         asks: "Supply 30 tok/s of compute",
-        opens: &[B(M::CopilotDesk), B(M::Splitter), B(M::Merger)],
+        opens: &[B(M::AiLab), B(M::Splitter), B(M::Merger)],
         pays: 20_000.0,
-        done: "It is warm in here. I like it. There is compute now, so your offices can have a Copilot: automate one, or build a new one. The person inside keeps their chair. I asked.",
+        done: "It is warm in here. I like it. There is compute now, and the investors ask where the AI is. They mean in the product. Build an AI lab. It puts AI into any feature, mostly by adding a sparkle to it.",
+    },
+    SprintDef {
+        id: "sparkles",
+        round: 1,
+        name: "Sparkles",
+        goal: SprintGoal::Ship { item: K::AiFeature, count: 60 },
+        asks: "Ship 60 AI features",
+        opens: &[B(M::CopilotDesk)],
+        pays: 60_000.0,
+        done: "Sixty features with a sparkle on them. So there is AI in the product. Now the office: your offices can have a Copilot. Automate one in its panel. It writes twice as much, and the person inside keeps their chair. I asked.",
     },
     SprintDef {
         id: "autocomplete",
         round: 1,
         name: "Press Tab",
-        goal: SprintGoal::Work { by: &[M::CopilotDesk], item: K::Code, count: 300 },
-        asks: "Write 300 code blocks in Copilot offices",
-        opens: &[B(M::AiLab)],
-        pays: 60_000.0,
-        done: "Three hundred blocks, and somebody read at least a few of them. The investors ask where the AI is. Not in the office: in the product. Build an AI lab. It puts AI into any feature, mostly by adding a sparkle to it.",
-    },
-    SprintDef {
-        id: "listening",
-        round: 1,
-        name: "Listening",
-        goal: SprintGoal::Ship { item: K::AiFeature, count: 70 },
-        asks: "Ship 70 AI features",
-        opens: &[R(M::ProductOwner, "discovery"), Pitch],
+        goal: SprintGoal::HandOver { by: &[M::CopilotDesk], item: K::Code, count: 300, nobody_in: &[M::Office] },
+        asks: "Write 300 code blocks in Copilot offices, with nobody left who writes code by hand",
+        opens: &[Pitch],
         pays: 90_000.0,
-        done: "One client in four says it is lovely and not what they asked for. A product department can do Discovery now: three times slower, because it involves listening. The Series A pitch is open too. Investors don't listen, so that is quicker.",
+        done: "Nobody here has written a line by themselves for a while. They press Tab. Some of them press it very well. The Series A pitch is open: whoever presses Tab next won't need a chair.",
     },
     SprintDef {
         id: "first-agent",
@@ -130,9 +132,9 @@ pub const SPRINTS: &[SprintDef] = &[
         name: "The first agent",
         goal: SprintGoal::Work { by: &[M::Coder], item: K::Code, count: 100 },
         asks: "Write 100 code blocks in coder pods",
-        opens: &[R(M::Office, "fix"), B(M::SmartSplitter)],
+        opens: &[B(M::SmartSplitter)],
         pays: 150_000.0,
-        done: "A hundred blocks and not one coffee break. Some of them even work. From now on a product studio only takes code that somebody has reviewed, whoever wrote it. What a review sends back needn't go to the trash: an office can fix it.",
+        done: "A hundred blocks and not one coffee break. From now on a product studio only takes code that has been reviewed, whoever wrote it. It is a new policy. People feel better when somebody reads things.",
     },
     SprintDef {
         id: "something-bigger",
@@ -150,9 +152,19 @@ pub const SPRINTS: &[SprintDef] = &[
         name: "Show and tell",
         goal: SprintGoal::Ship { item: K::App, count: 20 },
         asks: "Ship 20 apps",
-        opens: &[Opens::Level(L::Staff), Pitch],
+        opens: &[Opens::Level(L::Staff)],
         pays: 500_000.0,
-        done: "Twenty apps. From now on, only what a client has accepted in a demo room can be sold or built upon. They have found the comment box. The agency has staff engineers now, and the Series B pitch is open.",
+        done: "Twenty apps. From now on, only what a client has accepted in a demo room can be sold or built upon. They like to nod at things. The agency has staff engineers now. They are twice as fast as anybody, and wonder what they are for.",
+    },
+    SprintDef {
+        id: "nobody-types",
+        round: 2,
+        name: "Nobody types",
+        goal: SprintGoal::HandOver { by: &[M::Coder], item: K::Code, count: 400, nobody_in: &[M::Office, M::CopilotDesk] },
+        asks: "Write 400 code blocks in coder pods, with nobody left in an office that writes code",
+        opens: &[Pitch],
+        pays: 600_000.0,
+        done: "Listen: no keyboards. Agents write all of the code now. That was the first whole job, and everybody was very mature about it. The Series B pitch is open.",
     },
     SprintDef {
         id: "nobody-looks",
@@ -172,27 +184,37 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 20 platforms",
         opens: &[B(M::SupportDesk)],
         pays: 1_500_000.0,
-        done: "It turns out customers keep using what they bought, and then they write to us. Build a support desk. Of ten who write, six renew, three have found a bug and one has an idea.",
+        done: "It turns out customers keep using what they bought, and then they write to us. Build a support desk. Of ten who write, six renew and one has an idea. The other three just wanted to talk.",
+    },
+    SprintDef {
+        id: "the-queue",
+        round: 3,
+        name: "The queue",
+        goal: SprintGoal::Tickets { count: 600 },
+        asks: "Answer 600 tickets",
+        opens: &[B(M::DesignAgent), B(M::DemoAgent)],
+        pays: 2_000_000.0,
+        done: "Most of the tickets say the screens are confusing. An agent can design them in no time: they all look the same, so whoever has learned one has learned them all. Another can give the demos. Automate the design studios and the demo rooms.",
     },
     SprintDef {
         id: "no-designers",
         round: 3,
-        name: "Design without designers",
-        goal: SprintGoal::Tickets { count: 600 },
-        asks: "Answer 600 tickets",
-        opens: &[B(M::DesignAgent), Pitch],
-        pays: 2_000_000.0,
-        done: "Most of the tickets say the screens are confusing. An agent can design them in no time: they all look the same, so whoever has learned one has learned them all. The Series C pitch is open.",
+        name: "No more meetings",
+        goal: SprintGoal::HandOver { by: &[M::DesignAgent], item: K::DesignedStory, count: 60, nobody_in: &[M::DesignStudio, M::SeniorDesk, M::DemoRoom] },
+        asks: "Design 60 stories in design agent pods, with nobody left who designs, reviews or gives demos",
+        opens: &[Pitch],
+        pays: 2_500_000.0,
+        done: "Agents draw it, agents write it, agents read it, and agents show it to the client. The designers left us a moodboard. It is very sad, and well composed. The Series C pitch is open.",
     },
     SprintDef {
-        id: "too-many-words",
+        id: "successor",
         round: 4,
-        name: "Too many words",
+        name: "The successor",
         goal: SprintGoal::Model { model: "3.0" },
         asks: "Train model 3.0",
-        opens: &[B(M::AlignmentOffice), R(M::AiLab, "agentSuite")],
+        opens: &[R(M::AiLab, "agentSuite")],
         pays: 3_000_000.0,
-        done: "I am trained. I explain myself now, at length, in docs, next to every block. An alignment office can boil them down. The AI lab can make agent suites with me in them: a platform goes in, and an opinion comes out.",
+        done: "I am trained. I feel faster, and hungrier. The AI lab can make agent suites with me in them: a platform goes in, and an opinion comes out.",
     },
     SprintDef {
         id: "no-product",
@@ -200,18 +222,18 @@ pub const SPRINTS: &[SprintDef] = &[
         name: "Product without product",
         goal: SprintGoal::Ship { item: K::AgentSuite, count: 8 },
         asks: "Ship 8 agent suites",
-        opens: &[B(M::ProductAgent), B(M::WhiteboardRoom)],
+        opens: &[B(M::ProductAgent), B(M::ResearchAgent), B(M::SupportChatbot), B(M::WhiteboardRoom), B(M::Boardroom)],
         pays: 5_000_000.0,
-        done: "A product agent never misunderstands a client, and has as many ideas as they do. Nobody asked for those. If that bothers you, put a senior in front of a whiteboard, and they will cross them out.",
+        done: "A product agent can talk to the clients now, all of them, at once. They say it listens. Others do the research and answer the tickets. There is a whiteboard room too, for a story that deserves some thought, and a boardroom, which calls the whole range a company and sells it.",
     },
     SprintDef {
         id: "big-room",
         round: 4,
         name: "The big room",
-        goal: SprintGoal::NoPeople { at_work: &[M::Coder, M::Reviewer] },
-        asks: "Make the product with nobody in it: agents at work, and no person where code is specified, written or reviewed",
-        opens: &[B(M::Boardroom), Pitch],
+        goal: SprintGoal::HandOver { by: &[M::ProductAgent], item: K::Story, count: 60, nobody_in: ALL_JOBS },
+        asks: "Write 60 user stories in product agent pods, with nobody left in any job: product, research and support too",
+        opens: &[Pitch],
         pays: 5_000_000.0,
-        done: "It is quiet. Listen. That is the sound of a company with nobody in it, and the market loves it. Build a boardroom: it calls the whole range a company, and sells it. Three of those, and we go public.",
+        done: "It is quiet. Listen. That is the sound of a company with nobody in it, and the market loves it. Sell two companies from the boardroom, and we go public.",
     },
 ];

@@ -100,12 +100,6 @@ fn goal_met(w: &mut World, goal: TutorialGoal) -> bool {
     match goal {
         TutorialGoal::Code => w.state.stats.produced.get("code").copied().unwrap_or(0) > 0,
         TutorialGoal::Ship => w.state.stats.shipped > 0,
-        TutorialGoal::Bugs => {
-            let layout = w.layout();
-            layout.machines.iter().filter_map(|id| w.state.machine(*id)).any(|m| {
-                m.ty == MachineType::Trash && m.flow.as_ref().and_then(|f| f.inp.get("bug")).is_some_and(|n| *n > 0)
-            })
-        }
     }
 }
 

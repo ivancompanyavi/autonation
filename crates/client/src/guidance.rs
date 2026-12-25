@@ -1,13 +1,13 @@
 //! What helps the player along, all through the game: the objectives of the round, a first-time explanation for
-//! each product, area, link and quirk, and a hint when something has stood still for a while. What there is to
+//! each product, area and link, and a hint when something has stood still for a while. What there is to
 //! do and how far it is comes from the sim (`objectives_view`); this words the rest and decides what to show
 //! when. All of it can be put away, and turned off (`on`).
 
 use autonation_sim::areas::{area_at, owns_area};
 use autonation_sim::cash::{charges, money};
-use autonation_sim::config::{AREAS, AreaDef, BuildingDef, MODELS, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, PortKind, Quirk, TUTORIAL, building, product, stall_tip};
+use autonation_sim::config::{AREAS, AreaDef, BuildingDef, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, TUTORIAL, building, product, stall_tip};
 use autonation_sim::entities::{entity_name, item_words, slots_of, work};
-use autonation_sim::inspect::{js_num, known_quirk, link_unit, machine_status};
+use autonation_sim::inspect::{js_num, link_unit, machine_status};
 use autonation_sim::objectives::{ObjectiveView, ObjectivesView, objectives_view};
 use autonation_sim::recipes::open_recipes;
 use autonation_sim::{ActionKind, EntityType, GameState, ItemKind, LineType, MachineType, StallReason};
@@ -17,7 +17,7 @@ use crate::build_menu::Category;
 use crate::campus_guide;
 use crate::game::{Game, View};
 use crate::hud::{KeyHint, Note};
-use crate::icons::{Icon, Sign};
+use crate::icons::{Icon};
 use crate::keys::Bind;
 use crate::room;
 use crate::shop;
@@ -145,7 +145,7 @@ fn keys_for(g: &Game, goal: ObjectiveGoal) -> Vec<KeyHint> {
         ObjectiveGoal::Own { .. } | ObjectiveGoal::Train { .. } | ObjectiveGoal::Pitch => vec![hint(g, Bind::Research, "Research")],
         ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } | ObjectiveGoal::Run { building, .. } => vec![take(building.into())],
         ObjectiveGoal::Hire { building, .. } if !has(g, building) => vec![take(building.into())],
-        ObjectiveGoal::Hire { .. } => vec![hint(g, Bind::Open, "Open its panel")],
+        ObjectiveGoal::Hire { .. } | ObjectiveGoal::Nobody { .. } => vec![hint(g, Bind::Open, "Open its panel")],
         ObjectiveGoal::Feed { .. } => vec![take(EntityType::Belt)],
         ObjectiveGoal::Power { .. } | ObjectiveGoal::PowerFor { .. } => vec![take(LineType::PowerLine.into())],
         ObjectiveGoal::Compute { .. } => vec![take(LineType::ComputeLine.into())],
@@ -236,7 +236,7 @@ fn lesson(g: &mut Game) -> Option<Note> {
         // the campus can wait outside
         return shop::lesson(g);
     }
-    unvisited(g).map(area_lesson).or_else(|| product_lesson(g)).or_else(|| quirk_lesson(g))
+    unvisited(g).map(area_lesson).or_else(|| product_lesson(g))
 }
 
 /// Something waits in the Clients window.
@@ -259,12 +259,11 @@ fn unvisited(g: &Game) -> Option<&'static AreaDef> {
     if charges(st) && st.campus { AREAS.iter().find(new) } else { None }
 }
 
-/// Mark every area, product and quirk as explained: for games that start with all of them.
+/// Mark every area and product as explained: for games that start with all of them.
 pub fn explain_all(st: &mut GameState) {
     let areas = AREAS.iter().map(way_key);
     let products = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
-    let quirks = MODELS.iter().filter_map(|m| m.quirk()).map(|q| format!("quirk:{q:?}"));
-    let all: Vec<String> = areas.chain(products).chain(quirks).collect();
+    let all: Vec<String> = areas.chain(products).collect();
     for tip in all {
         if !st.tutorial.tips_seen.contains(&tip) {
             st.tutorial.tips_seen.push(tip);
@@ -332,37 +331,6 @@ pub(crate) fn and(items: &[String]) -> String {
         [one] => one.clone(),
         [most @ .., last] => format!("{} and {last}", most.join(", ")),
     }
-}
-
-/// A model's quirk. Those of the models up to the IPO are for the player to find out, so they are explained once
-/// they have done harm; later models come with theirs on the label.
-fn quirk_lesson(g: &Game) -> Option<Note> {
-    let st = g.sim.state();
-    let bitten = |by: &str| st.tutorial.narrated.iter().any(|n| n == by);
-    MODELS.iter().filter(|m| st.model_unlocked(m.id)).find_map(|m| {
-        let quirk = m.quirk()?;
-        let tip = format!("quirk:{quirk:?}");
-        if seen(st, &tip) {
-            return None;
-        }
-        let (name, text) = match quirk {
-            Quirk::HacksTheTests if bitten("fake-green") => (
-                "Hacks the tests",
-                "Some of its broken blocks pass review: fake-green blocks. A reviewer on the same model misses them. One on an older model doesn't, and neither does a senior. An eval bench, from Series B on, finds every one.".to_string(),
-            ),
-            Quirk::Verbose if bitten("verbose") => (
-                "Verbose",
-                "It writes docs with every code block, and they block machines that don't take them. Put a smart splitter after the coder and lead the docs to an alignment office, which makes data out of them again.".to_string(),
-            ),
-            Quirk::HacksTheTests | Quirk::Verbose => return None,
-            Quirk::Lazy | Quirk::Cautious | Quirk::OverEngineer => {
-                let k = known_quirk(m.id)?;
-                let place = if quirk == Quirk::Cautious { "between the data mine and the coders" } else { "right after the coders" };
-                (k.name, format!("It {}. Put {} {place} and set it to {}: it makes up for that.", k.what, a(building(k.counter).name), k.recipe))
-            }
-        };
-        Some(Note { title: format!("Model {} is different: {name}", m.id), icon: Some(Icon::Sign(Sign::Model)), text, tip, ..Note::default() })
-    })
 }
 
 // ------------------------------------------------------------------ hints
@@ -438,6 +406,10 @@ fn stuck(g: &Game) -> Option<Note> {
         ObjectiveGoal::Hire { building: b, .. } => {
             format!("Point at {}, open its panel and hire somebody. They are paid once and start at once.", the(building(b).name))
         }
+        ObjectiveGoal::Nobody { building: b } => {
+            let name = building(b).name;
+            format!("Point at a {} and open its panel: Automate puts an agent in its place, where it stands. Dismantle the ones you don't need. Whoever worked there waits for another post.", lower(name))
+        }
         ObjectiveGoal::Feed { item, to } => {
             let from = source_of(g, item).map(|(m, port)| format!("{port} of {}", the(building(m).name)))?;
             format!("Take a belt in hand. Click {from}, then an input port of {}. The belt finds its way round what stands between.", the(building(to).name))
@@ -452,9 +424,6 @@ fn stuck(g: &Game) -> Option<Note> {
 /// A building of ours that an item comes out of, and by which port.
 fn source_of(g: &Game, item: ItemKind) -> Option<(MachineType, &'static str)> {
     g.sim.state().entities.values().filter_map(|e| e.as_machine()).map(|m| (m.ty, work(m))).find_map(|(ty, b)| {
-        if item == ItemKind::Bug && b.ports.iter().any(|p| p.kind == PortKind::Bug) {
-            return Some((ty, "the bug port"));
-        }
         (b.output == Some(item)).then_some((ty, "an output port"))
     })
 }

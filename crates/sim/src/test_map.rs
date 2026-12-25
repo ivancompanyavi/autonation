@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::areas::area;
 use crate::config::{
-    AgentRole, BuildingDef, ConnectionType, GEAR, InputSlot, Level, MILESTONES, MODELS, NAMED_CLIENTS, PortKind, RESEARCH, SUBJECTS, Treatment, UPGRADES, Unit, UpgradeEffect, building, model_order,
+    AgentRole, BuildingDef, ConnectionType, GEAR, InputSlot, Level, MILESTONES, MODELS, NAMED_CLIENTS, PortKind, RESEARCH, SUBJECTS, UPGRADES, Unit, UpgradeEffect, building, model_order,
     tiers_of,
 };
 use crate::entities::{LINE_TYPES, PLACEABLE, compute_demand, has_filter, needs_compute, needs_power, power_demand, slots_of, work};
@@ -18,14 +18,12 @@ use crate::scenarios::{ALL_THE_MACHINES, At, E, room_actions};
 use crate::sim::{CreateOptions, Sim};
 use crate::types::{Action, ActionKind, ClientOrder, Dir, EntityType, ItemKind, LineType, MachineEntity, MachineType, Sample, SampleBelt};
 
-/// The newest model that is trained: by then every quirk has turned up. The next one is training.
-pub const NEWEST: &str = "6.0";
+/// The newest model that is trained: the first one after the IPO. The next one is training.
+pub const NEWEST: &str = "4.0";
 /// In the bank, so that nothing is too dear to try.
 const CASH: f64 = 1e12;
 const POINTS: f64 = 10_000.0;
 const STOCK_OPTIONS: u32 = 50;
-/// Every so many of what a building may refuse is one that it does refuse.
-const ONE_IN: usize = 4;
 
 /// The areas whose lines are one network, and the one of them where its power and compute are made.
 struct Grid {
@@ -79,31 +77,20 @@ impl Piece {
 }
 
 /// What turns up on the belt into `slot`: everything it takes, as the buildings before it would have made it.
-fn samples_for(def: &BuildingDef, ty: MachineType, slot: &InputSlot) -> Vec<Sample> {
-    let picky = matches!(ty, MachineType::DemoRoom | MachineType::WhiteboardRoom);
-    // whoever checks code gets code to check, and what makes up for a quirk gets the quirk
-    let quirk = |ok: fn(&crate::config::ModelDef) -> bool| MODELS.iter().find(|m| ok(m)).map(|m| m.id);
-    let writer = match def.treats {
-        Some(Treatment::Finish) => quirk(|m| m.todo_rate > 0.0),
-        Some(Treatment::Simplify) => quirk(|m| m.blocks_inside > 0.0),
-        _ => (def.tests_code.is_some() || def.output == Some(ItemKind::Code)).then_some("2.0"),
-    };
+fn samples_for(def: &BuildingDef, slot: &InputSlot) -> Vec<Sample> {
+    // whoever reads code gets code that nobody has read
+    let writer = (def.output == Some(ItemKind::Code)).then_some("2.0");
     let kinds = std::iter::once(slot.kind).chain(slot.also_accepts.iter().copied());
     let one = |kind| Sample {
         kind,
         model: writer.filter(|_| kind == ItemKind::Code).map(Into::into),
         validated: match kind {
             ItemKind::Code => writer.is_none(),
-            ItemKind::Feature => ty != MachineType::DemoRoom,
+            ItemKind::Feature => def.output != Some(ItemKind::AcceptedFeature),
             _ => false,
         },
-        misread: false,
     };
-    let mut out: Vec<Sample> = kinds.map(one).collect();
-    if picky {
-        out = (0..ONE_IN).map(|i| Sample { misread: i == ONE_IN - 1, ..out[i % out.len()].clone() }).collect();
-    }
-    out
+    kinds.map(one).collect()
 }
 
 /// The stand of one machine.
@@ -114,15 +101,15 @@ fn stand(piece: Piece) -> Stand {
     let mut s = Stand { machines: vec![piece], ..Stand::default() };
     let ports = ports_of(ty, 0, 0, E);
     let ways_in = ports.iter().filter(|p| p.kind == PortKind::In);
-    let mut arriving: Vec<Vec<Sample>> = slots_of(def).into_iter().map(|slot| samples_for(def, ty, slot)).collect();
+    let mut arriving: Vec<Vec<Sample>> = slots_of(def).into_iter().map(|slot| samples_for(def, slot)).collect();
     if def.supplies.is_some() {
         // a big one burns more than one belt brings
         arriving = arriving.iter().cycle().take(arriving.len() * ways_in.clone().count()).cloned().collect();
     }
-    let plain = |kind| Sample { kind, model: None, validated: false, misread: false };
+    let plain = |kind| Sample { kind, model: None, validated: false };
     if arriving.is_empty() {
         // it takes anything
-        let one_each = [ItemKind::Data, ItemKind::Docs, ItemKind::Coal];
+        let one_each = [ItemKind::Data, ItemKind::Request, ItemKind::Coal];
         arriving = ways_in.clone().enumerate().map(|(i, _)| if ways_in.clone().count() == 1 { vec![plain(one_each[0]), plain(one_each[1])] } else { vec![plain(one_each[i % 3])] }).collect();
     }
     for (port, gives) in ways_in.zip(arriving) {
@@ -138,8 +125,8 @@ fn stand(piece: Piece) -> Stand {
         if seen.contains(&port.kind) && !def.routes {
             continue;
         }
-        let bugs = def.writes_code.is_some_and(|c| c.bugs > 0.0) || def.answers.is_some_and(|a| a.bugs > 0);
-        if port.kind == PortKind::Bug && !bugs || port.kind == PortKind::Out && def.output.is_none() && !def.routes {
+        let requests = def.answers.is_none_or(|a| a.requests > 0);
+        if port.kind == PortKind::Out && (def.output.is_none() || !requests) && !def.routes {
             continue;
         }
         seen.push(port.kind);
@@ -179,7 +166,7 @@ fn tiers() -> [Stand; 2] {
     for tier in 0..tiers_of(ConnectionType::Belt).len() {
         let y = tier as i32;
         belts.belts.extend((0..5).map(|x| (x, y, E, tier)));
-        belts.samples.push(SampleBelt { x: 0, y, gives: samples_for(building(MachineType::ShipIt), MachineType::ShipIt, building(MachineType::ShipIt).input.as_ref().unwrap()), given: 0 });
+        belts.samples.push(SampleBelt { x: 0, y, gives: samples_for(building(MachineType::ShipIt), building(MachineType::ShipIt).input.as_ref().unwrap()), given: 0 });
         belts.machines.push(Piece { at: (5, y), ..Piece::new(MachineType::Trash) });
     }
     for (i, kind) in LINE_TYPES.into_iter().enumerate() {
@@ -190,13 +177,13 @@ fn tiers() -> [Stand; 2] {
     [belts, lines]
 }
 
-/// The stands of a building: one a recipe, or one a model for the agent whose habits differ.
+/// The stands of a building: one a recipe, or one a model for the coder agent.
 fn stands_of(ty: MachineType) -> Vec<Stand> {
     let def = building(ty);
     let one = Piece::new(ty);
     if def.agent == Some(AgentRole::Coder) && def.team.is_none() {
         let models = MODELS.iter().take(model_order(NEWEST) as usize + 1);
-        return models.enumerate().map(|(i, m)| stand(Piece { model: Some(m.id), staffed: i == 0, ..one.clone() })).collect();
+        return models.map(|m| stand(Piece { model: Some(m.id), ..one.clone() })).collect();
     }
     if def.manages.is_some() {
         // it has nothing to do without an agent
@@ -391,7 +378,7 @@ pub fn test_map_actions() -> (Vec<Action>, Vec<SampleBelt>) {
                 a.push(Action::new(ActionKind::SetRecipe { x, y, recipe: recipe.into() }));
             }
             if has_filter(m.ty) {
-                a.push(Action::new(ActionKind::SetFilter { x, y, item: Some(ItemKind::Docs) }));
+                a.push(Action::new(ActionKind::SetFilter { x, y, item: Some(ItemKind::Request) }));
             }
             for _ in 0..building(m.ty).posts.filter(|_| m.staffed).map_or(0, |p| p.count) {
                 let from = building(m.ty).posts.map_or(Level::Junior, |p| p.from);
@@ -430,7 +417,7 @@ fn open_company(seed: u32) -> Sim {
     st.stock.earned = STOCK_OPTIONS;
     st.stock.gear = GEAR.iter().map(|g| g.id.to_string()).collect();
     // one client served, one with something to teach, the others with an order to give. What they teach is known
-    let order = |client: &str, done, learned: Option<&str>| ClientOrder { client: client.into(), since: 0, seen: 0, done, learned: learned.map(Into::into) };
+    let order = |client: &str, done, learned: Option<&str>| ClientOrder { client: client.into(), since: 0, count: 0, recent: vec![], done, learned: learned.map(Into::into) };
     st.orders = vec![order(NAMED_CLIENTS[0].id, true, Some(NAMED_CLIENTS[0].recipes[0].1)), order(NAMED_CLIENTS[1].id, true, None)];
     st.orders.extend(NAMED_CLIENTS.iter().flat_map(|c| c.recipes).skip(1).map(|r| order("", true, Some(r.1))));
     st.company.cash = CASH;

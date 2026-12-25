@@ -1,19 +1,16 @@
 //! The clients with a name (NAMED_CLIENTS): their orders, how far each is, and what they teach. Campaign games only.
-//! An order waits for as long as it takes. What spoils one starts its count again and costs nothing.
-
-use std::collections::HashSet;
+//! An order waits for as long as it takes. What was counted once stays counted.
 
 use serde::Serialize;
 
 use crate::cash::money;
-use crate::config::{ClientDef, NAMED_CLIENTS, OrderGoal, Spoiler, TICKS_PER_MINUTE, building, client, is_taught, milestone, model_order};
+use crate::config::{ClientDef, NAMED_CLIENTS, OrderGoal, TICKS_PER_MINUTE, building, client, is_taught, milestone, model_order};
 use crate::company::standings;
-use crate::entities::{needs_compute, needs_power, work};
-use crate::types::{ClientOrder, Entity, GameState, ItemKind, LineType, MachineType};
-use crate::config::Unit;
+use crate::sprints::people_at;
+use crate::types::{ClientOrder, GameState, MachineType};
 use crate::world::{EventLevel, World};
 
-/// How often orders are looked at, in ticks: the biggest factories have thousands of belts to look at.
+/// How often orders are looked at, in ticks: twice a second is soon enough.
 const EVERY: u64 = 10;
 
 pub fn order<'a>(state: &'a GameState, id: &str) -> Option<&'a ClientOrder> {
@@ -46,9 +43,8 @@ pub fn take_order(w: &mut World, id: &str) {
     if order(&w.state, id).is_some() {
         return;
     }
-    let since = count(w, c.goal);
-    let seen = spoils(w, spoiler(c.goal)).0;
-    w.state.orders.push(ClientOrder { client: id.to_string(), since, seen, done: false, learned: None });
+    let since = total(w, c.goal);
+    w.state.orders.push(ClientOrder { client: id.to_string(), since, count: 0, recent: vec![], done: false, learned: None });
     w.emit(EventLevel::Success, format!("Order from {}: {}.", c.name, c.asks));
 }
 
@@ -71,30 +67,21 @@ fn recipe_name(ty: MachineType, id: &str) -> &'static str {
     building(ty).recipes.iter().find(|r| r.id == id).expect("a recipe of that building").name
 }
 
-fn spoiler(goal: OrderGoal) -> Spoiler {
-    match goal {
-        OrderGoal::Ship { unless, .. } | OrderGoal::Review { unless, .. } => unless,
-        OrderGoal::Lead { .. } => Spoiler::Nothing,
-    }
-}
-
 fn target(goal: OrderGoal) -> u64 {
     match goal {
-        OrderGoal::Ship { count, .. } | OrderGoal::Review { count, .. } => count,
+        OrderGoal::Ship { count, .. } | OrderGoal::Rate { count, .. } | OrderGoal::Without { count, .. } | OrderGoal::ReviewAgents { count } | OrderGoal::Answer { count } => count,
         OrderGoal::Lead { .. } => 1,
     }
 }
 
 /// What the goal counts, since the company began.
-fn count(w: &World, goal: OrderGoal) -> u64 {
+fn total(w: &World, goal: OrderGoal) -> u64 {
     let s = &w.state.stats;
     match goal {
-        OrderGoal::Ship { item: Some(kind), .. } => s.products_of(kind),
-        OrderGoal::Ship { item: None, .. } => s.shipped,
-        OrderGoal::Review { .. } => {
-            let by = [MachineType::SeniorDesk, MachineType::Reviewer];
-            by.iter().filter_map(|b| s.work.get(&crate::sprints::work_key(*b, ItemKind::Code.key()))).sum()
-        }
+        OrderGoal::Ship { item: kind, .. } | OrderGoal::Without { item: kind, .. } | OrderGoal::Rate { item: Some(kind), .. } => s.products_of(kind),
+        OrderGoal::Rate { item: None, .. } => s.shipped,
+        OrderGoal::ReviewAgents { .. } => s.agents_reviewed,
+        OrderGoal::Answer { .. } => s.answered,
         OrderGoal::Lead { from } => {
             let leads = |b| standings(b).first().is_some_and(|s| s.ours);
             let late = |id: &str| model_order(id) >= model_order(from);
@@ -103,30 +90,7 @@ fn count(w: &World, goal: OrderGoal) -> u64 {
     }
 }
 
-/// A number that goes up whenever something spoils the order, and whether something does right now.
-fn spoils(w: &World, by: Spoiler) -> (u64, bool) {
-    let s = &w.state.stats;
-    let machines = || w.state.entities.values().filter_map(Entity::as_machine);
-    let short = |line: LineType| {
-        let fed: HashSet<u32> = w.nets[line as usize].iter().filter(|n| n.ratio > 0.999).flat_map(|n| n.machines.iter().copied()).collect();
-        let needs = |d| if line == LineType::PowerLine { needs_power(d) } else { needs_compute(d) };
-        // a shop's back room has its own meter
-        machines().any(|m| !building(m.ty).small && needs(work(m)) && !fed.contains(&m.id))
-    };
-    match by {
-        Spoiler::Nothing => (0, false),
-        Spoiler::Misread => (s.misread, false),
-        Spoiler::SentBack => (s.sent_back, false),
-        Spoiler::CodeInTheTrash => (s.scrapped, false),
-        Spoiler::FullOfBugs => (0, machines().any(|m| m.stall.is_some() && m.bugs.as_ref().is_some_and(|b| b.len() as f64 >= crate::config::BUGS.storage))),
-        Spoiler::Tickets(most) => (0, w.state.tickets > most),
-        Spoiler::Lying(kind, most) => (0, w.state.entities.values().filter(|e| matches!(e, Entity::Belt(b) if b.item.as_ref().is_some_and(|i| i.kind == kind))).count() > most),
-        Spoiler::Shortfall(Unit::TokS) => (0, short(LineType::ComputeLine)),
-        Spoiler::Shortfall(_) => (0, short(LineType::PowerLine)),
-    }
-}
-
-/// End of stage 5: count, start again what was spoiled, and collect from whoever is served.
+/// End of stage 5: count, and collect from whoever is served.
 pub fn update_orders(w: &mut World) {
     if w.state.orders.is_empty() {
         return;
@@ -139,17 +103,26 @@ pub fn update_orders(w: &mut World) {
     for i in 0..w.state.orders.len() {
         let o = &w.state.orders[i];
         let Some(c) = client(&o.client).filter(|_| !o.done) else { continue };
-        let now = count(w, c.goal);
-        let (seen, spoiled) = spoils(w, spoiler(c.goal));
+        let now = total(w, c.goal);
+        let counts = !matches!(c.goal, OrderGoal::Without { people_in, .. } if people_at(w, people_in));
+        let tick = w.state.tick;
         let o = &mut w.state.orders[i];
-        if spoiled || seen > o.seen {
-            (o.since, o.seen) = (now, seen);
+        let new = now.saturating_sub(o.since);
+        o.since = now;
+        match c.goal {
+            OrderGoal::Lead { .. } => o.count = now,
+            OrderGoal::Rate { minutes, .. } => {
+                o.recent.extend((0..new).map(|_| tick));
+                o.recent.retain(|at| at + minutes * TICKS_PER_MINUTE as u64 > tick);
+                o.count = o.recent.len() as u64;
+            }
+            _ if counts => o.count += new,
+            _ => {}
+        }
+        if o.count < target(c.goal) {
             continue;
         }
-        let made = if matches!(c.goal, OrderGoal::Lead { .. }) { now } else { now.saturating_sub(o.since) };
-        if made < target(c.goal) {
-            continue;
-        }
+        o.recent.clear();
         o.done = true;
         w.emit(EventLevel::Success, format!("{}: \"{}\" They pay {} a minute from now on, and have a recipe to teach.", c.name, c.done, money(c.pays)));
     }
@@ -205,10 +178,9 @@ pub fn clients_view(w: &World) -> Vec<ClientView> {
             Some(_) => OrderStage::Served,
         };
         let target = target(c.goal);
-        let count = match (stage, c.goal) {
-            (OrderStage::Unknown | OrderStage::Offered, _) => 0,
-            (OrderStage::Underway, OrderGoal::Lead { .. }) => 0,
-            (OrderStage::Underway, _) => count(w, c.goal).saturating_sub(o.unwrap().since).min(target),
+        let count = match stage {
+            OrderStage::Unknown | OrderStage::Offered => 0,
+            OrderStage::Underway => o.unwrap().count.min(target),
             _ => target,
         };
         let lesson = |(ty, id): (MachineType, &str)| {

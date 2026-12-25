@@ -147,6 +147,7 @@ fn a_copilot_keeps_its_person_and_an_agent_sends_them_to_the_bench() {
     act(&mut sim, ActionKind::Automate { x: 5, y: 5 });
     let ty = sim.state().machine(id).unwrap().ty;
     assert_eq!(ty, MachineType::Coder);
-    // they may still sign off what the agent writes, or go elsewhere
-    assert_eq!(staff(&sim, id).len() + sim.state().bench.len(), 1);
+    // nobody works in a coder pod
+    assert_eq!((staff(&sim, id).len(), sim.state().bench.len()), (0, 1));
+    assert!(posts_view(sim.world(), id).is_none());
 }

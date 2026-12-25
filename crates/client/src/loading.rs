@@ -12,7 +12,7 @@ const LINES: [&str; 12] = [
     "Asking the model if it is ready. It says yes",
     "Asking again",
     "Watering the plastic plants",
-    "Renaming the bugs to features",
+    "Calling the meetings workshops",
     "Warming up the graphics cards. All of them",
     "Replacing \"if\" with \"AI\"",
     "Printing \"Our people are our strength\"",

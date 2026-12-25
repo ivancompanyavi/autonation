@@ -77,7 +77,6 @@ fn placeholder_company() -> CompanyState {
             products: IndexMap::new(),
             energy: 0.0,
             code: 0,
-            defective: 0,
         },
         benchmarks: vec![],
         leaderboard: None,

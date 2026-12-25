@@ -360,34 +360,3 @@ def agent_desk(x, y, glow, who="", wear=None):
     cyl((x, y + 0.05, 0.03), 0.28, 0.04, "steel", seg=20, bevel=0.01)
     robot(x, y, who, wear)
     monitor(x + 0.45, y - 0.78, 1.12, glow, who)
-
-
-def item_code_todo(item_code):
-    """A code block with a note where its other half should be."""
-    item_code("case_green")
-    box((0.12, -0.27, 0.2), (0.26, 0.012, 0.26), "line_yellow", bevel=0.003, rot=(0, 0.12, 0))
-    text("TODO", (0.12, -0.279, 0.2), 0.085, "black")
-    box((-0.2, 0.05, 0.43), (0.26, 0.34, 0.02), "line_yellow", bevel=0.003, rot=(0, 0, 0.2))
-    box((0.2, 0.0, 0.43), (0.24, 0.24, 0.02), "sticky", bevel=0.003, rot=(0, 0, -0.3))
-
-
-def item_code_over(item_code):
-    """An over-engineered code block: the same block, with a framework."""
-    item_code("case_green")
-    box((0, 0, 0.6), (0.52, 0.38, 0.24), "case_purple", bevel=0.04)
-    box((0, 0, 0.81), (0.32, 0.26, 0.16), "yellow", bevel=0.03)
-    gear((-0.05, -0.23, 0.6), 0.1, "brass", 8, thick=0.05)
-    gear((0.14, -0.23, 0.66), 0.07, "steel", 7, thick=0.05)
-    for x in (-0.33, 0.33):
-        limb((x, 0.1, 0.4), (x * 0.4, 0.1, 0.86), 0.022, "steel", seg=6, joint=False)
-    limb((0.1, 0.05, 0.88), (0.1, 0.05, 1.08), 0.012, "dark", seg=6, joint=False)
-    sphere((0.1, 0.05, 1.09), 0.03, "glow_red", seg=8)
-
-
-def item_data_signed(item_data):
-    """Data somebody signed for: a form with a red seal on it."""
-    item_data()
-    box((0, 0.02, 0.25), (0.34, 0.4, 0.012), "paper", bevel=0, rot=(0, 0, 0.15))
-    cyl((0.06, -0.04, 0.268), 0.11, 0.03, "tape_red", seg=18, bevel=0.005)
-    for s in (-1, 1):
-        box((0.06 + 0.05 * s, -0.17, 0.26), (0.05, 0.16, 0.01), "tape_red", bevel=0, rot=(0, 0, 0.25 * s))

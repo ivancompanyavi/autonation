@@ -499,25 +499,6 @@ def jam():
     return s.room(0.8, 0.3).x
 
 
-@cue(0.75)
-def fake_green():
-    # "all tests passed!", and then the bell goes sour, the line bites on it and the horn sounds
-    s = Track(2.7)
-    s.add(struck(0.5, 1046.5, BELL, 0.45, 0.4), 0, 0.35)
-    s.add(struck(0.5, 1318.5, BELL, 0.5, 0.4), 0.11, 0.35)
-    # the third note arrives in tune and slides off, like a record slowing down
-    x = t(1.15)
-    f = 1567.98 * np.where(x < 0.16, 1.0, np.exp(-(np.maximum(x - 0.16, 0) ** 1.4) * 1.5))
-    phase = 2 * np.pi * np.cumsum(f) / SR
-    bend = sum(a * np.sin(phase * r) for r, a in ((0.5, 0.35), (1.0, 1.0), (1.19, 0.4), (2.0, 0.35), (2.51, 0.15)))
-    s.add(bend * env(1.15, 0.002, 1.7) * (1 + 0.35 * np.sin(2 * np.pi * 9 * x) * np.clip(x * 2, 0, 1)), 0.22, 0.3)
-    s.add(crunch(0.45), 0.95, 0.55)
-    s.add(struck(0.5, 171, PLATE, 0.28, 0.8), 1.0, 0.4)
-    s.add(thump(0.3, 58, 2.2, 0.2), 1.0, 0.8)
-    s.add(horn(0.55, 185), 1.42, 0.32)
-    return s.room(0.9, 0.3).x
-
-
 # ------------------------------------------------------------------ the player's feet
 
 
@@ -900,24 +881,6 @@ def loop_board():
 
 
 @loop(0.075)
-def loop_binders():
-    # a press on paper, once a second: down, a crunch, and a little bell for the summary
-    L = 8.0
-    s = circle(L)
-    s.add(tone(L, 70, (1, 0.6, 0.35, 0.2), 0.4), 0, 0.07)
-    s.add(noise(L, 200, 2000, tilt=-4), 0, 0.06)
-    for k in range(8):
-        at = float(k)
-        s.add(servo(0.3, 210, 150), at + 0.05, 0.4)
-        s.add(thump(0.25, 60, 2.0, 0.14), at + 0.42, 0.65)
-        s.add(noise(0.22, 700, 5200, tilt=-2) * env(0.22, 0.01, 0.12), at + 0.42, 0.22)  # paper
-        s.add(hiss(0.25), at + 0.62, 0.25)
-        if k % 2:
-            s.add(tone(0.18, 1318.5, (1, 0.2)) * swell(0.18), at + 0.75, 0.05)
-    return s.room(0.45, 0.22, 6000).x
-
-
-@loop(0.075)
 def loop_dock():
     # rollers waiting for boxes, a van that never turns its engine off
     L = 8.0
@@ -1027,56 +990,6 @@ def loop_swarm():
     for k in range(4):
         s.add(servo(0.12, 380 + 40 * k, 520 + 40 * k, 0.2), 1.7 + 1.9 * k, 0.5)
     return s.room(0.4, 0.18, 5000).x
-
-
-@loop(0.075)
-def loop_finisher():
-    # a power screwdriver, a press, and the click of something that now holds
-    L = 8.0
-    s = circle(L)
-    s.add(tone(L, 80, (1, 0.5, 0.3), 0.4), 0, 0.06)
-    s.add(noise(L, 150, 1800, tilt=-4), 0, 0.06)
-    for k in range(4):
-        at = 2.0 * k
-        s.add(servo(0.5, 240, 620), at + 0.1, 0.35)
-        s.add(servo(0.35, 260, 640), at + 0.75, 0.3)
-        s.add(thump(0.25, 70, 1.8, 0.12), at + 1.3, 0.6)
-        s.add(tick(0.03, 1200, 5000), at + 1.42, 0.5)
-        s.add(hiss(0.25), at + 1.5, 0.2)
-    return s.room(0.45, 0.22, 6000).x
-
-
-@loop(0.075)
-def loop_stamp():
-    # the stamp comes down whether or not anybody has read it
-    L = 8.0
-    s = circle(L)
-    s.add(murmur(L, 2) * drift(L, 0.4, 0.05, 0.8), 0, 0.05)
-    s.add(noise(L, 90, 1000, tilt=-4), 0, 0.08)
-    for k in range(5):
-        at = 1.6 * k
-        s.add(noise(0.2, 900, 5200, tilt=-2) * env(0.2, 0.03, 0.08), at + 0.2, 0.16)  # the next form
-        s.add(servo(0.3, 190, 140), at + 0.5, 0.3)
-        s.add(thump(0.35, 48, 2.2, 0.18), at + 0.9, 0.9)
-        s.add(tick(0.03, 700, 3000), at + 0.9, 0.35)
-    return s.room(0.9, 0.35, 4500).x
-
-
-@loop(0.075)
-def loop_razor():
-    # gears that turn each other, and a blade through the air
-    L = 8.0
-    s = circle(L)
-    s.add(tone(L, 62.5, (1, 0.6, 0.3), 0.4), 0, 0.06)
-    s.add(noise(L, 150, 1500, tilt=-4), 0, 0.06)
-    for k in range(64):
-        s.add(tick(0.02, 900 + 300 * (k % 3), 4200), k * L / 64, 0.12 if k % 4 else 0.22)
-    for k in range(3):
-        at = k * L / 3
-        s.add(noise(0.45, 1200, 7000, tilt=-2) * env(0.45, 0.18, 0.1), at + 0.9, 0.3)  # down it comes
-        s.add(tone(0.7, 1450, (1, 0.5, 0.3)) * env(0.7, 0.002, 0.16), at + 1.3, 0.06)
-        s.add(thump(0.2, 90, 1.6, 0.1), at + 1.3, 0.5)
-    return s.room(0.6, 0.28, 6500).x
 
 
 @loop(0.1)

@@ -575,8 +575,6 @@ pub fn seats(t: MachineType) -> &'static [Worker] {
     const SENIOR_DESK: [Worker; 1] = at_desk(SENIOR, 3.4);
     const LABELS: [Worker; 1] = at_desk(BARISTA, 1.1);
     const STORIES: [Worker; 1] = [workplaces::PRODUCT_DEPARTMENT_POST];
-    // beside the agent, by the door, to sign off what it does
-    const SIGNS_OFF: [Worker; 1] = on_foot(SENIOR, [-1.15, 0.04, 0.75], -0.9, Job::Stand(Carry::Nothing), 2.7);
     const RESEARCH: [Worker; 1] = on_foot(SENIOR, [1.05, 0.36, -1.6], 0.0, Job::Stand(Carry::Mug), 1.3);
     const BOARD: [Worker; 2] = [on_stool(MANAGER, 3.4, 0.85, 2.0), on_stool(FOUNDER, -1.4, 0.85, 4.9)];
     match t {
@@ -585,7 +583,6 @@ pub fn seats(t: MachineType) -> &'static [Worker] {
         M::SeniorDesk => &SENIOR_DESK,
         M::LabelDesk => &LABELS,
         M::ProductOwner => &STORIES,
-        M::Coder | M::Reviewer => &SIGNS_OFF,
         M::AiLab => &RESEARCH,
         M::Boardroom => &BOARD,
         _ => workplaces::of(t).map_or(&[], |w| w.crew),
@@ -608,7 +605,13 @@ pub fn crew(m: &MachineEntity) -> Vec<Worker> {
     if building(m.ty).posts.is_none() {
         return seats.to_vec();
     }
-    seats.iter().zip(&m.staff).map(|(seat, who)| Worker { file: looks(who.level), ..*seat }).collect()
+    let staff = seats.iter().zip(&m.staff).map(|(seat, who)| Worker { file: looks(who.level), ..*seat });
+    staff.chain(visitors(m.ty).iter().copied()).collect()
+}
+
+/// Who is in a building without working there: the client at a demo, and the client's nephew.
+pub fn visitors(t: MachineType) -> &'static [Worker] {
+    if t == MachineType::DemoRoom { &workplaces::DEMO_CLIENTS } else { &[] }
 }
 
 // ---------------------------------------------------------------- the founders

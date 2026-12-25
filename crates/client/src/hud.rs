@@ -8,7 +8,7 @@ use autonation_sim::config::{BELT_TIERS, MAIN_MODELS, Unit, building, research a
 use autonation_sim::entities::{entity_name, item_words};
 use autonation_sim::inspect::{
     BuildingIoView, IoLine, IoWhat, LeaderboardView, LiveState, MachineStatus, ProductView, StatusState, SupplyView, UpgradeStatus, UpgradeView, cash_view, company_view, current_round,
-    describe_machine, dismantle_view, js_num, known_quirk, leaderboard_view, line_capacity, machine_io, machine_status, posts_view, products_view, rate, research_view, workforce,
+    describe_machine, dismantle_view, js_num, leaderboard_view, line_capacity, machine_io, machine_status, posts_view, products_view, rate, research_view, workforce,
 };
 use autonation_sim::sprints::sprint_view;
 use autonation_sim::upgrades::ProductProgress;
@@ -802,14 +802,8 @@ fn target(g: &mut Game, h: &mut Hud) {
                 if let Some(boost) = v.managed {
                     fact("Managed", format!("+{}", pct(boost)));
                 }
-                if let Some(f) = v.failure_rate {
-                    fact("Failure rate", format!("{} on the spec sheet", pct(f)));
-                }
                 if let Some(p) = posts_view(w, id) {
                     fact("People", machine_panel::who(&p));
-                }
-                if let Some(o) = v.office {
-                    fact("Bugs", format!("{} / {}", o.bugs, js_num(o.bug_storage)));
                 }
             }
             if let Some(s) = machine_status(w, id) {
@@ -945,15 +939,8 @@ fn research(g: &mut Game) -> Vec<Section> {
         (None, Some(id)) => {
             let cost = cash.as_ref().and_then(|c| c.research.get(id.as_str()).copied()).unwrap_or(0.0);
             let afford = cash.as_ref().is_none_or(|c| c.cash >= cost);
-            let where_ = "Trains on the compute network you aim at, or the first server's";
-            let quirk = research_def(&id).and_then(|r| known_quirk(r.unlocks_model));
-            let (label, detail) = match (research_def(&id), quirk) {
-                (Some(r), Some(q)) => (
-                    format!("Train model {}", r.unlocks_model),
-                    format!("{}: it {}. {} set to {} makes up for it.\n{where_}", q.name, q.what, capital(&a(entity_name(q.counter.into()))), q.recipe),
-                ),
-                _ => ("Start training run".to_string(), where_.to_string()),
-            };
+            let detail = "Trains on the compute network you aim at, or the first server's".to_string();
+            let label = research_def(&id).map_or("Start training run".to_string(), |r| format!("Train model {}", r.unlocks_model));
             pitch.push(Button {
                 detail,
                 icon: Some(Icon::Sign(Sign::Model)),

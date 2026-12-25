@@ -258,7 +258,7 @@ fn desk_sized_things_stay_in_the_shop_and_big_ones_out_of_it() {
     sim.state_mut().company.cash = 1e9;
     let r = &job(SHOP).unwrap().room;
     let (x, y) = (r.x + 5, r.y + 5);
-    assert_eq!(act(&mut sim, Action::place(MachineType::Trash, x, y, 1)), ["That is far too big for a back room"]);
+    assert_eq!(act(&mut sim, Action::place(MachineType::Office, x, y, 1)), ["That is far too big for a back room"]);
     assert_eq!(act(&mut sim, Action::place(MachineType::Shredder, 3, 3, 1)), ["That belongs in the back room of a shop"]);
     assert!(act(&mut sim, Action::place(MachineType::Shredder, x, y, 1)).is_empty());
     assert!(!sim.can_move(x, y, x, y, 3 - x, 3 - y));
@@ -329,7 +329,7 @@ fn a_shop_keeps_to_itself() {
     let company = sim.state().company.clone();
     sim.run(6 * TICKS_PER_MINUTE);
     let st = sim.state();
-    assert_eq!((st.stats.shipped, st.stats.trashed, st.stats.rejected), (0, 0, 0));
+    assert_eq!((st.stats.shipped, st.stats.trashed), (0, 0));
     assert_eq!((st.company.cash, st.company.energy), (company.cash, company.energy));
     assert!(st.company.leaderboard.as_ref().is_none_or(|l| l.trial.is_none() && l.bests.is_empty()));
     assert!(!st.tutorial.narrated.iter().any(|n| n.contains("agent")), "{:?}", st.tutorial.narrated);

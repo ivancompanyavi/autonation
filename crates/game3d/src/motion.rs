@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
-use autonation_client::people::{self, Figure};
+use autonation_client::people::{self, Figure, Worker};
 use autonation_client::row;
 use autonation_sim::MachineType;
 use bevy::asset::RenderAssetUsages;
@@ -42,7 +42,7 @@ pub struct Mover(pub u32, pub MachineType);
 #[derive(Component, Clone, Copy)]
 pub enum Person {
     /// one of the people who work at a machine
-    Worker { machine: u32, who: usize },
+    Worker { machine: u32, who: Worker },
     Founder(usize),
     /// somebody on Runway Row
     Passer(usize),
@@ -176,7 +176,7 @@ fn pose_people(
     let deeds = game.0.deeds();
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
-            Person::Worker { machine, who } => motion.0.worker(machine, who),
+            Person::Worker { machine, who } => motion.0.worker(machine, &who),
             Person::Founder(i) => {
                 let f = game.0.crowd.founder(i, motion.0.now());
                 *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));

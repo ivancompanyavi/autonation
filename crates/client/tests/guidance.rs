@@ -7,7 +7,7 @@ use autonation_client::keys::{Bind, Key};
 use autonation_client::place::corner;
 use autonation_client::player::Player;
 use autonation_client::saves::Memory;
-use autonation_sim::config::{JOBS, MILESTONES, MODELS, NAMED_CLIENTS, PRODUCTS, SPRINTS, building};
+use autonation_sim::config::{JOBS, MILESTONES, NAMED_CLIENTS, PRODUCTS, SPRINTS, building};
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
 fn frame(g: &mut Game, dt: f32, commands: Vec<Command>) {
@@ -120,7 +120,7 @@ fn skipping_onboarding_leaves_the_objectives_and_explains_the_first_product() {
 }
 
 #[test]
-fn every_product_area_link_and_quirk_is_explained_once() {
+fn every_product_area_and_link_is_explained_once() {
     // products: each is new in the round that makes it
     let mut titles = vec![];
     for closed in 0..MILESTONES.len() {
@@ -167,23 +167,6 @@ fn every_product_area_link_and_quirk_is_explained_once() {
         assert!(card(&mut g).is_none_or(|n| !n.title.starts_with("New")), "{ty:?} once");
     }
     frame(&mut g, 0.05, vec![Command::Slot(0)]);
-
-    // quirks: the first two once they have done harm, the later ones with their model
-    let mut quirks = vec![];
-    let st = g.sim.state_mut();
-    st.unlocked_models = MODELS.iter().take(6).map(|m| m.id.to_string()).collect();
-    for harm in [None, Some("fake-green"), Some("verbose")] {
-        g.sim.state_mut().tutorial.narrated.extend(harm.map(String::from));
-        for _ in 0..12 {
-            frame(&mut g, 0.05, vec![Command::Pause]);
-            g.said = None;
-            if let Some(n) = card(&mut g).filter(|n| n.title.contains("is different")) {
-                quirks.push(n.title.rsplit(": ").next().unwrap().to_string());
-                frame(&mut g, 0.05, vec![Command::GotIt]);
-            }
-        }
-    }
-    assert_eq!(quirks, ["Lazy", "Cautious", "Over-engineer", "Hacks the tests", "Verbose"]);
 }
 
 #[test]

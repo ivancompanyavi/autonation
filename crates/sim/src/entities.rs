@@ -3,7 +3,7 @@
 
 use crate::blueprint::{applied_effect, with_blueprint};
 use crate::config::{
-    AgentRole, AgentStats, BuildingDef, INPUT_BUFFER_CYCLES, InputSlot, PortKind, STORY_BLOCKS, building, connection, get_model,
+    AgentRole, AgentStats, BuildingDef, INPUT_BUFFER_CYCLES, InputSlot, PLANNED, PortKind, STORY_BLOCKS, building, connection, get_model,
 };
 use crate::types::{
     BlueprintSource, EntityType, Item, ItemKind, LineType, MachineEntity, MachineType,
@@ -143,12 +143,17 @@ pub fn slot_per_cycle(m: &MachineEntity, slot: &InputSlot) -> f64 {
 }
 
 /// How many units of a machine's input slot one item is: a coder agent, which counts in data, writes as many
-/// blocks out of a story as an office with a Copilot does.
+/// blocks out of a story as an office with a Copilot does, and more out of one that was planned.
 pub fn story_parts(m: &MachineEntity, kind: ItemKind) -> f64 {
     if building(m.ty).agent != Some(AgentRole::Coder) || kind == ItemKind::Data {
         return 1.0;
     }
-    get_model(m.model.as_deref().expect("agents run a model")).coder.data_per_block * STORY_BLOCKS
+    get_model(m.model.as_deref().expect("agents run a model")).coder.data_per_block * STORY_BLOCKS * planned(kind)
+}
+
+/// How many times the usual code comes out of a story.
+pub fn planned(story: ItemKind) -> f64 {
+    if story == ItemKind::PlannedStory { PLANNED } else { 1.0 }
 }
 
 /// How many items of `slot` the input buffer holds.
@@ -209,16 +214,13 @@ pub fn item_words(k: ItemKind) -> &'static str {
         ItemKind::Platform => "Platforms",
         ItemKind::AgentSuite => "Agent suites",
         ItemKind::Company => "Companies",
-        ItemKind::Docs => "Docs",
         ItemKind::Request => "Client requests",
         ItemKind::Story => "User stories",
         ItemKind::DesignedStory => "Designed stories",
         ItemKind::PlannedStory => "Planned stories",
-        ItemKind::CorrectedStory => "Corrected stories",
         ItemKind::AcceptedFeature => "Accepted features",
         ItemKind::Paper => "Research papers",
         ItemKind::ReviewedPaper => "Reviewed papers",
-        ItemKind::Bug => "Bugs",
         ItemKind::Application => "Applications",
         ItemKind::JobCard => "Job cards",
         ItemKind::Placement => "Placements",
@@ -260,13 +262,14 @@ pub const PLACEABLE: &[EntityType] = &[
     EntityType::Machine(MachineType::Reviewer),
     EntityType::Machine(MachineType::ProductAgent),
     EntityType::Machine(MachineType::DesignAgent),
+    EntityType::Machine(MachineType::DemoAgent),
+    EntityType::Machine(MachineType::ResearchAgent),
     EntityType::Machine(MachineType::SupportChatbot),
     EntityType::Machine(MachineType::Manager),
     EntityType::Machine(MachineType::ProductStudio),
     EntityType::Machine(MachineType::AiLab),
     EntityType::Machine(MachineType::EvalBench),
     EntityType::Machine(MachineType::Boardroom),
-    EntityType::Machine(MachineType::AlignmentOffice),
     EntityType::Machine(MachineType::ShipIt),
     EntityType::Machine(MachineType::Trash),
     EntityType::Machine(MachineType::Splitter),

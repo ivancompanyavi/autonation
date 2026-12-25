@@ -26,7 +26,7 @@ fn in_every_round_people_can_have_an_automated_job_back_in_a_new_building() {
     for closed in 0..=MILESTONES.len() {
         let mut sim = after(closed);
         for (i, ladder) in LADDERS.iter().enumerate() {
-            let (x, y) = (10 + 10 * i as i32, 10);
+            let (x, y) = (5 + 8 * i as i32, 10);
             let first = &ladder[0];
             let place = ActionKind::Place { ty: first.ty.into(), x, y, dir: Some(1), model: None, tier: None };
             if !sim.buildable_types().contains(&EntityType::Machine(first.ty)) {

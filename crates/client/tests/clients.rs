@@ -38,7 +38,7 @@ fn an_order_is_taken_served_and_teaches_a_recipe() {
     assert!(sections(&h).iter().flat_map(|s| &s.buttons).all(|b| b.label != NAMED_CLIENTS[1].name), "those who come later stay a surprise");
     let h = press(&mut g, order.command);
     let under_way = button(&h, first.name);
-    assert!(!under_way.enabled && under_way.progress == Some(0.0) && under_way.badge == "0 of 10", "{under_way:?}");
+    assert!(!under_way.enabled && under_way.progress == Some(0.0) && under_way.badge == "0 of 8", "{under_way:?}");
     assert!(!lobby::reading(&mut g).served[0]);
 
     g.sim.state_mut().orders[0].done = true;

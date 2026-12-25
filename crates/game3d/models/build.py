@@ -79,7 +79,7 @@ FLAT = {
     "shoe": ((0.05, 0.04, 0.04), 0.0, 0.5), "cardboard": ((0.62, 0.45, 0.26), 0.0, 0.85),
     "foliage": ((0.22, 0.38, 0.09), 0.0, 0.6), "foliage_dark": ((0.11, 0.21, 0.05), 0.0, 0.75),
     "leaf": ((0.25, 0.45, 0.18), 0.0, 0.7), "paper": ((0.92, 0.92, 0.9), 0.0, 0.8),
-    "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "bug": ((0.70, 0.10, 0.08), 0.0, 0.35),
+    "coal": ((0.05, 0.05, 0.05), 0.0, 0.9), "marker_red": ((0.70, 0.10, 0.08), 0.0, 0.35),
     "coffee": ((0.25, 0.14, 0.07), 0.0, 0.3), "pizza": ((0.85, 0.55, 0.20), 0.0, 0.8),
     "case_green": ((0.16, 0.55, 0.28), 0.0, 0.45), "case_red": ((0.78, 0.14, 0.10), 0.0, 0.45),
     "case_purple": ((0.36, 0.17, 0.68), 0.0, 0.4),
@@ -631,7 +631,7 @@ def data_mine():
 
 
 def trash():
-    """Trash: a skip for rejected work, 1 cell (4 m)."""
+    """Trash: a skip for what nobody needs, 1 cell (4 m)."""
     box((0, 0, 0.1), (3.6, 3.6, 0.2), "dark", bevel=0.03)
     box((0, 0.3, 1.0), (2.8, 2.0, 1.6), "teal", bevel=0.06)
     with part("move_lid", (0, 1.34, 1.84)):
@@ -640,7 +640,7 @@ def trash():
     for x in (-1.0, 0, 1.0):
         box((x, -0.71, 1.0), (0.12, 0.04, 1.5), "teal", bevel=0.01)
     box((0, -0.73, 1.4), (1.2, 0.02, 0.4), "white", bevel=0)
-    text("REJECTS", (0, -0.75, 1.4), 0.2, "black")
+    text("OLD WORK", (0, -0.75, 1.4), 0.2, "black")
     for (x, y) in ((-1.1, -0.6), (1.1, -0.6), (-1.1, 1.2), (1.1, 1.2)):
         cyl((x, y, 0.28), 0.1, 0.12, "rubber", axis="X", seg=12, bevel=0)
     cyl((-1.3, -1.3, 0.55), 0.35, 0.9, "steel", seg=20)
@@ -919,13 +919,6 @@ def eval_bench():
     hazard_edge(8, -3.75)
 
 
-def binder(x, y, z, m, rot=0.0):
-    """A thick ring binder lying down: 0.7 x 0.55 m."""
-    box((x, y, z), (0.7, 0.55, 0.13), "paper", bevel=0, rot=(0, 0, rot))
-    for d in (-0.075, 0.075):
-        box((x, y, z + d), (0.74, 0.6, 0.02), m, bevel=0, rot=(0, 0, rot))
-
-
 def boardroom():
     """Boardroom: where a factory gets called a company. One of the seats is taken by the product, 3x3 cells (12 m)."""
     pad(12)
@@ -1169,16 +1162,6 @@ def item_company():
     box((0.25, 0.03, 1.24), (0.17, 0.01, 0.1), "tape_red", bevel=0)
 
 
-def item_docs():
-    """Docs: a stack of ring binders with sticky notes, tied up with string. Nobody asked for it."""
-    for k, m in enumerate(("jacket_blue", "paper", "tape_red", "line_yellow")):
-        binder(0.02 * (k % 2), 0.015 * (k % 3), 0.085 + k * 0.17, m, 0.08 * (k % 3 - 1))
-    box((0, 0, 0.35), (0.05, 0.64, 0.71), "cardboard", bevel=0)
-    box((0.12, -0.02, 0.69), (0.34, 0.26, 0.015), "paper", bevel=0, rot=(0, 0, 0.2))
-    for (x, z, m) in ((-0.25, 0.42, "sticky"), (0.2, 0.25, "sticky"), (0.28, 0.6, "case_green")):
-        box((x, -0.31, z), (0.09, 0.03, 0.06), m, bevel=0)
-
-
 def item_story():
     """A story: a clipboard with sticky notes."""
     box((0, 0, 0.03), (0.5, 0.68, 0.03), "wood", bevel=0.01)
@@ -1186,18 +1169,6 @@ def item_story():
     box((0, 0.02, 0.05), (0.42, 0.56, 0.008), "paper", bevel=0)
     for (x, y, a) in ((-0.1, 0.12, 0.1), (0.1, 0.1, -0.15), (-0.08, -0.14, -0.05), (0.11, -0.13, 0.2)):
         box((x, y, 0.058), (0.16, 0.16, 0.006), "sticky", bevel=0, rot=(0, 0, a))
-
-
-def item_bug():
-    """A bug: a big red beetle."""
-    sphere((0, 0, 0.2), 0.26, "bug", scale=(0.8, 1.2, 0.6), seg=14)
-    sphere((0, -0.33, 0.2), 0.12, "black", seg=10)
-    box((0, 0.02, 0.33), (0.01, 0.5, 0.02), "black", bevel=0)
-    for k in (-1, 1):
-        for dy in (-0.15, 0.0, 0.15):
-            limb((0.12 * k, dy, 0.18), (0.34 * k, dy + 0.06, 0.1), 0.018, "black", seg=4, joint=False)
-            limb((0.34 * k, dy + 0.06, 0.1), (0.38 * k, dy + 0.1, 0.0), 0.014, "black", seg=4, joint=False)
-        limb((0.05 * k, -0.42, 0.24), (0.14 * k, -0.6, 0.36), 0.01, "black", seg=4, joint=False)
 
 
 # ---------------------------------------------------------------- power and compute lines
@@ -1263,10 +1234,11 @@ MODELS = {
     "demo_room": (lambda: chain.demo_room(canopy), True),
     "support_desk": (lambda: chain.support_desk(canopy), True),
     "whiteboard_room": (lambda: chain.whiteboard_room(canopy), True),
-    "alignment_office": (lambda: chain.alignment_office(canopy), True),
     "product_pod": (chain.product_pod, True),
     "design_pod": (chain.design_pod, True),
     "support_chatbot": (chain.support_chatbot, True),
+    "demo_pod": (chain.demo_pod, True),
+    "research_pod": (chain.research_pod, True),
     "ai_lab": (ai_lab, True),
     "eval_bench": (eval_bench, True),
     "boardroom": (boardroom, True),
@@ -1283,10 +1255,6 @@ MODELS = {
     "item_coal": (item_coal, False),
     "item_data": (item_data, False),
     "item_code": (lambda: item_code("case_green"), False),
-    "item_code_bad": (lambda: item_code("case_red"), False),
-    "item_code_todo": (lambda: rounds.item_code_todo(item_code), False),
-    "item_code_over": (lambda: rounds.item_code_over(item_code), False),
-    "item_data_signed": (lambda: rounds.item_data_signed(item_data), False),
     "item_feature": (item_feature, False),
     "item_ai_feature": (item_ai_feature, False),
     "item_integration": (item_integration, False),
@@ -1295,11 +1263,9 @@ MODELS = {
     "item_platform": (item_platform, False),
     "item_agent_suite": (item_agent_suite, False),
     "item_company": (item_company, False),
-    "item_docs": (item_docs, False),
     "item_story": (item_story, False),
-    **{f"item_{name}": (getattr(chain, f"item_{name}"), False) for name in ("request", "designed_story", "paper", "reviewed_paper", "planned_story", "corrected_story", "ticket")},
+    **{f"item_{name}": (getattr(chain, f"item_{name}"), False) for name in ("request", "designed_story", "paper", "reviewed_paper", "planned_story", "ticket")},
     "item_accepted_feature": (lambda: chain.item_accepted_feature(item_feature), False),
-    "item_bug": (item_bug, False),
 }
 for _kind in LINE:
     for _tier in range(3):

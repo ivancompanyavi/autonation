@@ -23,8 +23,8 @@ pub const GEAR: &[GearDef] = &[
     GearDef { id: "company-car", name: "Company car", summary: "Go to any stop in town without walking.", round: 5, price: 15 },
 ];
 
-/// How deliveries turn into stock options. What counts is what is delivered, in features' worth: a misread one is
-/// worth less here too, and what goes to the trash is worth nothing.
+/// How deliveries turn into stock options. What counts is what is delivered, in features' worth: what goes to
+/// the trash is worth nothing.
 pub struct StockConfig {
     /// features' worth that the first one takes
     pub first: f64,

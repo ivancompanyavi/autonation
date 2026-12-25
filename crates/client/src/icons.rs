@@ -49,8 +49,6 @@ pub enum Icon {
     /// a building, belt or line
     Type(EntityType),
     Item(ItemKind),
-    /// a code block that looks defective
-    BadCode,
     Sign(Sign),
 }
 
@@ -121,21 +119,17 @@ impl Icon {
                 K::Platform => "icons/item_platform.png",
                 K::AgentSuite => "icons/item_agent_suite.png",
                 K::Company => "icons/item_company.png",
-                K::Docs => "icons/item_docs.png",
                 K::Story => "icons/item_story.png",
                 K::Request => "icons/item_request.png",
                 K::DesignedStory => "icons/item_designed_story.png",
                 K::PlannedStory => "icons/item_planned_story.png",
-                K::CorrectedStory => "icons/item_corrected_story.png",
                 K::AcceptedFeature => "icons/item_accepted_feature.png",
                 K::Paper => "icons/item_paper.png",
                 K::ReviewedPaper => "icons/item_reviewed_paper.png",
-                K::Bug => "icons/item_bug.png",
                 K::Application => "icons/item_application.png",
                 K::JobCard => "icons/item_job_card.png",
                 K::Placement => "icons/item_placement.png",
             },
-            Icon::BadCode => "icons/item_code_bad.png",
             Icon::Sign(s) => match s {
                 Sign::Power => "icons/sign_power.png",
                 Sign::Compute => "icons/sign_compute.png",
@@ -159,7 +153,6 @@ impl Icon {
     pub fn all() -> Vec<Icon> {
         let items = crate::models::ITEM_MODELS.iter().filter_map(|&(k, look)| match look {
             Look::Plain => Some(Icon::Item(k)),
-            Look::Bad => Some(Icon::BadCode),
             _ => None,
         });
         let menu = crate::build_menu::menu_order();

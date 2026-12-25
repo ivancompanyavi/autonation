@@ -76,44 +76,14 @@ fn one(p: At, dx: i32, dy: i32) -> ActionKind {
 }
 
 #[test]
-fn the_basic_line_ships_and_an_unreviewed_one_jams() {
+fn the_basic_line_ships_with_a_reviewer_and_without() {
     let mut sim = line(42);
     sim.run(4000);
     assert!(sim.state().stats.shipped >= 10, "{}", sim.state().stats.shipped);
 
     let mut sim = basic_line(&BasicLineOptions { seed: Some(42), reviewer: Some(false), ..Default::default() });
-    let jammed = (0..4000).any(|_| {
-        sim.step();
-        at(&mut sim, L.assembler).jammed
-    });
-    assert!(jammed && carried(&mut sim, L.assembler_input.x, L.assembler_input.y).unwrap().defective);
-    let shipped = sim.state().stats.shipped;
-    sim.queue(ActionKind::ClearJam { x: L.assembler.x, y: L.assembler.y });
-    sim.run(600);
-    assert!(sim.state().stats.shipped > shipped, "clearing the jam lets it run again");
-}
-
-#[test]
-fn a_reviewer_of_another_model_catches_the_fake_green_blocks() {
-    let play = |reviewer: &str| {
-        let mut sim = basic_line(&BasicLineOptions {
-            seed: Some(42),
-            coder_model: Some("2.0".into()),
-            reviewer_model: Some(reviewer.into()),
-            unlock: vec!["2.0".into()],
-            ..Default::default()
-        });
-        let jam = (0..10_000).any(|_| {
-            sim.step();
-            at(&mut sim, L.assembler).jammed
-        });
-        let stuck = carried(&mut sim, L.assembler_input.x, L.assembler_input.y);
-        (jam, stuck, sim)
-    };
-    let (jam, stuck, _) = play("2.0");
-    assert!(jam && stuck.is_some_and(|i| i.fake_green && i.validated), "the same model waves its own tricks through");
-    let (jam, _, sim) = play("1.0");
-    assert!(!jam && sim.state().stats.fake_green_produced > 0 && sim.state().stats.shipped > 0);
+    sim.run(4000);
+    assert!(sim.state().stats.shipped >= 10, "a sandbox has no rule about reviews");
 }
 
 #[test]
@@ -328,7 +298,7 @@ fn undo_takes_back_a_drag_at_once_and_every_kind_of_change() {
     let mut sim = basic_line(&BasicLineOptions { unlock: vec!["2.0".into()], ..Default::default() });
     let original = layout(&sim);
     sim.run(200);
-    sim.queue(ActionKind::Remove { x: L.trash.x, y: L.trash.y, layer: None });
+    sim.queue(ActionKind::Remove { x: L.generator_b.x, y: L.generator_b.y, layer: None });
     sim.queue(ActionKind::Rotate { x: L.coder.x, y: L.coder.y });
     sim.queue(ActionKind::Upgrade { x: L.reviewer.x, y: L.reviewer.y });
     sim.queue(one(L.server, 0, -2));

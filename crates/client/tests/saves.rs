@@ -31,7 +31,7 @@ fn every_save_format_has_a_file_that_loads_and_plays_on() {
         assert_eq!((l.head.name.as_str(), l.head.round.as_str()), ("Hallucorp", "Garage"));
         assert!(l.head.player().is_some() && l.head.hotbar().iter().flatten().count() > 0);
         let st = l.sim.state();
-        assert!(st.campaign && st.campus && st.entities.len() > 30);
+        assert!(st.campaign && st.campus && st.entities.len() > 25);
         let (tick, sold) = (st.tick, st.stats.shipped);
         assert!(sold > 0);
         l.sim.run(4000);
@@ -42,7 +42,7 @@ fn every_save_format_has_a_file_that_loads_and_plays_on() {
 
 #[test]
 fn a_company_from_the_old_rules_says_why_it_cannot_go_on() {
-    for name in ["before-the-phases-garage", "format-2"] {
+    for name in ["before-the-phases-garage", "format-2", "format-4"] {
         let mut disk = Memory::default();
         disk.files.insert(OLD_SAVE.into(), file(name));
         let mut g = Game::title();
