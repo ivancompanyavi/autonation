@@ -35,10 +35,10 @@ BUILDINGS = ["generator", "server", "office", "copilot_desk", "senior_desk", "la
              "belt_lift", "belt_lift_exit", "belt_bridge", "belt_bridge_exit", "power_riser", "compute_riser", "power_trunk", "compute_trunk",
              "in_tray", "card_wall", "out_tray", "power_strip", "router", "matching_desk", "screening_bot", "reference_phone",
              "shredder", "sorting_tray", "joining_tray", "reception", "design_studio", "rnd_lab", "product_studio",
-             "demo_room", "support_desk", "whiteboard_room", "alignment_office", "product_pod", "design_pod", "support_chatbot"]
-ITEMS = ["coal", "data", "code", "code_bad", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "agent_suite", "company", "docs",
-         "story", "bug", "application", "job_card", "placement", "request", "designed_story", "paper", "reviewed_paper",
-         "planned_story", "corrected_story", "accepted_feature", "ticket"]
+             "demo_room", "support_desk", "whiteboard_room", "product_pod", "design_pod", "support_chatbot", "demo_pod", "research_pod"]
+ITEMS = ["coal", "data", "code", "feature", "ai_feature", "integration", "app", "eval_report", "platform", "agent_suite", "company",
+         "story", "application", "job_card", "placement", "request", "designed_story", "paper", "reviewed_paper",
+         "planned_story", "accepted_feature", "ticket"]
 
 # icon name -> its models, each turned by some quarter turns
 SCENES = {name: [(name, 0)] for name in BUILDINGS}

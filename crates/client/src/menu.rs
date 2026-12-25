@@ -300,7 +300,7 @@ fn new_page() -> Vec<Block> {
                 b("Seed line", "The Garage line with an AI lab at its end", Start::Seed),
                 b("Series A line", "People and AI together", Start::SeriesA),
                 b("Product line", "One line that makes everything the rounds ask for, up to Series B", Start::Products),
-                b("Company line", "Agents only: model 3.0, its docs, agent suites and a Boardroom", Start::Company),
+                b("Company line", "Agents only: model 3.0, agent suites and a Boardroom", Start::Company),
                 b("Halls line", "A coder hive, its manager, a turbine hall and a GPU hall in the yard", Start::Halls),
                 b("Public company", "After the IPO: model 6.0 at work and on the leaderboard", Start::AfterIpo),
                 b("Belt junctions", "Splitters, mergers and smart splitters", Start::Junctions),

@@ -632,10 +632,9 @@ impl Motion {
         self.machines.get(&id).map_or(Pose::REST, |g| g.pose(moves))
     }
 
-    /// How somebody in one of the seats of a building sits or stands now.
-    pub fn worker(&self, id: u32, who: usize) -> Option<Figure> {
+    /// How somebody in a building (one of its `people::crew`) sits or stands now.
+    pub fn worker(&self, id: u32, w: &people::Worker) -> Option<Figure> {
         let g = self.machines.get(&id)?;
-        let w = people::seats(g.ty).get(who)?;
         let busy = g.pace.clamp(0.0, 1.0);
         let t = g.now + (g.seed + w.seed) * 11.0;
         Some(match w.job {

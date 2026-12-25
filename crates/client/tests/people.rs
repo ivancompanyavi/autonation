@@ -3,7 +3,7 @@
 
 use autonation_client::models::CELL;
 use autonation_client::people::{
-    BONES, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, SKELETON, STRIDE, founders, looks, seats, sitting, standing, walking, writing,
+    BONES, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, SKELETON, STRIDE, founders, looks, seats, sitting, standing, visitors, walking, writing,
 };
 use autonation_client::{Game, Start, room};
 use autonation_sim::config::{Level, building};
@@ -162,7 +162,7 @@ fn jobs_for_people_have_people() {
             assert_eq!(seats(t).len(), p.count, "a seat for each post of {t:?}");
         }
         let half = building(t).size as f32 * CELL / 2.0;
-        for w in seats(t) {
+        for w in seats(t).iter().chain(visitors(t)) {
             assert!(w.pos.x.abs() < half && w.pos.z.abs() < half && w.pos.y >= 0.0, "{t:?}");
         }
     }

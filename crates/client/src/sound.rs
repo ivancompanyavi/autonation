@@ -10,7 +10,7 @@ use std::collections::{HashMap, HashSet};
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use autonation_sim::entities::size_of;
-use autonation_sim::inspect::{LiveState, StatusState, fake_green_at_input, machine_status};
+use autonation_sim::inspect::{LiveState, StatusState, machine_status};
 use autonation_sim::config::{Sink, building};
 use autonation_sim::{ActionKind, Dir, Entity, EntityType, EventLevel, GameState, MachineEntity, MachineType, SimEvent, StallReason};
 use glam::{Vec2, Vec3};
@@ -52,8 +52,6 @@ pub enum Cue {
     PitchClosed,
     /// a machine jammed
     Jam,
-    /// a machine jammed on a fake-green block
-    FakeGreen,
     Footstep,
     FootstepOutside,
     Jump,
@@ -61,7 +59,7 @@ pub enum Cue {
 }
 
 impl Cue {
-    pub const ALL: [Cue; 24] = [
+    pub const ALL: [Cue; 23] = [
         Cue::PlaceBuilding,
         Cue::PlaceBelt,
         Cue::PlaceCable,
@@ -81,7 +79,6 @@ impl Cue {
         Cue::Ship,
         Cue::PitchClosed,
         Cue::Jam,
-        Cue::FakeGreen,
         Cue::Footstep,
         Cue::FootstepOutside,
         Cue::Jump,
@@ -112,7 +109,6 @@ impl Cue {
             Cue::Ship => d(&["sounds/ship.ogg"], 0.6, 0.35, 0.02),
             Cue::PitchClosed => d(&["sounds/pitch_closed.ogg"], 0.85, 1.0, 0.0),
             Cue::Jam => d(&["sounds/jam.ogg"], 0.85, 2.0, 0.0),
-            Cue::FakeGreen => d(&["sounds/fake_green.ogg"], 0.75, 2.0, 0.0),
             Cue::Footstep => d(
                 &["sounds/step_1.ogg", "sounds/step_2.ogg", "sounds/step_3.ogg", "sounds/step_4.ogg"],
                 0.45,
@@ -137,7 +133,7 @@ impl Cue {
     fn carries(self) -> f32 {
         match self {
             Cue::Ship => 0.04,
-            Cue::Jam | Cue::FakeGreen => 0.25,
+            Cue::Jam => 0.25,
             _ => 0.5,
         }
     }
@@ -479,14 +475,12 @@ pub(crate) fn hear_jams(g: &mut Game) {
         return;
     }
     let ears = g.sound.ears;
-    let fake: Vec<u32> = fresh.iter().copied().filter(|&id| fake_green_at_input(g.sim.world(), id)).collect();
-    let (cue, which) = if fake.is_empty() { (Cue::Jam, &fresh) } else { (Cue::FakeGreen, &fake) };
     // several at once ring as one, from the nearest
     let away = |s: &Spot| s.nearest(ears).distance(ears);
-    let spots = which.iter().filter_map(|id| g.sim.state().machine(*id)).map(|m| Spot::of(m.x, m.y, size_of(m.ty.into())));
+    let spots = fresh.iter().filter_map(|id| g.sim.state().machine(*id)).map(|m| Spot::of(m.x, m.y, size_of(m.ty.into())));
     let nearest = spots.min_by(|a, b| away(a).total_cmp(&away(b)));
     if let Some(spot) = nearest {
-        g.sound.play_from(cue, spot);
+        g.sound.play_from(Cue::Jam, spot);
     }
 }
 
@@ -578,14 +572,11 @@ const AIRS: [(&str, &[&str], f32); 4] = [
 ];
 
 /// Recipes that sound different from the first one of their building, by id.
-const RECIPE_LOOPS: [(&str, (&str, f32)); 7] = [
+const RECIPE_LOOPS: [(&str, (&str, f32)); 4] = [
     ("integration", ("sounds/loop_patch.ogg", 0.47)),
     ("app", ("sounds/loop_studio.ogg", 0.52)),
     ("platform", ("sounds/loop_platform.ogg", 0.58)),
     ("agentSuite", ("sounds/loop_weights.ogg", 0.61)),
-    ("finish", ("sounds/loop_finisher.ogg", 0.49)),
-    ("signOff", ("sounds/loop_stamp.ogg", 0.49)),
-    ("simplify", ("sounds/loop_razor.ogg", 0.49)),
 ];
 
 /// The working sound of a machine: that of its recipe, or of its building.
@@ -611,12 +602,11 @@ pub fn machine_loop(ty: MachineType) -> (&'static str, f32) {
         MachineType::TurbineHall => ("sounds/loop_turbine.ogg", 0.81),
         MachineType::GpuHall => ("sounds/loop_gpus.ogg", 0.65),
         MachineType::Boardroom => ("sounds/loop_board.ogg", 0.47),
-        MachineType::AlignmentOffice => ("sounds/loop_binders.ogg", 0.49),
         MachineType::ShipIt => ("sounds/loop_dock.ogg", 0.41),
         MachineType::Trash | MachineType::Shredder => ("sounds/loop_shredder.ogg", 0.36),
         MachineType::Reception | MachineType::ProductOwner | MachineType::DemoRoom => ("sounds/loop_people.ogg", 0.41),
         MachineType::Office | MachineType::SupportDesk => ("sounds/loop_office.ogg", 0.52),
-        MachineType::CopilotDesk | MachineType::ProductAgent | MachineType::DesignAgent | MachineType::SupportChatbot => ("sounds/loop_robot.ogg", 0.41),
+        MachineType::CopilotDesk | MachineType::ProductAgent | MachineType::DesignAgent | MachineType::DemoAgent | MachineType::ResearchAgent | MachineType::SupportChatbot => ("sounds/loop_robot.ogg", 0.41),
         MachineType::Splitter | MachineType::Merger | MachineType::SmartSplitter => (BELTS, 0.22),
         MachineType::InTray | MachineType::CardWall | MachineType::OutTray | MachineType::SortingTray | MachineType::JoiningTray => (BELTS, 0.22),
         MachineType::MatchingDesk => ("sounds/loop_match.ogg", 0.36),

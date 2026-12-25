@@ -77,7 +77,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 75] = [
+pub const VIEWPOINTS: [&str; 76] = [
     "title",
     "garage",
     "garage-start",
@@ -99,7 +99,7 @@ pub const VIEWPOINTS: [&str; 75] = [
     "products-app",
     "products-bench",
     "products-platform",
-    "company-docs",
+    "company-demos",
     "company-rig",
     "company-board",
     "halls",
@@ -107,13 +107,14 @@ pub const VIEWPOINTS: [&str; 75] = [
     "halls-gpus",
     "halls-swarm",
     "after-ipo",
-    "after-ipo-razor",
+    "after-ipo-demo",
     "junctions",
     "junctions-run",
     "test-map-garage",
     "test-map-hall",
     "test-map-annex",
     "test-map-yard",
+    "test-map-demo",
     "map-test-ground",
     "map-test-upper",
     "campus-shut",
@@ -211,9 +212,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "products-app" => walk(m(52.6, 11.0), 0.89, 0.09),
         "products-bench" => walk(up(43.6, 7.3), 0.86, 0.06),
         "products-platform" => walk(up(72.5, 9.7), 0.77, 0.12),
-        // Series C: the Alignment office and the docs it lives on, over the hall; the lab of agent suites and the
+        // Series C: the demo agent pods over the hall; the lab of agent suites and the
         // Boardroom in the annex.
-        "company-docs" => walk(up(31.7, 3.9), 2.55, 0.06),
+        "company-demos" => walk(up(53.0, 5.3), 1.2, 0.02),
         "company-rig" => walk(up(70.0, 6.5), -0.5, 0.14),
         "company-board" => walk(up(64.9, 5.5), -1.05, 0.1),
         // The shutters between the Garage and the hall, before it is bought.
@@ -234,9 +235,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "halls-power" => walk(m(33.3, 28.4), 0.8, 0.2),
         "halls-gpus" => walk(m(36.0, 35.0), 1.2, 0.08),
         "halls-swarm" => walk(m(45.6, 36.2), 0.42, 0.06),
-        // After the IPO: the alignment office that signs, the swarm it signs for, and the two others behind it.
+        // After the IPO: the hive and its manager, and the demo agent pod between them and the shipping dock.
         "after-ipo" => walk(m(38.4, 34.8), 0.42, 0.02),
-        "after-ipo-razor" => walk(m(47.6, 35.3), 0.7, 0.02),
+        "after-ipo-demo" => walk(m(55.8, 38.4), 0.36, 0.02),
         // What lies outside: the street behind the Garage, the lawn and its trees, the town from a window
         // upstairs, and over the yard towards the towers in the east.
         "campus-street" => walk(m(20.6, -3.3), 0.95, 0.12),
@@ -250,6 +251,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "test-map-hall" => walk(m(47.5, 19.6), 0.6, 0.0),
         "test-map-annex" => walk(up(87.5, 20.1), 0.95, 0.05),
         "test-map-yard" => walk(m(49.5, 37.0), 0.9, 0.04),
+        // Somebody shows a feature to its client in the demo room.
+        "test-map-demo" => walk(m(33.75, 4.0), 1.57, 0.0),
         // Free floor in front of the player, to lay a belt on (`ui=run`).
         "junctions-run" => walk(hall(15.5, 14.2), 0.25, -0.13),
         // Runway Row: from the campus's gate, down the street, on its square and at the shops. A number at the
@@ -310,8 +313,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 27] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "laptop", "car", "copy", "drone", "quirk", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 26] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "laptop", "car", "copy", "drone", "hint", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -405,11 +408,6 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
         "drone" => {
             g.hand = Some(EntityType::Machine(MachineType::Office));
             g.aim_from_above(gear::ray(g, Vec2::new(0.1, -0.35), 1.6));
-        }
-        // the first fake-green block has just been sold
-        "quirk" => {
-            in_round(g, 4);
-            g.sim.state_mut().tutorial.narrated.push("fake-green".into());
         }
         // the power has been gone for half a minute
         "hint" => {

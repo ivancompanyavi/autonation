@@ -3,12 +3,12 @@
 
 use autonation_sim::actions::next_model;
 use autonation_sim::cash::money;
-use autonation_sim::entities::{entity_name, work};
+use autonation_sim::entities::work;
 use autonation_sim::jobs::{ReaderView, check_view, readers};
 use autonation_sim::config::Unit;
 use autonation_sim::world::World;
 use autonation_sim::inspect::{
-    IoWhat, NetLink, RecipeView, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num, known_quirk,
+    IoWhat, NetLink, RecipeView, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num,
     PersonView, PostsView, ladder_view, link_view, machine_io, machine_status, posts_view, rate, recipes_view, stock_view,
 };
 
@@ -103,11 +103,7 @@ fn times(speed: f64) -> String {
 /// "Kim Nguyen (senior)", or that somebody is missing.
 pub(crate) fn who(p: &PostsView) -> String {
     let all: Vec<_> = p.people.iter().map(|s| format!("{} ({})", s.name, s.title.to_lowercase())).collect();
-    match (all.is_empty(), p.optional) {
-        (false, _) => all.join("\n"),
-        (true, true) => "nobody signs it off".into(),
-        (true, false) => "nobody yet".into(),
-    }
+    if all.is_empty() { "nobody yet".into() } else { all.join("\n") }
 }
 
 /// The posts of a building. Whoever is in one can be taken out of it; a free one can be filled from the agency
@@ -134,13 +130,12 @@ fn posts(p: &PostsView) -> Vec<Section> {
             badge: if h.price > 0.0 { money(h.price) } else { String::new() },
             badge_tone: if h.locked.is_some() { Tone::Plain } else if h.affordable { Tone::Good } else { Tone::Bad },
             // nobody in: this is what it waits for
-            weight: if p.people.is_empty() && !p.optional && h.affordable { Weight::Primary } else { Weight::Normal },
+            weight: if p.people.is_empty() && h.affordable { Weight::Primary } else { Weight::Normal },
             enabled: h.affordable,
             ..Button::new(h.title, Command::Hire(h.level))
         });
         let posts = if free == 1 { "a free post".to_string() } else { format!("{free} free posts") };
-        let why = if p.optional { ", to sign off what the agent does" } else { "" };
-        out.push(Section { title: format!("Hire somebody at Hire & Sons, for {posts}{why}. Paid once"), columns: 4, buttons: hire.collect() });
+        out.push(Section { title: format!("Hire somebody at Hire & Sons, for {posts}. Paid once"), columns: 4, buttons: hire.collect() });
         let mut bench: Vec<_> = p.bench.iter().collect();
         bench.sort_by(|a, b| b.speed.total_cmp(&a.speed));
         if !bench.is_empty() {
@@ -222,13 +217,6 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     }
     if let Some(model) = &m.model {
         fact("Model", model.clone());
-        if let Some(q) = known_quirk(model) {
-            fact("Its quirk", q.name.to_string());
-            fact("What makes up for it", format!("{}: {}", entity_name(q.counter.into()), q.recipe));
-        }
-    }
-    if let Some(f) = v.failure_rate {
-        fact("Failure rate on the spec sheet", pct(f));
     }
     if let Some(m) = &v.manages {
         fact("Agents within its reach", m.agents.to_string());
@@ -249,14 +237,6 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
     }
 
     let staff = posts_view(w, id);
-    if let Some(p) = &staff {
-        if let Some(c) = p.catch_chance {
-            facts.push(("Mistakes they catch".into(), pct(c)));
-        }
-    }
-    if let Some(o) = &v.office {
-        facts.push(("Bugs".into(), format!("{} / {}", o.bugs, js_num(o.bug_storage))));
-    }
 
     let choice = filter_view(w, id).map(|options| Section {
         title: FILTER.into(),

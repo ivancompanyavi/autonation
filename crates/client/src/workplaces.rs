@@ -114,8 +114,8 @@ pub const PRODUCT_STUDIO: Workplace = Workplace {
     icon: "icons/product_studio.png",
 };
 
-/// The curtain goes up as the client gets to see the feature. No post: the two on their feet are the client and
-/// the client's nephew.
+/// The curtain goes up as the client gets to see the feature. The one post is whoever gives
+/// the demo, on the stage; the client and the client's nephew stand and watch (`DEMO_CLIENTS`).
 pub const DEMO_ROOM: Workplace = Workplace {
     cells: 2,
     model: model("models/demo_room.gltf", 6.22, HATCH_LAMP),
@@ -128,12 +128,15 @@ pub const DEMO_ROOM: Workplace = Workplace {
         blink("move_bulbs_1", 0.9, 0.67, 0.33),
         blink("move_bulbs_2", 0.9, 0.67, 0.67),
     ]],
-    crew: &[
-        Worker { file: MANAGER, pos: Vec3::new(1.15, 0.36, 0.3), yaw: PI, job: Job::Stand(Carry::Mug), seed: 2.2 },
-        Worker { file: GRADUATE, pos: Vec3::new(-1.15, 0.36, 0.1), yaw: PI, job: Job::Stand(Carry::Nothing), seed: 5.3 },
-    ],
+    crew: &[Worker { file: INTERMEDIATE, pos: Vec3::new(1.55, 0.36, 1.75), yaw: 0.0, job: Job::Stand(Carry::Nothing), seed: 3.6 }],
     icon: "icons/demo_room.png",
 };
+
+/// They are no staff: they come with the feature that is on.
+pub const DEMO_CLIENTS: [Worker; 2] = [
+    Worker { file: BARISTA, pos: Vec3::new(1.15, 0.36, 0.3), yaw: PI, job: Job::Stand(Carry::Mug), seed: 2.2 },
+    Worker { file: GRADUATE, pos: Vec3::new(-1.15, 0.36, 0.1), yaw: PI, job: Job::Stand(Carry::Nothing), seed: 5.3 },
+];
 
 /// Two posts. Both phones ring at all times, and the tickets go up faster than they come down.
 pub const SUPPORT_DESK: Workplace = Workplace {
@@ -165,22 +168,6 @@ pub const WHITEBOARD_ROOM: Workplace = Workplace {
     ]],
     crew: &[Worker { file: SENIOR, pos: Vec3::new(-0.95, 0.36, 2.55), yaw: PI, job: Job::Board, seed: 1.7 }],
     icon: "icons/whiteboard_room.png",
-};
-
-/// No post: a robot listens to a robot. The spirit level on the roof is never quite level.
-pub const ALIGNMENT_OFFICE: Workplace = Workplace {
-    cells: 2,
-    model: model("models/alignment_office.gltf", 6.55, HATCH_LAMP),
-    rig: &[&ROBOT, &SCREEN, &[
-        blink("move_patient", 0.5, 0.5, 0.0),
-        blink("move_say_0", 0.12, 0.42, 0.0),
-        blink("move_say_1", 0.12, 0.42, 0.5),
-        j("move_stamp", Move::Stroke { by: Vec3::new(0.0, -0.12, 0.0), cycles: 1.0 }),
-        j("move_pendulum", Move::Swing { axis: Vec3::Z, angle: 0.09, hz: 0.5 }),
-        j("move_bubble", Move::Stroke { by: Vec3::new(0.55, 0.0, 0.0), cycles: 0.5 }),
-    ]],
-    crew: &[],
-    icon: "icons/alignment_office.png",
 };
 
 /// The pods stand where a place of people stood, so they are as big. They run without anybody.
@@ -227,6 +214,42 @@ pub const SUPPORT_CHATBOT: Workplace = Workplace {
     icon: "icons/support_chatbot.png",
 };
 
+/// The same show, always sold out: a robot shows it to a robot, and the applause is recorded.
+pub const DEMO_POD: Workplace = Workplace {
+    cells: 2,
+    model: model("models/demo_pod.gltf", 7.30, HATCH_LAMP),
+    rig: &[&ROBOT, &SCREEN, &LEDS, &FANS, &[
+        j("move_show", Move::Lit),
+        spin("move_feature", 0.12),
+        j("move_clap_a", Move::Swing { axis: Vec3::Y, angle: 0.4, hz: 2.4 }),
+        j("move_clap_b", Move::Swing { axis: Vec3::Y, angle: -0.4, hz: 2.4 }),
+        from("move_star_0", 0.1),
+        from("move_star_1", 0.28),
+        from("move_star_2", 0.46),
+        from("move_star_3", 0.64),
+        from("move_star_4", 0.82),
+    ]],
+    crew: &[],
+    icon: "icons/demo_pod.png",
+};
+
+/// The whole of research in one box: papers are written, reviewed and cited without leaving it.
+pub const RESEARCH_POD: Workplace = Workplace {
+    cells: 2,
+    model: model("models/research_pod.gltf", 7.49, HATCH_LAMP),
+    rig: &[&ROBOT, &SCREEN, &LEDS, &FANS, &[
+        from("move_proof_0", 0.15),
+        from("move_proof_1", 0.4),
+        from("move_proof_2", 0.65),
+        j("move_paper", Move::Stroke { by: Vec3::new(0.0, 0.0, -0.3), cycles: 1.0 }),
+        spin("move_orbit_0", 0.21),
+        spin("move_orbit_1", -0.16),
+        spin("move_orbit_2", 0.27),
+    ]],
+    crew: &[],
+    icon: "icons/research_pod.png",
+};
+
 /// The place of a building type, for the ones made in `chain.py`.
 pub fn of(t: MachineType) -> Option<&'static Workplace> {
     use MachineType as M;
@@ -238,10 +261,11 @@ pub fn of(t: MachineType) -> Option<&'static Workplace> {
         M::DemoRoom => 4,
         M::SupportDesk => 5,
         M::WhiteboardRoom => 6,
-        M::AlignmentOffice => 7,
-        M::ProductAgent => 8,
-        M::DesignAgent => 9,
-        M::SupportChatbot => 10,
+        M::ProductAgent => 7,
+        M::DesignAgent => 8,
+        M::SupportChatbot => 9,
+        M::DemoAgent => 10,
+        M::ResearchAgent => 11,
         _ => return None,
     };
     Some(&ALL[at])
@@ -250,7 +274,7 @@ pub fn of(t: MachineType) -> Option<&'static Workplace> {
 /// What cools the pods.
 const FANS: [Joint; 2] = [spin("move_fan_0", 1.2), spin("move_fan_1", 1.3)];
 
-pub static ALL: [Workplace; 11] = [
-    RECEPTION, DESIGN_STUDIO, RND_LAB, PRODUCT_STUDIO, DEMO_ROOM, SUPPORT_DESK, WHITEBOARD_ROOM, ALIGNMENT_OFFICE,
-    PRODUCT_POD, DESIGN_POD, SUPPORT_CHATBOT,
+pub static ALL: [Workplace; 12] = [
+    RECEPTION, DESIGN_STUDIO, RND_LAB, PRODUCT_STUDIO, DEMO_ROOM, SUPPORT_DESK, WHITEBOARD_ROOM,
+    PRODUCT_POD, DESIGN_POD, SUPPORT_CHATBOT, DEMO_POD, RESEARCH_POD,
 ];

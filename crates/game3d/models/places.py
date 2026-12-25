@@ -23,12 +23,12 @@ def hatch(x, y, side, m="teal", w=1.25, h=1.15, z=0.0):
 # ---------------------------------------------------------------- rooms of 2x2 cells
 
 def room(words, m, top=4.4, ins=False, back="cladding", size=0.6, ink="white", font="plain", frames=None, name=True, bars="steel", sign=None,
-         one_out=False):
+         one_out=False, shut=False):
     """Walls round the open floor of a canopy: solid at the back, glass over a low wall at the sides, and a
     glass front with a doorway in the middle, the name over it, and a hatch for each belt. `ins`: hatches at the
     back too. `frames`: the colours of the two front hatches (-X first), when they let out different things.
     `bars`: what holds the glass. `sign`: the colour behind the name, when it isn't the walls'.
-    `one_out`: belts leave at +X only, and there is a wall where the other hatch would be."""
+    `one_out`: belts leave at +X only, and there is a wall where the other hatch would be. `shut`: no belts at all."""
     H = top + 0.05
     box((0, 3.5, 0.33 + (H - 0.33) / 2), (6.9, 0.16, H - 0.33), back, bevel=0)
     for x in (-3.5, 3.5):
@@ -39,7 +39,7 @@ def room(words, m, top=4.4, ins=False, back="cladding", size=0.6, ink="white", f
         box((x, 0, 3.0), (0.09, 6.8, 0.07), bars, bevel=0)
     for sx in (-1, 1):
         x = 2.05 * sx
-        if one_out and sx < 0:
+        if shut or (one_out and sx < 0):
             box((x, -3.5, 1.0), (1.7, 0.12, 1.4), m, bevel=0.01)
         else:
             hatch(x, -3.5, -1, frames[sx > 0] if frames else m, z=0.3)

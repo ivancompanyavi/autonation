@@ -297,10 +297,6 @@ impl Novice {
                         let way = self.way_into(at, None);
                         self.lay(&words, way);
                     }
-                    if words.contains("reject port") {
-                        let way = self.leftovers(at, &BTreeSet::new());
-                        self.lay(&words, way);
-                    }
                 }
             }
             ObjectiveGoal::Hire { building: b, recipe, .. } => {
@@ -308,10 +304,6 @@ impl Novice {
                 if words.contains("belt it into") {
                     for at in self.machines(b).into_iter().chain(self.machines(MachineType::ProductStudio)) {
                         let way = self.way_into(at, None);
-                        self.lay(&words, way);
-                    }
-                    for at in self.machines(MachineType::Trash) {
-                        let way = self.way_into(at, Some(ItemKind::Bug));
                         self.lay(&words, way);
                     }
                 }
@@ -345,6 +337,12 @@ impl Novice {
             }
             ObjectiveGoal::Power { .. } | ObjectiveGoal::PowerFor { .. } => self.wire(&words, LineType::PowerLine),
             ObjectiveGoal::Compute { .. } => self.wire(&words, LineType::ComputeLine),
+            // one step up for each of them that the plan has
+            ObjectiveGoal::Nobody { building: b } => {
+                for into in self.machines(b).into_iter().filter_map(|at| self.next_step(at)).collect::<Vec<_>>() {
+                    self.automate(&words, into);
+                }
+            }
             ObjectiveGoal::Ship | ObjectiveGoal::Sprint | ObjectiveGoal::Score { .. } => {}
         }
         self.wait(&words, move |g| {
@@ -426,7 +424,6 @@ fn upstream(floor: &HashMap<Cell, (EntityType, Cell, Dir, bool)>, set_up: &HashM
                     }
                 } else {
                     let makes = match port.kind {
-                        PortKind::Bug => Some(ItemKind::Bug),
                         PortKind::Reject | PortKind::Pass => Some(ItemKind::Code),
                         _ => set_up.get(&at).copied().or(building(m).output),
                     };
@@ -490,7 +487,7 @@ fn a_novice_who_only_follows_the_guidance_closes_three_rounds() {
     n.play_round([garage_line_actions(&GarageLineOptions::default()), research_line_actions(Level::Junior), second_office_actions(Level::Junior)].concat());
     let offices = [GARAGE_LINE.office, GARAGE_LINE.second_office].map(|o| (o.x, o.y));
     println!("Seed");
-    n.play_round([seed_addition_actions(), garage_supply_actions(), automated(&offices[..1])].concat());
+    n.play_round([seed_addition_actions(), garage_supply_actions(), automated(&offices)].concat());
     println!("Series A");
     n.play_round([garage_review_actions(), automated(&offices), hall_corner_actions(), app_line(), garage_demo_actions()].concat());
     assert_eq!(n.g.sim.state().milestones_reached, vec![1, 2, 3]);

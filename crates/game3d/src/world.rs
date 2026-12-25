@@ -174,9 +174,9 @@ fn sync_entities(
                 for f in &files {
                     p.spawn((WorldAssetRoot(models.get(f.file)), Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw)), still));
                 }
-                for (who, w) in d.crew.iter().enumerate() {
+                for w in &d.crew {
                     let at = Transform::from_translation(w.pos).with_rotation(Quat::from_rotation_y(w.yaw));
-                    p.spawn((WorldAssetRoot(models.get(w.file)), at, Visibility::default(), Person::Worker { machine: d.id, who }));
+                    p.spawn((WorldAssetRoot(models.get(w.file)), at, Visibility::default(), Person::Worker { machine: d.id, who: *w }));
                 }
                 spawn_parts(p, &kit, &pal, &parts, machine);
                 if let Some(id) = machine {
@@ -296,7 +296,7 @@ fn port_ink(kind: PortKind) -> Ink {
     match kind {
         PortKind::In => Ink::Paper,
         PortKind::Out | PortKind::Pass => Ink::Green,
-        PortKind::Reject | PortKind::Bug => Ink::Red,
+        PortKind::Reject => Ink::Red,
         PortKind::Power => Ink::Yellow,
         PortKind::Compute => Ink::Blue,
         PortKind::Filter => Ink::Screen,

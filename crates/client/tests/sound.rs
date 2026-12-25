@@ -163,12 +163,15 @@ fn a_burst_of_the_same_cue_does_not_pile_up() {
     assert_eq!(idle(&mut g, 1), [Cue::PlaceBelt]);
 }
 
-/// Spoil the next code block that reaches the assembler, and run until it jams on it.
-fn jam(g: &mut Game, fake_green: bool) -> Vec<Cue> {
+/// Take the review off the next code blocks that reach the product studio, and run until it jams on one.
+fn jam(g: &mut Game) -> Vec<Cue> {
     let (x, y) = {
         let m = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::ProductStudio).unwrap();
         (m.x, m.y)
     };
+    // from this sprint on it only takes code that somebody has read
+    g.sim.state_mut().campaign = true;
+    g.sim.state_mut().sprints.done = autonation_sim::config::SPRINTS.iter().map(|s| s.id.to_string()).collect();
     let mut heard = Vec::new();
     for _ in 0..4000 {
         for e in g.sim.state_mut().entities.values_mut() {
@@ -177,8 +180,7 @@ fn jam(g: &mut Game, fake_green: bool) -> Vec<Cue> {
                 && (y - 1..=y + 3).contains(&b.y)
                 && let Some(item) = b.item.as_mut().filter(|i| i.kind == ItemKind::Code)
             {
-                item.defective = true;
-                item.fake_green = fake_green;
+                item.validated = false;
             }
         }
         heard.extend(frame(g, Input::default()));
@@ -186,34 +188,32 @@ fn jam(g: &mut Game, fake_green: bool) -> Vec<Cue> {
             return heard;
         }
     }
-    panic!("the assembler never jammed");
+    panic!("the studio never jammed");
 }
 
 #[test]
-fn a_fake_green_jam_has_its_own_alarm() {
-    for (fake, cue, other) in [(true, Cue::FakeGreen, Cue::Jam), (false, Cue::Jam, Cue::FakeGreen)] {
-        let mut g = Game::new(Start::SeriesA);
-        idle(&mut g, 1);
-        let heard = jam(&mut g, fake);
-        assert!(heard.contains(&cue) && !heard.contains(&other), "{heard:?}");
-        assert!(!idle(&mut g, 100).contains(&cue), "one alarm per jam");
-        let (x, y) = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.jammed).map(|m| (m.x, m.y)).unwrap();
-        g.sim.queue(Action::new(ActionKind::ClearJam { x, y }));
-        assert!(idle(&mut g, 1).contains(&Cue::ClearJam));
-    }
+fn a_jam_sounds_one_alarm() {
+    let mut g = Game::new(Start::SeriesA);
+    idle(&mut g, 1);
+    let heard = jam(&mut g);
+    assert!(heard.contains(&Cue::Jam), "{heard:?}");
+    assert!(!idle(&mut g, 100).contains(&Cue::Jam), "one alarm per jam");
+    let (x, y) = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.jammed).map(|m| (m.x, m.y)).unwrap();
+    g.sim.queue(Action::new(ActionKind::ClearJam { x, y }));
+    assert!(idle(&mut g, 1).contains(&Cue::ClearJam));
 }
 
 #[test]
 fn a_loaded_game_does_not_ring_its_old_jams() {
     let mut g = Game::new(Start::SeriesA);
-    jam(&mut g, true);
+    jam(&mut g);
     let text = saves::write(&Head::default(), &g.sim);
     let mut g = Game::new(Start::Sandbox(1));
     let mut disk = Memory::default();
     disk.files.insert(Place::Slot(1).file(), text);
     g.settings.sound.volume = 3;
     g.frame(&Input { dt: 0.05, commands: vec![Command::Load, Command::Menu(Act::Load(Place::Slot(1)))], ..Input::default() }, &mut disk);
-    assert!(g.sound.cues.iter().all(|c| !matches!(c.cue, Cue::Jam | Cue::FakeGreen | Cue::Ship)));
+    assert!(g.sound.cues.iter().all(|c| !matches!(c.cue, Cue::Jam | Cue::Ship)));
     assert_eq!(g.settings.sound.volume, 3, "loading keeps the volume");
 }
 
@@ -360,8 +360,8 @@ fn an_alarm_is_softer_from_afar_but_never_lost() {
             (m.x, m.y)
         };
         stand(&mut g, x as f32 + away, y as f32 - 0.25);
-        jam(&mut g, true);
-        let c = g.sound.cues.iter().find(|c| c.cue == Cue::FakeGreen).expect("the alarm rings the moment it jams");
+        jam(&mut g);
+        let c = g.sound.cues.iter().find(|c| c.cue == Cue::Jam).expect("the alarm rings the moment it jams");
         assert!(c.at.is_some());
         c.gain
     };

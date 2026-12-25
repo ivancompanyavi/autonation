@@ -73,10 +73,10 @@ impl Category {
                 | M::SortingTray
                 | M::JoiningTray => Category::Logistics,
                 M::PowerRiser | M::ComputeRiser | M::PowerTrunk | M::ComputeTrunk => Category::Lines,
-                M::Reception | M::ProductOwner | M::ProductAgent | M::DesignStudio | M::DesignAgent | M::WhiteboardRoom | M::DemoRoom | M::SupportDesk | M::SupportChatbot => Category::Clients,
-                M::Office | M::CopilotDesk | M::Coder | M::Swarm | M::Manager | M::Lab | M::ProductStudio | M::ShipIt | M::MatchingDesk => Category::Production,
+                M::Reception | M::ProductOwner | M::ProductAgent | M::DesignStudio | M::DesignAgent | M::WhiteboardRoom | M::DemoRoom | M::DemoAgent | M::SupportDesk | M::SupportChatbot => Category::Clients,
+                M::Office | M::CopilotDesk | M::Coder | M::Swarm | M::Manager | M::Lab | M::ResearchAgent | M::ProductStudio | M::ShipIt | M::MatchingDesk => Category::Production,
                 M::AiLab | M::Boardroom => Category::Products,
-                M::SeniorDesk | M::Reviewer | M::EvalBench | M::AlignmentOffice | M::ScreeningBot | M::ReferencePhone => Category::Quality,
+                M::SeniorDesk | M::Reviewer | M::EvalBench | M::ScreeningBot | M::ReferencePhone => Category::Quality,
                 M::CoalMine | M::Generator | M::TurbineHall | M::DataMine | M::Server | M::GpuHall | M::LabelDesk | M::PowerStrip | M::Router => Category::PowerAndCompute,
             },
         }

@@ -11,7 +11,7 @@ use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::OnceLock;
 
 use autonation_sim::inspect::BeltFeeds;
-use autonation_sim::types::{Item, Mark, Verdict};
+use autonation_sim::types::{Item, Verdict};
 use autonation_sim::{EntityType, ItemKind, LineType, MachineType};
 use glam::{Quat, Vec3};
 
@@ -456,12 +456,10 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
         | M::Manager
         | M::Swarm
         | M::TurbineHall
-        | M::GpuHall
-        | M::AlignmentOffice => {
+        | M::GpuHall => {
             let (height, ink) = match t {
                 M::EvalBench => (2.0, Ink::Paper),
                 M::Boardroom => (3.2, Ink::Brown),
-                M::AlignmentOffice => (2.4, Ink::Blue),
                 M::Manager => (2.6, Ink::Green),
                 M::TurbineHall => (4.0, Ink::Red),
                 M::GpuHall => (3.4, Ink::Paper),
@@ -497,6 +495,8 @@ pub fn machine_parts(t: MachineType) -> Vec<Part> {
         | M::SupportChatbot
         | M::ProductAgent
         | M::DesignAgent
+        | M::DemoAgent
+        | M::ResearchAgent
         | M::InTray
         | M::CardWall
         | M::OutTray
@@ -585,14 +585,6 @@ const BRIDGE_MIDDLE: f32 = 237.0;
 pub enum Look {
     #[default]
     Plain,
-    /// a defective code block that is not fake-green (that is the joke)
-    Bad,
-    /// half finished, with a TODO
-    Todo,
-    /// with more inside than anybody asked for
-    Overbuilt,
-    /// data that somebody signed for
-    Signed,
     /// an application that a check stopped
     Doubted,
     /// an application of somebody whose old boss picked up the phone
@@ -607,13 +599,7 @@ impl Look {
             Some(Verdict::Confirmed) => return Look::Cleared,
             Some(Verdict::Liked) | None => {}
         }
-        match item.mark {
-            _ if item.defective && !item.fake_green => Look::Bad,
-            Some(Mark::Todo) => Look::Todo,
-            Some(Mark::Overbuilt) => Look::Overbuilt,
-            Some(Mark::Signed) => Look::Signed,
-            None => Look::Plain,
-        }
+        Look::Plain
     }
 }
 
@@ -622,11 +608,7 @@ pub fn item_model(kind: ItemKind, look: Look) -> Model {
     use ItemKind as K;
     let (file, height) = match kind {
         K::Coal => ("models/item_coal.gltf", 0.52),
-        K::Data if look == Look::Signed => ("models/item_data_signed.gltf", 0.28),
         K::Data => ("models/item_data.gltf", 0.24),
-        K::Code if look == Look::Bad => ("models/item_code_bad.gltf", 0.50),
-        K::Code if look == Look::Todo => ("models/item_code_todo.gltf", 0.50),
-        K::Code if look == Look::Overbuilt => ("models/item_code_over.gltf", 1.12),
         K::Code => ("models/item_code.gltf", 0.50),
         K::Feature => ("models/item_feature.gltf", 0.55),
         K::AiFeature => ("models/item_ai_feature.gltf", 0.62),
@@ -636,16 +618,13 @@ pub fn item_model(kind: ItemKind, look: Look) -> Model {
         K::Platform => ("models/item_platform.gltf", 0.92),
         K::AgentSuite => ("models/item_agent_suite.gltf", 0.83),
         K::Company => ("models/item_company.gltf", 1.30),
-        K::Docs => ("models/item_docs.gltf", 0.70),
         K::Story => ("models/item_story.gltf", 0.08),
         K::Request => ("models/item_request.gltf", 0.53),
         K::DesignedStory => ("models/item_designed_story.gltf", 0.38),
         K::PlannedStory => ("models/item_planned_story.gltf", 0.38),
-        K::CorrectedStory => ("models/item_corrected_story.gltf", 0.38),
         K::AcceptedFeature => ("models/item_accepted_feature.gltf", 1.00),
         K::Paper => ("models/item_paper.gltf", 0.19),
         K::ReviewedPaper => ("models/item_reviewed_paper.gltf", 0.48),
-        K::Bug => ("models/item_bug.gltf", 0.37),
         K::Application if look == Look::Doubted => ("models/item_application_doubted.gltf", 0.06),
         K::Application if look == Look::Cleared => ("models/item_application_cleared.gltf", 0.06),
         K::Application => ("models/item_application.gltf", 0.05),
@@ -656,14 +635,10 @@ pub fn item_model(kind: ItemKind, look: Look) -> Model {
 }
 
 /// Every kind of item model: the kind, and how it looks.
-pub const ITEM_MODELS: [(ItemKind, Look); 30] = [
+pub const ITEM_MODELS: [(ItemKind, Look); 23] = [
     (ItemKind::Coal, Look::Plain),
     (ItemKind::Data, Look::Plain),
     (ItemKind::Code, Look::Plain),
-    (ItemKind::Code, Look::Bad),
-    (ItemKind::Code, Look::Todo),
-    (ItemKind::Code, Look::Overbuilt),
-    (ItemKind::Data, Look::Signed),
     (ItemKind::Feature, Look::Plain),
     (ItemKind::AiFeature, Look::Plain),
     (ItemKind::Integration, Look::Plain),
@@ -672,16 +647,13 @@ pub const ITEM_MODELS: [(ItemKind, Look); 30] = [
     (ItemKind::Platform, Look::Plain),
     (ItemKind::AgentSuite, Look::Plain),
     (ItemKind::Company, Look::Plain),
-    (ItemKind::Docs, Look::Plain),
     (ItemKind::Story, Look::Plain),
     (ItemKind::Request, Look::Plain),
     (ItemKind::DesignedStory, Look::Plain),
     (ItemKind::PlannedStory, Look::Plain),
-    (ItemKind::CorrectedStory, Look::Plain),
     (ItemKind::AcceptedFeature, Look::Plain),
     (ItemKind::Paper, Look::Plain),
     (ItemKind::ReviewedPaper, Look::Plain),
-    (ItemKind::Bug, Look::Plain),
     (ItemKind::Application, Look::Plain),
     (ItemKind::Application, Look::Doubted),
     (ItemKind::Application, Look::Cleared),

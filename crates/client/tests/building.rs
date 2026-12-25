@@ -13,6 +13,7 @@ use autonation_sim::tutorial::all_types;
 use autonation_sim::{ActionKind, EntityType, Layer, LineType, MachineType};
 use glam::{Vec2, Vec3};
 
+const DOCK: EntityType = EntityType::Machine(MachineType::ShipIt);
 const TRASH: EntityType = EntityType::Machine(MachineType::Trash);
 const RECEPTION: EntityType = EntityType::Machine(MachineType::Reception);
 const GENERATOR: EntityType = EntityType::Machine(MachineType::Generator);
@@ -120,20 +121,20 @@ fn the_hotbar_fills_itself_and_the_menu_reassigns_it() {
 
     // point at one in the menu and press a number
     run(&mut g, Command::ToggleBuildMenu);
-    run(&mut g, Command::Hover(TRASH));
+    run(&mut g, Command::Hover(DOCK));
     run(&mut g, Command::Slot(1));
-    assert_eq!(g.hotbar()[1], Some(TRASH));
-    assert_eq!(g.hotbar().iter().filter(|s| **s == Some(TRASH)).count(), 1, "it moved");
+    assert_eq!(g.hotbar()[1], Some(DOCK));
+    assert_eq!(g.hotbar().iter().filter(|s| **s == Some(DOCK)).count(), 1, "it moved");
     assert!(g.hotbar().contains(&Some(EntityType::Belt)), "and swapped with the belt");
     assert_eq!(g.panel, Some(Panel::Build));
     // a locked one gets no slot
     run(&mut g, Command::Hover(GENERATOR));
     run(&mut g, Command::Slot(1));
-    assert_eq!(g.hotbar()[1], Some(TRASH));
+    assert_eq!(g.hotbar()[1], Some(DOCK));
     // with the menu closed the number picks it again
     run(&mut g, Command::Close);
     run(&mut g, Command::Slot(1));
-    assert_eq!(g.hand, Some(TRASH));
+    assert_eq!(g.hand, Some(DOCK));
 }
 
 #[test]
@@ -369,7 +370,7 @@ fn the_panel_shows_status_progress_needs_makes_and_stock() {
         let p = look(&mut g).machine.unwrap();
         assert!(!p.status.is_empty() && !p.summary.is_empty());
         assert!(p.needs.iter().any(|l| l.name.starts_with("Designed stories") && l.detail.contains("/min") && l.icon.is_some()), "{:?}", p.needs);
-        assert!(p.makes.iter().any(|l| l.name == "Code blocks") && p.makes.iter().any(|l| l.name == "Bugs"), "{:?}", p.makes);
+        assert!(p.makes.iter().any(|l| l.name == "Code blocks"), "{:?}", p.makes);
         assert!(p.holds.iter().any(|l| l.count.contains(" / ") && !l.ready) && p.holds.iter().any(|l| l.ready), "{:?}", p.holds);
         assert!(p.holds.iter().all(|l| (0.0..=1.0).contains(&l.fill)), "{:?}", p.holds);
         seen.push(p.progress.expect("an office runs cycles").0);
@@ -549,7 +550,7 @@ fn a_building_aimed_at_says_what_it_takes_and_supplies() {
     let some = |s: &str| Some(s.to_string());
     assert_eq!(aimed(&mut g, MachineType::ProductStudio, 30), (some("Code blocks, up to 60/min"), some("Features, up to 12/min")));
     // several things, one a line, and who has to be there
-    assert_eq!(aimed(&mut g, MachineType::DemoRoom, 34), (some("Features, up to 12/min"), some("Checked accepted features, up to 12/min\nCorrected stories, for what the client didn't ask for")));
+    assert_eq!(aimed(&mut g, MachineType::DemoRoom, 34), (some("Features, up to 12/min\nSomebody hired"), some("Accepted features, up to 12/min")));
     // what it supplies right now: nothing without power
     assert_eq!(aimed(&mut g, MachineType::Server, 38), (None, some("Compute, 0 tok/s")));
     assert_eq!(aimed(&mut g, MachineType::ShipIt, 42), (some("Any product, as many as arrive"), some("Cash and valuation")));
@@ -566,7 +567,7 @@ fn the_panel_sets_a_building_to_another_recipe() {
     let choice = panel(&mut g).choice.unwrap();
     assert_eq!(choice.title, autonation_client::machine_panel::RECIPES);
     let labels: Vec<_> = choice.buttons.iter().map(|b| b.label.as_str()).collect();
-    assert_eq!(labels, ["Feature", "Integration", "App", "Platform", "Lean feature", "Big release", "Monolith", "Trust us"]);
+    assert_eq!(labels, ["Feature", "Integration", "App", "Platform", "Lean feature", "Big release", "Monolith", "Webhook", "Thick manual", "Trust us"]);
     assert_eq!(choice.buttons[1].detail, "From code blocks and data");
     let before = panel(&mut g).summary;
     run(&mut g, choice.buttons[2].command.clone());

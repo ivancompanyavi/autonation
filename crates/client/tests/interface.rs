@@ -204,13 +204,13 @@ fn screenshots_can_show_each_part_of_the_interface() {
 }
 
 #[test]
-fn after_the_ipo_the_research_window_shows_the_leaderboard_and_the_next_quirk() {
+fn after_the_ipo_the_research_window_shows_the_leaderboard_and_the_next_model() {
     let mut g = Game::new(Start::AfterIpo);
     let section = |g: &mut Game, title: &str| hud(g, false).research.unwrap().into_iter().find(|s| s.title == title).unwrap_or_else(|| panic!("no {title}"));
     run(&mut g, 0.0, vec![Command::ToggleResearch]);
     let next = section(&mut g, "Funding and models").buttons.remove(0);
     assert_eq!(next.label, "Train model 7.0");
-    assert!(next.detail.starts_with("Lazy: it leaves") && next.detail.contains("An Alignment office set to Finish makes up for it."), "{}", next.detail);
+    assert!(next.detail.contains("Trains on the compute network"), "{}", next.detail);
 
     // half a minute at full speed: on its way to a score
     let mut on_trial = false;
@@ -234,19 +234,4 @@ fn after_the_ipo_the_research_window_shows_the_leaderboard_and_the_next_quirk() 
     let stat = |label: &str| top.stats.iter().find(|s| s.label == label).unwrap();
     assert_eq!((stat("Model").value.as_str(), stat("Model").note.as_str()), ("6.0", "and 5 older"));
     assert_eq!(format!("{} points", stat("Benchmark").value), bests[0].badge);
-}
-
-#[test]
-fn what_a_quirk_did_to_an_item_shows_on_the_belt() {
-    use autonation_client::models::Look;
-    let mut g = Game::new(Start::AfterIpo);
-    let mut seen = Vec::new();
-    // out of step with the machines, whose items cross a short belt in less than a second
-    for _ in 0..900 {
-        g.sim.run(7);
-        seen.extend(autonation_client::scene::items(&g.sim, 0.0).into_iter().map(|i| i.look));
-    }
-    for look in [Look::Signed, Look::Overbuilt, Look::Plain] {
-        assert!(seen.contains(&look), "{look:?}");
-    }
 }

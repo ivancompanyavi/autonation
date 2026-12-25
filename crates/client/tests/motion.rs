@@ -237,6 +237,25 @@ fn a_chair_is_empty_until_somebody_is_hired() {
     assert_eq!(files(&sim), [looks(Level::Senior), looks(Level::Junior)], "one in each chair, and one sees who is good");
     let mut m = Motion::default();
     run(&mut sim, &mut m, 40);
-    assert!(m.worker(id, 0).is_some() && m.worker(id, 1).is_some());
-    assert_eq!(m.worker(id, 9), None);
+    let there = crew(sim.state().machine(id).unwrap());
+    assert!(there.iter().all(|w| m.worker(id, w).is_some()));
+    assert_eq!(m.worker(9999, &there[0]), None);
+}
+
+#[test]
+fn a_client_watches_the_demo_whoever_gives_it() {
+    let mut sim = Sim::create(1, CreateOptions::default());
+    sim.queue(Action::place(MachineType::DemoRoom, 4, 4, 0));
+    sim.apply_pending();
+    let id = id_of(&sim, MachineType::DemoRoom);
+    let there = |sim: &Sim| crew(sim.state().machine(id).unwrap());
+    let clients = there(&sim);
+    assert_eq!(clients.len(), 2, "they come before anybody is hired");
+    sim.queue(Action::new(ActionKind::Hire { x: 4, y: 4, level: autonation_sim::config::Level::Junior }));
+    sim.apply_pending();
+    let all = there(&sim);
+    assert_eq!((all.len(), &all[1..]), (3, &clients[..]));
+    let mut m = Motion::default();
+    run(&mut sim, &mut m, 40);
+    assert!(all.iter().all(|w| m.worker(id, w).is_some()), "nobody is left without a pose");
 }

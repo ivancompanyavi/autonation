@@ -143,7 +143,7 @@ pub const OBJECTIVES: &[ObjectiveDef] = &[
     later(1, 3, Ship, "Ship AI features", "A better level in the slowest room makes the whole line faster. So does research."),
     later(1, 3, Pitch, "Pitch the Series A round", "Save up for it, then buy the pitch in Research."),
     // Series A. The first agent, and somebody to read what it writes.
-    later(2, 0, stand(M::SeniorDesk), "Build a review room", "After this sprint a product studio only takes code that somebody has read. Put this room in the code belt, before the studio."),
+    later(2, 0, stand(M::SeniorDesk), "Build a review room", "After this sprint nothing is made of code that nobody has read. Put this room in the code belt, before the product studio."),
     later(2, 0, hire(M::SeniorDesk), "Hire a senior for the review room", "It takes a senior or better. They read everything, and sigh at some of it."),
     later(2, 0, feed(K::Code, M::SeniorDesk), "Belt the code into the review room", "All of it. It leaves by the output port, towards the product studio."),
     later(2, 0, stand(M::Coder), "Put a coder agent to work", "Automate a Copilot office: it becomes a coder pod, and writes code out of the same stories. Whoever worked there is free for another post."),

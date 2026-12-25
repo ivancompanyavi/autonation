@@ -137,7 +137,7 @@ pub enum Start {
     Company,
     /// the big buildings of the last rounds, in the campus yard, in a sandbox
     Halls,
-    /// a public company on model 6.0, with every agent that makes up for a quirk, in a sandbox
+    /// a public company on model 6.0, with nobody in it, in a sandbox
     AfterIpo,
     /// splitter, merger and smart splitter at work, in a sandbox
     Junctions,
