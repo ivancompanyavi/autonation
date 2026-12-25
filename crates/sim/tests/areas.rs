@@ -11,6 +11,8 @@ use autonation_sim::{Action, CreateOptions, EntityType, EventLevel, MachineType,
 
 fn campaign(campus: bool) -> Sim {
     let mut sim = Sim::create(5, CreateOptions { tutorial: false, campaign: true, campus });
+    // these tests build with trashes, which a study opens
+    sim.state_mut().upgrades.push("spring-cleaning".into());
     sim.state_mut().company.cash = 1e9;
     sim
 }

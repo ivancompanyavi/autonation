@@ -73,7 +73,7 @@ pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
     if closed == MILESTONES.len() && all.iter().all(|o| o.done) {
         let newest = w.newest_model();
         if let Some(r) = RESEARCH.iter().find(|r| r.unlocks_model == newest) {
-            let how = "Run it in a coder pod or a hive that has everything it needs. Its quirk has a building that makes up for it.";
+            let how = "Run it in a coder pod or a hive that has everything it needs.";
             all.push(view(w, ObjectiveGoal::Score { model: r.unlocks_model }, format!("Put model {newest} on the benchmark"), how.into(), true));
         }
         if let Some(r) = RESEARCH.iter().find(|r| r.after == Some(newest.as_str())) {
@@ -156,6 +156,7 @@ fn met(w: &mut World, goal: ObjectiveGoal) -> bool {
         ObjectiveGoal::Feed { item, to } => standing(w, to).any(|m| m.flow.as_ref().and_then(|f| f.inp.get(item.key())).is_some_and(|n| *n > 0)),
         ObjectiveGoal::Run { building, recipe } => standing(w, building).any(|m| does(m, recipe)),
         ObjectiveGoal::Hire { building, recipe, count } => staffed(w, building, recipe) >= count,
+        ObjectiveGoal::Nobody { building } => !crate::sprints::people_at(w, &[building]),
         // a sprint that is done makes way for the next one's list
         ObjectiveGoal::Sprint => false,
         ObjectiveGoal::PowerFor { building, recipe } => supplied(w, building, Some(recipe), LineType::PowerLine, Unit::MW),

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use autonation_sim::config::{AgentRole, MODELS, PRODUCTS, Quirk, building};
+use autonation_sim::config::{AgentRole, PRODUCTS, building};
 use autonation_sim::entities::{PLACEABLE, needs_compute, needs_power, work};
 use autonation_sim::inspect::machine_status;
 use autonation_sim::test_map::{NEWEST, test_map, test_map_with_warnings};
@@ -49,13 +49,10 @@ fn everything_there_is_stands_on_it() {
 }
 
 #[test]
-fn every_quirk_has_a_coder() {
+fn the_newest_model_is_at_work_on_it() {
     let sim = test_map(1);
     let shown: BTreeSet<&str> = machines(&sim).filter(|m| building(m.ty).agent == Some(AgentRole::Coder)).filter_map(|m| m.model.as_deref()).collect();
-    for quirk in [Quirk::HacksTheTests, Quirk::Verbose, Quirk::Lazy, Quirk::Cautious, Quirk::OverEngineer] {
-        assert!(MODELS.iter().any(|m| m.quirk() == Some(quirk) && shown.contains(m.id)), "{quirk:?}");
-    }
-    assert!(shown.contains(NEWEST));
+    assert!(shown.contains(NEWEST) && shown.contains("1.0"), "{shown:?}");
 }
 
 /// Nothing on it stands still for good, or for want of power, compute or people.
@@ -76,7 +73,7 @@ fn everything_works() {
         let def = work(&m);
         let says = machine_status(sim.world(), id).map(|s| s.message).unwrap_or_default();
         let only_supplies = def.output.is_none() && def.input.is_none() && def.sink.is_none() && !def.routes;
-        // a trash waits for what never comes: a reject, or what doesn't fit straight on
+        // a trash waits for what never comes: what doesn't fit straight on
         if m.ty != MachineType::Trash && !only_supplies && def.link.is_none() && !worked.contains(&id) {
             idle.push(format!("{what} never did anything: {says}"));
         }

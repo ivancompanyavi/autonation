@@ -53,9 +53,6 @@ pub struct PostsDef {
     pub count: usize,
     /// who will do: this level or better
     pub from: Level,
-    /// an agent does the work here, and somebody may sign it off. Without `optional`, nothing happens until
-    /// there is somebody in
-    pub optional: bool,
 }
 
 /// First names of the people, dealt out as they are hired.

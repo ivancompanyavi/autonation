@@ -1,8 +1,7 @@
 //! The chain from what a client asks for to what the client accepts (Design doc, "The whole delivery chain"), the
 //! sprints that ask for it, and the research and support around it.
 
-use autonation_sim::company::feature_value;
-use autonation_sim::config::{CASH, CLIENTS, DEMOS_SINCE, Finding, Level, REVIEWS_SINCE, SPRINTS, STORY_BLOCKS, TICKETS, UPGRADES};
+use autonation_sim::config::{DEMOS_SINCE, Finding, Level, REVIEWS_SINCE, SPRINTS, STORY_BLOCKS, SprintGoal, TICKETS, UPGRADES};
 use autonation_sim::inspect::{machine_status, research_view};
 use autonation_sim::scenarios::{GarageLineOptions, garage_line, garage_line_actions, research_line_actions, series_a_line};
 use autonation_sim::sprints::{current, finish_sprints, sprint_view};
@@ -38,19 +37,16 @@ fn put(sim: &mut Sim, ty: MachineType, level: Option<Level>) -> u32 {
     sim.entity_at(10, 10, Layer::Building).unwrap().id()
 }
 
-/// Feeds it `n` items one after the other, and says what came out (rejects apart).
-fn feed(sim: &mut Sim, id: u32, kind: ItemKind, misread: bool, n: usize) -> (Vec<(ItemKind, bool)>, Vec<(ItemKind, bool)>) {
-    let (mut out, mut back) = (vec![], vec![]);
+/// Feeds it `n` items one after the other, and says what came out.
+fn feed(sim: &mut Sim, id: u32, kind: ItemKind, n: usize) -> Vec<ItemKind> {
+    let mut out = vec![];
     for _ in 0..n {
-        let mut item = sim.world().new_item(kind);
-        item.misread = misread;
+        let item = sim.world().new_item(kind);
         sim.state_mut().machine_mut(id).unwrap().input.push(item);
         sim.run(500);
-        let m = sim.state_mut().machine_mut(id).unwrap();
-        out.extend(m.output.drain(..).map(|i| (i.kind, i.misread)));
-        back.extend(m.rejects.drain(..).map(|i| (i.kind, i.misread)));
+        out.extend(sim.state_mut().machine_mut(id).unwrap().output.drain(..).map(|i| i.kind));
     }
-    (out, back)
+    out
 }
 
 #[test]
@@ -71,39 +67,6 @@ fn a_request_becomes_a_feature_and_every_step_is_needed() {
     sim.state_mut().belt_mut(belt).unwrap().item = Some(story);
     sim.run(500);
     assert_eq!(sim.state().stats.produced_of(ItemKind::Code), 0);
-}
-
-#[test]
-fn quick_notes_get_some_clients_wrong_and_discovery_none() {
-    let wrong = |rounds: u32, recipe: &str| {
-        let mut sim = campaign(rounds);
-        let id = put(&mut sim, MachineType::ProductOwner, Some(Level::Junior));
-        act(&mut sim, [Action::new(ActionKind::SetRecipe { x: 10, y: 10, recipe: recipe.into() })]);
-        let (out, _) = feed(&mut sim, id, ItemKind::Request, false, 200);
-        assert_eq!(out.len(), 200);
-        out.iter().filter(|(_, misread)| *misread).count() as f64 / 200.0
-    };
-    assert_eq!(wrong(0, "quickNotes"), 0.0, "the first client knew what it wanted");
-    let share = wrong(1, "quickNotes");
-    assert!((share - CLIENTS.misread).abs() < 0.1, "{share}");
-    assert_eq!(wrong(1, "discovery"), 0.0);
-}
-
-#[test]
-fn a_misread_feature_pays_less_and_a_demo_room_sends_it_back() {
-    let mut sim = campaign(3);
-    let (cash, one) = (sim.state().company.cash, feature_value(sim.state()));
-    ship(sim.world(), ItemKind::Feature, true);
-    assert_eq!(sim.state().company.cash - cash, one * CASH.revenue_share * CLIENTS.misread_worth);
-
-    let id = put(&mut sim, MachineType::DemoRoom, None);
-    assert_eq!(feed(&mut sim, id, ItemKind::Feature, false, 3), (vec![(ItemKind::AcceptedFeature, false); 3], vec![]));
-    let (out, back) = feed(&mut sim, id, ItemKind::Feature, true, 3);
-    assert_eq!((out.len(), back), (0, vec![(ItemKind::CorrectedStory, false); 3]), "now somebody knows what they meant");
-    // an office writes it like any other story
-    let mut sim = sandbox();
-    let id = put(&mut sim, MachineType::Office, Some(Level::Staff));
-    assert_eq!(feed(&mut sim, id, ItemKind::CorrectedStory, false, 1).0.len(), 2);
 }
 
 #[test]
@@ -158,11 +121,11 @@ fn a_sprint_pays_opens_what_it_says_and_the_next_one_begins() {
     assert!(!sim.buildable_types().contains(&MachineType::Lab.into()));
     let target = sprint_view(sim.world()).unwrap().target;
     for _ in 0..target - 1 {
-        ship(sim.world(), ItemKind::Feature, false);
+        ship(sim.world(), ItemKind::Feature);
     }
     sim.step();
     assert_eq!(sprint_view(sim.world()).unwrap().count, target - 1);
-    ship(sim.world(), ItemKind::Feature, false);
+    ship(sim.world(), ItemKind::Feature);
     let cash = sim.state().company.cash;
     sim.step();
     assert_eq!(sim.state().company.cash - cash, first.pays);
@@ -199,7 +162,7 @@ fn a_new_rule_lets_through_what_was_already_on_its_way() {
         sim.state_mut().belt_mut(belt).unwrap().item = Some(item);
         sim.step();
         for _ in 0..200 {
-            ship(sim.world(), ItemKind::App, false);
+            ship(sim.world(), ItemKind::App);
             *sim.state_mut().stats.work.entry("coder:code".into()).or_insert(0) += 1;
         }
         sim.step();
@@ -211,49 +174,10 @@ fn a_new_rule_lets_through_what_was_already_on_its_way() {
 // ------------------------------------------------------------------ research and support
 
 #[test]
-fn papers_become_points_and_points_pay_for_research() {
-    let mut sim = campaign(0);
-    let mut line = garage_line_actions(&GarageLineOptions::default());
-    line.extend(research_line_actions(Level::Staff));
-    let price = UPGRADES.iter().find(|u| u.id == "linting").unwrap().research.unwrap().points;
-    // the subject opens with the first bug
-    let row = |sim: &mut Sim| research_view(sim.world()).upgrades.into_iter().find(|u| u.id == "linting").unwrap();
-    assert!(!row(&mut sim).affordable);
-    sim.state_mut().milestones_reached = vec![1, 2];
-    finish_sprints(sim.state_mut());
-    act(&mut sim, line);
-    let mut waited = 0;
-    while sim.state().points < price || !sim.state().findings.contains(&Finding::Bug) {
-        sim.run(200);
-        waited += 200;
-        assert!(waited < 40_000, "{} points", sim.state().points);
-    }
-    let (cash, points) = (sim.state().company.cash, sim.state().points);
-    act(&mut sim, [Action::new(ActionKind::Buy { upgrade: "linting".into() })]);
-    assert_eq!((sim.state().company.cash, sim.state().points), (cash, points - price));
-    assert!(sim.state().upgrades.iter().any(|u| u == "linting"));
-}
-
-#[test]
-fn a_better_line_never_gets_less_research() {
-    // papers come from people, never from bugs: without a trash problem or with fewer bugs it goes as fast
-    let points = |upgrades: Vec<String>| {
-        let mut sim = campaign(2);
-        sim.state_mut().upgrades = upgrades;
-        let mut line = garage_line_actions(&GarageLineOptions::default());
-        line.extend(research_line_actions(Level::Senior));
-        act(&mut sim, line);
-        sim.run(20_000);
-        sim.state().points
-    };
-    assert_eq!(points(vec![]), points(vec!["linting".into()]));
-}
-
-#[test]
 fn what_is_delivered_comes_back_as_tickets_and_answers_bring_money() {
     let mut sim = campaign(3);
     for _ in 0..30 {
-        ship(sim.world(), ItemKind::Feature, false);
+        ship(sim.world(), ItemKind::Feature);
     }
     sim.step();
     assert_eq!(sim.state().tickets, 30.0 * TICKETS.per_feature);
@@ -264,7 +188,7 @@ fn what_is_delivered_comes_back_as_tickets_and_answers_bring_money() {
     assert!(sim.state().tickets < 30.0);
     // before Series B nobody writes in
     let mut sim = campaign(2);
-    ship(sim.world(), ItemKind::Feature, false);
+    ship(sim.world(), ItemKind::Feature);
     sim.step();
     assert_eq!(sim.state().tickets, 0.0);
 }
@@ -280,6 +204,10 @@ fn review_is_only_asked_for_once_agents_write_code() {
         sim.run(20);
         let id = sim.entity_at(10, 10, Layer::Building).unwrap().id();
         assert_eq!(machine_status(sim.world(), id).unwrap().state.key() == "jammed", jams, "after {rounds} rounds");
+        // clearing it throws away what is stuck, and nothing else
+        act(&mut sim, [Action::new(ActionKind::ClearJam { x: 10, y: 10 })]);
+        sim.run(20);
+        assert_ne!(machine_status(sim.world(), id).unwrap().state.key(), "jammed");
     }
 }
 
@@ -304,4 +232,107 @@ fn a_coder_takes_a_story_with_some_data_left() {
     sim.run(20);
     let held = sim.state().machine(id).unwrap().input.iter().filter(|i| i.kind == ItemKind::DesignedStory).count();
     assert!(held > 0, "the story still waits on the belt");
+}
+
+/// There is no chance in the factory (Ivan, 2026-12-24): what goes in decides what comes out, every single time.
+#[test]
+fn every_step_makes_the_same_every_time() {
+    let mut sim = campaign(3);
+    let id = put(&mut sim, MachineType::DemoRoom, Some(Level::Senior));
+    assert_eq!(feed(&mut sim, id, ItemKind::Feature, 50), [ItemKind::AcceptedFeature; 50]);
+    for (ty, takes, makes) in [
+        (MachineType::ProductOwner, ItemKind::Request, vec![ItemKind::Story]),
+        (MachineType::DesignStudio, ItemKind::Story, vec![ItemKind::DesignedStory]),
+        (MachineType::Office, ItemKind::DesignedStory, vec![ItemKind::Code; 2]),
+        (MachineType::SeniorDesk, ItemKind::Code, vec![ItemKind::Code]),
+    ] {
+        let mut sim = campaign(3);
+        let id = put(&mut sim, ty, Some(Level::Senior));
+        assert_eq!(feed(&mut sim, id, takes, 50), makes.repeat(50), "{ty:?}");
+    }
+    // the dice of the state are never thrown
+    let mut sim = series_a_line(3);
+    let dice = sim.state().rng;
+    sim.run(8000);
+    assert_eq!(sim.state().rng, dice);
+}
+
+#[test]
+fn a_story_that_was_planned_first_makes_three_blocks_instead_of_two() {
+    for ty in [MachineType::Office, MachineType::CopilotDesk] {
+        let mut sim = sandbox();
+        let id = put(&mut sim, ty, Some(Level::Staff));
+        let blocks = |sim: &mut Sim, kind| feed(sim, id, kind, 4).len();
+        // a copilot office has compute only in a line, so it is asked by its recipe
+        if ty == MachineType::Office {
+            assert_eq!((blocks(&mut sim, ItemKind::DesignedStory), blocks(&mut sim, ItemKind::PlannedStory)), (8, 12));
+        }
+        assert_eq!(autonation_sim::entities::planned(ItemKind::PlannedStory), 1.5 * autonation_sim::entities::planned(ItemKind::DesignedStory));
+    }
+}
+
+/// The last sprint of a round hands a job to AI, and counts only once nobody does it by hand.
+#[test]
+fn every_round_but_the_garage_ends_by_handing_over_a_job() {
+    for round in 1..autonation_sim::config::MILESTONES.len() {
+        let last = autonation_sim::sprints::of_round(round).last().unwrap();
+        assert!(matches!(last.goal, SprintGoal::HandOver { .. }), "{}", last.name);
+        assert!(last.opens.contains(&autonation_sim::config::Opens::Pitch));
+    }
+    let mut sim = campaign(2);
+    sim.state_mut().sprints.done.pop();
+    let id = put(&mut sim, MachineType::Office, Some(Level::Junior));
+    sim.step();
+    *sim.state_mut().stats.work.entry("coder:code".into()).or_insert(0) += 1000;
+    sim.run(20);
+    let v = sprint_view(sim.world()).expect("somebody still types");
+    assert!(v.count == v.target && !v.done);
+    // research is not writing code
+    act(&mut sim, [Action::new(ActionKind::SetRecipe { x: 10, y: 10, recipe: "research".into() })]);
+    sim.run(20);
+    assert_eq!(sprint_view(sim.world()), None);
+    assert!(sim.state().machine(id).is_some());
+}
+
+/// Research opened by what happened, paid with points.
+fn row(sim: &mut Sim, id: &str) -> autonation_sim::inspect::UpgradeView {
+    research_view(sim.world()).upgrades.into_iter().find(|u| u.id == id).unwrap()
+}
+
+#[test]
+fn papers_become_points_and_points_pay_for_research() {
+    let mut sim = campaign(0);
+    let mut line = garage_line_actions(&GarageLineOptions::default());
+    line.extend(research_line_actions(Level::Junior));
+    let price = UPGRADES.iter().find(|u| u.id == "story-template").unwrap().research.unwrap().points;
+    // the subject opens with the first paper
+    assert!(!row(&mut sim, "story-template").affordable);
+    act(&mut sim, line);
+    let mut waited = 0;
+    while sim.state().points < price {
+        sim.run(200);
+        waited += 200;
+        assert!(waited < 40_000, "{} points", sim.state().points);
+    }
+    assert!(sim.state().findings.contains(&Finding::Paper));
+    let (cash, points) = (sim.state().company.cash, sim.state().points);
+    act(&mut sim, [Action::new(ActionKind::Buy { upgrade: "story-template".into() })]);
+    assert_eq!((sim.state().company.cash, sim.state().points), (cash, points - price));
+    assert!(sim.state().upgrades.iter().any(|u| u == "story-template"));
+}
+
+/// The trash is there for whoever overbuilt, and nothing needs it.
+#[test]
+fn the_trash_comes_with_a_study_and_no_line_has_one() {
+    let mut sim = campaign(0);
+    let open = |sim: &Sim| sim.buildable_types().contains(&MachineType::Trash.into());
+    assert!(!open(&sim));
+    sim.state_mut().upgrades.push("spring-cleaning".into());
+    assert!(open(&sim));
+    for actions in autonation_sim::playthrough::rounds().into_iter().flatten().filter_map(|s| match s {
+        autonation_sim::playthrough::Step::Build(what, actions) if what != "the support desk" => Some(actions),
+        _ => None,
+    }) {
+        assert!(actions.iter().all(|a| !matches!(a.kind, ActionKind::Place { ty: EntityType::Machine(MachineType::Trash), .. })));
+    }
 }

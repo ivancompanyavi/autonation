@@ -26,7 +26,6 @@ fn round_start(state: &GameState, energy: f64) -> RoundStart {
         products: s.products.clone(),
         energy,
         code: s.produced.get("code").copied().unwrap_or(0),
-        defective: s.defective_produced,
     }
 }
 
@@ -71,8 +70,8 @@ pub fn product_value(state: &GameState, kind: ItemKind) -> f64 {
 }
 
 /// A product shipped, worth its price or a share of it: it adds to the valuation, and brings in its share of that as revenue.
-pub fn value_shipment(st: &mut GameState, kind: ItemKind, worth: f64) {
-    let gain = product_value(st, kind) * worth;
+pub fn value_shipment(st: &mut GameState, kind: ItemKind) {
+    let gain = product_value(st, kind);
     st.company.valuation += gain;
     if charges(st) {
         st.company.cash += gain * CASH.revenue_share;
@@ -140,7 +139,6 @@ fn record_benchmark(st: &mut GameState, round: String) {
     let from = &c.round_start;
     let seconds = (now.tick - from.tick) as f64 / TICKS_PER_SECOND as f64;
     let shipped = now.shipped as f64 - from.shipped as f64;
-    let code = now.code as f64 - from.code as f64;
     c.benchmarks.push(Benchmark {
         round,
         seconds,
@@ -151,11 +149,6 @@ fn record_benchmark(st: &mut GameState, round: String) {
         },
         energy_per_feature: if shipped > 0.0 {
             (now.energy - from.energy) / shipped
-        } else {
-            0.0
-        },
-        defect_rate: if code > 0.0 {
-            (now.defective as f64 - from.defective as f64) / code
         } else {
             0.0
         },

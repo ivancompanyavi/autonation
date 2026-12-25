@@ -189,7 +189,6 @@ impl Player {
         match step {
             Step::Buy(upgrade) => self.buy(upgrade),
             Step::Build(what, actions) => self.build(what, actions),
-            Step::Empty(all) => all.into_iter().for_each(|p| self.empty(p)),
             Step::Post(p, level) => {
                 let id = self.id_at(p);
                 let waiting = posts_view(self.sim.world(), id).unwrap().bench.iter().find(|s| s.level == level).map(|s| s.id);

@@ -15,14 +15,14 @@ use crate::cash::{charges, money, price_at, price_of, research_price};
 use crate::jobs::{in_a_shop, job_at, over_budget};
 use crate::company::{Standing, feature_value, hype_multiple, points_of, product_value, standings};
 use crate::config::{
-    AgentRole, AgentStats, BLUEPRINT_HEIGHT, Check, BLUEPRINT_WIDTH, CASH, ConnectionType, FAKE_GREEN_TIP,
-    BUGS, FUTURE_ROUNDS, HISTORY, LadderStep, Level, LinkDef, MILESTONES, ModelId, NARRATOR_VOICES, Opens, PIECES, PieceType,
+    AgentRole, AgentStats, BLUEPRINT_HEIGHT, Check, BLUEPRINT_WIDTH, CASH, ConnectionType,
+    FUTURE_ROUNDS, HISTORY, LadderStep, Level, LinkDef, MILESTONES, ModelId, NARRATOR_VOICES, Opens, PIECES, PieceType,
     PRODUCTS, PlacedPiece, PortKind, ProductGoal, RESEARCH, RecipeDef, STARTING_MODELS, STARTING_ROUND, SUBJECTS, Sink, TICKS_PER_MINUTE,
     TICKS_PER_SECOND, TUTORIAL, UPGRADES, Unit, building, connection, get_model, milestone,
-    stall_alert_ticks, stall_tip, tiers_of, upgrade_def, BENCHMARK, Quirk, Treatment,
+    stall_alert_ticks, stall_tip, tiers_of, upgrade_def, BENCHMARK,
 };
 use crate::entities::{
-    accepts_kind, compute_demand, cycle_ticks, entity_name, has_filter, input_capacity, item_words, words_inside,
+    compute_demand, cycle_ticks, entity_name, has_filter, input_capacity, item_words, words_inside,
     input_per_cycle, is_agent, needs_compute, needs_power, power_demand, size_of, work,
     slot_capacity, slot_per_cycle, slot_takes, slots_of, team_size,
 };
@@ -40,7 +40,7 @@ use crate::sprints::opens_when;
 use crate::stages::generation::is_burner;
 use crate::stages::machines::model_ready;
 use crate::stages::routing::out_port;
-use crate::staff::{catch_chance, everybody, level_hint, name_of, posts_of, refusal, signed_off, staff_speed};
+use crate::staff::{everybody, level_hint, name_of, posts_of, refusal, staff_speed};
 use crate::tutorial::{is_unlocked, required_milestone, unlocked_types};
 use crate::types::{
     Benchmark, BlueprintSource, Dir, Entity, EntityType, GameState, ItemKind, Layer, LineEntity, LineType,
@@ -92,13 +92,6 @@ pub struct SupplyView {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct OfficeView {
-    pub bugs: usize,
-    pub bug_storage: f64,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct MachineView {
     pub speed: f64,
     pub power: Option<NetLink>,
@@ -110,13 +103,7 @@ pub struct MachineView {
     /// generators: burning a piece of coal right now
     #[serde(skip_serializing_if = "Option::is_none")]
     pub burning: Option<bool>,
-    /// coders: the failure rate on the model's spec sheet (quirks not included, by design)
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub failure_rate: Option<f64>,
     pub jammed: bool,
-    /// offices: the bugs in storage
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub office: Option<OfficeView>,
     /// managers: how many agents they speed up, and by how much right now, as a share
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manages: Option<ManagesView>,
@@ -169,14 +156,9 @@ pub struct PostsView {
     pub count: usize,
     /// "Junior": this level or better
     pub from: &'static str,
-    /// an agent does the work, and somebody may sign it off
-    pub optional: bool,
     pub people: Vec<PersonView>,
     /// how fast the building works because of who is in it (0 with nobody)
     pub speed: f64,
-    /// where somebody signs off: chance they catch what the agent got wrong, 0..1
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub catch_chance: Option<f64>,
     pub hire: Vec<HireView>,
     /// people without a post who would do here
     pub bench: Vec<PersonView>,
@@ -196,10 +178,8 @@ pub fn posts_view(w: &World, id: u32) -> Option<PostsView> {
     Some(PostsView {
         count: posts.count,
         from: posts.from.def().name,
-        optional: posts.optional,
         people: m.staff.iter().map(person).collect(),
         speed: staff_speed(m),
-        catch_chance: signed_off(m).then(|| catch_chance(m, cycle_ticks(m, src(&w.state)))),
         hire: hire.collect(),
         bench: w.state.bench.iter().filter(|s| s.level >= posts.from).map(person).collect(),
     })
@@ -256,13 +236,7 @@ pub fn describe_machine(w: &mut World, id: u32) -> Option<MachineView> {
             .supplies
             .filter(|_| is_burner(m.ty))
             .map(|_| m.burn > 0.0),
-        failure_rate: (def.agent == Some(AgentRole::Coder))
-            .then(|| get_model(m.model.as_deref().unwrap()).defect_rate),
         jammed: m.jammed,
-        office: def.writes_code.map(|_| OfficeView {
-            bugs: m.bugs.as_ref().map_or(0, Vec::len),
-            bug_storage: BUGS.storage,
-        }),
         manages: def.manages.map(|d| ManagesView {
             agents: w.layout().managers.values().filter(|bosses| bosses.contains(&id)).count(),
             boost: d.boost * w.speed_of(id),
@@ -550,9 +524,6 @@ pub struct BuildingTypeView {
     /// lines and belts: what one carries
     #[serde(skip_serializing_if = "Option::is_none")]
     pub carries: Option<Carries>,
-    /// coders: the failure rate on the model's spec sheet
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub failure_rate: Option<f64>,
     /// how many ports of each kind it has
     pub ports: IndexMap<PortKind, usize>,
     /// buildings: what it needs and what it makes, in words (absent for belts and lines)
@@ -586,7 +557,6 @@ pub fn describe_building_type(
         compute: None,
         supplies: None,
         carries: None,
-        failure_rate: None,
         ports: IndexMap::new(),
         io: None,
         price: price_of(ty, if tier_def.is_some() { tier } else { 0 }),
@@ -643,9 +613,6 @@ pub fn describe_building_type(
         amount: s.amount,
         unit: s.unit,
     });
-    if def.agent == Some(AgentRole::Coder) {
-        view.failure_rate = Some(get_model(model).defect_rate);
-    }
     for p in ports_of(m.ty, m.x, m.y, m.dir) {
         *view.ports.entry(p.kind).or_insert(0) += 1;
     }
@@ -706,7 +673,6 @@ fn port_words(k: PortKind) -> &'static str {
         PortKind::In => "input port",
         PortKind::Out => "output port",
         PortKind::Reject => "reject port",
-        PortKind::Bug => "bug port",
         PortKind::Pass => "pass port",
         PortKind::Filter => "filter port",
         PortKind::Overflow => "overflow port",
@@ -728,16 +694,13 @@ fn kind_names(k: ItemKind) -> &'static str {
         ItemKind::Platform => "platforms",
         ItemKind::AgentSuite => "agent suites",
         ItemKind::Company => "companies",
-        ItemKind::Docs => "docs",
         ItemKind::Story => "user stories",
         ItemKind::Request => "client requests",
         ItemKind::DesignedStory => "designed stories",
         ItemKind::PlannedStory => "planned stories",
-        ItemKind::CorrectedStory => "corrected stories",
         ItemKind::AcceptedFeature => "accepted features",
         ItemKind::Paper => "research papers",
         ItemKind::ReviewedPaper => "reviewed papers",
-        ItemKind::Bug => "bugs",
         ItemKind::Application => "applications",
         ItemKind::JobCard => "job cards",
         ItemKind::Placement => "placements",
@@ -852,7 +815,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             text: format!("Customer tickets: {}/min, {} at a time. They come by themselves", rate(per_min.unwrap_or(0.0)), js_num(a.batch)),
         });
     }
-    if let Some(posts) = def.posts.filter(|p| !p.optional) {
+    if let Some(posts) = def.posts {
         let who = if posts.from == Level::Junior { "Somebody hired".to_string() } else { format!("A {} or better, hired", posts.from.def().name.to_lowercase()) };
         let room = if posts.count > 1 { format!(", {} at most", posts.count) } else { String::new() };
         let mut line = IoLine::new(IoWhat::Crew, format!("{who}{room}. The better they are, the faster it works"));
@@ -899,26 +862,25 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
             text: format!("{text}{}", port(pk)),
         };
         let (code, report) = (of(ItemKind::Code), def.output.expect("eval benches write reports"));
-        makes.push(line(ItemKind::Code, Some(code), PortKind::Pass, format!("Good code blocks: up to {}/min", rate(code))));
+        makes.push(line(ItemKind::Code, Some(code), PortKind::Pass, format!("Tested code blocks: up to {}/min", rate(code))));
         makes.push(line(
             report,
             Some(of(report)),
             PortKind::Out,
             format!("{}: up to {}/min, one every {} blocks", item_words(report), rate(of(report)), js_num(blocks)),
         ));
-        makes.push(line(ItemKind::Code, None, PortKind::Reject, "Defective blocks, fake-green ones too".into()));
     } else if let Some(output) = def.output {
         let per_min = rates
             .as_ref()
             .and_then(|r| r.out.get(output.key()).copied())
             .unwrap_or(0.0);
-        let reviews = def.ports.iter().any(|p| p.kind == PortKind::Reject);
+        let checks = def.checks;
         makes.push(IoLine {
             what: IoWhat::Item,
             kind: Some(output),
             amount: Some(per_min),
             port: Some(PortKind::Out),
-            text: if reviews {
+            text: if checks.is_some() {
                 format!(
                     "Checked {}: up to {}/min{}",
                     words_inside(output),
@@ -934,47 +896,18 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
                 )
             },
         });
-        if reviews {
+        if let Some(check) = checks {
             makes.push(IoLine {
                 what: IoWhat::Item,
-                kind: Some(if m.ty == MachineType::DemoRoom { ItemKind::CorrectedStory } else { output }),
+                kind: Some(output),
                 amount: None,
                 port: Some(PortKind::Reject),
-                text: match def.checks {
-                    Some(Check::Read) => format!("People it doubts, fabricated or not{}", port(PortKind::Reject)),
-                    Some(Check::Call) => format!("Fabricated applications{}", port(PortKind::Reject)),
-                    None if m.ty == MachineType::DemoRoom => format!("Corrected stories, for what the client didn't ask for{}", port(PortKind::Reject)),
-                    None => format!("Defective blocks it catches{}", port(PortKind::Reject)),
+                text: match check {
+                    Check::Read => format!("People it doubts, fabricated or not{}", port(PortKind::Reject)),
+                    Check::Call => format!("Fabricated applications{}", port(PortKind::Reject)),
                 },
             });
         }
-    }
-    if let Some(how) = def.treats {
-        makes.push(IoLine::new(
-            IoWhat::Nothing,
-            match how {
-                Treatment::Finish => "Half-finished blocks come out finished; the rest as they went in",
-                Treatment::Sign => "All of it comes out signed off",
-                Treatment::Simplify => "Over-engineered blocks come out as 2; the rest as they went in",
-            },
-        ));
-    }
-    if def.writes_code.is_some() || def.answers.is_some() {
-        let per_min = rates
-            .as_ref()
-            .and_then(|r| r.out.get("bug").copied())
-            .unwrap_or(0.0);
-        makes.push(IoLine {
-            what: IoWhat::Item,
-            kind: Some(ItemKind::Bug),
-            amount: Some(per_min),
-            port: Some(PortKind::Bug),
-            text: format!(
-                "Bugs: about {}/min{}. Full storage stops it",
-                rate(per_min),
-                port(PortKind::Bug)
-            ),
-        });
     }
     if let Some(s) = def.supplies {
         let (what, pk, word) = if s.unit == Unit::MW {
@@ -1003,11 +936,7 @@ fn io_of(m: &MachineEntity, src: BlueprintSource) -> BuildingIoView {
     if let Some(a) = def.answers {
         makes.push(IoLine::new(
             IoWhat::Ship,
-            if a.back > 0.0 {
-                format!("Of every {} customers, {} renew and pay and {} write again", js_num(a.batch), js_num(a.renewals), js_num(a.back / 2.0))
-            } else {
-                format!("Of every {} customers, {} renew and pay", js_num(a.batch), js_num(a.renewals))
-            },
+            format!("Of every {} customers, {} renew and pay", js_num(a.batch), js_num(a.renewals)),
         ));
     }
     if let Some(manages) = def.manages {
@@ -1349,35 +1278,12 @@ pub fn link_view(w: &mut World, id: u32) -> Option<LinkEndView> {
     })
 }
 
-/// What jams it is a defective block, and not something that skipped a room.
-fn stuck_defective(w: &mut World, m: &MachineEntity) -> bool {
-    ports_of(m.ty, m.x, m.y, m.dir).iter().filter(|p| p.kind == PortKind::In).any(|p| {
-        matches!(w.entity_at(p.ox, p.oy, Layer::Building), Some(Entity::Belt(b))
-            if b.dir == opposite(p.side) && b.item.as_ref().is_some_and(|i| i.refused && i.defective))
-    })
-}
-
-/// Docs wait on a belt that delivers to this machine, which has no use for them.
-fn docs_at_the_door(w: &mut World, id: u32) -> bool {
-    let layout = w.layout();
-    let def = work(w.state.machine(id).unwrap());
-    !accepts_kind(def, ItemKind::Docs)
-        && layout.ports(id).iter().filter(|p| p.kind == PortKind::In && w.in_bounds(p.ox, p.oy)).any(|p| {
-            let belt = layout.building[w.cell(p.ox, p.oy)];
-            w.state.belt(belt).is_some_and(|b| b.dir == opposite(p.side) && b.item.as_ref().is_some_and(|i| i.kind == ItemKind::Docs))
-        })
-}
-
 fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
     let m = machine_of(w, id).unwrap().clone();
     let def = work(&m);
     match reason {
         StallReason::Jammed => {
-            if work(&m).refuses_defective && stuck_defective(w, &m) {
-                "Jammed: a defective block is stuck at its input. Use Clear jam.".into()
-            } else {
-                "Jammed: what is stuck at its input has to go through a review room or a demo room first. Use Clear jam.".into()
-            }
+            "Jammed: what is stuck at its input has to go through a review room or a demo room first. Use Clear jam.".into()
         }
         StallReason::NoStaff => {
             let from = def.posts.map_or(Level::Junior, |p| p.from);
@@ -1408,11 +1314,9 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
                     format!("Waiting to send {kind}: every belt on its {port} is full.")
                 }
             } else if !m.rejects.is_empty() {
-                "Rejects blocked: no free belt on its reject port. Run one to a trash.".into()
+                "Rejects blocked: no free belt on its reject port.".into()
             } else if m.passed.as_ref().is_some_and(|p| !p.is_empty()) {
                 "Tested code blocked: no free belt on its pass port.".into()
-            } else if m.bugs.as_ref().map_or(0, Vec::len) as f64 >= BUGS.storage {
-                "Bug storage full: belt the bugs from its bug port into a trash.".into()
             } else {
                 "Output blocked: no free belt on its output port.".into()
             }
@@ -1430,9 +1334,6 @@ fn stall_message(w: &mut World, id: u32, reason: StallReason) -> String {
             }
             if def.input.is_none() {
                 return "Waiting for input.".into();
-            }
-            if docs_at_the_door(w, id) {
-                return "Waiting for input: docs are stuck at its input port, and it doesn't take them.".into();
             }
             let short: Vec<&str> = slots_of(def)
                 .into_iter()
@@ -1585,7 +1486,6 @@ pub struct ModelDesignerView {
     pub draft: BlueprintCheck,
     pub changed: bool,
     pub roles: Vec<RoleView>,
-    pub failure_rate: f64,
     pub palette: Vec<PaletteEntry>,
 }
 
@@ -1642,7 +1542,6 @@ pub fn model_designer(w: &World, model: &str) -> ModelDesignerView {
         changed: key(&draft_pieces) != key(&applied),
         draft,
         roles,
-        failure_rate: spec.defect_rate,
         palette: PIECES
             .iter()
             .map(|(piece, def)| PaletteEntry {
@@ -1717,42 +1616,20 @@ pub fn active_tip(w: &mut World) -> Option<TipView> {
         if !status.alert {
             continue;
         }
-        let tip = if reason == StallReason::Jammed && fake_green_at_input(w, id) {
-            "fake-green".to_string()
-        } else {
-            reason.key().to_string()
-        };
+        let tip = reason.key().to_string();
         if w.state.tutorial.tips_seen.contains(&tip) {
             continue;
         }
         let m = w.state.machine(id).unwrap();
-        let text = if tip == "fake-green" {
-            FAKE_GREEN_TIP
-        } else {
-            stall_tip(reason)
-        };
         return Some(TipView {
             tip,
-            text,
+            text: stall_tip(reason),
             machine: id,
             x: m.x,
             y: m.y,
         });
     }
     None
-}
-
-/// Whether a fake-green block (it passed review, yet is defective) is what jams this machine.
-pub fn fake_green_at_input(w: &mut World, id: u32) -> bool {
-    let m = w.state.machine(id).unwrap();
-    let ports = ports_of(m.ty, m.x, m.y, m.dir);
-    ports.iter().any(|p| {
-        if p.kind != PortKind::In {
-            return false;
-        }
-        matches!(w.entity_at(p.ox, p.oy, Layer::Building), Some(Entity::Belt(b))
-            if b.item.as_ref().is_some_and(|i| i.fake_green) && b.dir == opposite(p.side))
-    })
 }
 
 // ------------------------------------------------------------------ company: valuation, growth, benchmarks
@@ -1942,33 +1819,6 @@ pub struct ResearchView {
     pub upgrades: Vec<UpgradeView>,
     pub pitch: Option<PitchView>,
     pub training: Option<TrainingView>,
-}
-
-/// What everybody knows about a model after the IPO, and the building that makes up for it. The quirks of
-/// the models before it are for the player to find out.
-pub fn known_quirk(model: &str) -> Option<QuirkView> {
-    let m = get_model(model);
-    let (name, what, recipe) = match m.quirk()? {
-        Quirk::Lazy => ("Lazy", format!("leaves {}% of its blocks half finished, with a TODO", js_num(m.todo_rate * 100.0)), "finish"),
-        Quirk::Cautious => ("Cautious", format!("refuses {}% of its jobs on data nobody signed for", js_num(m.refusal_rate * 100.0)), "signOff"),
-        Quirk::OverEngineer => {
-            ("Over-engineer", format!("spends {} times the data and compute, on blocks with {} blocks inside", js_num(m.blocks_inside), js_num(m.blocks_inside)), "simplify")
-        }
-        Quirk::HacksTheTests | Quirk::Verbose => return None,
-    };
-    let counter = MachineType::AlignmentOffice;
-    let recipe = building(counter).recipes.iter().find(|r| r.id == recipe).expect("a recipe for it").name;
-    Some(QuirkView { name, what, counter, recipe })
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct QuirkView {
-    pub name: &'static str,
-    pub what: String,
-    /// the building that makes up for it
-    pub counter: MachineType,
-    /// set to this
-    pub recipe: &'static str,
 }
 
 /// The benchmark leaderboard, or None before the IPO.
@@ -2260,7 +2110,6 @@ pub fn dismantle_view(w: &World, id: u32) -> Option<DismantleView> {
                 + m.output.len()
                 + m.rejects.len()
                 + m.passed.as_ref().map_or(0, Vec::len)
-                + m.bugs.as_ref().map_or(0, Vec::len)
                 + held_by_link(w, m)
         }
     };
@@ -2353,14 +2202,6 @@ pub fn stock_view(w: &World, id: u32) -> Option<StockView> {
             kind: Some(ItemKind::Code),
             count: m.passed.as_ref().map_or(0, Vec::len),
             capacity: 1.0,
-        });
-    }
-    if def.writes_code.is_some() || def.answers.is_some() {
-        outputs.push(StockLine {
-            name: item_words(ItemKind::Bug),
-            kind: Some(ItemKind::Bug),
-            count: m.bugs.as_ref().map_or(0, Vec::len),
-            capacity: BUGS.storage,
         });
     }
     Some(StockView { inputs, outputs })

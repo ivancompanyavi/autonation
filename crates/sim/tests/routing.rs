@@ -249,24 +249,24 @@ fn a_chosen_kind_with_no_way_out_waits_rather_than_overflow() {
 fn choosing_an_item_is_saved_shown_and_undone() {
     let mut sim = sandbox();
     let id = put(&mut sim, MachineType::SmartSplitter, 10, 10, E);
-    choose(&mut sim, Some(ItemKind::Bug));
+    choose(&mut sim, Some(ItemKind::Data));
     let chosen = |sim: &mut Sim| {
         let options = filter_view(sim.world(), id).unwrap();
         assert_eq!(options.len(), ItemKind::ALL.len());
         options.into_iter().find(|o| o.chosen).map(|o| o.kind)
     };
-    assert_eq!(chosen(&mut sim), Some(ItemKind::Bug));
-    assert!(machine_io(sim.world(), id).unwrap().makes[0].text.starts_with("Bugs"));
+    assert_eq!(chosen(&mut sim), Some(ItemKind::Data));
+    assert!(machine_io(sim.world(), id).unwrap().makes[0].text.starts_with("Data"));
     let mut loaded = Sim::deserialize(&sim.serialize()).unwrap();
-    assert_eq!(chosen(&mut loaded), Some(ItemKind::Bug));
+    assert_eq!(chosen(&mut loaded), Some(ItemKind::Data));
     choose(&mut sim, None);
     assert_eq!(chosen(&mut sim), None);
     sim.queue(ActionKind::Undo);
     sim.apply_pending();
-    assert_eq!(chosen(&mut sim), Some(ItemKind::Bug));
+    assert_eq!(chosen(&mut sim), Some(ItemKind::Data));
     // nothing else has a filter
     let plain = put(&mut sim, MachineType::Splitter, 20, 20, E);
-    sim.queue(ActionKind::SetFilter { x: 20, y: 20, item: Some(ItemKind::Bug) });
+    sim.queue(ActionKind::SetFilter { x: 20, y: 20, item: Some(ItemKind::Data) });
     assert_eq!(sim.apply_pending().len(), 1, "it says why not");
     assert!(filter_view(sim.world(), plain).is_none());
 }

@@ -10,9 +10,9 @@ fn company() -> Sim {
     Sim::create(3, CreateOptions { campaign: true, ..Default::default() })
 }
 
-fn deliver(sim: &mut Sim, kind: ItemKind, misread: bool, times: usize) {
+fn deliver(sim: &mut Sim, kind: ItemKind, times: usize) {
     for _ in 0..times {
-        ship(sim.world(), kind, misread);
+        ship(sim.world(), kind);
     }
 }
 
@@ -26,9 +26,9 @@ fn buy(sim: &mut Sim, id: &str) -> bool {
 #[test]
 fn deliveries_fill_the_bar_and_each_option_takes_more_than_the_last() {
     let mut sim = company();
-    deliver(&mut sim, ItemKind::Feature, false, STOCK.first as usize - 1);
+    deliver(&mut sim, ItemKind::Feature, STOCK.first as usize - 1);
     assert_eq!(options(sim.state()), 0);
-    deliver(&mut sim, ItemKind::Feature, false, 1);
+    deliver(&mut sim, ItemKind::Feature, 1);
     assert_eq!(options(sim.state()), 1);
     let v = stock_options_view(sim.world()).unwrap();
     assert_eq!((v.bar, v.needed), (0.0, STOCK.first + STOCK.more));
@@ -36,21 +36,20 @@ fn deliveries_fill_the_bar_and_each_option_takes_more_than_the_last() {
 
 #[test]
 fn what_counts_is_what_a_delivery_is_worth() {
-    let bar = |kind, misread| {
+    let bar = |kind| {
         let mut sim = company();
-        deliver(&mut sim, kind, misread, 1);
+        deliver(&mut sim, kind, 1);
         sim.state().stock.bar
     };
-    let feature = bar(ItemKind::Feature, false);
-    assert!(bar(ItemKind::Feature, true) < feature, "a misread one never fills it faster");
-    assert_eq!(bar(ItemKind::AiFeature, false), 3.0 * feature);
+    let feature = bar(ItemKind::Feature);
+    assert_eq!(bar(ItemKind::AiFeature), 3.0 * feature);
 }
 
 #[test]
 fn gear_is_bought_once_in_its_round_with_options_in_hand() {
     let mut sim = company();
     assert!(!buy(&mut sim, "long-tape"), "with nothing to pay it with");
-    deliver(&mut sim, ItemKind::Feature, false, 200);
+    deliver(&mut sim, ItemKind::Feature, 200);
     let had = options(sim.state());
     assert!(!buy(&mut sim, "scooter"), "that one comes with the Seed round");
     assert_eq!(stock_options_view(sim.world()).unwrap().gear[1].opens_at, Some("Seed"));

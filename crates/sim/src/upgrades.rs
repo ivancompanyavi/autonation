@@ -99,24 +99,9 @@ fn product_of(state: &GameState, factor: impl Fn(UpgradeEffect) -> Option<f64>) 
     owned(state).filter_map(|u| factor(u.effect)).product()
 }
 
-/// How often an office still writes a bug.
-pub fn bug_factor(state: &GameState) -> f64 {
-    product_of(state, |e| if let UpgradeEffect::Bugs { factor } = e { Some(factor) } else { None })
-}
-
-/// How often a client is still misread.
-pub fn misread_factor(state: &GameState) -> f64 {
-    product_of(state, |e| if let UpgradeEffect::Misread { factor } = e { Some(factor) } else { None })
-}
-
 /// How many tickets a delivery still brings.
 pub fn ticket_factor(state: &GameState) -> f64 {
     product_of(state, |e| if let UpgradeEffect::Tickets { factor } = e { Some(factor) } else { None })
-}
-
-/// How many docs a verbose model still writes.
-pub fn docs_factor(state: &GameState) -> f64 {
-    product_of(state, |e| if let UpgradeEffect::Docs { factor } = e { Some(factor) } else { None })
 }
 
 /// Posts that research has added to every building of `ty`.

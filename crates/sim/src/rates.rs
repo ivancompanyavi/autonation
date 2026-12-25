@@ -7,7 +7,7 @@ use indexmap::IndexMap;
 use serde::Serialize;
 
 use crate::config::{
-    AgentRole, BELT_TIERS, BuildingDef, TICKS_PER_MINUTE, TICKS_PER_SECOND, BUGS, building, get_model,
+    BELT_TIERS, BuildingDef, TICKS_PER_MINUTE, TICKS_PER_SECOND, building,
 };
 use crate::entities::{
     cycle_ticks, needs_compute, needs_power, slot_per_cycle, slots_of, team_size, work,
@@ -177,24 +177,16 @@ pub fn machine_max_rates(m: &MachineEntity, src: BlueprintSource) -> Option<MaxR
     let mut makes = PerMinute::new();
     if let Some(writes) = def.writes_code {
         makes.insert(def.output.unwrap().key().to_string(), per(cycle, writes.blocks));
-        makes.insert("bug".into(), per(cycle, writes.blocks * writes.bugs * BUGS.rate));
     } else if let Some(points) = def.points {
         makes.insert("points".into(), per(cycle, points));
     } else if let Some(a) = def.answers {
         takes.insert("ticket".into(), per(cycle, a.batch));
         makes.insert(def.output.unwrap().key().to_string(), per(cycle, a.requests as f64));
-        makes.insert("bug".into(), per(cycle, a.bugs as f64));
     } else if let (Some(out), Some(blocks)) = (def.output, def.tests_code) {
         makes.insert(out.key().to_string(), per(cycle, 1.0 / blocks));
         makes.insert(ItemKind::Code.key().to_string(), per(cycle, 1.0));
     } else if let Some(out) = def.output.or(def.sells) {
-        // a product agent has an idea of its own to go with every request
-        let each = if m.ty == MachineType::ProductAgent { 2.0 } else { team_size(m.ty) * def.batch.unwrap_or(1) as f64 };
-        makes.insert(out.key().to_string(), per(cycle, each));
-        let docs = m.model.as_deref().filter(|_| def.agent == Some(AgentRole::Coder)).map_or(0.0, |id| get_model(id).docs_per_block);
-        if docs > 0.0 {
-            makes.insert(ItemKind::Docs.key().to_string(), per(cycle, docs * team_size(m.ty)));
-        }
+        makes.insert(out.key().to_string(), per(cycle, team_size(m.ty) * def.batch.unwrap_or(1) as f64));
     }
     Some(MaxRates {
         inp: takes,

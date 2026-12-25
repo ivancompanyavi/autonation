@@ -23,28 +23,17 @@ pub fn posts_of(state: &GameState, m: &MachineEntity) -> Option<PostsDef> {
 
 /// How fast its people make a building work (1 where nobody is needed): they add up.
 pub fn staff_speed(m: &MachineEntity) -> f64 {
-    if building(m.ty).posts.is_none_or(|p| p.optional) { 1.0 } else { m.staff.iter().map(|s| s.level.def().speed).sum() }
+    if building(m.ty).posts.is_none() { 1.0 } else { m.staff.iter().map(|s| s.level.def().speed).sum() }
 }
 
 /// Nothing happens in it until somebody is hired.
 pub fn unstaffed(m: &MachineEntity) -> bool {
-    building(m.ty).posts.is_some_and(|p| !p.optional) && m.staff.is_empty()
-}
-
-/// Somebody signs off what the agent in it does.
-pub fn signed_off(m: &MachineEntity) -> bool {
-    building(m.ty).posts.is_some_and(|p| p.optional) && !m.staff.is_empty()
-}
-
-/// Chance that whoever signs off catches a defect the agent made or missed: the faster the agent, the less they look.
-pub fn catch_chance(m: &MachineEntity, agent_cycle_ticks: f64) -> f64 {
-    let speed: f64 = m.staff.iter().map(|s| s.level.def().speed).sum();
-    (agent_cycle_ticks * speed / HUMANS.approver_attention_ticks).min(1.0)
+    building(m.ty).posts.is_some() && m.staff.is_empty()
 }
 
 /// How much of a block made by `m` counts as human work.
 pub fn human_share_of(m: &MachineEntity) -> f64 {
-    work(m).human_share.unwrap_or(0.0) + if signed_off(m) { HUMANS.approver_share } else { 0.0 }
+    work(m).human_share.unwrap_or(0.0)
 }
 
 /// Count one code block into the moving average of human work.

@@ -2,9 +2,9 @@
 //! points, and points pay for the upgrades that have a `research` in the UPGRADES table. A subject opens the first
 //! time the factory comes across what it is about.
 
-use crate::config::{Finding, MODELS, Narration, SUBJECTS, SubjectDef, TICKS_PER_SECOND, model_order, remark_voice};
+use crate::config::{AgentRole, Finding, MAIN_MODELS, Narration, SUBJECTS, SubjectDef, TICKS_PER_SECOND, building, model_order, remark_voice};
 use crate::entities::work;
-use crate::types::{GameState, ItemKind, Mark, StallReason};
+use crate::types::{GameState, ItemKind, MachineEntity, StallReason};
 use crate::world::{EventLevel, World};
 
 /// Seconds a machine has to wait for a full belt before anybody calls it a bottleneck.
@@ -39,17 +39,25 @@ pub fn look_for_findings(w: &mut World) {
 fn came_across(state: &GameState, about: Finding) -> bool {
     let stats = &state.stats;
     match about {
-        Finding::Bug => stats.produced_of(ItemKind::Bug) > 0,
-        Finding::FullBelt => state.entities.values().filter_map(|e| e.as_machine()).any(|m| {
+        Finding::Paper => stats.produced_of(ItemKind::Paper) > 0,
+        Finding::FullBelt => machines(state).any(|m| {
             !work(m).routes && m.stall == Some(StallReason::Blocked) && m.stall_ticks.unwrap_or(0) >= NOTICED_AFTER * TICKS_PER_SECOND
         }),
-        Finding::Reject => stats.rejected > 0,
+        Finding::Agent => machines(state).any(|m| building(m.ty).agent == Some(AgentRole::Coder) && has_run(m)),
         Finding::Ticket => stats.answered > 0,
-        Finding::Docs => stats.produced_of(ItemKind::Docs) > 0,
-        Finding::Mark => {
-            let late = |m: &str| model_order(m) as usize >= MODELS.len().min(3);
-            let odd = |i: &crate::types::Item| matches!(i.mark, Some(Mark::Todo | Mark::Overbuilt)) || i.model.as_deref().is_some_and(late);
-            stats.refusals.unwrap_or(0) > 0 || state.entities.values().filter_map(|e| e.as_belt()).filter_map(|b| b.item.as_ref()).any(odd)
+        Finding::Successor => state.model_unlocked("3.0"),
+        Finding::LaterModel => {
+            let late = |m: &str| model_order(m) as usize >= MAIN_MODELS.len();
+            machines(state).any(|m| m.model.as_deref().is_some_and(late) && has_run(m))
         }
     }
+}
+
+fn machines(state: &GameState) -> impl Iterator<Item = &MachineEntity> {
+    state.entities.values().filter_map(|e| e.as_machine())
+}
+
+/// It has sent something on.
+fn has_run(m: &MachineEntity) -> bool {
+    m.flow.as_ref().is_some_and(|f| !f.out.is_empty())
 }

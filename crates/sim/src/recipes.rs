@@ -70,14 +70,13 @@ pub fn empty(m: &mut MachineEntity) {
     }
     m.running = false;
     m.progress = 0.0;
-    m.bugs = None;
     m.jammed = false;
 }
 
-/// Whether a machine does the job of a recipe, by that recipe or by another that comes to the same: a crunch writes
-/// code too.
+/// Whether a machine does the job of a recipe, by that recipe or by another that comes to the same: shared
+/// code is code too.
 pub fn does(m: &MachineEntity, recipe: &str) -> bool {
     let Some(asked) = building(m.ty).recipes.iter().find(|r| r.id == recipe).map(|r| &r.work) else { return false };
-    let job = |d: &BuildingDef| (d.output, d.writes_code.is_some(), d.points.is_some(), d.treats.is_some());
+    let job = |d: &BuildingDef| (d.output, d.writes_code.is_some(), d.points.is_some());
     recipe_of(m).is_some_and(|r| job(&r.work) == job(asked))
 }

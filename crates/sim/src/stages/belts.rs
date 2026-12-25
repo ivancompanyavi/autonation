@@ -3,19 +3,18 @@
 use std::collections::HashSet;
 
 use crate::company::value_shipment;
-use crate::config::{BELT_TIERS, CLIENTS, DEMOS_SINCE, FAKE_GREEN_NARRATION, PortKind, REVIEWS_SINCE, Sink, TICKETS, VERBOSE_NARRATION, building, product};
+use crate::config::{BELT_TIERS, DEMOS_SINCE, PortKind, REVIEWS_SINCE, Sink, TICKETS, building, product};
 use crate::entities::{accepts_kind, slot_capacity, slot_for, slot_per_cycle, slot_takes, story_parts, work};
 use crate::grid::{DX, DY, opposite};
 use crate::jobs::deliver;
 use crate::layout::Layout;
 use crate::links::board;
 use crate::stages::routing::accept_in_turn;
-use crate::tutorial::narrate_once;
-use crate::types::{Entity, GameState, Item, ItemKind, MachineEntity, MachineType, Mark};
+use crate::types::{Entity, GameState, Item, ItemKind, MachineEntity};
 use crate::sprints::is_over;
 use crate::stock::vest;
 use crate::upgrades::ticket_factor;
-use crate::world::{EventLevel, FlowDir, World};
+use crate::world::{FlowDir, World};
 
 pub fn stage_belts(w: &mut World, layout: &Layout) {
     for &id in &layout.machines {
@@ -58,7 +57,6 @@ fn loader(w: &World, id: u32, layout: &Layout) -> Option<bool> {
         let some = |items: &Option<Vec<Item>>| items.as_ref().is_some_and(|i| !i.is_empty());
         Some(match port.kind {
             PortKind::Reject => !m.rejects.is_empty(),
-            PortKind::Bug => some(&m.bugs),
             PortKind::Pass => some(&m.passed),
             _ => !m.output.is_empty(),
         })
@@ -163,14 +161,9 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
     }
     if def.sink == Some(Sink::Destroy) {
         w.state.stats.trashed += 1;
-        w.state.stats.scrapped += (item.kind == ItemKind::Code) as u64;
         return true;
     }
     if !accepts_kind(def, item.kind) {
-        if item.kind == ItemKind::Docs && !item.refused {
-            item.refused = true;
-            narrate_once(w, "verbose", |w| w.narrate(VERBOSE_NARRATION, EventLevel::Info));
-        }
         return false;
     }
     if def.sink == Some(Sink::Deliver) {
@@ -186,29 +179,8 @@ pub fn accept(w: &mut World, m: &mut MachineEntity, item: &mut Item) -> bool {
         return false;
     }
     if def.sink == Some(Sink::Ship) {
-        ship(w, item.kind, item.misread);
+        ship(w, item.kind);
         return true;
-    }
-    if def.refuses_defective && item.defective {
-        // A product studio refuses defective blocks, fake-green ones included: the line jams.
-        m.jammed = true;
-        if !item.refused {
-            item.refused = true;
-            let what = if item.mark == Some(Mark::Todo) {
-                "a half-finished code block. The rest says TODO. Clear the jam."
-            } else if item.fake_green {
-                "a block that passed review. Its tests seem to be... missing."
-            } else {
-                "a defective code block. Clear the jam."
-            };
-            w.warn(format!("{} jammed on {what}", def.name));
-            if item.fake_green {
-                narrate_once(w, "fake-green", |w| {
-                    w.narrate(FAKE_GREEN_NARRATION, EventLevel::Info)
-                });
-            }
-        }
-        return false;
     }
     if needs_review(w, m, item) {
         // Once there are review rooms, they only take reviewed code: an unreviewed block jams it too.
@@ -241,16 +213,14 @@ fn needs_review(w: &World, m: &MachineEntity, item: &Item) -> bool {
 
 /// Its client must have accepted a feature before it is sold or built upon, once clients ask for that.
 fn wants_a_demo(w: &World, m: &MachineEntity, item: &Item) -> bool {
-    item.kind == ItemKind::Feature && !item.validated && m.ty != MachineType::DemoRoom && is_over(&w.state, DEMOS_SINCE)
+    item.kind == ItemKind::Feature && !item.validated && work(m).output != Some(ItemKind::AcceptedFeature) && is_over(&w.state, DEMOS_SINCE)
 }
 
-/// A product leaves the company: count it and sell it. What the client didn't ask for earns less.
-pub fn ship(w: &mut World, kind: ItemKind, misread: bool) {
+/// A product leaves the company: count it and sell it.
+pub fn ship(w: &mut World, kind: ItemKind) {
     let kind = if kind == ItemKind::AcceptedFeature { ItemKind::Feature } else { kind };
-    let share = if misread { CLIENTS.misread_worth } else { 1.0 };
-    value_shipment(&mut w.state, kind, share);
-    vest(w, share * product(kind).map_or(0.0, |p| p.value));
-    w.state.stats.misread += misread as u64;
+    value_shipment(&mut w.state, kind);
+    vest(w, product(kind).map_or(0.0, |p| p.value));
     bring_tickets(&mut w.state, kind);
     let s = &mut w.state.stats;
     s.shipped += 1;

@@ -31,7 +31,7 @@ pub fn become_step(w: &mut World, id: u32, step: &LadderStep) {
     m.model = building(step.ty).agent.is_some().then_some(newest);
     // Work in progress and buffers belong to the old job; items in them are dropped.
     empty(m);
-    let keeps = posts_of(&w.state, w.state.machine(id).unwrap()).filter(|p| !p.optional).map_or(0, |p| p.count);
+    let keeps = posts_of(&w.state, w.state.machine(id).unwrap()).map_or(0, |p| p.count);
     let staff = &mut w.state.machine_mut(id).unwrap().staff;
     let freed = staff.split_off(staff.len().min(keeps));
     free_all(&mut w.state, freed);

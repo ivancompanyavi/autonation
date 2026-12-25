@@ -25,7 +25,6 @@ pub enum ItemKind {
     Platform,
     AgentSuite,
     Company,
-    Docs,
     /// what a client asks for
     Request,
     Story,
@@ -33,12 +32,10 @@ pub enum ItemKind {
     /// a designed story that a senior thought about first
     PlannedStory,
     /// a story the client sent back with what they really meant
-    CorrectedStory,
     /// a feature its client has seen and said yes to
     AcceptedFeature,
     Paper,
     ReviewedPaper,
-    Bug,
     /// shop jobs: somebody who wants to work
     Application,
     /// shop jobs: somewhere they could
@@ -52,7 +49,7 @@ impl ItemKind {
     pub const PAPERS: [ItemKind; 3] = [ItemKind::Application, ItemKind::JobCard, ItemKind::Placement];
 
     /// What moves on the campus.
-    pub const ALL: [ItemKind; 21] = [
+    pub const ALL: [ItemKind; 18] = [
         ItemKind::Coal,
         ItemKind::Data,
         ItemKind::Code,
@@ -64,16 +61,13 @@ impl ItemKind {
         ItemKind::Platform,
         ItemKind::AgentSuite,
         ItemKind::Company,
-        ItemKind::Docs,
         ItemKind::Request,
         ItemKind::Story,
         ItemKind::DesignedStory,
         ItemKind::PlannedStory,
-        ItemKind::CorrectedStory,
         ItemKind::AcceptedFeature,
         ItemKind::Paper,
         ItemKind::ReviewedPaper,
-        ItemKind::Bug,
     ];
 
     /// The name used in JSON and as a flow key.
@@ -90,16 +84,13 @@ impl ItemKind {
             ItemKind::Platform => "platform",
             ItemKind::AgentSuite => "agentSuite",
             ItemKind::Company => "company",
-            ItemKind::Docs => "docs",
             ItemKind::Request => "request",
             ItemKind::Story => "story",
             ItemKind::DesignedStory => "designedStory",
             ItemKind::PlannedStory => "plannedStory",
-            ItemKind::CorrectedStory => "correctedStory",
             ItemKind::AcceptedFeature => "acceptedFeature",
             ItemKind::Paper => "paper",
             ItemKind::ReviewedPaper => "reviewedPaper",
-            ItemKind::Bug => "bug",
             ItemKind::Application => "application",
             ItemKind::JobCard => "jobCard",
             ItemKind::Placement => "placement",
@@ -139,7 +130,6 @@ pub enum MachineType {
     AiLab,
     EvalBench,
     Boardroom,
-    AlignmentOffice,
     BeltLift,
     BeltLiftExit,
     BeltBridge,
@@ -157,6 +147,8 @@ pub enum MachineType {
     SupportChatbot,
     ProductAgent,
     DesignAgent,
+    DemoAgent,
+    ResearchAgent,
     InTray,
     CardWall,
     OutTray,
@@ -171,7 +163,7 @@ pub enum MachineType {
 }
 
 impl MachineType {
-    pub const ALL: [MachineType; 53] = [
+    pub const ALL: [MachineType; 54] = [
         MachineType::CoalMine,
         MachineType::Generator,
         MachineType::DataMine,
@@ -196,7 +188,6 @@ impl MachineType {
         MachineType::AiLab,
         MachineType::EvalBench,
         MachineType::Boardroom,
-        MachineType::AlignmentOffice,
         MachineType::BeltLift,
         MachineType::BeltLiftExit,
         MachineType::BeltBridge,
@@ -214,6 +205,8 @@ impl MachineType {
         MachineType::SupportChatbot,
         MachineType::ProductAgent,
         MachineType::DesignAgent,
+        MachineType::DemoAgent,
+        MachineType::ResearchAgent,
         MachineType::InTray,
         MachineType::CardWall,
         MachineType::OutTray,
@@ -253,7 +246,6 @@ impl MachineType {
             MachineType::AiLab => "aiLab",
             MachineType::EvalBench => "evalBench",
             MachineType::Boardroom => "boardroom",
-            MachineType::AlignmentOffice => "alignmentOffice",
             MachineType::BeltLift => "beltLift",
             MachineType::BeltLiftExit => "beltLiftExit",
             MachineType::BeltBridge => "beltBridge",
@@ -271,6 +263,8 @@ impl MachineType {
             MachineType::SupportChatbot => "supportChatbot",
             MachineType::ProductAgent => "productAgent",
             MachineType::DesignAgent => "designAgent",
+            MachineType::DemoAgent => "demoAgent",
+            MachineType::ResearchAgent => "researchAgent",
             MachineType::InTray => "inTray",
             MachineType::CardWall => "cardWall",
             MachineType::OutTray => "outTray",
@@ -428,23 +422,12 @@ pub struct Item {
     /// code blocks only
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelId>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub defective: bool,
-    /// defective but drawn exactly like a good block (hacks-the-tests quirk)
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub fake_green: bool,
-    /// passed a reviewer agent
+    /// it went through a review, or its client has accepted it
     #[serde(default, skip_serializing_if = "is_false")]
     pub validated: bool,
     /// set the first time a product studio refuses it
     #[serde(default, skip_serializing_if = "is_false")]
     pub refused: bool,
-    /// not what the client asked for, though nothing about it says so: only the client can tell
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub misread: bool,
-    /// what a model's quirk, or the agent that makes up for it, left on it
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mark: Option<Mark>,
     /// applications, and the placements made of them: who it is about
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub person: Option<Person>,
@@ -479,29 +462,14 @@ pub enum Verdict {
     Unknown,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Mark {
-    /// a code block left half finished by a lazy model (defective until somebody finishes it)
-    Todo,
-    /// a code block with more blocks inside, by an over-engineer
-    Overbuilt,
-    /// data a compliance agent signed for
-    Signed,
-}
-
 impl Item {
     pub fn new(id: u32, kind: ItemKind) -> Item {
         Item {
             id,
             kind,
             model: None,
-            defective: false,
-            fake_green: false,
             validated: false,
             refused: false,
-            misread: false,
-            mark: None,
             person: None,
         }
     }
@@ -560,7 +528,7 @@ pub struct LineEntity {
     pub tier: usize,
 }
 
-/// Flow keys are item kinds, plus "reject" for a reviewer's reject output. Counts only grow.
+/// Flow keys are item kinds, plus "reject" for whom a shop's machine turns down. Counts only grow.
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize, Default)]
 pub struct Flow {
     #[serde(rename = "in")]
@@ -626,11 +594,8 @@ pub struct MachineEntity {
     pub input: Vec<Item>,
     /// finished items waiting to leave by the output side
     pub output: Vec<Item>,
-    /// rejects waiting to leave by the reviewer's reject side
+    /// a shop's machines that check people: whom they turn down, waiting to leave by the reject port
     pub rejects: Vec<Item>,
-    /// offices: bugs waiting to leave by the bug port (its bug storage)
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub bugs: Option<Vec<Item>>,
     /// eval benches: tested blocks waiting to leave by the pass port
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub passed: Option<Vec<Item>>,
@@ -667,7 +632,7 @@ pub struct MachineEntity {
     /// belt lifts and bridges, on the entrance: the items on their way across, first in first out
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carrying: Option<Vec<Carried>>,
-    /// true while the product studio refuses a defective block at its input
+    /// true while something waits at its door that skipped a room
     pub jammed: bool,
     /// cumulative items taken in and put out, by flow key (for throughput stats)
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -715,7 +680,6 @@ impl MachineEntity {
             input: vec![],
             output: vec![],
             rejects: vec![],
-            bugs: None,
             passed: None,
             tested: None,
             staff: vec![],
@@ -1092,36 +1056,24 @@ pub struct Stats {
     /// products shipped since each model was unlocked
     pub shipped_since: IndexMap<ModelId, u64>,
     pub trashed: u64,
-    /// code blocks among them
-    #[serde(default)]
-    pub scrapped: u64,
-    pub rejected: u64,
-    pub fake_green_produced: u64,
-    pub defective_produced: u64,
     /// Share of recent code written by humans, 0..1 (absent until the first code block).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub human_work: Option<f64>,
     /// pairs of answers ranked at labelling desks
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub labelled: Option<u64>,
-    /// features and other products that were not what the client had asked for, and earned half
-    #[serde(default)]
-    pub misread: u64,
-    /// features the client sent back in a demo room
-    #[serde(default)]
-    pub sent_back: u64,
     /// tickets a support desk or chatbot answered
     #[serde(default)]
     pub answered: u64,
-    /// what every type of building has sent on, bugs and rejects aside, by building type
+    /// code blocks written by agents that went through a review
+    #[serde(default)]
+    pub agents_reviewed: u64,
+    /// what every type of building has sent on, rejects aside, by building type
     #[serde(default)]
     pub work: IndexMap<String, u64>,
     /// people let go
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub laid_off: Option<u64>,
-    /// jobs a cautious model refused
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refusals: Option<u64>,
 }
 
 impl Stats {
@@ -1181,7 +1133,6 @@ pub struct RoundStart {
     /// MJ
     pub energy: f64,
     pub code: u64,
-    pub defective: u64,
 }
 
 /// How well the line ran during one funding round.
@@ -1194,8 +1145,6 @@ pub struct Benchmark {
     pub features_per_minute: f64,
     /// MJ of power used per shipped feature
     pub energy_per_feature: f64,
-    /// share of code blocks made defective, 0..1
-    pub defect_rate: f64,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -1295,11 +1244,14 @@ pub struct SprintState {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct ClientOrder {
     pub client: String,
-    /// what its goal had counted when it was taken, or when something last spoiled it
+    /// what its goal counts, since the company began, when it was last looked at
     pub since: u64,
-    /// how often what spoils it had happened by then
+    /// how much of it is there
     #[serde(default)]
-    pub seen: u64,
+    pub count: u64,
+    /// orders that ask for a pace: the ticks of the last deliveries
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub recent: Vec<u64>,
     pub done: bool,
     /// the recipe that they taught us
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1338,14 +1290,12 @@ pub struct SampleBelt {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct Sample {
     pub kind: ItemKind,
-    /// code blocks: the model that writes them, with all of its habits
+    /// code blocks: the model that writes them, if one does
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<ModelId>,
     /// reviewed, or accepted by its client
     #[serde(default, skip_serializing_if = "is_false")]
     pub validated: bool,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub misread: bool,
 }
 
 /// The whole game state. Plain JSON.

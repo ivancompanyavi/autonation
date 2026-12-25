@@ -2,7 +2,7 @@
 //! and is what the round's pitch asks for on top of its price.
 
 use autonation_sim::company::{feature_value, product_value};
-use autonation_sim::config::{BUILDINGS, BuildingDef, CASH, MILESTONES, PRODUCTS, VERBOSE_NARRATION, building, milestone, product};
+use autonation_sim::config::{BUILDINGS, BuildingDef, CASH, MILESTONES, PRODUCTS, building, milestone, product};
 use autonation_sim::entities::accepts_kind;
 use autonation_sim::inspect::{machine_status, products_view, research_view};
 use autonation_sim::scenarios::{
@@ -10,7 +10,6 @@ use autonation_sim::scenarios::{
 };
 use autonation_sim::sprints::finish_sprints;
 use autonation_sim::stages::belts::ship;
-use autonation_sim::types::RemoveLayer;
 use autonation_sim::{
     Action, ActionKind, CreateOptions, Entity, EntityType, Item, ItemKind, Layer, LineType,
     MachineType, Sim,
@@ -32,7 +31,7 @@ fn campaign() -> Sim {
 
 fn ship_n(sim: &mut Sim, kind: ItemKind, n: u64) {
     for _ in 0..n {
-        ship(sim.world(), kind, false);
+        ship(sim.world(), kind);
     }
 }
 
@@ -102,7 +101,7 @@ fn later_products_sell_for_more() {
     let one = feature_value(sim.state());
     for p in PRODUCTS {
         let before = (sim.state().company.valuation, sim.state().company.cash);
-        ship(sim.world(), p.kind, false);
+        ship(sim.world(), p.kind);
         let c = &sim.state().company;
         assert_eq!(c.valuation - before.0, one * p.value);
         assert_eq!(c.cash - before.1, one * p.value * CASH.revenue_share);
@@ -181,16 +180,13 @@ fn an_ai_lab_needs_compute() {
     assert_eq!(sim.state().stats.produced_of(ItemKind::AiFeature), made);
 }
 
+fn code(sim: &mut Sim) -> Item {
+    sim.world().new_item(ItemKind::Code)
+}
+
 fn status(sim: &mut Sim, at: At) -> String {
     let id = sim.entity_at(at.x, at.y, Layer::Building).unwrap().id();
     machine_status(sim.world(), id).unwrap().state.key().to_string()
-}
-
-fn code(sim: &mut Sim, defective: bool, fake_green: bool) -> Item {
-    let mut item = sim.world().new_item(ItemKind::Code);
-    item.defective = defective;
-    item.fake_green = fake_green;
-    item
 }
 
 /// A powered eval bench at (10, 10) with a belt on each port, fed by hand.
@@ -201,11 +197,9 @@ fn bench(report_belt: bool) -> (Sim, u32) {
         Action::place(MachineType::CoalMine, 2, 2, 1),
         Action::place(MachineType::Generator, 5, 2, 1),
         Action::place(MachineType::Server, 10, 14, 1),
-        // the code goes on to a trash, the rejects to another
+        // the code goes on to a trash
         Action::place(EntityType::Belt, 12, 11, 1),
         Action::place(MachineType::Trash, 13, 11, 1),
-        Action::place(EntityType::Belt, 10, 12, 3),
-        Action::place(MachineType::Trash, 9, 12, 3),
         Action::place(EntityType::Belt, 4, 2, 1),
     ];
     if report_belt {
@@ -234,37 +228,20 @@ fn test_blocks(sim: &mut Sim, id: u32, blocks: Vec<Item>) {
 }
 
 #[test]
-fn an_eval_bench_exposes_fake_green_blocks_and_writes_reports() {
+fn an_eval_bench_hands_on_every_block_and_reports_on_every_twenty() {
     let (mut sim, id) = bench(true);
-    let fake = code(&mut sim, true, true);
-    sim.state_mut().machine_mut(id).unwrap().input.push(fake);
-    let reject = loop {
-        sim.step();
-        let belt = sim.entity_at(10, 12, Layer::Building).unwrap();
-        if let Entity::Belt(b) = belt
-            && let Some(item) = &b.item
-        {
-            break item.clone();
-        }
-        assert!(sim.state().tick < 1000, "the fake-green block is rejected");
-    };
-    assert!(reject.defective && !reject.fake_green, "it no longer looks good");
-    let bad = code(&mut sim, true, false);
-    let good: Vec<Item> = (0..17).map(|_| code(&mut sim, false, false)).collect();
-    test_blocks(&mut sim, id, vec![bad]);
-    test_blocks(&mut sim, id, good);
-    let stats = |sim: &Sim| (sim.state().stats.rejected, sim.state().stats.produced_of(ItemKind::EvalReport));
-    assert_eq!(stats(&sim), (2, 0));
-    let last = code(&mut sim, false, false);
-    test_blocks(&mut sim, id, vec![last]);
-    assert_eq!(stats(&sim), (2, 1), "one report for 20 blocks");
-    assert_eq!(sim.state().machine(id).unwrap().flow.as_ref().unwrap().out["code"], 18);
+    let made = |sim: &Sim| (sim.state().machine(id).unwrap().flow.as_ref().unwrap().out["code"], sim.state().stats.produced_of(ItemKind::EvalReport));
+    for (blocks, want) in [(19, (19, 0)), (1, (20, 1)), (20, (40, 2))] {
+        let blocks = (0..blocks).map(|_| code(&mut sim)).collect();
+        test_blocks(&mut sim, id, blocks);
+        assert_eq!(made(&sim), want);
+    }
 }
 
 #[test]
 fn reports_nobody_wants_never_hold_up_the_code() {
     let (mut sim, id) = bench(false);
-    let blocks = (0..130).map(|_| code(&mut sim, false, false)).collect();
+    let blocks = (0..130).map(|_| code(&mut sim)).collect();
     test_blocks(&mut sim, id, blocks);
     let m = sim.state().machine(id).unwrap();
     assert_eq!(m.output.len(), building(MachineType::EvalBench).storage.unwrap());
@@ -285,7 +262,7 @@ fn an_integration_wants_reviewed_code() {
             Action::place(EntityType::Belt, at.x - 1, at.y, 1),
         ],
     );
-    let block = code(&mut sim, false, false);
+    let block = code(&mut sim);
     let belt = sim.entity_at(at.x - 1, at.y, Layer::Building).unwrap().id();
     sim.state_mut().belt_mut(belt).unwrap().item = Some(block);
     let said: Vec<String> = sim.run(20).into_iter().map(|e| e.text).collect();
@@ -329,40 +306,6 @@ fn the_company_line_keeps_going() {
 }
 
 // ------------------------------------------------------------------ Series C
-
-#[test]
-fn a_verbose_model_writes_docs_with_every_block() {
-    let mut sim = company_line(3, 1, 20);
-    sim.run(4000);
-    let made = |sim: &Sim, kind| sim.state().stats.produced_of(kind);
-    let (blocks, docs) = (made(&sim, ItemKind::Code), made(&sim, ItemKind::Docs));
-    assert!(blocks > 100);
-    assert_eq!(docs, blocks);
-    assert_eq!(sim.state().stats.fake_green_produced, 0, "3.0 has a quirk of its own");
-    // the summarizer makes data of them: two mines alone make less than this
-    let id = sim.entity_at(1 + COMPANY_LINE.summarizer.x, 20 + COMPANY_LINE.summarizer.y, Layer::Building).unwrap().id();
-    let flow = sim.state().machine(id).unwrap().flow.clone().unwrap();
-    assert!(flow.out["data"] > 30, "{flow:?}");
-    assert!(flow.out["data"] * 2 <= flow.inp["docs"]);
-    // older models write none
-    let mut sim = product_line(3, true);
-    sim.run(4000);
-    assert_eq!(made(&sim, ItemKind::Docs), 0);
-}
-
-#[test]
-fn docs_jam_a_machine_that_does_not_take_them() {
-    let mut sim = company_line(3, 1, 20);
-    // no smart splitter: a plain belt carries the docs on to the reviewer
-    let at = (1 + COMPANY_LINE.filter_splitter.x, 20 + COMPANY_LINE.filter_splitter.y);
-    sim.queue(ActionKind::Remove { x: at.0, y: at.1, layer: Some(RemoveLayer::Building) });
-    sim.queue(Action::place(EntityType::Belt, at.0, at.1, 1));
-    let said: Vec<String> = sim.run(4000).into_iter().map(|e| e.text).collect();
-    assert_eq!(said.iter().filter(|t| t.as_str() == VERBOSE_NARRATION.text).count(), 1, "{said:?}");
-    let id = sim.entity_at(1 + COMPANY_LINE.reviewer.x, 20 + COMPANY_LINE.reviewer.y, Layer::Building).unwrap().id();
-    let status = machine_status(sim.world(), id).unwrap();
-    assert!(status.message.contains("docs are stuck"), "{}", status.message);
-}
 
 #[test]
 fn an_agent_suite_waits_for_its_model() {
