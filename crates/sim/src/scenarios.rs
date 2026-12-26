@@ -71,7 +71,7 @@ fn belts(cells: &[(i32, i32, Dir)]) -> Vec<Action> {
 pub struct BasicLineOptions {
     pub seed: Option<u32>,
     pub coder_model: Option<String>,
-    /// Some(false) builds the line without a reviewer (coder belts straight to the product studio)
+    /// Some(false) builds the line without a reviewer (coder belts straight to the build room)
     pub reviewer: Option<bool>,
     pub reviewer_model: Option<String>,
     /// models to unlock up front (for tests that skip the training run)
@@ -217,7 +217,7 @@ pub fn garage_line_actions(opts: &GarageLineOptions) -> Vec<Action> {
     a.push(place(M::DesignStudio, g.design_studio, E));
     a.extend(belts(&[(8, 3, E)]));
     a.push(place(M::Office, g.office, E));
-    // Code: east into the product studio, with room for a review on the way, then the shipping dock.
+    // Code: east into the build room, with room for a review on the way, then the shipping dock.
     a.extend(belts(&[(10, 3, E), (11, 3, E), (12, 3, E)]));
     a.push(place(M::ProductStudio, g.assembler, E));
     a.extend(belts(&[(16, 4, E)]));
@@ -269,7 +269,7 @@ pub const AI_LAB: At = at(30, 4);
 const AI_SHIP_IT: At = at(34, 4);
 
 /// What a player adds to the Garage line after the Seed round, in the office hall next door: an AI lab
-/// between the product studio and the shipping dock, with a generator and a server of its own.
+/// between the build room and the shipping dock, with a generator and a server of its own.
 pub fn seed_addition_actions() -> Vec<Action> {
     let mut a = seed_power_actions();
     a.extend(seed_lab_actions());
@@ -512,7 +512,7 @@ fn product_part_actions(platforms: bool) -> Vec<Action> {
     // features, then AI features
     a.extend(row(6, 21, 21));
     a.push(place(M::ProductStudio, l.assembler, E));
-    // past the place of the demo room, back over it into the AI lab, and round that to the app studio
+    // past the place of the demo room, back over it into the AI lab, and round that to the build room for apps
     a.extend(row(6, 25, 27));
     a.extend(belts(&[(28, 6, N), (28, 5, N), (28, 4, N), (28, 3, W)]));
     a.push(place(M::AiLab, l.ai_lab, W));
@@ -575,7 +575,7 @@ fn product_part_actions(platforms: bool) -> Vec<Action> {
     a
 }
 
-/// The demo room of the line above, between its product studio and its AI lab.
+/// The demo room of the line above, between its build room and its AI lab.
 fn demo_actions() -> Vec<Action> {
     let mut a = remove_belts(&[(26, 6), (27, 6), (28, 6)]);
     a.extend([place(MachineType::DemoRoom, PRODUCT_LINE.demo_room, E), hire(PRODUCT_LINE.demo_room, Level::Intermediate)]);
@@ -673,7 +673,7 @@ pub fn company_line_actions() -> Vec<Action> {
     a.push(place(M::DemoAgent, at(22, -1), E));
     a.extend(row(-1, 24, 26));
     a.extend(belts(&[(27, -1, S), (27, 0, W)]));
-    // Apps, to the boardroom and to the platform studio.
+    // Apps, to the boardroom and to the build room for platforms.
     a.extend(set_to(M::ProductStudio, l.app_studio, E, "app"));
     a.extend(row(5, 29, 29));
     a.push(place(M::Splitter, at(30, 5), E));
@@ -906,7 +906,7 @@ pub fn support_actions(level: Level) -> Vec<Action> {
 }
 
 /// Series B on the campus: an eval bench tests the code upstairs, and its reports and the apps cross belt
-/// bridges to a platform studio in the annex, which a trunk line powers.
+/// bridges to a build room for platforms in the annex, which a trunk line powers.
 pub fn campus_platforms_actions() -> Vec<Action> {
     use MachineType as M;
     let row = |y: i32, x0: i32, x1: i32| belts(&(x0..=x1).map(|x| (x, y, E)).collect::<Vec<_>>());

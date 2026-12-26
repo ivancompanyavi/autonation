@@ -397,7 +397,7 @@ def rnd_lab(canopy):
     hazard_edge(8, -3.8)
 
 
-# ---------------------------------------------------------------- product studio
+# ---------------------------------------------------------------- build room
 
 def arm(x, y, z, reach, who=""):
     """A robot arm on a foot at (x, y, z) that works at `reach`: it turns (move_arm) and nods (move_fore)."""
@@ -421,7 +421,7 @@ def arm(x, y, z, reach, who=""):
 
 
 def product_studio(items):
-    """Product studio: puts the pieces of a product together, whatever the product is this time, 3x3 cells (12 m).
+    """Build room: puts the pieces of a product together, whatever the product is this time, 3x3 cells (12 m).
     `items`: what makes the things on show (feature, integration, app, platform), and a code block."""
     pad(12)
     F, H = -5.0, 5.7  # where the front wall is, and how high the walls are
@@ -528,7 +528,7 @@ def product_studio(items):
             board(words, (x, -4.67, 0.72), wide - 0.12, 0.26, "teal", "white", size=0.17, y_deep=0.03)
     # the name, over the first tooth
     box((0, F - 0.34, 5.42), (7.4, 0.2, 1.05), "teal", bevel=0.05)
-    letters("PRODUCT STUDIO", (0, F - 0.45, 5.42), 0.8, "white", deep=0.03, wide=6.9)
+    letters("BUILD ROOM", (0, F - 0.45, 5.42), 0.8, "white", deep=0.03, wide=6.9)
     for x in (-3.3, 3.3):
         box((x, F - 0.2, 5.42), (0.12, 0.3, 0.4), "steel", bevel=0)
     for x in (-1.75, 1.75):

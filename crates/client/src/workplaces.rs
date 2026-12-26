@@ -1,4 +1,4 @@
-//! The places of the client chain (reception, design, research, the product studio...), one constant each: the
+//! The places of the client chain (reception, design, research, the build room...), one constant each: the
 //! model made by `crates/game3d/models/chain.py`, how its parts move, where people are in it and its icon.
 //! `models::machine_model`, `motion::rig`, `people::crew` and `icons` take them from here.
 //!

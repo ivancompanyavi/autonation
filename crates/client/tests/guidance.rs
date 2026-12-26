@@ -116,7 +116,7 @@ fn skipping_onboarding_leaves_the_objectives_and_explains_the_first_product() {
     let n = card(&mut g).unwrap();
     assert_eq!(n.title, "New product: Features");
     let blocks = building(MachineType::ProductStudio).input.as_ref().unwrap().per_cycle;
-    assert!(n.text.contains(&format!("Made in a product studio from {blocks} code blocks.")), "{}", n.text);
+    assert!(n.text.contains(&format!("Made in a build room from {blocks} code blocks.")), "{}", n.text);
 }
 
 #[test]

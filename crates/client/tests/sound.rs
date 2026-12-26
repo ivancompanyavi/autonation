@@ -163,7 +163,7 @@ fn a_burst_of_the_same_cue_does_not_pile_up() {
     assert_eq!(idle(&mut g, 1), [Cue::PlaceBelt]);
 }
 
-/// Take the review off the next code blocks that reach the product studio, and run until it jams on one.
+/// Take the review off the next code blocks that reach the build room, and run until it jams on one.
 fn jam(g: &mut Game) -> Vec<Cue> {
     let (x, y) = {
         let m = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::ProductStudio).unwrap();

@@ -114,6 +114,10 @@ fn onboarding_shows_only_what_it_has_opened() {
     let mut sim = Sim::create(1, CreateOptions { tutorial: true, campaign: true, campus: true });
     let first = all(&mut sim).len();
     assert!(first > 0, "there is always something to read");
+    // the building opens in the onboarding, this recipe of it only at Series A
+    let code = find(&mut sim, Thing::Item(ItemKind::Code));
+    let how = |recipe| code.needed_by.iter().find(|u| u.recipe == Some(recipe)).unwrap().locked.clone().unwrap();
+    assert!(how("Feature").contains("onboarding") && how("Integration").contains("Series A"), "{:?}", code.needed_by);
     sim.queue(ActionKind::SkipTutorial);
     sim.apply_pending();
     assert!(all(&mut sim).len() >= first);

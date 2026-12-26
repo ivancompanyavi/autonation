@@ -197,7 +197,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "copilot" => walk(hall(6.8, 8.2), 0.15, -0.3),
         // The people's end of the line.
         "people" => walk(hall(11.0, 7.6), 0.0, -0.06),
-        // The shipping dock from its loading side, with the product studio behind it.
+        // The shipping dock from its loading side, with the build room behind it.
         "ship" => walk(hall(26.6, 9.4), 0.95, 0.06),
         // The generator, its coal and its smoke.
         "power" => walk(hall(6.75, 11.2), 2.14, 0.22),
@@ -207,7 +207,7 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "server" => walk(hall(11.4, 10.2), 1.9, 0.08),
         // The AI lab, and the AI features on their way to the shipping dock.
         "ai-lab" => walk(m(34.3, 7.5), 0.86, 0.04),
-        // The buildings of Series A and B: the product studios that make integrations and apps in the hall, the Eval bench
+        // The buildings of Series A and B: the build rooms that make integrations and apps in the hall, the Eval bench
         // over it, and the one that makes platforms in the annex.
         "products-desk" => walk(m(43.7, 14.9), 0.94, 0.05),
         "products-app" => walk(m(52.6, 11.0), 0.89, 0.09),

@@ -1093,7 +1093,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
     study("spring-cleaning", "Spring cleaning", "Opens the trash: whatever a belt brings it is gone. You don't need one. It is a good feeling, that's all.", 0, 5.0, Finding::Paper, UpgradeEffect::Building { building: MachineType::Trash }),
     study("stand-ups", "Stand-ups", "Offices work 20% faster. Nobody knows why.", 0, 25.0, Finding::Paper, speeds(MachineType::Office, 1.2)),
     study("reading-group", "Reading group", "R&D labs write papers 25% faster. Reading them is still nobody's job.", 0, 15.0, Finding::Paper, speeds(MachineType::Lab, 1.25)),
-    study("boilerplate", "Boilerplate", "Product studios work 25% faster. Every feature starts out as the last one.", 0, 30.0, Finding::Paper, speeds(MachineType::ProductStudio, 1.25)),
+    study("boilerplate", "Boilerplate", "Build rooms work 25% faster. Every feature starts out as the last one.", 0, 30.0, Finding::Paper, speeds(MachineType::ProductStudio, 1.25)),
     study("better-backlog", "Better backlog", "Product departments write stories 50% faster.", 1, 40.0, Finding::FullBelt, speeds(MachineType::ProductOwner, 1.5)),
     study("component-library", "Component library", "Design studios work 50% faster. Everything is a card with a shadow now.", 1, 60.0, Finding::FullBelt, speeds(MachineType::DesignStudio, 1.5)),
     study("tab-key", "Tab key", "Copilot offices write 25% faster. The other keys are on order.", 1, 45.0, Finding::FullBelt, speeds(MachineType::CopilotDesk, 1.25)),
@@ -1104,7 +1104,7 @@ pub const UPGRADES: &[UpgradeDef] = &[
     study("data-pipeline", "Data pipeline", "Data mines dig 50% faster. Check that their belts keep up.", 2, 110.0, Finding::Agent, speeds(MachineType::DataMine, 1.5)),
     study("faq-page", "FAQ page", "Deliveries bring 30% fewer tickets. The questions were never frequent, but they were asked.", 3, 150.0, Finding::Ticket, UpgradeEffect::Tickets { factor: 0.7 }),
     study("review-rubrics", "Review rubrics", "Reviewer pods check code 25% faster.", 3, 180.0, Finding::Ticket, speeds(MachineType::Reviewer, 1.25)),
-    study("ci-pipeline", "CI pipeline", "Product studios work 50% faster, whatever they make. Feed them more.", 3, 210.0, Finding::Ticket, speeds(MachineType::ProductStudio, 1.5)),
+    study("ci-pipeline", "CI pipeline", "Build rooms work 50% faster, whatever they make. Feed them more.", 3, 210.0, Finding::Ticket, speeds(MachineType::ProductStudio, 1.5)),
     study("peer-review", "Peer review", "Research agent pods earn points 50% faster. The peer is another copy of the author.", 4, 250.0, Finding::Successor, speeds(MachineType::ResearchAgent, 1.5)),
     study("style-guide", "Style guide", "Design agent pods draw 50% faster. The guide has one page, and one colour on it.", 4, 300.0, Finding::Successor, speeds(MachineType::DesignAgent, 1.5)),
     study("performance-reviews", "Performance reviews", "Managers get twice as much extra out of the agents around them. Nobody asks how.", 4, 350.0, Finding::Successor, speeds(MachineType::Manager, 2.0)),
@@ -1277,14 +1277,14 @@ pub const TUTORIAL: &[TutorialStepDef] = &[
     },
     TutorialStepDef {
         goal: TutorialGoal::Ship,
-        objective: "Belt code blocks into a product studio, and its features into a shipping dock.",
+        objective: "Belt code blocks into a build room, and its features into a shipping dock.",
         unlocks: &[
             EntityType::Machine(MachineType::ProductStudio),
             EntityType::Machine(MachineType::ShipIt),
         ],
         narration: Narration {
             voice: 1,
-            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. A product studio turns code blocks into a feature, and the shipping dock sends features to the client. Every feature brings in cash.",
+            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. A build room turns code blocks into a feature, and the shipping dock sends features to the client. Every feature brings in cash.",
         },
     },
 ];
@@ -2610,7 +2610,7 @@ const COPILOT_OFFICE: BuildingDef = BuildingDef {
 
 /// Products are put together here: features, and what is built out of them.
 const STUDIO: BuildingDef = BuildingDef {
-    name: "Product studio",
+    name: "Build room",
     price: 3_000.0,
     size: 3,
     wants_review: true,

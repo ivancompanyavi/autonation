@@ -84,7 +84,8 @@ fn jobs(w: &World) -> Vec<Job> {
         let mut add = |recipe: Option<&'static RecipeDef>, named| {
             let mut m = MachineEntity::stand_in(ty, def.agent.is_some().then(|| model.clone()));
             m.recipe = recipe.map(|r| r.id.into());
-            let locked = shut.clone().or_else(|| recipe.and_then(|r| recipe_hint(&w.state, ty, r)));
+            // a recipe can open long after its building
+            let locked = recipe.and_then(|r| recipe_hint(&w.state, ty, r)).or_else(|| shut.clone());
             out.push(Job { ty, recipe, named, locked, m });
         };
         if def.recipes.is_empty() {
