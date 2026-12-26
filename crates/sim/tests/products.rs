@@ -266,7 +266,7 @@ fn an_integration_wants_reviewed_code() {
     let belt = sim.entity_at(at.x - 1, at.y, Layer::Building).unwrap().id();
     sim.state_mut().belt_mut(belt).unwrap().item = Some(block);
     let said: Vec<String> = sim.run(20).into_iter().map(|e| e.text).collect();
-    assert!(said.iter().any(|t| t.starts_with("Product studio jammed on a code block nobody reviewed")), "{said:?}");
+    assert!(said.iter().any(|t| t.starts_with("Build room jammed on a code block nobody reviewed")), "{said:?}");
     assert_eq!(status(&mut sim, at), "jammed");
 }
 

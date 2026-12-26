@@ -134,7 +134,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Write 100 code blocks in coder pods",
         opens: &[B(M::SmartSplitter)],
         pays: 150_000.0,
-        done: "A hundred blocks and not one coffee break. From now on a product studio only takes code that has been reviewed, whoever wrote it. It is a new policy. People feel better when somebody reads things.",
+        done: "A hundred blocks and not one coffee break. From now on a build room only takes code that has been reviewed, whoever wrote it. It is a new policy. People feel better when somebody reads things.",
     },
     SprintDef {
         id: "something-bigger",
@@ -144,7 +144,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Get 300 code blocks through review",
         opens: &[R(M::ProductStudio, "integration"), R(M::ProductStudio, "app"), B(M::DemoRoom), B(M::BeltLift), B(M::PowerRiser), B(M::ComputeRiser)],
         pays: 250_000.0,
-        done: "The board wants apps. An app is three AI features, one integration and an icon with rounded corners. The product studio has recipes for both, and there are lifts for whoever runs out of floor. One more thing: clients would like to see a feature before they pay for it. Extraordinary. Build a demo room for them. After this sprint, nothing they have not accepted there is sold or built upon.",
+        done: "The board wants apps. An app is three AI features, one integration and an icon with rounded corners. The build room has recipes for both, and there are lifts for whoever runs out of floor. One more thing: clients would like to see a feature before they pay for it. Extraordinary. Build a demo room for them. After this sprint, nothing they have not accepted there is sold or built upon.",
     },
     SprintDef {
         id: "show-and-tell",

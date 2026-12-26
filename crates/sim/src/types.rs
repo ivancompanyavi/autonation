@@ -425,7 +425,7 @@ pub struct Item {
     /// it went through a review, or its client has accepted it
     #[serde(default, skip_serializing_if = "is_false")]
     pub validated: bool,
-    /// set the first time a product studio refuses it
+    /// set the first time a build room refuses it
     #[serde(default, skip_serializing_if = "is_false")]
     pub refused: bool,
     /// applications, and the placements made of them: who it is about
