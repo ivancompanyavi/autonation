@@ -10,6 +10,7 @@ use autonation_client::icons::{Icon, Sign};
 use autonation_client::menu::Page;
 use autonation_client::{Command, Panel, View};
 use bevy::ecs::system::SystemParam;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::render::renderer::RenderAdapterInfo;
 use bevy::ui_widgets::{Activate, Button, observe};
@@ -594,13 +595,13 @@ fn scroll_window(
     pad: Res<Pad>,
     game: Res<GameRes>,
     mut last: Local<(Option<Panel>, Option<Page>)>,
-    mut body: Query<&mut ScrollPosition, With<Scrolls>>,
+    mut body: Query<(&mut ScrollPosition, Option<&Hovered>), With<Scrolls>>,
 ) {
     // every window opens at its top
     let open = (game.0.panel, game.0.menu.as_ref().map(|m| m.page().clone()));
     if *last != open {
         *last = open;
-        for mut p in &mut body {
+        for (mut p, _) in &mut body {
             p.0.y = 0.0;
         }
     }
@@ -609,7 +610,12 @@ fn scroll_window(
     if !game.0.covered() || by == 0.0 {
         return;
     }
-    for mut p in &mut body {
+    // of a window in two halves, only the one under the pointer
+    let on_one = body.iter().any(|(_, over)| over.is_some_and(|h| h.get()));
+    for (mut p, over) in &mut body {
+        if on_one && !over.is_some_and(|h| h.get()) {
+            continue;
+        }
         p.0.y = (p.0.y + by).max(0.0);
     }
 }

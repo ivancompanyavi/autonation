@@ -193,7 +193,7 @@ impl Soak {
             }
             12 => vec![Command::Undo],
             13 | 14 => {
-                let window = [Command::ToggleBuildMenu, Command::ToggleResearch, Command::ToggleClients, Command::Interact, Command::Use(Gear::Laptop), Command::Use(Gear::CompanyCar)][self.below(6)].clone();
+                let window = [Command::ToggleBuildMenu, Command::ToggleResearch, Command::ToggleClients, Command::ToggleGlossary, Command::Interact, Command::Use(Gear::Laptop), Command::Use(Gear::CompanyCar)][self.below(7)].clone();
                 vec![Command::Slot(0), window]
             }
             // the panel of any machine, near or far
@@ -249,6 +249,10 @@ impl Soak {
         if let Some(m) = &shown.build_menu {
             let entries = m.columns.iter().flat_map(|c| &c.entries);
             all.extend(entries.flat_map(|e| [Command::Hover(e.ty), e.command.clone()]));
+        }
+        if let Some(b) = &shown.glossary {
+            let pages = b.list.iter().chain(&b.page.groups).flat_map(|s| &s.entries).filter_map(|e| e.to.map(Command::Read));
+            all.extend(pages.chain(b.page.build.iter().filter_map(live)));
         }
         if let Some(m) = &shown.menu {
             let listed = m.blocks.iter().filter_map(|b| if let Block::Buttons(b) = b { Some(&b.buttons) } else { None });

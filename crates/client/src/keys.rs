@@ -130,6 +130,7 @@ binds! {
     "Game":
         Research "Research" "Tab" Always,
         Clients "Clients and gear" "KeyO" Always,
+        Glossary "Glossary: what things are for" "KeyB" OnFoot,
         GotIt "Got it: put a card away" "KeyG" Always,
         Pause "Pause time" "KeyP" Always,
         Slower "Slower" "Minus" Always,
@@ -189,6 +190,7 @@ impl Bind {
             Bind::Storey => Command::OtherStorey,
             Bind::Research => Command::ToggleResearch,
             Bind::Clients => Command::ToggleClients,
+            Bind::Glossary => Command::ToggleGlossary,
             Bind::GotIt => Command::GotIt,
             Bind::Pause => Command::Pause,
             Bind::Slower => Command::Slower,

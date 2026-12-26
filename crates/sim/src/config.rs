@@ -12,12 +12,14 @@ use crate::types::{EntityType, ItemKind, LineType, MachineType, StallReason};
 
 mod clients;
 mod gear;
+mod glossary;
 mod jobs;
 mod objectives;
 mod people;
 mod sprints;
 pub use clients::*;
 pub use gear::*;
+pub use glossary::*;
 pub use jobs::*;
 pub use objectives::*;
 pub use people::*;

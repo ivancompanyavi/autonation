@@ -11,6 +11,7 @@ pub mod company;
 pub mod config;
 pub mod copies;
 pub mod entities;
+pub mod glossary;
 pub mod grid;
 pub mod humans;
 pub mod inspect;

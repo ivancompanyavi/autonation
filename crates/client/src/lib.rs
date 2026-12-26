@@ -14,6 +14,7 @@ pub mod crowd;
 pub mod frames;
 pub mod game;
 pub mod gear;
+pub mod glossary;
 pub mod guidance;
 pub mod hud;
 pub mod icons;

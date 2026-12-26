@@ -170,14 +170,14 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
     BuildMenu { columns, card }
 }
 
-fn describe(g: &mut Game, ty: EntityType) -> BuildingTypeView {
+pub(crate) fn describe(g: &mut Game, ty: EntityType) -> BuildingTypeView {
     let tier = g.lay_tier(ty).unwrap_or(0);
     let model = g.sim.newest_model();
     describe_building_type(ty, Some(&model), src(g.sim.state()), tier)
 }
 
 /// What one costs, carries and joins: (what, how much).
-fn terms(g: &mut Game, ty: EntityType, v: &BuildingTypeView) -> Vec<(String, String)> {
+pub(crate) fn terms(g: &mut Game, ty: EntityType, v: &BuildingTypeView) -> Vec<(String, String)> {
     let tier = g.lay_tier(ty).unwrap_or(0);
     let mut facts = Vec::new();
     let room = shop::here(g);
