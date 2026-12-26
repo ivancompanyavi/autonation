@@ -102,9 +102,13 @@ fn much(t: Thing, n: f64) -> String {
     }
 }
 
-/// "AI features and integrations", "designed stories or planned stories".
+/// "AI features and integrations", "data, designed stories or planned stories".
 fn listed(others: &[Vec<Thing>]) -> String {
-    others.iter().map(|same| same.iter().map(inside).collect::<Vec<_>>().join(" or ")).collect::<Vec<_>>().join(" and ")
+    let either = |same: &Vec<Thing>| match same.as_slice() {
+        [rest @ .., last] if !rest.is_empty() => format!("{} or {}", rest.iter().map(inside).collect::<Vec<_>>().join(", "), inside(last)),
+        same => same.iter().map(inside).collect(),
+    };
+    others.iter().map(either).collect::<Vec<_>>().join(" and ")
 }
 
 /// A building that makes a thing, or needs it.

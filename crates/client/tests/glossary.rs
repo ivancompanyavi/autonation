@@ -63,6 +63,10 @@ fn a_thing_says_where_it_is_made_and_who_needs_it_and_leads_there() {
     let later: Vec<_> = group(&b, "Needed by").entries.iter().filter(|e| e.locked).collect();
     assert!(!later.is_empty() && later.iter().all(|e| e.to.is_none() && e.note.starts_with("Opens")), "{later:?}");
 
+    let code = read(&mut g, Subject::Thing(Thing::Item(ItemKind::Code)));
+    let office = to(&group(&code, "Made in").entries, building(MachineType::Office));
+    assert!(office.note.ends_with("out of designed stories or planned stories"), "{office:?}");
+
     let studio = read(&mut g, made.to.unwrap());
     assert_eq!(studio.page.title, autonation_sim::config::building(MachineType::ProductStudio).name);
     let takes = studio.page.groups.iter().find(|s| s.title.starts_with("Takes")).unwrap();
