@@ -1,9 +1,10 @@
 //! Draws the windows that `autonation_client` describes: the build menu, the machine panel, the Research
-//! window and the lists of the founder's gear. Their lists are rebuilt when they change; what moves all the time (a machine's
+//! window, the glossary and the lists of the founder's gear. Their lists are rebuilt when they change; what moves all the time (a machine's
 //! progress) only changes in place, and nothing is rebuilt during a click.
 
 use autonation_client::Command;
 use autonation_client::build_menu::{BuildCard, BuildColumn, BuildEntry};
+use autonation_client::glossary::{self, Entry, Glossary, Group, Page};
 use autonation_client::hud::{self as client_hud, Hud, KeyGroup, Row, Section, Tone, Weight};
 use autonation_client::icons::{Icon, Sign};
 use autonation_client::machine_panel::{Hold, MachinePanel};
@@ -22,6 +23,7 @@ pub enum Window {
     Build,
     Machine,
     Research,
+    Glossary,
     /// the laptop's or the car's
     List,
 }
@@ -39,6 +41,9 @@ pub enum Part {
     Research,
     ListHead,
     List,
+    /// everything the glossary has, and the page being read
+    Contents,
+    Page,
 }
 
 #[derive(Component)]
@@ -47,6 +52,10 @@ pub struct ProgressRow;
 pub struct ProgressFill;
 #[derive(Component)]
 pub struct ProgressText;
+
+/// The half of the glossary with the page, which starts at its top.
+#[derive(Component)]
+pub struct PageBody;
 
 /// An entry of the build menu; pointing at it shows its card.
 #[derive(Component)]
@@ -63,6 +72,7 @@ pub struct Shown {
     machine: Option<MachinePanel>,
     research: Vec<Section>,
     list: Option<(&'static str, Vec<Section>)>,
+    glossary: Option<Glossary>,
 }
 
 /// The HUD as last drawn, for the windows here (`update_hud` writes it).
@@ -70,6 +80,12 @@ pub struct Shown {
 pub struct Latest(pub Hud);
 
 // ---------------------------------------------------------------- frames
+
+/// The half of a window that scrolls by itself, while the pointer is on it.
+fn pane(node: Node) -> impl Bundle {
+    let node = Node { flex_direction: FlexDirection::Column, padding: UiRect::axes(px(16), px(16)), overflow: Overflow::scroll_y(), min_height: px(0), ..node };
+    (node, Scrolls, Hovered::default())
+}
 
 /// A window in the middle of the screen: a title strip with its keys, then its body.
 fn window(commands: &mut Commands, skin: &Skin, which: Window, title: Option<&str>, width: f32, body: impl FnOnce(&mut ChildSpawnerCommands)) {
@@ -121,6 +137,15 @@ fn window(commands: &mut Commands, skin: &Skin, which: Window, title: Option<&st
                     };
                     t.spawn((Node { flex_shrink: 0.0, ..row(16.0) }, Part::Keys(which)));
                 });
+                if which == Window::Glossary {
+                    // of one height, so nothing moves from page to page
+                    f.spawn(Node { height: px(580), min_height: px(0), align_items: AlignItems::Stretch, ..default() }).with_children(|two| {
+                        two.spawn((pane(Node { width: px(430), flex_shrink: 0.0, ..default() }), BackgroundColor(WELL)))
+                            .with_child((Node { flex_shrink: 0.0, ..column(16.0) }, Part::Contents));
+                        two.spawn((pane(Node { flex_grow: 1.0, flex_basis: px(0), ..default() }), PageBody)).with_child((Node { flex_shrink: 0.0, ..column(18.0) }, Part::Page));
+                    });
+                    return;
+                }
                 f.spawn((
                     Node { padding: UiRect::axes(px(20), px(16)), overflow: Overflow::scroll_y(), min_height: px(0), ..column(16.0) },
                     Scrolls,
@@ -179,6 +204,7 @@ pub fn spawn_panels(mut commands: Commands, skin: Res<Skin>) {
     window(&mut commands, &skin, Window::Research, Some(client_hud::RESEARCH_TITLE), 1120.0, |b| {
         b.spawn((still(column(20.0)), Part::Research));
     });
+    window(&mut commands, &skin, Window::Glossary, Some(glossary::TITLE), 1180.0, |_| {});
     window(&mut commands, &skin, Window::List, None, 1120.0, |b| {
         b.spawn((still(column(20.0)), Part::List));
     });
@@ -303,6 +329,96 @@ fn spawn_entry(w: &mut ChildSpawnerCommands, skin: &Skin, e: &BuildEntry) {
             skin.key(c, &e.key);
         }
     });
+}
+
+/// A name in the glossary; a click opens its page, if it has one.
+fn spawn_name(w: &mut ChildSpawnerCommands, skin: &Skin, e: &Entry, width: Val) {
+    let ink = match (e.chosen, e.locked) {
+        (true, _) => ON_YELLOW,
+        (_, true) => DIM,
+        _ => LIGHT,
+    };
+    let (rest, over) = match (e.chosen, e.to) {
+        (true, _) => (YELLOW, YELLOW),
+        (_, Some(_)) => (RAISED, RAISED_OVER),
+        _ => (FLAT, FLAT),
+    };
+    let mut b = w.spawn((
+        Button,
+        Hovered::default(),
+        Lights { rest, over },
+        Node { width, padding: UiRect::axes(px(8), px(4)), border: UiRect::all(px(1)), border_radius: BorderRadius::all(px(4)), min_height: px(40), ..row(8.0) },
+        BackgroundColor(rest),
+        BorderColor::all(if e.to.is_some() { EDGE } else { EDGE.with_alpha(0.5) }),
+    ));
+    if let Some(to) = e.to {
+        b.insert(send(Command::Read(to)));
+    }
+    let size = if e.note.is_empty() { 28.0 } else { 40.0 };
+    b.with_children(|c| {
+        if let Some(icon) = e.icon {
+            let tint = if e.chosen && matches!(icon, Icon::Sign(_)) { ON_YELLOW } else { LIGHT.with_alpha(if e.locked { 0.3 } else { 1.0 }) };
+            // signs are smaller than pictures: the same room for both, so the names line up
+            let drawn = if matches!(icon, Icon::Sign(_)) { size * 0.7 } else { size };
+            c.spawn(Node { width: px(size), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..row(0.0) }).with_children(|i| {
+                i.spawn(skin.icon(icon, drawn, tint));
+                if e.locked {
+                    let (sign, node) = skin.icon(Icon::Sign(Sign::Locked), 16.0, LIGHT);
+                    i.spawn((sign, Node { position_type: PositionType::Absolute, ..node }));
+                }
+            });
+        }
+        c.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, flex_basis: px(0), ..column(2.0) }).with_children(|t| {
+            t.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(8.0) }).with_children(|r| {
+                r.spawn(skin.text(e.name.clone(), if e.note.is_empty() { 15.0 } else { 16.0 }, Face::Strong, ink));
+                if !e.badge.is_empty() {
+                    badge(r, skin, &e.badge, Tone::Plain);
+                }
+            });
+            if !e.note.is_empty() {
+                t.spawn(skin.text(e.note.clone(), 14.0, Face::Body, DIM));
+            }
+        });
+    });
+}
+
+fn draw_names(w: &mut ChildSpawnerCommands, skin: &Skin, groups: &[Group]) {
+    for g in groups {
+        w.spawn(column(7.0)).with_children(|c| {
+            c.spawn(skin.label(&g.title, YELLOW));
+            for two in g.entries.chunks(2) {
+                c.spawn(Node { column_gap: px(7), align_items: AlignItems::Stretch, ..default() }).with_children(|r| {
+                    two.iter().for_each(|e| spawn_name(r, skin, e, percent(49.2)));
+                });
+            }
+        });
+    }
+}
+
+fn draw_page(w: &mut ChildSpawnerCommands, skin: &Skin, p: &Page) {
+    w.spawn(Node { align_items: AlignItems::Start, ..row(18.0) }).with_children(|r| {
+        r.spawn(skin.icon(p.icon, 110.0, LIGHT));
+        r.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, flex_basis: px(0), ..column(8.0) }).with_children(|c| {
+            c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|t| {
+                t.spawn(skin.text(p.title.clone(), 27.0, Face::Sign, LIGHT));
+                if let Some(b) = &p.build {
+                    spawn_button(t, skin, b, Val::Auto);
+                }
+            });
+            c.spawn(skin.text(p.text.clone(), 16.0, Face::Body, LIGHT));
+            if !p.facts.is_empty() {
+                c.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(28), row_gap: px(6), ..default() }).with_children(|r| {
+                    for (what, much) in &p.facts {
+                        r.spawn(column(0.0)).with_children(|one| {
+                            one.spawn(skin.label(what, FAINT));
+                            one.spawn(skin.text(much.clone(), 15.0, Face::Strong, LIGHT));
+                        });
+                    }
+                });
+            }
+        });
+    });
+    draw_names(w, skin, &p.groups);
 }
 
 /// A titled list of what a building needs or makes.
@@ -462,16 +578,18 @@ pub fn update_panels(
     mut progress: Single<&mut Node, (With<ProgressRow>, Without<ProgressFill>)>,
     mut fill: Single<&mut Node, (With<ProgressFill>, Without<ProgressRow>)>,
     mut words: Single<&mut Text, With<ProgressText>>,
+    mut page: Single<&mut ScrollPosition, With<PageBody>>,
 ) {
     let h = &latest.0;
     let skin = &*skin;
-    let open = match (&h.build_menu, &h.machine, &h.research, &h.list) {
-        (Some(_), ..) => Some(Window::Build),
-        (_, Some(_), ..) => Some(Window::Machine),
-        (_, _, Some(_), _) => Some(Window::Research),
-        (.., Some(_)) => Some(Window::List),
-        _ => None,
-    };
+    let windows_open = [
+        (h.build_menu.is_some(), Window::Build),
+        (h.machine.is_some(), Window::Machine),
+        (h.research.is_some(), Window::Research),
+        (h.glossary.is_some(), Window::Glossary),
+        (h.list.is_some(), Window::List),
+    ];
+    let open = windows_open.into_iter().find(|(open, _)| *open).map(|(_, w)| w);
     for (w, mut v) in &mut windows {
         let want = if open == Some(*w) { Visibility::Inherited } else { Visibility::Hidden };
         if *v != want {
@@ -545,6 +663,21 @@ pub fn update_panels(
     {
         fill_part(Part::Research, &mut |c| draw_sections(c, skin, sections));
         shown.research = sections.clone();
+    }
+    if let Some(b) = &h.glossary {
+        let was = shown.glossary.as_ref();
+        if was.map(|w| &w.list) != Some(&b.list) {
+            fill_part(Part::Contents, &mut |c| draw_names(c, skin, &b.list));
+        }
+        if was.map(|w| &w.page) != Some(&b.page) {
+            fill_part(Part::Page, &mut |c| draw_page(c, skin, &b.page));
+            if was.map(|w| &w.page.title) != Some(&b.page.title) {
+                page.0.y = 0.0;
+            }
+        }
+        if was != Some(b) {
+            shown.glossary = Some(b.clone());
+        }
     }
     if h.list.is_some() && shown.list != h.list {
         let (title, sections) = h.list.as_ref().expect("just checked");

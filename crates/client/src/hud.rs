@@ -16,6 +16,7 @@ use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType};
 
 use crate::build_menu::{BuildMenu, build_menu, in_hand};
 use crate::campus_guide::{self, AreaLabel, storey_name};
+use crate::glossary::{self, Glossary};
 use crate::guidance::{self, Objectives};
 use crate::game::{Command, Game, Panel, View, is_run};
 use crate::clients;
@@ -260,6 +261,8 @@ pub struct Hud {
     pub research: Option<Vec<Section>>,
     /// what the laptop or the company car lists, when open: the window's title and its buttons
     pub list: Option<(&'static str, Vec<Section>)>,
+    /// the glossary, when open
+    pub glossary: Option<Glossary>,
     /// names over the areas, on the map
     pub areas: Vec<AreaLabel>,
     /// the build menu, when open
@@ -408,6 +411,7 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     match g.panel {
         Some(Panel::Research) => h.research = Some(research(g)),
         Some(Panel::Clients) => h.list = Some((clients::TITLE, clients::window(g))),
+        Some(Panel::Glossary) => h.glossary = glossary::window(g),
         Some(Panel::Build) => h.build_menu = Some(build_menu(g)),
         Some(Panel::Machine(id)) => h.machine = machine_panel(g, id),
         Some(Panel::Laptop) => h.list = Some((gear::LAPTOP_TITLE, gear::laptop(g))),
@@ -450,6 +454,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             Panel::Talk => hints.push(b(&[Bind::Open], "Leave")),
             Panel::Research => hints.push(b(&[Bind::Research], "Close")),
             Panel::Clients => hints.push(b(&[Bind::Clients], "Close")),
+            Panel::Glossary => hints.extend([k(&["Click"], "Read about it"), b(&[Bind::Glossary], "Close")]),
             Panel::Laptop => hints.push(b(&[Bind::Laptop], "Close")),
             Panel::Car => hints.push(b(&[Bind::CompanyCar], "Close")),
         }
@@ -523,6 +528,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                 hints: vec![
                     b(&[Bind::Research], "Research"),
                     b(&[Bind::Clients], "Clients and gear"),
+                    b(&[Bind::Glossary], "Glossary"),
                     b(&[Bind::Pause], "Pause"),
                     b(&[Bind::Slower, Bind::Faster], "Speed"),
                     b(&[Bind::Mute], "Sound on or off"),
@@ -585,7 +591,8 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
             hints.push(b(&[Bind::ClearJam], "Clear the jam"));
         }
     }
-    hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), b(&[Bind::Clients], "Clients"), all]);
+    let aimed = glossary::at_hand(g).is_some();
+    hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), b(&[Bind::Clients], "Clients"), b(&[Bind::Glossary], if aimed { "About it" } else { "Glossary" }), all]);
     one("", hints)
 }
 

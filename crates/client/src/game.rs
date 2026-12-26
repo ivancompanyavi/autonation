@@ -21,6 +21,7 @@ use crate::build_menu::menu_order;
 use crate::crowd::{Crowd, Who};
 use crate::gear::{self, Copier, Copying, Gear};
 use crate::frames::{FrameMeter, Load, Screen};
+use crate::glossary::{self, Subject};
 use crate::guidance::{self, Guide};
 use crate::menu::{Act, Company, Menu, Page};
 use crate::models::{CELL, height, solid};
@@ -80,6 +81,9 @@ pub enum Command {
     Undo,
     ToggleResearch,
     ToggleClients,
+    ToggleGlossary,
+    /// open a page of the glossary
+    Read(Subject),
     /// take the order of a client, by id
     TakeOrder(&'static str),
     /// learn a recipe from a client: whose, and which
@@ -272,6 +276,8 @@ pub enum Panel {
     Research,
     /// orders, what clients teach, and the founder's gear
     Clients,
+    /// what everything is for, where it is made and who needs it
+    Glossary,
     /// everything that can be built, by category
     Build,
     /// one machine, by entity id
@@ -348,6 +354,8 @@ pub struct Game {
     bar_seen: Vec<EntityType>,
     /// build menu: the type whose card is shown
     pub hovered: Option<EntityType>,
+    /// the page of the glossary that was read last
+    pub reading: Option<Subject>,
     /// direction of the next building (its output side)
     pub dir: Dir,
     pub target: Target,
@@ -485,6 +493,7 @@ impl Game {
             bar: [None; HOTBAR_SLOTS],
             bar_seen: Vec::new(),
             hovered: None,
+            reading: None,
             dir: 1,
             target: Target::default(),
             panel: None,
@@ -1081,6 +1090,14 @@ impl Game {
                 self.toggle(Panel::Research);
             }
             Command::ToggleClients => self.toggle(Panel::Clients),
+            Command::ToggleGlossary => {
+                self.reading = glossary::at_hand(self).or(self.reading);
+                self.toggle(Panel::Glossary);
+            }
+            Command::Read(subject) => {
+                self.reading = Some(subject);
+                self.panel = Some(Panel::Glossary);
+            }
             Command::TakeOrder(client) => self.queue(ActionKind::TakeOrder { client: client.into() }),
             Command::Learn(client, recipe) => self.queue(ActionKind::LearnRecipe { client: client.into(), recipe: recipe.into() }),
             Command::BuyGear(id) => self.queue(ActionKind::BuyGear { id: id.into() }),

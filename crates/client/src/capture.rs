@@ -10,6 +10,7 @@ use autonation_sim::copies::copy_from;
 use autonation_sim::inspect::posts_view;
 use autonation_sim::{ActionKind, EntityType, MachineType};
 
+use crate::glossary::Subject;
 use crate::crowd::Who;
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
 use crate::gear::{self, Copier};
@@ -313,8 +314,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 26] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "laptop", "car", "copy", "drone", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 27] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "glossary", "laptop", "car", "copy", "drone", "hint", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -388,6 +389,13 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
                 first.learned = Some(NAMED_CLIENTS[0].recipes[1].1.into());
             }
             g.panel = Some(Panel::Clients);
+        }
+        // what code is, or the building aimed at
+        "glossary" => {
+            use autonation_sim::config::Thing;
+            g.aim();
+            g.reading = crate::glossary::at_hand(g).or(Some(Subject::Thing(Thing::Item(autonation_sim::ItemKind::Code))));
+            g.panel = Some(Panel::Glossary);
         }
         "laptop" => g.panel = Some(Panel::Laptop),
         "car" => g.panel = Some(Panel::Car),

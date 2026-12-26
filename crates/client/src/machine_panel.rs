@@ -13,6 +13,7 @@ use autonation_sim::inspect::{
 };
 
 use crate::game::{Command, Game};
+use crate::glossary::Subject;
 use crate::guidance::{and, lower};
 use crate::hud::{Button, Row, Section, Tone, Weight, pct, row, tone_of};
 use crate::keys::Bind;
@@ -307,6 +308,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         });
     }
     buttons.push(Button { key: key(Bind::Rotate), ..Button::new("Rotate", Command::Rotate) });
+    buttons.push(Button::new("About it", Command::Read(Subject::Type(m.ty.into()))));
     if let Some(d) = dismantle_view(w, id) {
         buttons.push(Button {
             detail: match d.items_lost {
