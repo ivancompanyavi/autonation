@@ -36,7 +36,7 @@ impl Plugin for LookPlugin {
 /// The web build runs on WebGL 2: no compute shaders, so none of the effects built on them.
 pub const WEB: bool = cfg!(target_arch = "wasm32");
 /// Light from everywhere. Natively the sky and the baked light of the room do this job.
-const AMBIENT: f32 = if WEB { 250.0 } else { 0.0 };
+pub const AMBIENT: f32 = if WEB { 250.0 } else { 0.0 };
 
 pub const SKY: Color = Color::srgb(0.58, 0.74, 0.93);
 pub const INK: Color = Color::srgb(0.14, 0.13, 0.16);

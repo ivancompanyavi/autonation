@@ -206,7 +206,7 @@ impl Soak {
             }
             // a word with whoever is about, near or far
             16 if self.below(2) == 0 => {
-                let everybody: Vec<Who> = [Who::Founder(0), Who::Founder(1)].into_iter().chain((0..row::people_count()).map(Who::Passer)).collect();
+                let everybody: Vec<Who> = (0..row::people_count()).map(Who::Passer).collect();
                 talk::meet(g, everybody[self.below(everybody.len())]);
                 Vec::new()
             }

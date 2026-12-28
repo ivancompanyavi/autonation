@@ -2,7 +2,7 @@
 //!
 //! To give somebody lines, add a `Character` here or a `Talk` to one that is there:
 //! - `at` says who they are on the street: a model of the library and which of the people on its card
-//!   (`("row_cafe_people", 0)`), somebody of `row::POSTED` by name, or a stroller or founder by number. One
+//!   (`("row_cafe_people", 0)`), somebody of `row::POSTED` by name, or a stroller by number. One
 //!   character can have several places, one after the other, as the shops change.
 //! - `talks` are tried from the top, and the first whose conditions all hold is the one they have.
 //! - A question with no replies of its own leads back to the questions that are left. "Goodbye" is always there.
@@ -57,90 +57,6 @@ const HIRE: &str = FILES[7];
 const AGENCY: &str = "agency";
 
 pub static CAST: &[Character] = &[
-    // ------------------------------------------------------------------ the Garage
-    Character {
-        id: "founder-plan",
-        name: "Kenji",
-        role: "co-founder, on the plan",
-        look: FOUNDER,
-        at: &[("founder", 0)],
-        talks: &[
-            Talk {
-                when: &[Rounds(3, 5), Job(AGENCY, Offered)],
-                says: "An old man from across the avenue was at the gate, looking for you. Mr Hire, from the employment agency on Runway Row. I think he has work for us.",
-                replies: &[
-                    Ask("What kind of work?", Say("He has too many applications and not enough sons. He wants a machine for it. Go and ask him, he's always at his door.", &[])),
-                    Ask("Can't you go?", Say("I would, but somebody has to stand next to the whiteboard.", &[])),
-                ],
-            },
-            Talk {
-                when: &[Rounds(0, 0)],
-                says: "Don't mind the whiteboard. It's the plan. The arrows are the parts we haven't worked out.",
-                replies: &[
-                    Ask("What is the plan?", Say("Clients ask for features, people make them, clients pay for them. Then we replace the people. I haven't told the people yet, so I wrote that part very small.", &[])),
-                    Ask("How long does our money last?", Say("On my chart, forever. In the bank, not quite so long. I prefer the chart.", &[])),
-                    Ask("What if it doesn't work?", Say("Then we say it was a research project. Nobody has ever been angry at a research project.", &[])),
-                ],
-            },
-            Talk {
-                when: &[Rounds(1, 2)],
-                says: "The investors came and asked to see the AI. I showed them the server. A little light blinked, and they gave us more money.",
-                replies: &[
-                    Ask("Is it really that easy?", Say("One light, one round of funding. I've ordered a second light.", &[])),
-                    Ask("How are the people taking it?", Say("Very well. I told them the machine is their copilot. Nobody has asked who the pilot will be.", &[])),
-                ],
-            },
-            Talk {
-                when: &[Rounds(3, 4)],
-                says: "I write the plan for the machines now. They read all of it, they agree with all of it, and then they do something else. It's just like having employees.",
-                replies: &[
-                    Ask("Do you miss the people?", Say("I kept one of their chairs. On Mondays I ask it how its weekend was.", &[])),
-                    Ask("What's next?", Say("More machines. Then a machine that looks after the machines. After that I think we can go home.", &[])),
-                ],
-            },
-            Talk {
-                when: &[],
-                says: "We're on the stock market now. The lawyers say my whiteboard is a historic document, so I can't wipe it. I write on the wall next to it.",
-                replies: &[
-                    Ask("What's the plan now?", Say("The share price goes up. That's all of it. The old plan needed arrows.", &[])),
-                    Ask("Are you happy?", Say("The dashboard says I am. I don't question the dashboard.", &[])),
-                ],
-            },
-        ],
-    },
-    Character {
-        id: "founder-rounds",
-        name: "Walt",
-        role: "co-founder, doing the rounds",
-        look: SENIOR,
-        at: &[("founder", 1)],
-        talks: &[
-            Talk {
-                when: &[Rounds(0, 0)],
-                says: "Morning. I'm walking round to see how everybody is doing. It's what leaders do. Once we have some people, I'll be excellent at it.",
-                replies: &[
-                    Ask("Any advice?", Say("Listen to the client first. Reception takes the request, the product department writes it down, the design studio draws it, and then an office builds it. Hire somebody for each of them, or they are just rooms.", &[])),
-                    Ask("Is that your fourth coffee?", Say("It's still the first one. I never drink it. I carry it so that I look busy.", &[])),
-                ],
-            },
-            Talk {
-                when: &[Rounds(1, 3)],
-                says: "This is my sixth tech boom. In the first one, companies put 'dot com' after their name and got rich. Now they put 'AI' in front of it.",
-                replies: &[
-                    Ask("How did the others end?", Say("With an auction. That's where our office chairs come from.", &[])),
-                    Ask("Should we slow down?", Say("No investor has ever paid anybody to slow down.", &[])),
-                ],
-            },
-            Talk {
-                when: &[],
-                says: "Quiet, isn't it? I used to know everybody's name in here. Now they're all called Agent, and they have a number.",
-                replies: &[
-                    Ask("Which one do you like best?", Say("The one that keeps jamming. It reminds me of the people.", &[])),
-                    Ask("You could retire.", Say("I did, in spring. Nobody noticed, so I came back.", &[])),
-                ],
-            },
-        ],
-    },
     // ------------------------------------------------------------------ Hire & Sons, whose job this is
     Character {
         id: "mr-hire",

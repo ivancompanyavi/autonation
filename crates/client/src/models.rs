@@ -267,6 +267,7 @@ pub fn model_files() -> Vec<&'static str> {
     files.extend(crate::people::FILES);
     files.extend(FITTINGS);
     files.push(crate::gear::SCOOTER);
+    files.extend([crate::cinema::OFFICE, crate::cinema::LAPTOPS, crate::cinema::SIGN]);
     files.extend(crate::lobby::board().map(|b| b.file));
     files.extend(crate::room::model_files());
     files.extend(crate::row::model_files());

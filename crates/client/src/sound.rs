@@ -16,6 +16,7 @@ use autonation_sim::{ActionKind, Dir, Entity, EntityType, EventLevel, GameState,
 use glam::{Vec2, Vec3};
 use serde::{Deserialize, Serialize};
 
+use crate::cinema;
 use crate::game::{Game, View};
 use crate::place::cell_size;
 use crate::room;
@@ -56,10 +57,20 @@ pub enum Cue {
     FootstepOutside,
     Jump,
     Land,
+    /// the opening (`cinema`): an old phone's beep, somebody speaking on it, a thing put into a box, a laptop's lid, its
+    /// mouse, all that Aurora says at first, what it says then, and the morning after
+    Beep,
+    Voicemail,
+    BoxPacked,
+    LidOpens,
+    Click,
+    Storm,
+    Hello,
+    Morning,
 }
 
 impl Cue {
-    pub const ALL: [Cue; 23] = [
+    pub const ALL: [Cue; 31] = [
         Cue::PlaceBuilding,
         Cue::PlaceBelt,
         Cue::PlaceCable,
@@ -83,6 +94,14 @@ impl Cue {
         Cue::FootstepOutside,
         Cue::Jump,
         Cue::Land,
+        Cue::Beep,
+        Cue::Voicemail,
+        Cue::BoxPacked,
+        Cue::LidOpens,
+        Cue::Click,
+        Cue::Storm,
+        Cue::Hello,
+        Cue::Morning,
     ];
 
     pub fn def(self) -> CueDef {
@@ -123,6 +142,14 @@ impl Cue {
             ),
             Cue::Jump => d(&["sounds/jump.ogg"], 0.3, 0.1, 0.05),
             Cue::Land => d(&["sounds/land.ogg"], 0.45, 0.1, 0.05),
+            Cue::Beep => d(&["sounds/opening_beep.ogg"], 0.4, 0.1, 0.0),
+            Cue::Voicemail => d(&["sounds/opening_voice.ogg"], 0.5, 0.1, 0.0),
+            Cue::BoxPacked => d(&["sounds/opening_box.ogg"], 0.6, 0.1, 0.0),
+            Cue::LidOpens => d(&["sounds/opening_lid.ogg"], 0.5, 0.1, 0.0),
+            Cue::Click => d(&["sounds/opening_click.ogg"], 0.5, 0.05, 0.03),
+            Cue::Storm => d(&["sounds/opening_storm.ogg"], 0.6, 0.1, 0.0),
+            Cue::Hello => d(&["sounds/opening_hello.ogg"], 0.6, 0.1, 0.0),
+            Cue::Morning => d(&["sounds/opening_morning.ogg"], 0.6, 0.1, 0.0),
         }
     }
 }
@@ -563,6 +590,8 @@ const FAULT: &str = "sounds/loop_fault.ogg";
 const BELTS: &str = "sounds/loop_belt.ogg";
 const ROOM: &str = "sounds/room.ogg";
 const YARD: &str = "sounds/yard.ogg";
+/// Three laptops and the town in the evening, for the opening.
+const OLD_OFFICE: &str = "sounds/opening_office.ogg";
 /// The air of the closed places: which areas share it, and how loud it is.
 const AIRS: [(&str, &[&str], f32); 4] = [
     (ROOM, &["garage"], 0.21),
@@ -624,7 +653,7 @@ pub fn files() -> Vec<&'static str> {
     let mut all: Vec<&'static str> = Cue::ALL.iter().flat_map(|c| c.def().files).copied().collect();
     all.extend(MachineType::ALL.map(|t| machine_loop(t).0));
     all.extend(RECIPE_LOOPS.map(|(_, l)| l.0));
-    all.extend([FAULT, BELTS, YARD]);
+    all.extend([FAULT, BELTS, YARD, OLD_OFFICE]);
     all.extend(AIRS.map(|a| a.0));
     all.sort_unstable();
     all.dedup();
@@ -639,6 +668,10 @@ pub fn heard(distance: f32) -> f32 {
 
 /// Where the player hears from: their head, or above the spot the map view looks at.
 pub(crate) fn ears(g: &Game) -> (Vec3, f32) {
+    if g.scene.is_some() {
+        let (eye, turn) = g.camera();
+        return (eye, turn.to_euler(glam::EulerRot::YXZ).0);
+    }
     match g.view {
         View::Walk => (g.player.eye(), g.player.yaw),
         View::Overhead => (g.overhead.focus + Vec3::Y * OVERHEAD_EARS, g.overhead.yaw),
@@ -653,7 +686,9 @@ pub fn mix(g: &mut Game) -> Mix {
     let bed = |file, here: bool, near: f32, far: f32| Bed { file, gain: if here { near } else { far } * if still { 0.6 } else { 1.0 } };
     let here = place.map(|i| room::campus().rooms[i].area.id);
     let mut beds: Vec<Bed> = AIRS.iter().map(|(file, areas, gain)| bed(file, here.is_some_and(|h| areas.contains(&h)), *gain, 0.0)).collect();
-    beds.push(bed(YARD, place.is_none(), 0.28, 0.03));
+    let old_office = cinema::evening(g).is_some();
+    beds.push(bed(YARD, place.is_none() && !old_office, 0.28, if old_office { 0.0 } else { 0.03 }));
+    beds.push(bed(OLD_OFFICE, old_office, 0.5, 0.0));
     let mut loops = if still { Vec::new() } else { loops(g, ears, place) };
     let set = &g.settings.sound;
     loops.iter_mut().for_each(|l| l.gain *= loud(set.machines));

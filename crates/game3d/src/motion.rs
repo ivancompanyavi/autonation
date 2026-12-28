@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::f32::consts::TAU;
 
+use autonation_client::cinema;
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
 use autonation_client::people::{self, Figure, Worker};
 use autonation_client::row;
@@ -26,7 +27,7 @@ impl Plugin for MotionPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MotionRes>()
             .init_resource::<Belts>()
-            .add_systems(Startup, (setup_fumes, spawn_founders.after(ModelSet)))
+            .add_systems(Startup, (setup_fumes, spawn_founder.after(ModelSet)))
             .add_systems(Update, (advance, find_parts, find_bones, find_belts, pose_parts, pose_people, run_belts, draw_fumes).chain().in_set(DrawSet).after(EntitySync));
     }
 }
@@ -43,7 +44,8 @@ pub struct Mover(pub u32, pub MachineType);
 pub enum Person {
     /// one of the people who work at a machine
     Worker { machine: u32, who: Worker },
-    Founder(usize),
+    /// the founder in the opening: otherwise that is the player
+    Founder,
     /// somebody on Runway Row
     Passer(usize),
 }
@@ -127,10 +129,10 @@ fn pose_parts(motion: Res<MotionRes>, movers: Query<&Mover>, mut parts: Query<(&
     }
 }
 
-fn spawn_founders(mut commands: Commands, models: Res<Models>) {
-    for (i, file) in people::FOUNDERS.into_iter().enumerate() {
-        commands.spawn((WorldAssetRoot(models.get(file)), Transform::default(), Visibility::default(), Person::Founder(i)));
-    }
+fn spawn_founder(mut commands: Commands, models: Res<Models>) {
+    let (pos, yaw) = cinema::FOUNDER_AT;
+    let place = Transform::from_translation(cinema::in_office(pos)).with_rotation(Quat::from_rotation_y(cinema::OFFICE_AT.1 + yaw));
+    commands.spawn((WorldAssetRoot(models.get(people::FOUNDER)), place, Visibility::Hidden, Person::Founder));
 }
 
 /// The bones of people who have just appeared, and what they carry.
@@ -177,11 +179,7 @@ fn pose_people(
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
             Person::Worker { machine, who } => motion.0.worker(machine, &who).map(|f| f.on(who.file)),
-            Person::Founder(i) => {
-                let f = game.0.crowd.founder(i, motion.0.now());
-                *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));
-                Some(f.figure.on(f.file))
-            }
+            Person::Founder => cinema::founder(&game.0).map(|f| f.on(people::FOUNDER)),
             Person::Passer(i) => game.0.crowd.passer(i, motion.0.now(), deeds).filter(|_| row_in_sight).and_then(|p| {
                 *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
                 p.figure.map(|f| f.on(row::person_file(i)))

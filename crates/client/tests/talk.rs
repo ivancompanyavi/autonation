@@ -65,7 +65,7 @@ fn stand_before(g: &mut Game, who: Who, metres: f32) {
 }
 
 fn everybody() -> Vec<Who> {
-    [Who::Founder(0), Who::Founder(1)].into_iter().chain((0..row::people_count()).map(Who::Passer)).collect()
+    (0..row::people_count()).map(Who::Passer).collect()
 }
 
 #[test]
@@ -107,14 +107,11 @@ fn the_cast_is_in_order() {
         }
     }
     // everybody of the street is somebody (it panics otherwise), and nobody is cast for a place that isn't there
-    let there: BTreeSet<_> = (0..row::people_count()).map(row::spot).chain([("founder", 0), ("founder", 1)]).collect();
+    let there: BTreeSet<_> = (0..row::people_count()).map(row::spot).collect();
     for i in 0..row::people_count() {
         assert_eq!(cast::at(row::spot(i)).look, row::person_file(i));
     }
     assert!(spots.iter().all(|s| there.contains(*s)), "{spots:?}");
-    for i in 0..2 {
-        assert_eq!(cast::at(("founder", i)).look, autonation_client::people::FOUNDERS[i]);
-    }
 }
 
 #[test]
@@ -330,11 +327,10 @@ fn people_in_the_shops_are_heard_at_the_window_and_not_across_the_street() {
 fn by_touch_a_tap_talks_and_the_replies_have_no_keys() {
     let mut g = after(0);
     g.touch = true;
-    stand_before(&mut g, Who::Founder(0), 1.5);
-    g.player.feet.z = -1.4;
-    g.player.yaw = 0.0;
+    let hire = the("mr-hire");
+    stand_before(&mut g, hire, 1.5);
     frame(&mut g, Input::default());
-    assert_eq!(g.target.person, Some(Who::Founder(0)));
+    assert_eq!(g.target.person, Some(hire));
     let h = frame(&mut g, Input { primary_pressed: true, ..Input::default() });
     let c = h.conversation.expect("a tap talks");
     assert!(c.replies.iter().all(|r| r.key.is_empty()));

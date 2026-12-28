@@ -96,7 +96,7 @@ fn onboarding_introduces_each_step_until_it_is_put_away() {
     let mut g = Game::new(Start::Tutorial(1));
     frame(&mut g, 0.05, vec![]);
     let n = card(&mut g).unwrap();
-    assert_eq!((n.title.as_str(), n.speaker.as_str()), ("Onboarding", "onboarding.exe"));
+    assert_eq!((n.title.as_str(), n.speaker.as_str()), ("Onboarding", "aurora.exe"));
     assert_eq!(n.keys[0].does, "Got it");
     frame(&mut g, 0.05, vec![Command::GotIt]);
     frame(&mut g, 0.05, vec![]);

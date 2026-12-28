@@ -134,7 +134,7 @@ fn onboarding_is_a_note_and_the_log_does_not_repeat_it() {
     run(&mut g, 0.25, vec![]);
     let h = hud(&mut g, false);
     let n = h.note.unwrap();
-    assert!(n.speaker == "onboarding.exe" && !n.says.is_empty());
+    assert!(n.speaker == "aurora.exe" && !n.says.is_empty());
     assert!(h.log.iter().all(|l| l.text != n.says));
 }
 

@@ -1178,6 +1178,129 @@ LOOPS["room"] = LOOPS.pop("room_")
 # ------------------------------------------------------------------ writing them
 
 
+# ------------------------------------------------------------------ the opening (crates/client/src/cinema.rs)
+
+
+def on_the_phone(x):
+    """Through the small speaker of a desk phone."""
+    return drive(shape(x, 420, 3000), 2.5)
+
+
+@cue(0.35)
+def opening_beep():
+    s = np.zeros(n(0.9))
+    s[: n(0.5)] += tone(0.5, 1000, (1.0, 0.12)) * env(0.5, 0.004, 0.02, 0.44)
+    return room(on_the_phone(s), 0.4, 0.12)
+
+
+@cue(0.5)
+def opening_voice():
+    """A man of few words on a machine that has heard it all: no word can be made out, the text says it."""
+    L = 3.6
+    talk = murmur(L * 2, 1)[: n(L)]
+    # sentences: he stops for breath twice
+    gate = np.interp(t(L), [0, 0.08, 1.05, 1.2, 1.45, 1.55, 2.55, 2.7, 2.9, 3.0, 3.45, 3.6], [0, 1, 1, 0.02, 0.02, 1, 1, 0.02, 0.02, 1, 0.8, 0])
+    line = noise(L, 500, 2800) * 0.05 * np.interp(t(L), [0, 0.05, L - 0.1, L], [0, 1, 1, 0])
+    s = on_the_phone(talk / np.max(np.abs(talk)) * gate) + line
+    s[n(L - 0.06) :] += tick(0.06, 800, 3000)[: len(s) - n(L - 0.06)] * 0.4
+    return room(s, 0.4, 0.12)
+
+
+@cue(0.6)
+def opening_box():
+    """Wood and glass among folders, and the cardboard gives."""
+    s = np.zeros(n(1.2))
+    s[: n(0.3)] += thump(0.3, 110, 1.6, 0.09) * 0.9
+    s[: n(0.35)] += noise(0.35, 300, 2600) * env(0.35, 0.004, 0.09) * 0.5
+    glass = struck(0.6, 1900, decay=0.10, bright=0.6)
+    s[n(0.03) : n(0.03) + len(glass)] += glass * 0.16
+    slide = noise(0.4, 900, 5000) * env(0.4, 0.12, 0.12)
+    s[n(0.28) : n(0.28) + len(slide)] += slide * 0.2
+    return room(s, 0.5, 0.2)
+
+
+@cue(0.5)
+def opening_lid():
+    """The hinge, and the machine wakes up."""
+    s = np.zeros(n(2.2))
+    creak = noise(0.45, 500, 2400) * env(0.45, 0.15, 0.12) * 0.35
+    s[: len(creak)] += creak
+    click = tick(0.04, 900, 5000, 0.015)
+    s[n(0.42) : n(0.42) + len(click)] += click * 0.8
+    for k, f in enumerate((392.0, 587.3)):
+        chime = tone(1.2, f, (1.0, 0.3, 0.08)) * env(1.2, 0.02, 0.4)
+        at = n(0.7 + 0.16 * k)
+        s[at : at + len(chime)] += chime * 0.3
+    return room(s, 0.45, 0.2)
+
+
+@cue(0.4)
+def opening_click():
+    s = np.zeros(n(0.2))
+    for at, gain in ((0.0, 1.0), (0.07, 0.6)):
+        c = tick(0.03, 1800, 7000, 0.008)
+        s[n(at) : n(at) + len(c)] += c * gain
+    return room(s, 0.3, 0.1)
+
+
+@cue(0.55)
+def opening_storm():
+    """More and more letters a second, over a hum that climbs; then it stops at once."""
+    L = 4.1
+    s = np.zeros(n(L))
+    at = 0.0
+    while at < L - 0.05:
+        c = tick(0.02, 2200, 9000, 0.005) * rng.uniform(0.3, 1.0)
+        s[n(at) : n(at) + len(c)] += c[: len(s) - n(at)] * 0.5
+        if rng.random() < 0.25:
+            b = tone(0.035, 440 * 2 ** (rng.integers(0, 24) / 12), (1.0, 0.4)) * env(0.035, 0.002, 0.012)
+            s[n(at) : n(at) + len(b)] += b[: len(s) - n(at)] * 0.35
+        at += rng.uniform(0.5, 1.5) * (0.075 - 0.055 * at / L)
+    rise = sweep(L, 70, 280, (1.0, 0.5, 0.35, 0.2)) * np.linspace(0.05, 0.5, n(L)) ** 1.3
+    s = s + rise + noise(L, 1200, 7000) * np.linspace(0, 0.10, n(L))
+    s[-n(0.012) :] *= np.linspace(1, 0, n(0.012))
+    return np.concatenate([room(s, 0.35, 0.12), np.zeros(n(0.05))])
+
+
+@cue(0.45)
+def opening_hello():
+    """One small note for each word of it, the way a toy would say it."""
+    s = np.zeros(n(4.4))
+    # typed at 14 letters a second: HELLO USER. / I AM AURORA / :) / I HELP.
+    for at, note in ((0.0, 0), (0.43, 4), (0.86, 7), (1.0, 9), (1.21, 12), (1.72, 16), (1.93, 12), (2.07, 19)):
+        f = 523.25 * 2 ** (note / 12)
+        b = tone(0.5, f, (1.0, 0.0, 0.25, 0.0, 0.08)) * env(0.5, 0.004, 0.14)
+        s[n(at) : n(at) + len(b)] += b * 0.5
+    return room(s, 0.6, 0.25)
+
+
+@cue(0.5)
+def opening_morning():
+    """A warm chord that opens slowly, and birds."""
+    L = 5.6
+    s = np.zeros(n(L))
+    for k, note in enumerate((-12, -5, 0, 4, 7, 14)):
+        f = 220 * 2 ** (note / 12)
+        voice = tone(L, f, (1.0, 0.45, 0.22, 0.1), 0.0) * np.interp(t(L), [0, 0.7 + 0.22 * k, 3.0, L], [0, 1, 0.75, 0])
+        s += voice * 0.16
+    for at, f in ((1.1, 3300), (1.28, 3900), (1.44, 3500), (2.9, 4200), (3.05, 3700), (3.9, 3400), (4.06, 4000)):
+        c = sweep(0.11, f, f * 1.18) * env(0.11, 0.01, 0.035)
+        s[n(at) : n(at) + len(c)] += c * 0.07
+    return room(s, 0.8, 0.3)
+
+
+@loop(0.05)
+def opening_office():
+    """Three small fans that don't quite agree, and the town going home far below."""
+    L = 12.0
+    s = noise(L, 60, 420, -4) * drift(L, 0.25, 0.5, 1.0) * 0.8
+    for f, g in ((183, 0.05), (187, 0.045), (366, 0.02)):
+        s = s + tone(L, f, (1.0, 0.4, 0.2)) * g
+    s = s + noise(L, 900, 5200, -5) * 0.30
+    return s
+
+
+
 def loudness(x):
     """RMS as the ear weighs it: less for the lows and the very highs (roughly the A curve)."""
     f = np.fft.rfftfreq(x.shape[0], 1 / SR)

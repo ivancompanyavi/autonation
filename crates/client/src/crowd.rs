@@ -1,5 +1,5 @@
 //! The people one can walk up to, and the machines of the street: where each of them is now. They follow their
-//! own way (`people::founders`, `row`) until something holds them up: the player in front of them, whoever
+//! own way (`row`) until something holds them up: the player in front of them, whoever
 //! stopped ahead of them, or a conversation, for which they also turn round. Then they go on from there.
 
 use std::collections::BTreeMap;
@@ -7,14 +7,12 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Vec2, Vec3};
 
-use crate::people::{self, Carry, FOUNDERS, Founder, smooth, standing};
+use crate::people::smooth;
 use crate::room::Deeds;
 use crate::row::{self, FLEET, Passer};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub enum Who {
-    /// one of the two in the Garage
-    Founder(usize),
     /// somebody on Runway Row, as `row::person` counts them
     Passer(usize),
     /// something on Runway Row, as `row::machine` counts them
@@ -74,9 +72,8 @@ impl Crowd {
 
     /// Everybody who is somewhere, as far as the company is.
     fn all() -> impl Iterator<Item = Who> {
-        let founders = (0..FOUNDERS.len()).map(Who::Founder);
         let machines = if row::OPEN { FLEET.len() } else { 0 };
-        founders.chain((0..row::people_count()).map(Who::Passer)).chain((0..machines).map(Who::Machine))
+        (0..row::people_count()).map(Who::Passer).chain((0..machines).map(Who::Machine))
     }
 
     /// Where somebody is and which way they look.
@@ -84,7 +81,6 @@ impl Crowd {
         let m = self.manner(who);
         let t = now - m.lost;
         let (pos, yaw) = match who {
-            Who::Founder(i) => people::founders(t).get(i).map(|f| (f.pos, f.yaw)),
             Who::Passer(i) => row::place(i, t, deeds),
             Who::Machine(i) => row::machine(i, t, deeds).map(|p| (p.pos, p.yaw)),
         }?;
@@ -93,24 +89,11 @@ impl Crowd {
 
     /// Everybody near a place, and where they are.
     pub fn near(&self, at: Vec3, within: f32, now: f32, deeds: Deeds) -> Vec<(Who, Vec3)> {
-        let street = row::in_sight(at);
-        let there = |who: &Who| street || matches!(who, Who::Founder(_));
-        let close = |p: Vec3| flat(p).distance(flat(at)) < within && (p.y - at.y).abs() < 1.5;
-        Crowd::all().filter(there).filter_map(|who| Some((who, self.place(who, now, deeds)?.0))).filter(|&(_, p)| close(p)).collect()
-    }
-
-    pub fn founder(&self, i: usize, now: f32) -> Founder {
-        let m = self.manner(Who::Founder(i));
-        let mut f = people::founders(now - m.lost)[i];
-        if m.pause > 0.0 {
-            let holds = f.figure.carrying;
-            // the one who does the rounds has a mug, the other a pen that is nowhere in the way
-            f.figure = f.figure.blend(&standing(now, if i == 1 { Carry::Mug } else { Carry::Pen }), smooth(m.pause));
-            f.figure.carrying = holds;
+        if !row::in_sight(at) {
+            return Vec::new();
         }
-        f.yaw = turn(f.yaw, m.toward, m.turned);
-        f.figure = f.figure.attentive(smooth(m.turned));
-        f
+        let close = |p: Vec3| flat(p).distance(flat(at)) < within && (p.y - at.y).abs() < 1.5;
+        Crowd::all().filter_map(|who| Some((who, self.place(who, now, deeds)?.0))).filter(|&(_, p)| close(p)).collect()
     }
 
     pub fn passer(&self, i: usize, now: f32, deeds: Deeds) -> Option<Passer> {
@@ -137,7 +120,7 @@ impl Crowd {
         let ran = ran.max(0.0);
         if !row::in_sight(feet) {
             // nobody sees them catch up
-            self.manners.retain(|who, _| matches!(who, Who::Founder(_)));
+            self.manners.clear();
         }
         let near = self.near(feet, MACHINE_ROOM.max(PERSON_ROOM) + 1.0, now, deeds);
         let held: Vec<Who> = Crowd::all()
@@ -168,7 +151,6 @@ impl Crowd {
         let to = flat(feet) - flat(pos);
         let ahead = Vec2::new(-yaw.sin(), -yaw.cos());
         let moves = match who {
-            Who::Founder(i) => i == 1,
             Who::Passer(i) => row::strolls(i),
             Who::Machine(_) => true,
         };
@@ -180,7 +162,6 @@ impl Crowd {
         let on_the_way = |w: Who| self.manner(w).lost;
         let there = |w: Who| self.place(w, now, deeds).is_some();
         match who {
-            Who::Founder(_) => false,
             Who::Passer(i) if !row::strolls(i) => false,
             Who::Passer(i) => (0..row::people_count()).take_while(|&j| row::strolls(j)).any(|j| {
                 let gap = || row::strollers_apart((i, now - on_the_way(who)), (j, now - on_the_way(Who::Passer(j))));

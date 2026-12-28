@@ -103,6 +103,8 @@ fn continue_goes_on_with_the_latest_save() {
     click(&mut g, &mut disk, "New company");
     assert!(g.sim.state().campaign && !g.sim.state().tutorial.done && !g.company.name.is_empty());
     let name = g.company.name.clone();
+    // past the opening
+    press(&mut g, &mut disk, vec![Command::Close]);
     for _ in 0..200 {
         press(&mut g, &mut disk, vec![]);
     }

@@ -561,6 +561,46 @@ pub fn writing(t: f32, busy: f32) -> Figure {
     idle.blend(&p.figure(), smooth(busy))
 }
 
+/// Bent over a box, hands at rest on its rim, which is at `rim`.
+pub fn resting_hands(rim: Vec3, t: f32) -> Figure {
+    bowed(-0.30, -0.42, t, |s| Reach {
+        wrist: rim + Vec3::new(s * 0.21, 0.05, 0.07),
+        elbow: Vec3::new(s * 0.9, -0.4, 0.5),
+        fingers: Vec3::new(-s * 0.15, -0.35, -1.0),
+        palm: Vec3::new(-s * 0.1, -1.0, 0.0),
+        grip: 0.25,
+    })
+}
+
+/// Something flat, 30 cm wide, held by its sides at `at` and leaning back by `lean`: a picture one looks at. The
+/// lower it is held, the more they bend.
+pub fn holding(at: Vec3, lean: f32, t: f32) -> Figure {
+    let low = smooth((1.27 - at.y) / 0.28);
+    bowed(-0.06 - 0.42 * low, -0.38 - 0.06 * low, t, |s| Reach {
+        wrist: at + Vec3::new(s * 0.18, -0.03, 0.10),
+        elbow: Vec3::new(s * 0.8, -0.8, 0.5),
+        fingers: Vec3::new(-s * 0.22, 0.12 + 0.3 * lean, -1.0),
+        palm: Vec3::new(-s, 0.0, 0.2),
+        grip: 0.3,
+    })
+}
+
+/// On their feet, bent forward by `bow` with their head down by `look`; `arm` says where each hand is (its side: -1, 1).
+fn bowed(bow: f32, look: f32, t: f32, arm: impl Fn(f32) -> Reach) -> Figure {
+    let breath = (t * 1.5).sin();
+    Stance {
+        // the hips go back as the chest goes forward
+        hips: Vec3::new(0.01 * (t * 0.5).sin(), 0.945, -0.12 * bow),
+        pelvis: Quat::from_rotation_x(bow * 0.35),
+        back: Quat::from_rotation_x(bow * 0.65 + 0.012 * breath),
+        look: Quat::from_rotation_x(look + 0.02 * (t * 0.6).sin()) * Quat::from_rotation_y(0.05 * (t * 0.43).sin()),
+        arms: [0, 1].map(|side| arm(sign(side))),
+        feet: [0, 1].map(|side| Step { ankle: Vec3::new(sign(side) * 0.13, ANKLE, 0.02 - 0.1 * side as f32), turn: Quat::from_rotation_y(-sign(side) * 0.2) }),
+        carrying: Carry::Nothing,
+    }
+    .figure()
+}
+
 // ---------------------------------------------------------------- who is where
 
 /// What somebody does all day.
@@ -595,7 +635,7 @@ pub(crate) const INTERMEDIATE: &str = who("models/person_photo_intermediate.gltf
 pub(crate) const SENIOR: &str = who("models/person_photo_senior.gltf", MADE[3]);
 pub(crate) const MANAGER: &str = who("models/person_photo_manager.gltf", MADE[4]);
 pub(crate) const BARISTA: &str = who("models/person_photo_barista.gltf", MADE[5]);
-pub(crate) const FOUNDER: &str = who("models/person_photo_founder.gltf", MADE[6]);
+pub const FOUNDER: &str = who("models/person_photo_founder.gltf", MADE[6]);
 /// Mr Hire looks like nobody else. He is on the street, so the web never sees him.
 pub(crate) const HIRE: &str = who("models/person_photo_hire.gltf", SENIOR);
 pub const FILES: [&str; 8] = [JUNIOR, GRADUATE, INTERMEDIATE, SENIOR, MANAGER, BARISTA, FOUNDER, HIRE];
@@ -676,123 +716,4 @@ pub fn crew(m: &MachineEntity) -> Vec<Worker> {
 /// Who is in a building without working there: the client at a demo, and the client's nephew.
 pub fn visitors(t: MachineType) -> &'static [Worker] {
     if t == MachineType::DemoRoom { &workplaces::DEMO_CLIENTS } else { &[] }
-}
-
-// ---------------------------------------------------------------- the founders
-
-/// The two people who started this, at home in the Garage from the first day: one writes the plan on the
-/// whiteboard, the other does the rounds with a coffee. They are scenery: the game knows nothing of them.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Founder {
-    pub file: &'static str,
-    pub pos: Vec3,
-    pub yaw: f32,
-    pub figure: Figure,
-}
-
-pub const FOUNDERS: [&str; 2] = [FOUNDER, SENIOR];
-
-/// Where the round goes: a point on the floor, and how long the stop there is (0: just a corner). They
-/// face `yaw` while they stop. It keeps to the aisle, where nothing can be built.
-struct Stop {
-    at: Vec2,
-    wait: f32,
-    yaw: f32,
-}
-
-const fn stop(x: f32, z: f32, wait: f32, yaw: f32) -> Stop {
-    Stop { at: Vec2::new(x, z), wait, yaw }
-}
-
-const ROUND: [Stop; 8] = [
-    // a word about the plan
-    stop(31.6, -2.0, 14.0, 1.1),
-    stop(32.8, -0.35, 0.0, 0.0),
-    // back of the lounge, looking at the empty floor
-    stop(39.4, -0.35, 9.0, PI),
-    stop(46.0, -0.6, 0.0, 0.0),
-    // the arcade
-    stop(48.7, -2.1, 11.0, 0.0),
-    stop(50.5, -0.6, 0.0, 0.0),
-    // a refill
-    stop(63.0, -1.7, 8.0, 0.0),
-    stop(50.0, -0.35, 0.0, 0.0),
-];
-
-/// Seconds to turn round on the spot, and to get up to walking speed.
-const TURN: f32 = 0.9;
-
-fn turned_by(from: f32, to: f32, share: f32) -> f32 {
-    let d = (to - from + PI).rem_euclid(TAU) - PI;
-    from + d * smooth(share)
-}
-
-/// Where the founders are and what they do, `t` seconds into the game.
-pub fn founders(t: f32) -> [Founder; 2] {
-    // He writes for a while, then steps back to think about it.
-    let bout = t.rem_euclid(34.0);
-    let busy = smooth(bout / 1.2) * (1.0 - smooth((bout - 26.0) / 1.2));
-    let writer = Founder { file: FOUNDERS[0], pos: Vec3::new(28.9, 0.0, -2.86), yaw: 0.0, figure: writing(t, busy) };
-
-    let (at, yaw, walked, pace) = on_the_round(t);
-    let still = standing(t, Carry::Mug);
-    let figure = still.blend(&walking(walked / STRIDE, t, Carry::Mug), pace);
-    [writer, Founder { file: FOUNDERS[1], pos: Vec3::new(at.x, 0.0, at.y), yaw, figure }]
-}
-
-/// The second founder's round: where they are, which way they face, metres walked and pace (0..1).
-fn on_the_round(t: f32) -> (Vec2, f32, f32, f32) {
-    let n = ROUND.len();
-    // One walk from stop to stop, around the corners in between.
-    let legs = || (0..n).filter(|&i| ROUND[i].wait > 0.0);
-    let path = |from: usize| {
-        let mut pts = vec![ROUND[from].at];
-        let mut i = (from + 1) % n;
-        while ROUND[i].wait == 0.0 {
-            pts.push(ROUND[i].at);
-            i = (i + 1) % n;
-        }
-        pts.push(ROUND[i].at);
-        (pts, i)
-    };
-    let length = |pts: &[Vec2]| pts.windows(2).map(|w| w[0].distance(w[1])).sum::<f32>();
-    let heading = |a: Vec2, b: Vec2| (a.x - b.x).atan2(a.y - b.y);
-    // speeds up and slows down over `TURN` seconds each
-    let lasts = |metres: f32| metres / STROLL + TURN;
-    let whole: f32 = legs().map(|i| ROUND[i].wait + lasts(length(&path(i).0))).sum();
-    let mut left = t.rem_euclid(whole);
-    for i in legs() {
-        let here = &ROUND[i];
-        let (pts, end) = path(i);
-        if left < here.wait {
-            let off = heading(pts[0], pts[1]);
-            // turns to what they came for as they arrive, and towards the way out before they leave
-            let yaw = turned_by(here.yaw, off, (left - (here.wait - TURN)) / TURN);
-            return (here.at, yaw, 0.0, 0.0);
-        }
-        left -= here.wait;
-        let (metres, time) = (length(&pts), lasts(length(&pts)));
-        if left < time {
-            let ramp = |x: f32| if x < TURN { x * x / (2.0 * TURN) } else { x - TURN / 2.0 };
-            let walked = if left < time / 2.0 { STROLL * ramp(left) } else { metres - STROLL * ramp(time - left) };
-            let pace = (left.min(time - left) / TURN).min(1.0);
-            // round corners: look a step ahead along the path
-            let along = |mut d: f32| {
-                for w in pts.windows(2) {
-                    let l = w[0].distance(w[1]);
-                    if d <= l {
-                        return w[0].lerp(w[1], d / l);
-                    }
-                    d -= l;
-                }
-                pts[pts.len() - 1]
-            };
-            let (behind, ahead) = (along((walked - 0.6).max(0.0)), along((walked + 0.6).min(metres)));
-            let at = behind.lerp(ahead, 0.5).lerp(along(walked), if walked < 0.6 || metres - walked < 0.6 { 1.0 } else { 0.0 });
-            let yaw = turned_by(heading(behind, ahead), ROUND[end].yaw, (left - (time - TURN)) / TURN);
-            return (at, yaw, walked, smooth(pace));
-        }
-        left -= time;
-    }
-    (ROUND[0].at, ROUND[0].yaw, 0.0, 0.0)
 }

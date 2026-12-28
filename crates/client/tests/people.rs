@@ -3,7 +3,7 @@
 
 use autonation_client::models::CELL;
 use autonation_client::people::{
-    BONES, Body, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, MADE, SKELETON, STRIDE, bodies, founders, looks, seats, sitting, standing, visitors, walking, writing,
+    BONES, Body, Carry, FILES, Figure, HEIGHT, Job, MADE, SKELETON, STRIDE, bodies, holding, looks, resting_hands, seats, sitting, standing, visitors, walking, writing,
 };
 use autonation_client::{Game, Start, room};
 use autonation_sim::config::{Level, building};
@@ -84,10 +84,10 @@ fn photographed_people_have_the_bodies_we_think() {
 fn hands_reach_what_they_do_with_any_arms() {
     for file in FILES {
         for (name, poses) in films() {
-            let quick = if name.starts_with("founder") { 4.0 } else { 1.0 };
             let busy: &[&str] = match name.as_str() {
                 "stand Box" | "walk Box" => &["hand_l", "hand_r"],
                 "stand Mug" | "walk Mug" | "write" => &["hand_r"],
+                "pack" => &["hand_l", "hand_r"],
                 _ if name.starts_with("type") => &["hand_l", "hand_r"],
                 _ => &[],
             };
@@ -103,7 +103,7 @@ fn hands_reach_what_they_do_with_any_arms() {
                 let now = own.map(|j| j.0);
                 if let Some(last) = last {
                     for (k, (a, b)) in last.iter().zip(&now).enumerate() {
-                        assert!(a.distance(*b) * 60.0 < 7.0 * quick, "{file}, {name} at frame {i}: {} jumps {} m", SKELETON[k].name, a.distance(*b));
+                        assert!(a.distance(*b) * 60.0 < 7.0, "{file}, {name} at frame {i}: {} jumps {} m", SKELETON[k].name, a.distance(*b));
                     }
                 }
                 last = Some(now);
@@ -131,7 +131,6 @@ fn whoever_carries_something_has_it_in_their_model() {
             }
         }
     }
-    assert!(has(FOUNDERS[0], "carry_pen") && has(FOUNDERS[1], "carry_mug"));
 }
 
 /// Every pose over some seconds, as (what, time, pose).
@@ -147,17 +146,19 @@ fn films() -> Vec<(String, Vec<Figure>)> {
         out.push(film(&format!("type {t:?}"), &|t| sitting(seat, t, 1.0)));
         out.push(film(&format!("rest {t:?}"), &|t| sitting(seat, t, 0.0)));
     }
-    for i in 0..2 {
-        out.push(film(&format!("founder {i}"), &|t| founders(t * 4.0)[i].figure));
-    }
+    // the founder in the opening puts a picture into a box, over and over
+    out.push(film("pack", &|t| {
+        let down = 0.5 - 0.5 * (t * 0.9).cos();
+        let at = Vec3::new(0.0, 1.27, -0.37).lerp(Vec3::new(0.0, 1.005, -0.43), down);
+        holding(at, 0.5 * (1.0 - down), t)
+    }));
+    out.push(film("rim", &|t| resting_hands(Vec3::new(0.0, 1.03, -0.36), t)));
     out
 }
 
 #[test]
 fn nobody_sinks_stretches_or_jumps() {
     for (name, poses) in films() {
-        // four times as fast on the founders' film
-        let quick = if name.starts_with("founder") { 4.0 } else { 1.0 };
         let mut last: Option<[Vec3; BONES]> = None;
         for (i, f) in poses.iter().enumerate() {
             let joints = f.joints();
@@ -176,7 +177,7 @@ fn nobody_sinks_stretches_or_jumps() {
             if let Some(last) = last {
                 for (k, (a, b)) in last.iter().zip(&now).enumerate() {
                     // 7 m/s is a hand or a foot in a hurry
-                    assert!(a.distance(*b) * 60.0 < 7.0 * quick, "{name} at frame {i}: {} jumps {} m", SKELETON[k].name, a.distance(*b));
+                    assert!(a.distance(*b) * 60.0 < 7.0, "{name} at frame {i}: {} jumps {} m", SKELETON[k].name, a.distance(*b));
                 }
             }
             last = Some(now);
@@ -235,33 +236,8 @@ fn jobs_for_people_have_people() {
 }
 
 #[test]
-fn founders_keep_to_the_aisle_and_walk_without_jumps() {
-    let mut last = founders(0.0).map(|f| f.pos);
-    let mut far = [last; 2];
-    for i in 1..60 * 180 {
-        let now = founders(i as f32 / 60.0);
-        for (k, f) in now.iter().enumerate() {
-            assert!(room::indoors(f.pos), "outside at {}", f.pos);
-            // nothing can be built there: the grid starts at 0
-            assert!(f.pos.z < -0.2, "founder {k} walks where a building can stand: {}", f.pos);
-            assert!(f.pos.distance(last[k]) * 60.0 < 1.6, "founder {k} jumps at {} s", i as f32 / 60.0);
-            last[k] = f.pos;
-            far[0][k] = far[0][k].min(f.pos);
-            far[1][k] = far[1][k].max(f.pos);
-        }
-    }
-    assert!(far[1][1].x - far[0][1].x > 20.0, "the second one does the rounds");
-}
-
-#[test]
-fn a_new_game_opens_on_the_founders() {
+fn a_new_game_opens_clear_of_everything() {
     let g = Game::new(Start::Tutorial(1));
-    let (eye, turn) = g.camera();
-    for f in founders(0.0) {
-        let to = (turn.inverse() * (f.pos + Vec3::Y * 1.2 - eye)).normalize();
-        assert!(to.z < -0.7, "in front of the player: {to}");
-        assert!(f.pos.distance(eye) < 23.0, "near enough to see");
-    }
-    // the player starts clear of everything
+    let (eye, _) = g.camera();
     assert!(!room::blocked(Vec2::new(eye.x, eye.z), 0.0, 0.35, room::Deeds::ALL));
 }

@@ -37,6 +37,7 @@ import library  # noqa: E402
 import library.kit  # noqa: E402
 import links  # noqa: E402
 import lobby_board  # noqa: E402
+import opening  # noqa: E402
 import places  # noqa: E402
 import plants  # noqa: E402
 import room  # noqa: E402
@@ -1274,6 +1275,9 @@ for _kind in LINE:
 
 MODELS.update({name: (fn, True) for name, fn in links.MODELS.items()})
 MODELS.update({name: (fn, False) for name, fn in backroom.MODELS.items()})
+MODELS.update({name: (fn, False) for name, fn in opening.MODELS.items()})
+FLAT.update(opening.FLAT)
+GLOW.update(opening.GLOW)
 MODELS.update({name: (fn, False) for name, fn in {**lobby_board.MODELS, **gear.MODELS}.items()})
 MODELS.update({name: (fn, False) for name, fn in {**room.MODELS, **campus.MODELS, **city.MODELS, **plants.MODELS}.items()})
 
