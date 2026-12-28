@@ -52,6 +52,7 @@ const SENIOR: &str = FILES[3];
 const MANAGER: &str = FILES[4];
 const BARISTA: &str = FILES[5];
 const FOUNDER: &str = FILES[6];
+const HIRE: &str = FILES[7];
 
 const AGENCY: &str = "agency";
 
@@ -145,7 +146,7 @@ pub static CAST: &[Character] = &[
         id: "mr-hire",
         name: "Mr Hire",
         role: "owner of Hire & Sons",
-        look: SENIOR,
+        look: HIRE,
         at: &[("mr-hire", 0)],
         talks: &[
             Talk {

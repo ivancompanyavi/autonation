@@ -579,6 +579,24 @@ def lin(c):
     return [round(x ** 2.2, 4) for x in c]
 
 
+def hang(g, nodes, meshes, materials, things):
+    """Adds what somebody carries, each thing a node of the joint it hangs from (joint `i` is node `i + 1`)."""
+    for kind, parts in things.items():
+        prims = []
+        for key, p, f in parts:
+            c, metal, rough = FLAT[key]
+            materials.append({"name": key, "pbrMetallicRoughness": {"baseColorFactor": [*lin(c), 1], "metallicFactor": metal, "roughnessFactor": rough}})
+            # flat shading: every face its own corners
+            q, k = p[f.reshape(-1)], np.arange(f.size).reshape(-1, 3)
+            n = np.cross(q[k[:, 1]] - q[k[:, 0]], q[k[:, 2]] - q[k[:, 0]])
+            n = np.repeat(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12), 3, 0)
+            prims.append({"attributes": {"POSITION": g.add(q.astype(np.float32), "VEC3", 34962), "NORMAL": g.add(n.astype(np.float32), "VEC3", 34962)},
+                          "indices": g.add(k.astype(np.uint16).reshape(-1), "SCALAR", 34963), "material": len(materials) - 1})
+        meshes.append({"name": f"carry_{kind}", "primitives": prims})
+        nodes.append({"name": f"carry_{kind}", "mesh": len(meshes) - 1})
+        nodes[NAMES.index(CARRY[kind]) + 1].setdefault("children", []).append(len(nodes) - 1)
+
+
 def write(name, solid, hair, things):
     """`solid` and `hair`: (points, uvs, weights, faces)."""
     g = Gltf()
@@ -609,20 +627,7 @@ def write(name, solid, hair, things):
         kids = [NAMES.index(k) + 1 for k in NAMES if JOINTS[k][0] == n]
         if kids:
             nodes[NAMES.index(n) + 1]["children"] = kids
-    for kind, parts in things.items():
-        prims = []
-        for key, p, f in parts:
-            c, metal, rough = FLAT[key]
-            materials.append({"name": key, "pbrMetallicRoughness": {"baseColorFactor": [*lin(c), 1], "metallicFactor": metal, "roughnessFactor": rough}})
-            # flat shading: every face its own corners
-            q, k = p[f.reshape(-1)], np.arange(f.size).reshape(-1, 3)
-            n = np.cross(q[k[:, 1]] - q[k[:, 0]], q[k[:, 2]] - q[k[:, 0]])
-            n = np.repeat(n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12), 3, 0)
-            prims.append({"attributes": {"POSITION": g.add(q.astype(np.float32), "VEC3", 34962), "NORMAL": g.add(n.astype(np.float32), "VEC3", 34962)},
-                          "indices": g.add(k.astype(np.uint16).reshape(-1), "SCALAR", 34963), "material": len(materials) - 1})
-        meshes.append({"name": f"carry_{kind}", "primitives": prims})
-        nodes.append({"name": f"carry_{kind}", "mesh": len(meshes) - 1})
-        nodes[NAMES.index(CARRY[kind]) + 1].setdefault("children", []).append(len(nodes) - 1)
+    hang(g, nodes, meshes, materials, things)
     inverse = np.tile(np.eye(4, dtype=np.float32), (len(NAMES), 1, 1))
     inverse[:, 3, :3] = -AT  # column by column
     gltf = {

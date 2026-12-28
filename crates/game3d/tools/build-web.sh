@@ -18,7 +18,9 @@ cp -r crates/game3d/assets "$out/assets"
 python3 - "$out/assets/models" <<'PY'
 import json, pathlib, sys
 models = pathlib.Path(sys.argv[1])
-for name in json.load(open("crates/client/src/library.json")):
+# Photographed people are for the desktop too: the web has the lighter ones (people::who).
+photographed = [p.stem for p in models.glob("person_photo_*.gltf")]
+for name in [*json.load(open("crates/client/src/library.json")), *photographed]:
     for end in ("gltf", "bin"):
         (models / f"{name}.{end}").unlink()
 library = " ".join(p.read_text() for p in pathlib.Path("crates/game3d/assets/models").glob("*.gltf") if not (models / p.name).exists())

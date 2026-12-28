@@ -78,7 +78,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 76] = [
+pub const VIEWPOINTS: [&str; 78] = [
     "title",
     "garage",
     "garage-start",
@@ -141,6 +141,8 @@ pub const VIEWPOINTS: [&str; 76] = [
     "row-shops-2",
     "row-talk",
     "row-talk-3",
+    "row-hire",
+    "row-face",
     "agency-empty",
     "agency-room",
     "agency-line",
@@ -268,6 +270,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
                 "row-square" => walk(at(-97.0, 95.0), 1.42, 0.14),
                 // At the door of the agency, before Mr Hire; `ui=talk` talks to him.
                 "row-talk" => walk(crate::row::BEFORE_MR_HIRE, PI, -0.05),
+                // Him from head to toe, and his face as close as one can stand.
+                "row-hire" => walk(at(-44.2, 96.65), PI, -0.24),
+                "row-face" => walk(at(-44.2, 98.35), PI, 0.0),
                 "row-shops" => walk(at(-52.0, 95.0), 0.75, 0.06),
                 _ => return false,
             }

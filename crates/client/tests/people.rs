@@ -3,7 +3,7 @@
 
 use autonation_client::models::CELL;
 use autonation_client::people::{
-    BONES, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, SKELETON, STRIDE, founders, looks, seats, sitting, standing, visitors, walking, writing,
+    BONES, Body, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, MADE, SKELETON, STRIDE, bodies, founders, looks, seats, sitting, standing, visitors, walking, writing,
 };
 use autonation_client::{Game, Start, room};
 use autonation_sim::config::{Level, building};
@@ -23,26 +23,92 @@ fn at(f: &Figure, name: &str) -> Vec3 {
     f.joints()[joint(name)].0
 }
 
+/// Where a model's joints are at rest, after a look at what hangs from what and at how tall it is.
+fn body(file: &str) -> Body {
+    let g = gltf(file);
+    let nodes = g["nodes"].as_array().unwrap();
+    let find = |name: &str| nodes.iter().position(|n| n["name"] == name).unwrap_or_else(|| panic!("{file} has no {name}"));
+    let mut at = [Vec3::ZERO; BONES];
+    for (i, b) in SKELETON.iter().enumerate() {
+        let node = &nodes[find(&format!("bone_{}", b.name))];
+        at[i] = b.parent.map_or(Vec3::ZERO, |p| at[p]) + Vec3::from_array(std::array::from_fn(|k| node["translation"][k].as_f64().unwrap() as f32));
+        if let Some(p) = b.parent {
+            let parent = &nodes[find(&format!("bone_{}", SKELETON[p].name))];
+            assert!(parent["children"].as_array().unwrap().contains(&find(&format!("bone_{}", b.name)).into()), "{file}: {}", b.name);
+        }
+    }
+    // bones bend the mesh: the skin names exactly these
+    assert_eq!(g["skins"][0]["joints"].as_array().unwrap().len(), BONES, "{file}");
+    let person = g["meshes"].as_array().unwrap().iter().find(|m| m["name"] == "person").unwrap();
+    let top = person["primitives"].as_array().unwrap().iter().map(|p| {
+        g["accessors"][p["attributes"]["POSITION"].as_u64().unwrap() as usize]["max"][1].as_f64().unwrap()
+    });
+    let top = top.fold(0.0, f64::max);
+    assert!((top - HEIGHT as f64).abs() < 0.05, "{file} is {top} m tall");
+    at
+}
+
 #[test]
 fn the_models_have_this_skeleton() {
+    for file in MADE {
+        for (b, at) in SKELETON.iter().zip(body(file)) {
+            assert!((at - b.at).length() < 1e-3, "{file}: {} is somewhere else", b.name);
+        }
+    }
+}
+
+/// Photographed people keep their own shoulders and arms. But every arm points where the others' do and the legs
+/// are the same, or our poses would twist them and their feet miss the floor.
+#[test]
+fn photographed_people_have_the_bodies_we_think() {
+    assert_eq!(bodies().len(), FILES.len());
     for file in FILES {
-        let g = gltf(file);
-        let nodes = g["nodes"].as_array().unwrap();
-        let find = |name: &str| nodes.iter().position(|n| n["name"] == name).unwrap_or_else(|| panic!("{file} has no {name}"));
-        for b in &SKELETON {
-            let node = &nodes[find(&format!("bone_{}", b.name))];
-            let t: [f32; 3] = std::array::from_fn(|i| node["translation"][i].as_f64().unwrap() as f32);
-            let from = b.parent.map_or(Vec3::ZERO, |p| SKELETON[p].at);
-            assert!((Vec3::from_array(t) - (b.at - from)).length() < 1e-3, "{file}: {} is somewhere else", b.name);
-            if let Some(p) = b.parent {
-                let parent = &nodes[find(&format!("bone_{}", SKELETON[p].name))];
-                assert!(parent["children"].as_array().unwrap().contains(&find(&format!("bone_{}", b.name)).into()), "{file}: {}", b.name);
+        let at = body(file);
+        for (i, b) in SKELETON.iter().enumerate() {
+            assert!((at[i] - bodies()[file][i]).length() < 1e-3, "{file}: {} is somewhere else than bodies.json says", b.name);
+            match b.name.split('_').next().unwrap() {
+                "hips" | "thigh" | "shin" | "foot" => assert!((at[i] - b.at).length() < 1e-3, "{file}: {} is somewhere else", b.name),
+                "forearm" | "hand" => {
+                    let p = b.parent.unwrap();
+                    assert!((at[i] - at[p]).normalize().dot((b.at - SKELETON[p].at).normalize()) > 0.999, "{file}: {} points elsewhere", b.name);
+                }
+                _ => {}
             }
         }
-        // bones bend the mesh: the skin names exactly these
-        assert_eq!(g["skins"][0]["joints"].as_array().unwrap().len(), BONES, "{file}");
-        let top = g["accessors"].as_array().unwrap().iter().filter(|a| a["type"] == "VEC3").filter_map(|a| a["max"][1].as_f64()).fold(0.0, f64::max);
-        assert!((top - HEIGHT as f64).abs() < 0.05, "{file} is {top} m tall");
+    }
+}
+
+/// Whoever types, writes or holds something has their hands where the pose wants them, whatever their arms are like;
+/// and arms don't jump between hanging and reaching.
+#[test]
+fn hands_reach_what_they_do_with_any_arms() {
+    for file in FILES {
+        for (name, poses) in films() {
+            let quick = if name.starts_with("founder") { 4.0 } else { 1.0 };
+            let busy: &[&str] = match name.as_str() {
+                "stand Box" | "walk Box" => &["hand_l", "hand_r"],
+                "stand Mug" | "walk Mug" | "write" => &["hand_r"],
+                _ if name.starts_with("type") => &["hand_l", "hand_r"],
+                _ => &[],
+            };
+            let mut last: Option<[Vec3; BONES]> = None;
+            for (i, f) in poses.iter().enumerate() {
+                let own = f.on(file).joints_of(&bodies()[file]);
+                let usual = f.joints();
+                for hand in busy {
+                    let (is, wanted) = (own[joint(hand)], usual[joint(hand)]);
+                    assert!(is.0.distance(wanted.0) < 0.015, "{file}, {name} at frame {i}: {hand} is {} m off", is.0.distance(wanted.0));
+                    assert!(is.1.angle_between(wanted.1) < 0.01, "{file}, {name} at frame {i}: {hand} is turned");
+                }
+                let now = own.map(|j| j.0);
+                if let Some(last) = last {
+                    for (k, (a, b)) in last.iter().zip(&now).enumerate() {
+                        assert!(a.distance(*b) * 60.0 < 7.0 * quick, "{file}, {name} at frame {i}: {} jumps {} m", SKELETON[k].name, a.distance(*b));
+                    }
+                }
+                last = Some(now);
+            }
+        }
     }
 }
 
