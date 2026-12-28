@@ -264,7 +264,7 @@ pub fn model_files() -> Vec<&'static str> {
     files.extend(BELT_FILES.iter().flatten());
     files.extend(ITEM_MODELS.iter().map(|&(k, look)| item_model(k, look).file));
     files.extend(LINE_FILES.iter().flatten().flat_map(|&(hub, run)| [hub, run]));
-    files.extend(crate::people::FILES);
+    files.extend(crate::people::files());
     files.extend(FITTINGS);
     files.push(crate::gear::SCOOTER);
     files.extend([crate::cinema::OFFICE, crate::cinema::LAPTOPS, crate::cinema::SIGN]);

@@ -12,6 +12,7 @@ use glam::{Vec2, Vec3};
 
 use crate::cast::{self, Character};
 use crate::crowd::{Who, yaw_to};
+use crate::faces::{self, Face};
 use crate::game::{Command, Game, Panel, View};
 use crate::hud::Button;
 use crate::keys::Bind;
@@ -85,6 +86,8 @@ pub struct Talking {
     replies: Vec<&'static Reply>,
     /// what was asked of the talk's first questions
     asked: Vec<&'static str>,
+    /// seconds since they began to say it
+    since: f32,
     /// all is said
     over: bool,
 }
@@ -130,7 +133,7 @@ pub fn topic(g: &mut Game, c: &'static Character) -> Option<&'static Talk> {
 
 impl Talking {
     fn with(who: Who, talk: &'static Talk) -> Talking {
-        Talking { who, talk, says: talk.says, replies: talk.replies.iter().collect(), asked: Vec::new(), over: false }
+        Talking { who, talk, says: talk.says, replies: talk.replies.iter().collect(), asked: Vec::new(), since: 0.0, over: false }
     }
 
     /// The player says something. What it sets going, if anything.
@@ -140,6 +143,7 @@ impl Talking {
             return None;
         };
         self.asked.push(text);
+        self.since = 0.0;
         match then {
             Then::Say(says, []) => {
                 self.says = says;
@@ -242,10 +246,20 @@ pub(crate) fn follow(g: &mut Game, dt: f32) {
             g.panel = None;
         }
     }
+    if let Some(t) = &mut g.talking {
+        t.since += dt;
+    }
     g.crowd.step(dt, now, deeds, feet, who);
     if let Some((pos, _)) = who.and_then(|who| g.crowd.place(who, now, deeds)) {
         look_at(g, pos, 1.0 - (-HEAD_TURN * dt).exp());
     }
+}
+
+/// The face of somebody now: they blink, and whoever talks moves their lips to the words.
+pub fn face(g: &Game, who: Who) -> Face {
+    let (Who::Passer(seed) | Who::Machine(seed)) = who;
+    let words = g.talking.as_ref().filter(|t| t.who == who).map(|t| (t.says, t.since));
+    faces::face(g.now(), seed as f32, words)
 }
 
 /// Turn the player's head part of the way to somebody. A little under the face, which then stands clear of the
@@ -269,6 +283,10 @@ pub fn meet(g: &mut Game, who: Who) -> bool {
     g.crowd.settle(who, feet, now, deeds);
     if let Some((pos, _)) = g.crowd.place(who, now, deeds) {
         look_at(g, pos, 1.0);
+    }
+    if let Some(t) = &mut g.talking {
+        // in the middle of a word
+        t.since = 0.6;
     }
     true
 }

@@ -16,6 +16,7 @@ use autonation_sim::inspect::cycle_progress;
 use autonation_sim::{Entity, MachineType, Sim};
 use glam::{Quat, Vec3};
 
+use crate::faces::{self, Face};
 use crate::room;
 use crate::people::{self, Figure, Job, bump, look_around, smooth};
 use crate::scene::{footprint_centre, yaw_of};
@@ -642,6 +643,11 @@ impl Motion {
             Job::Board => people::writing(t, busy),
             Job::Stand(carry) => people::standing(t, carry),
         })
+    }
+
+    /// And their face: they only blink.
+    pub fn worker_face(&self, id: u32, w: &people::Worker) -> Face {
+        faces::face(self.now, id as f32 + w.seed, None)
     }
 
     /// Seconds into the game, as everything that moves counts them.

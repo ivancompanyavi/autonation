@@ -639,6 +639,20 @@ pub const FOUNDER: &str = who("models/person_photo_founder.gltf", MADE[6]);
 /// Mr Hire looks like nobody else. He is on the street, so the web never sees him.
 pub(crate) const HIRE: &str = who("models/person_photo_hire.gltf", SENIOR);
 pub const FILES: [&str; 8] = [JUNIOR, GRADUATE, INTERMEDIATE, SENIOR, MANAGER, BARISTA, FOUNDER, HIRE];
+/// Somebody one only meets on Runway Row, so never on the web.
+pub(crate) const fn street(photographed: &'static str) -> &'static str {
+    who(photographed, SENIOR)
+}
+
+/// Everybody's model: who works for us, and who is on the street.
+pub fn files() -> Vec<&'static str> {
+    let mut all = FILES.to_vec();
+    all.extend(crate::cast::CAST.iter().map(|c| c.look));
+    all.sort();
+    all.dedup();
+    all
+}
+
 /// Who the web shows, in the order of `FILES`.
 pub const MADE: [&str; 7] = [
     "models/person_junior.gltf",

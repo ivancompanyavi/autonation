@@ -1,0 +1,819 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "autonation rocketbox.py",
+  "copyright": "Microsoft Rocketbox, (c) 2020 Microsoft, MIT licence"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1,
+    26
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "person",
+   "mesh": 0,
+   "skin": 0
+  },
+  {
+   "name": "bone_hips",
+   "translation": [
+    0.0,
+    0.97,
+    0.0
+   ],
+   "children": [
+    2,
+    13,
+    23
+   ]
+  },
+  {
+   "name": "bone_spine",
+   "translation": [
+    0.0,
+    0.1,
+    0.00158
+   ],
+   "children": [
+    3
+   ]
+  },
+  {
+   "name": "bone_chest",
+   "translation": [
+    0.0,
+    0.21133,
+    0.0175
+   ],
+   "children": [
+    4,
+    6,
+    16
+   ]
+  },
+  {
+   "name": "bone_neck",
+   "translation": [
+    0.0,
+    0.19345,
+    -0.00728
+   ],
+   "children": [
+    5
+   ]
+  },
+  {
+   "name": "bone_head",
+   "translation": [
+    0.0,
+    0.06417,
+    -0.01969
+   ]
+  },
+  {
+   "name": "bone_clavicle_l",
+   "translation": [
+    -0.07057,
+    0.13393,
+    0.0038
+   ],
+   "children": [
+    7
+   ]
+  },
+  {
+   "name": "bone_upperarm_l",
+   "translation": [
+    -0.1333,
+    -0.03035,
+    0.00172
+   ],
+   "children": [
+    8
+   ]
+  },
+  {
+   "name": "bone_forearm_l",
+   "translation": [
+    -0.16619,
+    -0.22158,
+    0.0
+   ],
+   "children": [
+    9
+   ]
+  },
+  {
+   "name": "bone_hand_l",
+   "translation": [
+    -0.15753,
+    -0.21004,
+    0.0
+   ],
+   "children": [
+    10,
+    12
+   ]
+  },
+  {
+   "name": "bone_fingers_l",
+   "translation": [
+    -0.0556,
+    -0.07414,
+    0.0
+   ],
+   "children": [
+    11
+   ]
+  },
+  {
+   "name": "bone_tips_l",
+   "translation": [
+    -0.01211,
+    -0.0347,
+    0.0025
+   ]
+  },
+  {
+   "name": "bone_thumb_l",
+   "translation": [
+    -0.00464,
+    -0.02819,
+    -0.02922
+   ]
+  },
+  {
+   "name": "bone_thigh_l",
+   "translation": [
+    -0.09,
+    -0.04,
+    -0.0
+   ],
+   "children": [
+    14
+   ]
+  },
+  {
+   "name": "bone_shin_l",
+   "translation": [
+    -0.005,
+    -0.43,
+    0.0
+   ],
+   "children": [
+    15
+   ]
+  },
+  {
+   "name": "bone_foot_l",
+   "translation": [
+    -0.005,
+    -0.415,
+    0.02
+   ]
+  },
+  {
+   "name": "bone_clavicle_r",
+   "translation": [
+    0.07057,
+    0.13393,
+    0.0038
+   ],
+   "children": [
+    17
+   ]
+  },
+  {
+   "name": "bone_upperarm_r",
+   "translation": [
+    0.1333,
+    -0.03035,
+    0.00172
+   ],
+   "children": [
+    18
+   ]
+  },
+  {
+   "name": "bone_forearm_r",
+   "translation": [
+    0.16619,
+    -0.22158,
+    0.0
+   ],
+   "children": [
+    19
+   ]
+  },
+  {
+   "name": "bone_hand_r",
+   "translation": [
+    0.15753,
+    -0.21004,
+    0.0
+   ],
+   "children": [
+    20,
+    22
+   ]
+  },
+  {
+   "name": "bone_fingers_r",
+   "translation": [
+    0.0556,
+    -0.07414,
+    0.0
+   ],
+   "children": [
+    21
+   ]
+  },
+  {
+   "name": "bone_tips_r",
+   "translation": [
+    0.01211,
+    -0.0347,
+    0.0025
+   ]
+  },
+  {
+   "name": "bone_thumb_r",
+   "translation": [
+    0.00464,
+    -0.02819,
+    -0.02922
+   ]
+  },
+  {
+   "name": "bone_thigh_r",
+   "translation": [
+    0.09,
+    -0.04,
+    -0.0
+   ],
+   "children": [
+    24
+   ]
+  },
+  {
+   "name": "bone_shin_r",
+   "translation": [
+    0.005,
+    -0.43,
+    0.0
+   ],
+   "children": [
+    25
+   ]
+  },
+  {
+   "name": "bone_foot_r",
+   "translation": [
+    0.005,
+    -0.415,
+    0.02
+   ]
+  },
+  {
+   "name": "face",
+   "mesh": 1,
+   "skin": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "person",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2,
+      "JOINTS_0": 3,
+      "WEIGHTS_0": 4
+     },
+     "indices": 5,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "face",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 6,
+      "NORMAL": 7,
+      "TEXCOORD_0": 8,
+      "JOINTS_0": 9,
+      "WEIGHTS_0": 10
+     },
+     "indices": 11,
+     "material": 1,
+     "targets": [
+      {
+       "POSITION": 12
+      },
+      {
+       "POSITION": 13
+      },
+      {
+       "POSITION": 14
+      },
+      {
+       "POSITION": 15
+      },
+      {
+       "POSITION": 16
+      },
+      {
+       "POSITION": 17
+      }
+     ]
+    }
+   ],
+   "weights": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "extras": {
+    "targetNames": [
+     "blink",
+     "open",
+     "wide",
+     "round",
+     "shut",
+     "brows"
+    ]
+   }
+  }
+ ],
+ "materials": [
+  {
+   "name": "body",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicFactor": 0.0,
+    "roughnessFactor": 1.0,
+    "metallicRoughnessTexture": {
+     "index": 2
+    }
+   },
+   "normalTexture": {
+    "index": 1
+   }
+  },
+  {
+   "name": "head",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 3
+    },
+    "metallicFactor": 0.0,
+    "roughnessFactor": 1.0,
+    "metallicRoughnessTexture": {
+     "index": 5
+    }
+   },
+   "normalTexture": {
+    "index": 4
+   }
+  }
+ ],
+ "skins": [
+  {
+   "joints": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
+   ],
+   "skeleton": 1,
+   "inverseBindMatrices": 18
+  }
+ ],
+ "textures": [
+  {
+   "source": 0,
+   "sampler": 0
+  },
+  {
+   "source": 1,
+   "sampler": 0
+  },
+  {
+   "source": 2,
+   "sampler": 0
+  },
+  {
+   "source": 3,
+   "sampler": 0
+  },
+  {
+   "source": 4,
+   "sampler": 0
+  },
+  {
+   "source": 5,
+   "sampler": 0
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987,
+   "wrapS": 10497,
+   "wrapT": 10497
+  }
+ ],
+ "images": [
+  {
+   "uri": "textures/person_photo_dogperson_body.jpg"
+  },
+  {
+   "uri": "textures/person_photo_dogperson_body_normal.jpg"
+  },
+  {
+   "uri": "textures/person_photo_dogperson_body_orm.jpg"
+  },
+  {
+   "uri": "textures/person_photo_dogperson_head.jpg"
+  },
+  {
+   "uri": "textures/person_photo_dogperson_head_normal.jpg"
+  },
+  {
+   "uri": "textures/person_photo_dogperson_head_orm.jpg"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 28368,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 28368,
+   "byteLength": 28368,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 56736,
+   "byteLength": 18912,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 75648,
+   "byteLength": 18912,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 94560,
+   "byteLength": 37824,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 132384,
+   "byteLength": 22704,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 155088,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 175164,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 195240,
+   "byteLength": 13384,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 208624,
+   "byteLength": 13384,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 222008,
+   "byteLength": 26768,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 248776,
+   "byteLength": 18096,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 266872,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 286948,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 307024,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 327100,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 347176,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 367252,
+   "byteLength": 20076,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 387328,
+   "byteLength": 1600
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 2364,
+   "type": "VEC3",
+   "min": [
+    -0.6073976755142212,
+    0.0,
+    -0.17750349640846252
+   ],
+   "max": [
+    0.6073978543281555,
+    1.539170503616333,
+    0.14636941254138947
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 2364,
+   "type": "VEC3",
+   "min": [
+    -0.9990785121917725,
+    -0.9999772310256958,
+    -0.9995086193084717
+   ],
+   "max": [
+    0.9998118877410889,
+    0.9948561787605286,
+    0.9998806118965149
+   ]
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 2364,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 2364,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 2364,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5123,
+   "count": 11352,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -0.1004939153790474,
+    1.4434230327606201,
+    -0.14788125455379486
+   ],
+   "max": [
+    0.1004939153790474,
+    1.7599999904632568,
+    0.09691377729177475
+   ]
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -0.9995235800743103,
+    -0.9999739527702332,
+    -0.9999831914901733
+   ],
+   "max": [
+    0.9996625781059265,
+    0.9999939799308777,
+    0.9996222257614136
+   ]
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5123,
+   "count": 1673,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5123,
+   "count": 9048,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 12,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -0.00014797804760746658,
+    -0.009563460014760494,
+    -6.34574462310411e-05
+   ],
+   "max": [
+    1.024505945679266e-05,
+    8.872581815921876e-07,
+    0.0004105602274648845
+   ]
+  },
+  {
+   "bufferView": 13,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -0.004234499763697386,
+    -0.02379981428384781,
+    -0.0005249842070043087
+   ],
+   "max": [
+    0.004524953197687864,
+    0.0015772492624819279,
+    0.0121197160333395
+   ]
+  },
+  {
+   "bufferView": 14,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -4.629012284596001e-09,
+    -0.007273446768522263,
+    -8.917869126889855e-05
+   ],
+   "max": [
+    1.095125234940042e-08,
+    0.0,
+    0.002842331537976861
+   ]
+  },
+  {
+   "bufferView": 15,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -0.001771572744473815,
+    -0.001076835673302412,
+    -0.00434855418279767
+   ],
+   "max": [
+    0.0019243439892306924,
+    0.0021025061141699553,
+    4.362405434221728e-06
+   ]
+  },
+  {
+   "bufferView": 16,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -0.00010306521289749071,
+    -0.0037494052667170763,
+    -0.00016112053708638996
+   ],
+   "max": [
+    0.00010307212505722418,
+    0.004423721227794886,
+    0.0016962250228971243
+   ]
+  },
+  {
+   "bufferView": 17,
+   "componentType": 5126,
+   "count": 1673,
+   "type": "VEC3",
+   "min": [
+    -9.011216093313124e-07,
+    -1.4787636359869794e-07,
+    -2.9575272719739587e-07
+   ],
+   "max": [
+    1.7202179378728033e-06,
+    0.009633701294660568,
+    6.589740223716944e-05
+   ]
+  },
+  {
+   "bufferView": 18,
+   "componentType": 5126,
+   "count": 25,
+   "type": "MAT4"
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "person_photo_dogperson.bin",
+   "byteLength": 388928
+  }
+ ]
+}

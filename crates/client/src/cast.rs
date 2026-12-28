@@ -4,6 +4,7 @@
 //! - `at` says who they are on the street: a model of the library and which of the people on its card
 //!   (`("row_cafe_people", 0)`), somebody of `row::POSTED` by name, or a stroller by number. One
 //!   character can have several places, one after the other, as the shops change.
+//! - `look` is a model of their own: a line in `LOOKS` of `crates/game3d/models/rocketbox.py` makes one.
 //! - `talks` are tried from the top, and the first whose conditions all hold is the one they have.
 //! - A question with no replies of its own leads back to the questions that are left. "Goodbye" is always there.
 //!
@@ -21,7 +22,7 @@
 //! there, and that it fits in the window.
 
 use autonation_sim::jobs::JobStage::{Done, Offered, Ready, Underway};
-use crate::people::FILES;
+use crate::people::{BARISTA, HIRE, street};
 use crate::talk::Deed::{HandOver, TakeJob};
 use crate::talk::If::{First, Job, Rounds, Step, Tenant};
 use crate::talk::Talk;
@@ -34,7 +35,7 @@ pub struct Character {
     pub name: &'static str,
     /// what they are, after their name: "owner of Hire & Sons"
     pub role: &'static str,
-    /// their model
+    /// their model: nobody else on the street has it
     pub look: &'static str,
     pub at: &'static [(&'static str, usize)],
     pub talks: &'static [Talk],
@@ -44,15 +45,6 @@ pub struct Character {
 pub fn at(spot: (&str, usize)) -> &'static Character {
     CAST.iter().find(|c| c.at.contains(&spot)).unwrap_or_else(|| panic!("nobody is cast as {spot:?}"))
 }
-
-const JUNIOR: &str = FILES[0];
-const GRADUATE: &str = FILES[1];
-const INTERMEDIATE: &str = FILES[2];
-const SENIOR: &str = FILES[3];
-const MANAGER: &str = FILES[4];
-const BARISTA: &str = FILES[5];
-const FOUNDER: &str = FILES[6];
-const HIRE: &str = FILES[7];
 
 const AGENCY: &str = "agency";
 
@@ -154,7 +146,7 @@ pub static CAST: &[Character] = &[
         id: "hire-son",
         name: "Hire Junior",
         role: "one of the sons",
-        look: JUNIOR,
+        look: street("models/person_photo_son.gltf"),
         at: &[("row_agency_people", 1), ("row_agency_closing", 1)],
         talks: &[
             Talk {
@@ -178,7 +170,7 @@ pub static CAST: &[Character] = &[
         id: "jobseeker",
         name: "Nadia",
         role: "looking for a job",
-        look: INTERMEDIATE,
+        look: street("models/person_photo_jobseeker.gltf"),
         at: &[("row_agency_people", 0), ("row_agency_closing", 0), ("row_agency_ai", 0)],
         talks: &[
             Talk {
@@ -237,7 +229,7 @@ pub static CAST: &[Character] = &[
         id: "cafe-regular",
         name: "Oskar",
         role: "a regular",
-        look: SENIOR,
+        look: street("models/person_photo_novelist.gltf"),
         at: &[("row_cafe_people", 1), ("row_cafe_ai", 0)],
         talks: &[
             Talk {
@@ -263,7 +255,7 @@ pub static CAST: &[Character] = &[
         id: "bookseller",
         name: "Iris",
         role: "keeper of Dog-Eared Books",
-        look: MANAGER,
+        look: street("models/person_photo_bookseller.gltf"),
         at: &[("row_books_people", 0), ("row_books_closing", 0)],
         talks: &[
             Talk {
@@ -288,7 +280,7 @@ pub static CAST: &[Character] = &[
         id: "reader",
         name: "Tom",
         role: "who has read half the shop",
-        look: JUNIOR,
+        look: street("models/person_photo_reader.gltf"),
         at: &[("row_books_people", 1), ("row_books_closing", 1)],
         talks: &[
             Talk {
@@ -310,9 +302,9 @@ pub static CAST: &[Character] = &[
     // ------------------------------------------------------------------ Grandma's Crumbs
     Character {
         id: "baker",
-        name: "Benny",
+        name: "Bonnie",
         role: "baker at Grandma's Crumbs",
-        look: BARISTA,
+        look: street("models/person_photo_baker.gltf"),
         at: &[("row_bakery_people", 0), ("row_bakery_closing", 0)],
         talks: &[
             Talk {
@@ -337,7 +329,7 @@ pub static CAST: &[Character] = &[
         id: "bakery-customer",
         name: "Priya",
         role: "having a bun",
-        look: GRADUATE,
+        look: street("models/person_photo_bun.gltf"),
         at: &[("row_bakery_people", 1)],
         talks: &[
             Talk {
@@ -361,7 +353,7 @@ pub static CAST: &[Character] = &[
         id: "teller",
         name: "Mrs Pound",
         role: "teller at First Savings & Patience",
-        look: MANAGER,
+        look: street("models/person_photo_teller.gltf"),
         at: &[("row_bank_people", 0), ("row_bank_closing", 0)],
         talks: &[
             Talk {
@@ -394,7 +386,7 @@ pub static CAST: &[Character] = &[
         id: "saver",
         name: "Bernard",
         role: "next in line",
-        look: SENIOR,
+        look: street("models/person_photo_saver.gltf"),
         at: &[("row_bank_people", 1), ("row_bank_closing", 1)],
         talks: &[
             Talk {
@@ -418,7 +410,7 @@ pub static CAST: &[Character] = &[
         id: "trainer",
         name: "Coach Marge",
         role: "trainer at Sweat Equity",
-        look: MANAGER,
+        look: street("models/person_photo_trainer.gltf"),
         at: &[("row_gym_people", 1), ("row_gym_closing", 0)],
         talks: &[
             Talk {
@@ -443,7 +435,7 @@ pub static CAST: &[Character] = &[
         id: "runner",
         name: "Leo",
         role: "getting nowhere, fast",
-        look: FOUNDER,
+        look: street("models/person_photo_runner.gltf"),
         at: &[("row_gym_people", 0), ("row_gym_closing", 1), ("row_gym_ai", 0)],
         talks: &[
             Talk {
@@ -475,7 +467,7 @@ pub static CAST: &[Character] = &[
         id: "launderer",
         name: "Rosa",
         role: "owner of Suds & Duds",
-        look: INTERMEDIATE,
+        look: street("models/person_photo_launderer.gltf"),
         at: &[("row_laundry_people", 0), ("row_laundry_closing", 0)],
         talks: &[
             Talk {
@@ -500,7 +492,7 @@ pub static CAST: &[Character] = &[
         id: "washer",
         name: "Felix",
         role: "waiting for his shirts",
-        look: JUNIOR,
+        look: street("models/person_photo_washer.gltf"),
         at: &[("row_laundry_people", 1), ("row_laundry_closing", 1), ("row_laundry_ai", 0)],
         talks: &[
             Talk {
@@ -525,7 +517,7 @@ pub static CAST: &[Character] = &[
         id: "pet-keeper",
         name: "Hattie",
         role: "owner of Paws for Thought",
-        look: GRADUATE,
+        look: street("models/person_photo_petkeeper.gltf"),
         at: &[("row_pets_people", 0), ("row_pets_closing", 0)],
         talks: &[
             Talk {
@@ -558,7 +550,7 @@ pub static CAST: &[Character] = &[
         id: "dog-person",
         name: "Yusuf",
         role: "wants a dog",
-        look: BARISTA,
+        look: street("models/person_photo_dogperson.gltf"),
         at: &[("row_pets_people", 1), ("row_pets_closing", 1), ("row_pets_ai", 0)],
         talks: &[
             Talk {
@@ -589,7 +581,7 @@ pub static CAST: &[Character] = &[
         id: "receptionist",
         name: "Colette",
         role: "reception at the Accelerator",
-        look: INTERMEDIATE,
+        look: street("models/person_photo_receptionist.gltf"),
         at: &[("row_accelerator_humans", 0)],
         talks: &[
             Talk {
@@ -607,7 +599,7 @@ pub static CAST: &[Character] = &[
         id: "pitcher",
         name: "Bram",
         role: "pitching, on the stage",
-        look: FOUNDER,
+        look: street("models/person_photo_pitcher.gltf"),
         at: &[("square_stage", 0)],
         talks: &[
             Talk {
@@ -632,7 +624,7 @@ pub static CAST: &[Character] = &[
         id: "farmer",
         name: "Greta",
         role: "farmer, at the market",
-        look: MANAGER,
+        look: street("models/person_photo_farmer.gltf"),
         at: &[("square_stall_people", 0)],
         talks: &[
             Talk {
@@ -649,7 +641,7 @@ pub static CAST: &[Character] = &[
         id: "taco-cook",
         name: "Chuy",
         role: "cook of the taco truck",
-        look: BARISTA,
+        look: street("models/person_photo_tacocook.gltf"),
         at: &[("vehicle_taco_truck", 0)],
         talks: &[
             Talk {
@@ -675,7 +667,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-dana",
         name: "Dana",
         role: "on the way to work",
-        look: MANAGER,
+        look: street("models/person_photo_dana.gltf"),
         at: &[("stroller", 0)],
         talks: &[
             Talk {
@@ -706,7 +698,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-milo",
         name: "Milo",
         role: "first day at a start-up",
-        look: JUNIOR,
+        look: street("models/person_photo_milo.gltf"),
         at: &[("stroller", 1)],
         talks: &[
             Talk {
@@ -736,7 +728,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-ada",
         name: "Ada",
         role: "out for some air",
-        look: INTERMEDIATE,
+        look: street("models/person_photo_ada.gltf"),
         at: &[("stroller", 2)],
         talks: &[
             Talk {
@@ -760,7 +752,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-sven",
         name: "Sven",
         role: "an investor, just looking",
-        look: SENIOR,
+        look: street("models/person_photo_sven.gltf"),
         at: &[("stroller", 3)],
         talks: &[
             Talk {
@@ -791,7 +783,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-june",
         name: "June",
         role: "who has lived here since before",
-        look: GRADUATE,
+        look: street("models/person_photo_june.gltf"),
         at: &[("stroller", 4)],
         talks: &[
             Talk {
@@ -814,7 +806,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-abel",
         name: "Abel",
         role: "between two jobs",
-        look: BARISTA,
+        look: street("models/person_photo_abel.gltf"),
         at: &[("stroller", 5)],
         talks: &[
             Talk {
@@ -830,7 +822,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-wren",
         name: "Wren",
         role: "with a laptop and no table",
-        look: GRADUATE,
+        look: street("models/person_photo_wren.gltf"),
         at: &[("stroller", 7)],
         talks: &[
             Talk {
@@ -846,7 +838,7 @@ pub static CAST: &[Character] = &[
         id: "stroller-hugo",
         name: "Hugo",
         role: "thinking out loud",
-        look: FOUNDER,
+        look: street("models/person_photo_hugo.gltf"),
         at: &[("stroller", 6)],
         talks: &[
             Talk {

@@ -3,7 +3,7 @@
 
 use autonation_client::models::CELL;
 use autonation_client::people::{
-    BONES, Body, Carry, FILES, Figure, HEIGHT, Job, MADE, SKELETON, STRIDE, bodies, holding, looks, resting_hands, seats, sitting, standing, visitors, walking, writing,
+    BONES, Body, Carry, Figure, HEIGHT, Job, MADE, SKELETON, STRIDE, bodies, files, holding, looks, resting_hands, seats, sitting, standing, visitors, walking, writing,
 };
 use autonation_client::{Game, Start, room};
 use autonation_sim::config::{Level, building};
@@ -39,8 +39,9 @@ fn body(file: &str) -> Body {
     }
     // bones bend the mesh: the skin names exactly these
     assert_eq!(g["skins"][0]["joints"].as_array().unwrap().len(), BONES, "{file}");
-    let person = g["meshes"].as_array().unwrap().iter().find(|m| m["name"] == "person").unwrap();
-    let top = person["primitives"].as_array().unwrap().iter().map(|p| {
+    // photographed people have their heads in a mesh of their own
+    let person = g["meshes"].as_array().unwrap().iter().filter(|m| m["name"] == "person" || m["name"] == "face");
+    let top = person.flat_map(|m| m["primitives"].as_array().unwrap()).map(|p| {
         g["accessors"][p["attributes"]["POSITION"].as_u64().unwrap() as usize]["max"][1].as_f64().unwrap()
     });
     let top = top.fold(0.0, f64::max);
@@ -61,8 +62,8 @@ fn the_models_have_this_skeleton() {
 /// are the same, or our poses would twist them and their feet miss the floor.
 #[test]
 fn photographed_people_have_the_bodies_we_think() {
-    assert_eq!(bodies().len(), FILES.len());
-    for file in FILES {
+    assert_eq!(bodies().len(), files().len());
+    for file in files() {
         let at = body(file);
         for (i, b) in SKELETON.iter().enumerate() {
             assert!((at[i] - bodies()[file][i]).length() < 1e-3, "{file}: {} is somewhere else than bodies.json says", b.name);
@@ -82,7 +83,7 @@ fn photographed_people_have_the_bodies_we_think() {
 /// and arms don't jump between hanging and reaching.
 #[test]
 fn hands_reach_what_they_do_with_any_arms() {
-    for file in FILES {
+    for file in files() {
         for (name, poses) in films() {
             let busy: &[&str] = match name.as_str() {
                 "stand Box" | "walk Box" => &["hand_l", "hand_r"],

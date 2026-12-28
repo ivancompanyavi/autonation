@@ -5,15 +5,18 @@ use std::collections::HashMap;
 use std::f32::consts::TAU;
 
 use autonation_client::cinema;
+use autonation_client::crowd::Who;
+use autonation_client::faces::Face;
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
 use autonation_client::people::{self, Figure, Worker};
-use autonation_client::row;
+use autonation_client::{row, talk};
 use autonation_sim::MachineType;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::GltfMaterialName;
 use bevy::light::{NotShadowCaster, NotShadowReceiver};
 use bevy::math::Affine2;
 use bevy::mesh::Indices;
+use bevy::mesh::morph::MorphWeights;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, PrimitiveTopology, TextureDimension, TextureFormat};
 
@@ -52,13 +55,19 @@ pub enum Person {
 
 /// How somebody stands now (nothing: they are not there).
 #[derive(Component, Default)]
-struct Posed(Option<Figure>);
+struct Posed(Option<(Figure, Face)>);
 
 /// A joint of a person's skeleton.
 #[derive(Component)]
 struct Bone {
     person: Entity,
     joint: usize,
+}
+
+/// The part of a person's model that blinks and talks.
+#[derive(Component)]
+struct Features {
+    person: Entity,
 }
 
 /// What a person carries, shown when it is in their hands.
@@ -140,15 +149,22 @@ fn find_bones(
     mut commands: Commands,
     came: Query<Entity, Added<Person>>,
     added: Query<(Entity, &Name), Added<Name>>,
+    faces: Query<Entity, Added<MorphWeights>>,
     parents: Query<&ChildOf>,
     people: Query<(), With<Person>>,
 ) {
     for e in &came {
         commands.entity(e).insert(Posed::default());
     }
+    for e in &faces {
+        if let Some(person) = parents.iter_ancestors(e).find(|&a| people.contains(a)) {
+            commands.entity(e).insert(Features { person });
+        }
+    }
     for (e, name) in &added {
         let bone = name.strip_prefix("bone_");
-        if bone.is_none() && !name.starts_with("carry_") {
+        // under what is carried are its pieces, one a material ("carry_mug.steel"): they show when it does
+        if bone.is_none() && (!name.starts_with("carry_") || name.contains('.')) {
             continue;
         }
         let Some(person) = parents.iter_ancestors(e).find(|&a| people.contains(a)) else { continue };
@@ -173,23 +189,31 @@ fn pose_people(
     mut people: Query<(&Person, &mut Posed, &mut Transform, &mut Visibility), (Without<Bone>, Without<Carried>)>,
     mut bones: Query<(&Bone, &mut Transform), Without<Person>>,
     mut things: Query<(&Carried, &mut Visibility), Without<Person>>,
+    mut faces: Query<(&Features, &mut MorphWeights)>,
 ) {
     let row_in_sight = row::in_sight(camera.translation());
     let deeds = game.0.deeds();
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
-            Person::Worker { machine, who } => motion.0.worker(machine, &who).map(|f| f.on(who.file)),
-            Person::Founder => cinema::founder(&game.0).map(|f| f.on(people::FOUNDER)),
+            Person::Worker { machine, who } => motion.0.worker(machine, &who).map(|f| (f.on(who.file), motion.0.worker_face(machine, &who))),
+            Person::Founder => cinema::founder(&game.0).map(|f| (f.on(people::FOUNDER), Face::default())),
             Person::Passer(i) => game.0.crowd.passer(i, motion.0.now(), deeds).filter(|_| row_in_sight).and_then(|p| {
                 *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
-                p.figure.map(|f| f.on(row::person_file(i)))
+                p.figure.map(|f| (f.on(row::person_file(i)), talk::face(&game.0, Who::Passer(i))))
             }),
         };
         vis.set_if_neq(if posed.0.is_some() { Visibility::Inherited } else { Visibility::Hidden });
     }
     let figure = |e: Entity| people.get(e).ok().and_then(|(_, posed, ..)| posed.0.as_ref());
+    for (features, mut weights) in &mut faces {
+        let Some((_, face)) = figure(features.person) else { continue };
+        // only when something moved: the weights go to the graphics card again
+        if weights.weights() != face {
+            weights.weights_mut().copy_from_slice(face);
+        }
+    }
     for (bone, mut t) in &mut bones {
-        let Some(f) = figure(bone.person) else { continue };
+        let Some((f, _)) = figure(bone.person) else { continue };
         t.rotation = f.turns[bone.joint];
         // everything hangs from the hips; the other joints only turn
         if bone.joint == 0 {
@@ -197,7 +221,7 @@ fn pose_people(
         }
     }
     for (thing, mut vis) in &mut things {
-        let Some(f) = figure(thing.person) else { continue };
+        let Some((f, _)) = figure(thing.person) else { continue };
         vis.set_if_neq(if f.carrying.node() == Some(thing.thing.as_str()) { Visibility::Inherited } else { Visibility::Hidden });
     }
 }
