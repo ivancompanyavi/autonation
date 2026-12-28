@@ -7,14 +7,14 @@ use std::collections::HashMap;
 
 use autonation_client::models::{self, Ink, Part, Placed, Shape, belt_model, fittings, item_model, line_models, machine_model, machine_parts};
 use autonation_client::scene::{self, ModelKey, Mood, PortMark};
-use autonation_client::{cast, room, shop};
+use autonation_client::{room, shop};
 use autonation_client::surroundings::{self, Detail};
 use autonation_sim::config::{PortKind, building};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use crate::room::OnFloor;
-use crate::{GameRes, ParamsRes};
+use crate::GameRes;
 use crate::look::{Palette, WEB};
 use crate::motion::{Belt, Mover, Person};
 use crate::still::Still;
@@ -82,10 +82,9 @@ impl Models {
     }
 }
 
-fn load_models(mut commands: Commands, server: Res<AssetServer>, params: Res<ParamsRes>) {
+fn load_models(mut commands: Commands, server: Res<AssetServer>) {
     let around = surroundings::model_files(if WEB { Detail::All } else { Detail::Rich });
-    let audition = cast::AUDITIONS.iter().find(|(name, _)| params.0.look.as_deref() == Some(name)).map(|&(_, file)| file);
-    let files = models::model_files().into_iter().chain(around).chain(audition).map(|f| (f, server.load(GltfAssetLabel::Scene(0).from_asset(f)))).collect();
+    let files = models::model_files().into_iter().chain(around).map(|f| (f, server.load(GltfAssetLabel::Scene(0).from_asset(f)))).collect();
     commands.insert_resource(Models(files));
 }
 

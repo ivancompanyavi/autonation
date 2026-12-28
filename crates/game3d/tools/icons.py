@@ -8,6 +8,7 @@ here in white, and the game tints them. People take their poses from the game it
     pip install bpy==5.3.1 pillow numpy      # Blender as a Python module (Python 3.13)
     python crates/game3d/tools/icons.py [name ...]
 """
+import functools
 import json
 import math
 import os
@@ -70,17 +71,16 @@ def light(name, energy, angle, rot, color=(1, 1, 1)):
     bpy.context.scene.collection.objects.link(ob)
 
 
-def poses():
-    """The game's own poses, by name."""
-    if not hasattr(poses, "made"):
-        out = subprocess.run(["cargo", "run", "-q", "-p", "autonation-client", "--example", "poses"], cwd=HERE, check=True, capture_output=True)
-        poses.made = json.loads(out.stdout)
-    return poses.made
+@functools.cache
+def poses(who):
+    """The game's own poses, by name, as this person has them."""
+    out = subprocess.run(["cargo", "run", "-q", "-p", "autonation-client", "--example", "poses", f"models/person_photo_{who}.gltf"], cwd=HERE, check=True, capture_output=True)
+    return json.loads(out.stdout)
 
 
 def posed(who, pose, folder):
     """A copy of a person's model with their bones turned: the importer takes that as their pose."""
-    gltf = json.load(open(os.path.join(MODELS, f"person_{who}.gltf")))
+    gltf = json.load(open(os.path.join(MODELS, f"person_photo_{who}.gltf")))
     for thing in gltf["buffers"] + gltf["images"]:
         link = os.path.join(folder, thing["uri"])
         os.makedirs(os.path.dirname(link), exist_ok=True)
@@ -115,7 +115,7 @@ def picture(name):
     for who, pose, (x, y, z), yaw in PEOPLE.get(name, []):
         before = set(bpy.data.objects)
         with tempfile.TemporaryDirectory() as folder:
-            bpy.ops.import_scene.gltf(filepath=posed(who, poses()[pose], folder))
+            bpy.ops.import_scene.gltf(filepath=posed(who, poses(who)[pose], folder))
             for image in bpy.data.images:
                 if image.filepath and not image.packed_file:
                     image.pack()

@@ -176,15 +176,15 @@ fn pose_people(
     let deeds = game.0.deeds();
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
-            Person::Worker { machine, who } => motion.0.worker(machine, &who),
+            Person::Worker { machine, who } => motion.0.worker(machine, &who).map(|f| f.on(who.file)),
             Person::Founder(i) => {
                 let f = game.0.crowd.founder(i, motion.0.now());
                 *place = Transform::from_translation(f.pos).with_rotation(Quat::from_rotation_y(f.yaw));
-                Some(f.figure)
+                Some(f.figure.on(f.file))
             }
             Person::Passer(i) => game.0.crowd.passer(i, motion.0.now(), deeds).filter(|_| row_in_sight).and_then(|p| {
                 *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
-                p.figure
+                p.figure.map(|f| f.on(row::person_file(i)))
             }),
         };
         vis.set_if_neq(if posed.0.is_some() { Visibility::Inherited } else { Visibility::Hidden });

@@ -6,7 +6,9 @@
 //! Metres, Y up. A person faces -Z, so their right is +X; the origin is on the floor between the feet.
 //! No engine here: `motion` decides who does what, and the adapter turns the model's bones.
 
+use std::collections::HashMap;
 use std::f32::consts::{PI, TAU};
+use std::sync::OnceLock;
 
 use autonation_sim::MachineType;
 use autonation_sim::config::{Level, building};
@@ -72,6 +74,18 @@ macro_rules! skeleton {
 
 pub const SKELETON: [Bone; BONES] = skeleton!(("l", -1.0, 5), ("r", 1.0, 15));
 
+/// Where somebody's joints are in the pose of `SKELETON`.
+pub type Body = [Vec3; BONES];
+
+/// The bodies that are not like `SKELETON`, by model file (`rocketbox.py` writes them).
+pub fn bodies() -> &'static HashMap<String, Body> {
+    static BODIES: OnceLock<HashMap<String, Body>> = OnceLock::new();
+    BODIES.get_or_init(|| {
+        let all: HashMap<String, HashMap<String, [f32; 3]>> = serde_json::from_str(include_str!("bodies.json")).expect("bodies.json is what rocketbox.py wrote");
+        all.into_iter().map(|(file, at)| (file, std::array::from_fn(|i| Vec3::from_array(at[SKELETON[i].name])))).collect()
+    })
+}
+
 /// One pose: where the hips are and how far each joint is turned, in the frame of the joint it hangs from.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Figure {
@@ -102,13 +116,42 @@ impl Figure {
 
     /// Where every joint is, and how it is turned.
     pub fn joints(&self) -> [(Vec3, Quat); BONES] {
+        self.joints_of(&std::array::from_fn(|i| SKELETON[i].at))
+    }
+
+    /// The same for a body whose joints are at `rest` in the pose the models were made in.
+    pub fn joints_of(&self, rest: &Body) -> [(Vec3, Quat); BONES] {
         let mut out = [(self.hips, self.turns[HIPS]); BONES];
         for (i, b) in SKELETON.iter().enumerate().skip(1) {
             let p = b.parent.expect("only the hips hang from nothing");
             let (at, turn) = out[p];
-            out[i] = (at + turn * (b.at - SKELETON[p].at), turn * self.turns[i]);
+            out[i] = (at + turn * (rest[i] - rest[p]), turn * self.turns[i]);
         }
         out
+    }
+
+    /// This pose for the person of this model. Photographed people have shoulders and arms of their own: hands that
+    /// do something (type, write, hold a box) must be where the pose has them, so their arms bend to get there. Arms
+    /// that hang just hang.
+    pub fn on(mut self, file: &str) -> Figure {
+        let Some(body) = bodies().get(file) else { return self };
+        let (usual, own) = (self.joints(), self.joints_of(body));
+        for first in SIDES {
+            let [clavicle, upper, fore, hand] = [CLAVICLE, UPPER_ARM, FOREARM, HAND].map(|k| first + k);
+            let raised = smooth(((usual[hand].0 - usual[upper].0).normalize_or(Vec3::NEG_Y).y + 0.93) / 0.09);
+            if raised == 0.0 {
+                continue;
+            }
+            let (shoulder, wrist) = (own[upper].0, own[hand].0.lerp(usual[hand].0, raised));
+            let elbow = own[fore].0 - shoulder.lerp(own[hand].0, 0.5);
+            let [a, b] = reach(shoulder, wrist, elbow, [body[upper], body[fore], body[hand]], Vec3::Z);
+            let turn = usual[hand].1;
+            let b = half_twisted(b, turn, (body[hand] - body[fore]).normalize());
+            self.turns[upper] = (own[clavicle].1.inverse() * a).normalize();
+            self.turns[fore] = (a.inverse() * b).normalize();
+            self.turns[hand] = (b.inverse() * turn).normalize();
+        }
+        self
     }
 }
 
@@ -181,6 +224,11 @@ fn twist(q: Quat, axis: Vec3) -> f32 {
     (a + PI).rem_euclid(TAU) - PI
 }
 
+/// A forearm that takes half of the wrist's twist, as the two bones in it do. `axis` is where it points at rest.
+fn half_twisted(fore: Quat, hand: Quat, axis: Vec3) -> Quat {
+    fore * Quat::from_axis_angle(axis, twist(fore.inverse() * hand, axis) * 0.5)
+}
+
 /// Which way a hand's fingers and palm point at rest.
 fn hand_at_rest(side: usize) -> (Vec3, Vec3) {
     let s = sign(side);
@@ -211,9 +259,7 @@ impl Stance {
             let [upper, fore] = reach(shoulder, arm.wrist, arm.elbow, [at(j(UPPER_ARM)), at(j(FOREARM)), at(j(HAND))], Vec3::Z);
             let (fingers, palm) = hand_at_rest(side);
             let hand = turn_between(fingers, palm, arm.fingers, arm.palm);
-            // the forearm takes half of the wrist's twist, as the two bones in it do
-            let axis = (at(j(HAND)) - at(j(FOREARM))).normalize();
-            let fore = fore * Quat::from_axis_angle(axis, twist(fore.inverse() * hand, axis) * 0.5);
+            let fore = half_twisted(fore, hand, (at(j(HAND)) - at(j(FOREARM))).normalize());
             let curl = Quat::from_rotation_z(-s * arm.grip * 1.3);
             whole[j(UPPER_ARM)] = upper;
             whole[j(FOREARM)] = fore;
@@ -537,14 +583,32 @@ pub struct Worker {
     pub seed: f32,
 }
 
-pub(crate) const JUNIOR: &str = "models/person_junior.gltf";
-pub(crate) const GRADUATE: &str = "models/person_graduate.gltf";
-pub(crate) const INTERMEDIATE: &str = "models/person_intermediate.gltf";
-pub(crate) const SENIOR: &str = "models/person_senior.gltf";
-pub(crate) const MANAGER: &str = "models/person_manager.gltf";
-pub(crate) const BARISTA: &str = "models/person_barista.gltf";
-pub(crate) const FOUNDER: &str = "models/person_founder.gltf";
-pub const FILES: [&str; 7] = [JUNIOR, GRADUATE, INTERMEDIATE, SENIOR, MANAGER, BARISTA, FOUNDER];
+/// Photographed people (`rocketbox.py`), but on the web, whose memory they would fill: there it is the lighter ones
+/// of `people.py`.
+const fn who(photographed: &'static str, made: &'static str) -> &'static str {
+    if cfg!(target_arch = "wasm32") { made } else { photographed }
+}
+
+pub(crate) const JUNIOR: &str = who("models/person_photo_junior.gltf", MADE[0]);
+pub(crate) const GRADUATE: &str = who("models/person_photo_graduate.gltf", MADE[1]);
+pub(crate) const INTERMEDIATE: &str = who("models/person_photo_intermediate.gltf", MADE[2]);
+pub(crate) const SENIOR: &str = who("models/person_photo_senior.gltf", MADE[3]);
+pub(crate) const MANAGER: &str = who("models/person_photo_manager.gltf", MADE[4]);
+pub(crate) const BARISTA: &str = who("models/person_photo_barista.gltf", MADE[5]);
+pub(crate) const FOUNDER: &str = who("models/person_photo_founder.gltf", MADE[6]);
+/// Mr Hire looks like nobody else. He is on the street, so the web never sees him.
+pub(crate) const HIRE: &str = who("models/person_photo_hire.gltf", SENIOR);
+pub const FILES: [&str; 8] = [JUNIOR, GRADUATE, INTERMEDIATE, SENIOR, MANAGER, BARISTA, FOUNDER, HIRE];
+/// Who the web shows, in the order of `FILES`.
+pub const MADE: [&str; 7] = [
+    "models/person_junior.gltf",
+    "models/person_graduate.gltf",
+    "models/person_intermediate.gltf",
+    "models/person_senior.gltf",
+    "models/person_manager.gltf",
+    "models/person_barista.gltf",
+    "models/person_founder.gltf",
+];
 
 /// How tall each person is, in metres (their models are checked against it).
 pub const HEIGHT: f32 = 1.76;

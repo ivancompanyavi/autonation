@@ -35,8 +35,6 @@ pub struct Params {
     pub capture: Option<String>,
     /// with a viewpoint: the interface to show over it (one of `INTERFACES`); none otherwise
     pub ui: Option<String>,
-    /// another look for Mr Hire (one of `cast::AUDITIONS`)
-    pub look: Option<String>,
     /// nothing in particular was asked for: open on the title screen
     pub title: bool,
 }
@@ -70,7 +68,7 @@ impl Params {
         let warmup = get("ticks").and_then(|s| s.parse().ok()).unwrap_or(if capture.is_some() { 2400 } else { 0 });
         let ui = get("ui").filter(|_| capture.is_some());
         let title = ["scenario", "capture", "ticks", "seed", "soak"].iter().all(|k| get(k).is_none());
-        Params { start, warmup, capture, ui, look: get("look"), title }
+        Params { start, warmup, capture, ui, title }
     }
 
     /// Screenshots of the world: no crosshair, help or hotbar on screen.

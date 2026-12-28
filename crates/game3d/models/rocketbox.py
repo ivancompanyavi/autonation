@@ -1,7 +1,6 @@
-"""Makes people from Microsoft Rocketbox: photographed faces and clothes, on the game's skeleton.
+"""Makes the game's people from Microsoft Rocketbox: photographed faces and clothes, on the game's skeleton.
 
-They stand next to the ones of people.py and replace nobody yet: `AUDITIONS` in crates/client/src/cast.rs names
-them, and the game shows one of them as Mr Hire when it is started with `--look=<name>`.
+These are who one meets in the desktop game (Ivan, 2026-12-28). The web keeps the lighter ones of people.py.
 
 Rocketbox (https://github.com/microsoft/Microsoft-Rocketbox) is under the MIT licence, copyright Microsoft: its
 text goes with the models, in crates/game3d/assets/models/rocketbox-LICENSE.txt. Nothing of it may be shipped
@@ -10,9 +9,10 @@ without that file.
     pip install bpy==5.3.1 pillow numpy
     python crates/game3d/models/rocketbox.py [name ...]
 
-The poses are the same as everybody's, so every bone points where it does in `people.JOINTS`. But a body keeps its
-own shoulders and arms, only as long as they were photographed: stretching them to the usual ones narrows the
-jacket. The legs do stand on the usual joints, so that the feet meet the floor.
+The poses are the same as everybody's, so every bone points where it does in `people.JOINTS`, and the legs stand on
+the usual joints, so that the feet meet the floor. But a body keeps its own shoulders and arms, as long as they were
+photographed: stretching them to the usual ones narrows the jacket. Where its joints are goes to
+crates/client/src/bodies.json, and `people::Figure::on` bends the arms so that the hands still reach what they hold.
 """
 import json
 import os
@@ -32,12 +32,20 @@ CACHE = os.path.join(people.CACHE, "rocketbox")
 HEIGHT = 1.76
 GREY = (0.74, 0.72, 0.69)
 
-# our name: (where Rocketbox keeps them, the number of their pictures, whether they have hair of their own)
+# our name: where Rocketbox keeps them, and what they can have in their hands
+# (as in people.PEOPLE). grey: their hair is, but the pictures of it have the red of the skin in them.
 LOOKS = {
-    "hire_tweed": ("Adults/Male_Adult_03", "m004", True),
-    "hire_waistcoat": ("Professions/Business_Male_04", "m015", False),
-    "hire_tie": ("Professions/Business_Male_07", "m018", False),
+    "junior": dict(of="Adults/Male_Adult_16", carry=("box", "pen")),
+    "graduate": dict(of="Adults/Female_Adult_08", carry=("laptop",)),
+    "intermediate": dict(of="Adults/Female_Adult_03", carry=("laptop", "pen")),
+    "senior": dict(of="Adults/Male_Adult_05", carry=("mug", "pen")),
+    "manager": dict(of="Professions/Business_Female_01", carry=("pen", "mug")),
+    "barista": dict(of="Adults/Male_Adult_12", carry=("mug",)),
+    "founder": dict(of="Adults/Male_Adult_09", carry=("pen",)),
+    # the owner of the employment agency
+    "hire": dict(of="Adults/Male_Adult_03", carry=(), grey=True),
 }
+BODIES = os.path.normpath(os.path.join(people.HERE, "..", "..", "client", "src", "bodies.json"))
 
 
 def fetched(path):
@@ -89,7 +97,8 @@ class Body:
         me.uv_layers[0].data.foreach_get("uv", uv)
         uv = uv.reshape(-1, 2)[np.array([t.loops[:] for t in me.loop_triangles])]
         self.uvs = np.stack([uv[..., 0], 1 - uv[..., 1]], -1)
-        self.parts = [m.name.rsplit("_", 1)[-1] for m in me.materials]
+        # "m004_head": the number of their pictures, and the part of the body
+        self.number, self.parts = me.materials[0].name.split("_")[0], [m.name.split("_")[1] for m in me.materials]
         self.weights = np.zeros((len(p), len(NAMES)))
         joint = [NAMES.index(joint_of(g.name)) for g in o.vertex_groups]
         for i, v in enumerate(me.vertices):
@@ -166,28 +175,40 @@ def greyed(head):
     return Image.composite(Image.fromarray(np.clip(grey, 0, 255).astype(np.uint8)), head, mask)
 
 
-def pictures(name, folder, number, part):
-    """Saves the pictures of one part of somebody, and says which: colour, bumps, and how rough it is."""
+def spread(hair):
+    """The picture is black where it is clear: spread the hair's colour there, or its edges turn dark."""
+    a = np.array(hair)
+    a[a[..., 3] < 8, :3] = a[a[..., 3] > 128][:, :3].mean(0)
+    return Image.fromarray(a)
+
+
+def pictures(name, number, part):
+    """Saves the pictures of one part of somebody, and says which: colour, bumps, and how rough it is. Only the
+    colours keep their full size: nobody sees the difference in the others."""
+    who = LOOKS[name]
+
     def theirs(kind):
-        return Image.open(fetched(f"Assets/Avatars/{folder}/Textures/{number}_{part}_{kind}.tga"))
-    file = f"textures/person_{name}_{part}"
+        return Image.open(fetched(f"Assets/Avatars/{who['of']}/Textures/{number}_{part}_{kind}.tga"))
+    file = f"textures/person_photo_{name}_{part}"
     if part == "opacity":
-        # grey like the hair painted on the head: theirs has the red of the skin in it
-        people.tinted(theirs("color").resize((1024, 512), Image.LANCZOS), GREY).save(os.path.join(OUT, f"{file}.png"))
+        hair = theirs("color").convert("RGBA")
+        hair = hair.resize((hair.width // 2, hair.height // 2), Image.LANCZOS)
+        hair = people.tinted(hair, GREY) if who.get("grey") else spread(hair)
+        hair.save(os.path.join(OUT, f"{file}.png"))
         return [f"{file}.png"]
     colour = theirs("color").convert("RGB")
-    if part == "head" and LOOKS[name][2]:
+    if part == "head" and who.get("grey"):
         colour = greyed(colour)
     colour.save(os.path.join(OUT, f"{file}.jpg"), quality=90)
-    theirs("normal").convert("RGB").save(os.path.join(OUT, f"{file}_normal.jpg"), quality=90)
+    theirs("normal").convert("RGB").resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f"{file}_normal.jpg"), quality=90)
     # they say how much it shines; the engine wants how rough it is (green), and that it is no metal (blue)
-    shine = np.asarray(theirs("specular").convert("L").resize((1024, 1024), Image.LANCZOS)).astype(np.float32) / 255
+    shine = np.asarray(theirs("specular").convert("L").resize((512, 512), Image.LANCZOS)).astype(np.float32) / 255
     rough = np.clip((0.80 if part == "head" else 0.92) - 0.5 * np.sqrt(shine), 0.25, 1)
     if part == "head":
         # an eye is wet: it is the round picture in the corner
-        y, x = np.mgrid[0:1024, 0:1024] / 1024
+        y, x = np.mgrid[0:512, 0:512] / 512
         rough[np.hypot(x - 0.262, y - 0.93) < 0.075] = 0.12
-    flat = np.zeros((1024, 1024, 3), np.uint8)
+    flat = np.zeros((512, 512, 3), np.uint8)
     flat[..., 0], flat[..., 1] = 255, (rough * 255).astype(np.uint8)
     Image.fromarray(flat).save(os.path.join(OUT, f"{file}_orm.jpg"), quality=90, subsampling=0)
     return [f"{file}.jpg", f"{file}_normal.jpg", f"{file}_orm.jpg"]
@@ -205,15 +226,22 @@ def lit(body):
     return n
 
 
-def one_side(points, faces):
-    """Only one of the faces that cover each other."""
-    key = np.sort(np.unique(np.round(points * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)[faces], 1)
-    return np.sort(np.unique(key, axis=0, return_index=True)[1])
+def one_side(body, n, mine):
+    """Of the faces `mine` only one of those that cover each other, turned to where its normals `n` point: seen from
+    behind, the engine would light them from the other side."""
+    faces = body.faces[mine]
+    key = np.unique(np.round(body.points * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].reshape(-1)[faces]
+    mine = mine[np.sort(np.unique(np.sort(key, 1), axis=0, return_index=True)[1])]
+    p = body.points[body.faces[mine]]
+    away = mine[(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]) * n[body.faces[mine]].sum(1)).sum(1) < 0]
+    body.faces[away], body.uvs[away] = body.faces[away][:, ::-1], body.uvs[away][:, ::-1]
+    return mine
 
 
 def write(name, body, at, images):
+    """The model, and its size on disk."""
     g = Gltf()
-    file = f"person_{name}"
+    file = f"person_photo_{name}"
     materials, textures, prims = [], [], []
     n = lit(body)
     for k, part in enumerate(body.parts):
@@ -227,7 +255,7 @@ def write(name, body, at, images):
                               "normalTexture": {"index": first + 1}})
         mine = np.nonzero(body.materials == k)[0]
         if part == "opacity":
-            mine = mine[one_side(body.points, body.faces[mine])]
+            mine = one_side(body, n, mine)
         # the normals go along as three more weights
         p, uv, w, f = unshared(body.points, body.faces[mine], body.uvs[mine], np.c_[body.weights, n])
         w, own = w[:, :-3], w[:, -3:]
@@ -248,11 +276,19 @@ def write(name, body, at, images):
         kids = [NAMES.index(k) + 1 for k in NAMES if JOINTS[k][0] == joint]
         if kids:
             nodes[i + 1]["children"] = kids
+    meshes = [{"name": "person", "primitives": prims}]
+    first = len(nodes)
+    people.hang(g, nodes, meshes, materials, {thing: people.carried(thing) for thing in LOOKS[name]["carry"]})
+    for thing in nodes[first:]:
+        # made to be where the usual joint has it, which is where the hands go to hold it
+        joint = NAMES.index(people.CARRY[thing["name"].removeprefix("carry_")])
+        if NAMES[joint] == "chest":
+            thing["translation"] = [round(float(x), 5) for x in AT[joint] - at[joint]]
     inverse = np.tile(np.eye(4, dtype=np.float32), (len(NAMES), 1, 1))
     inverse[:, 3, :3] = -at  # column by column
     gltf = {
         "asset": {"version": "2.0", "generator": "autonation rocketbox.py", "copyright": "Microsoft Rocketbox, (c) 2020 Microsoft, MIT licence"},
-        "scene": 0, "scenes": [{"nodes": [0, 1]}], "nodes": nodes, "meshes": [{"name": "person", "primitives": prims}], "materials": materials,
+        "scene": 0, "scenes": [{"nodes": [0, 1]}], "nodes": nodes, "meshes": meshes, "materials": materials,
         "skins": [{"joints": list(range(1, len(NAMES) + 1)), "skeleton": 1, "inverseBindMatrices": g.add(inverse.reshape(-1, 16), "MAT4")}],
         "textures": [{"source": i, "sampler": 0} for i in range(len(textures))],
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
@@ -270,15 +306,18 @@ def write(name, body, at, images):
 
 def main():
     with open(fetched("LICENSE.md")) as f, open(os.path.join(OUT, "rocketbox-LICENSE.txt"), "w") as to:
-        to.write("The models person_hire_*.gltf and their pictures are made from Microsoft Rocketbox\n"
+        to.write("The models person_photo_*.gltf and their pictures are made from Microsoft Rocketbox\n"
                  "(https://github.com/microsoft/Microsoft-Rocketbox), which has this licence:\n\n" + f.read())
+    bodies = json.load(open(BODIES)) if os.path.exists(BODIES) else {}
     for name in sys.argv[1:] or LOOKS:
-        folder, number, hair = LOOKS[name]
+        folder = LOOKS[name]["of"]
         body = Body(fetched(f"Assets/Avatars/{folder}/Export/{folder.split('/')[1]}.fbx"))
-        assert ("opacity" in body.parts) == hair
         at, mats = fitted(body)
         body.points = skin(body.points, body.weights, mats)
-        write(name, body, at, {part: pictures(name, folder, number, part) for part in body.parts})
+        write(name, body, at, {part: pictures(name, body.number, part) for part in body.parts})
+        bodies[f"models/person_photo_{name}.gltf"] = {n: [round(float(x), 4) for x in at[i]] for i, n in enumerate(NAMES)}
+    with open(BODIES, "w") as f:
+        f.write("{\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(bodies[k])}" for k in sorted(bodies)) + "\n}\n")
 
 
 if __name__ == "__main__":

@@ -1,7 +1,8 @@
 //! Prints named poses of people as JSON, for pictures made in Blender (`crates/game3d/tools/icons.py`):
 //! `{name: {"hips": [x, y, z], "turns": [[x, y, z, w], ...], "carrying": "carry_mug" or null}}`, joints in the order of
 //! `people::SKELETON`.
-//!   cargo run -q -p autonation-client --example poses > poses.json
+//! With a model file they are as that person has them (`Figure::on`).
+//!   cargo run -q -p autonation-client --example poses [models/person_photo_senior.gltf] > poses.json
 
 use autonation_client::people::{Carry, Figure, Job, seats, sitting, standing, walking, writing};
 use autonation_sim::MachineType;
@@ -27,8 +28,10 @@ fn main() {
         ("rest", sitting(desk(MachineType::Office), 2.0, 0.0)),
         ("write", writing(2.0, 1.0)),
     ];
+    let file = std::env::args().nth(1).unwrap_or_default();
     let out: serde_json::Map<String, serde_json::Value> = poses
         .into_iter()
+        .map(|(name, f)| (name, f.on(&file)))
         .map(|(name, f)| {
             let turns: Vec<[f32; 4]> = f.turns.iter().map(|q| q.to_array()).collect();
             (name.to_string(), serde_json::json!({ "hips": f.hips.to_array(), "turns": turns, "carrying": f.carrying.node() }))

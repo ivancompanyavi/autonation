@@ -52,20 +52,9 @@ const SENIOR: &str = FILES[3];
 const MANAGER: &str = FILES[4];
 const BARISTA: &str = FILES[5];
 const FOUNDER: &str = FILES[6];
+const HIRE: &str = FILES[7];
 
 const AGENCY: &str = "agency";
-
-/// Other looks for Mr Hire, to compare (`--look=<name>`, or `look=` with a viewpoint): photographed people, made by
-/// `crates/game3d/models/rocketbox.py`. Only the one asked for is loaded.
-pub const AUDITIONS: [(&str, &str); 3] =
-    [("tweed", "models/person_hire_tweed.gltf"), ("waistcoat", "models/person_hire_waistcoat.gltf"), ("tie", "models/person_hire_tie.gltf")];
-
-/// The model of who has this place, when Mr Hire tries on the look of this name.
-pub fn look(spot: (&str, usize), audition: Option<&str>) -> &'static str {
-    let who = at(spot);
-    let other = AUDITIONS.iter().find(|(name, _)| who.id == "mr-hire" && Some(*name) == audition);
-    other.map_or(who.look, |(_, file)| file)
-}
 
 pub static CAST: &[Character] = &[
     // ------------------------------------------------------------------ the Garage
@@ -157,7 +146,7 @@ pub static CAST: &[Character] = &[
         id: "mr-hire",
         name: "Mr Hire",
         role: "owner of Hire & Sons",
-        look: SENIOR,
+        look: HIRE,
         at: &[("mr-hire", 0)],
         talks: &[
             Talk {

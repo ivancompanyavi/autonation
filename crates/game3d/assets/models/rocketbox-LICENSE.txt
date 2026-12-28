@@ -1,4 +1,4 @@
-The models person_hire_*.gltf and their pictures are made from Microsoft Rocketbox
+The models person_photo_*.gltf and their pictures are made from Microsoft Rocketbox
 (https://github.com/microsoft/Microsoft-Rocketbox), which has this licence:
 
 MIT License
