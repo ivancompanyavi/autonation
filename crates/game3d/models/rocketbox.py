@@ -21,6 +21,7 @@ import urllib.request
 
 import bpy  # noqa: I001 (bpy must come first)
 import numpy as np
+from mathutils.kdtree import KDTree
 from PIL import Image, ImageFilter
 
 import people
@@ -30,10 +31,30 @@ COMMIT = "0943055db6ec570bcef9f2c8b41c9e5467c808f9"
 SOURCE = f"https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/{COMMIT}"
 CACHE = os.path.join(people.CACHE, "rocketbox")
 HEIGHT = 1.76
+# How a face can move, and which of Rocketbox's shapes, added up, make each: the same names in the same order as
+# `faces::SHAPES`, which says how much of each there is.
+SHAPES = {
+    "blink": ("AK_09_EyeBlinkLeft", "AK_10_EyeBlinkRight"),
+    "open": ("AA_VI_10_aa",),
+    "wide": ("AA_VI_12_I",),
+    "round": ("AA_VI_14_U",),
+    "shut": ("AA_VI_01_PP",),
+    "brows": ("AK_03_BrowInnerUp",),
+}
 GREY = (0.74, 0.72, 0.69)
+TURN = np.array([[-1.0, 0, 0], [0, 0, 1], [0, 1, 0]])  # Blender's front -Y to -Z
+
+
+def street(of, *carry):
+    return dict(of=of, carry=carry, size=1024)
+
+
+# parts that are cut out of a picture: hair and lashes, and glasses
+CUT_OUT = ("opacity", "glasses")
 
 # our name: where Rocketbox keeps them, and what they can have in their hands
 # (as in people.PEOPLE). grey: their hair is, but the pictures of it have the red of the skin in them.
+# The size is of their pictures: who works for us is seen up close all the time, who is met on the street is not.
 LOOKS = {
     "junior": dict(of="Adults/Male_Adult_16", carry=("box", "pen")),
     "graduate": dict(of="Adults/Female_Adult_08", carry=("laptop",)),
@@ -44,6 +65,34 @@ LOOKS = {
     "founder": dict(of="Adults/Male_Adult_09", carry=("pen",)),
     # the owner of the employment agency
     "hire": dict(of="Adults/Male_Adult_03", carry=(), grey=True),
+    # everybody else on Runway Row, by who they are in cast.rs
+    "son": street("Professions/Business_Male_06"),
+    "jobseeker": street("Adults/Female_Adult_05"),
+    "novelist": street("Professions/Business_Male_04"),
+    "bookseller": street("Adults/Female_Adult_09"),
+    "reader": street("Adults/Male_Adult_02"),
+    "baker": street("Professions/Chef_Female_01") | {"pictures": "_a"},
+    "bun": street("Adults/Female_Adult_11"),
+    "teller": street("Professions/Business_Female_03"),
+    "saver": street("Adults/Male_Adult_14"),
+    "trainer": street("Professions/Sports_Female_02"),
+    "runner": street("Professions/Sports_Male_04"),
+    "launderer": street("Adults/Female_Adult_15"),
+    "washer": street("Adults/Male_Adult_01"),
+    "petkeeper": street("Adults/Female_Adult_17"),
+    "dogperson": street("Professions/Delivery_Male_01"),
+    "receptionist": street("Adults/Female_Adult_02"),
+    "pitcher": street("Adults/Male_Adult_07"),
+    "farmer": street("Adults/Female_Adult_07"),
+    "tacocook": street("Adults/Male_Adult_11"),
+    "dana": street("Professions/Business_Female_04"),
+    "milo": street("Adults/Male_Adult_17", "mug"),
+    "ada": street("Adults/Female_Adult_12"),
+    "sven": street("Professions/Business_Male_03", "laptop"),
+    "june": street("Professions/Business_Female_02"),
+    "abel": street("Professions/Business_Male_05", "mug"),
+    "hugo": street("Adults/Male_Adult_10"),
+    "wren": street("Adults/Female_Adult_13", "laptop"),
 }
 BODIES = os.path.normpath(os.path.join(people.HERE, "..", "..", "client", "src", "bodies.json"))
 
@@ -86,10 +135,10 @@ class Body:
         rig = next(o for o in bpy.data.objects if o.type == "ARMATURE")
         me = o.data
         me.calc_loop_triangles()
-        turn = np.array([[-1.0, 0, 0], [0, 0, 1], [0, 1, 0]])  # Blender's front -Y to -Z
-        p = np.array([(o.matrix_world @ v.co)[:] for v in me.vertices]) @ turn.T
+        p = np.array([(o.matrix_world @ v.co)[:] for v in me.vertices]) @ TURN.T
         self.floor = p[:, 1].min()
         self.scale = HEIGHT / (p[:, 1].max() - self.floor)
+        self.raw = p
         self.points = self.placed(p)
         self.faces = np.array([t.vertices[:] for t in me.loop_triangles])
         self.materials = np.array([t.material_index for t in me.loop_triangles])
@@ -98,14 +147,39 @@ class Body:
         uv = uv.reshape(-1, 2)[np.array([t.loops[:] for t in me.loop_triangles])]
         self.uvs = np.stack([uv[..., 0], 1 - uv[..., 1]], -1)
         # "m004_head": the number of their pictures, and the part of the body
-        self.number, self.parts = me.materials[0].name.split("_")[0], [m.name.split("_")[1] for m in me.materials]
+        self.number, self.parts = me.materials[0].name.split("_")[0], [m.name.split("_")[-1] for m in me.materials]
         self.weights = np.zeros((len(p), len(NAMES)))
         joint = [NAMES.index(joint_of(g.name)) for g in o.vertex_groups]
         for i, v in enumerate(me.vertices):
             for g in v.groups:
                 self.weights[i, joint[g.group]] += g.weight
         self.weights /= self.weights.sum(1, keepdims=True)
-        self.bones = {b.name.removeprefix("Bip01 "): self.placed(np.array((rig.matrix_world @ b.head_local)[:]) @ turn.T) for b in rig.data.bones}
+        self.bones = {b.name.removeprefix("Bip01 "): self.placed(np.array((rig.matrix_world @ b.head_local)[:]) @ TURN.T) for b in rig.data.bones}
+
+    def moved(self, path):
+        """How far each shape of SHAPES moves each point. They come in a file of their own, with the same points in
+        an order of its own."""
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.wm.fbx_import(filepath=path)
+        o = next(o for o in bpy.data.objects if o.type == "MESH" and o.data.shape_keys)
+        keys = o.data.shape_keys.key_blocks
+        to_ours = np.array(o.matrix_world)[:3, :3].T @ TURN.T
+
+        def points(key):
+            out = np.empty(len(o.data.vertices) * 3, np.float32)
+            keys[key].data.foreach_get("co", out)
+            return out.reshape(-1, 3).astype(float)
+        basis = points("Basis")
+        there = basis @ to_ours + TURN @ np.array(o.matrix_world)[:3, 3]
+        tree = KDTree(len(there))
+        for i, q in enumerate(there):
+            tree.insert(q, i)
+        tree.balance()
+        found = [tree.find(q) for q in self.raw]
+        off = max(f[2] for f in found) * self.scale
+        assert off < 0.002, f"{path}: the face's points are {off:.4f} m from the body's"
+        near = np.array([f[1] for f in found])
+        return {name: (sum(points(k) - basis for k in of) @ to_ours)[near] * self.scale for name, of in SHAPES.items()}
 
     def placed(self, p):
         return (p - np.array([0, self.floor, 0])) * self.scale
@@ -186,29 +260,33 @@ def pictures(name, number, part):
     """Saves the pictures of one part of somebody, and says which: colour, bumps, and how rough it is. Only the
     colours keep their full size: nobody sees the difference in the others."""
     who = LOOKS[name]
+    size = who.get("size", 2048)
 
     def theirs(kind):
-        return Image.open(fetched(f"Assets/Avatars/{who['of']}/Textures/{number}_{part}_{kind}.tga"))
+        return Image.open(fetched(f"Assets/Avatars/{who['of']}/Textures/{number}_{part}_{kind}{who.get('pictures', '') if part == 'head' else ''}.tga"))
     file = f"textures/person_photo_{name}_{part}"
-    if part == "opacity":
-        hair = theirs("color").convert("RGBA")
-        hair = hair.resize((hair.width // 2, hair.height // 2), Image.LANCZOS)
+    if part in CUT_OUT:
+        hair = theirs("color" if part == "opacity" else "opacity_color").convert("RGBA")
+        shrink = 2 * 2048 // size
+        hair = hair.resize((hair.width // shrink, hair.height // shrink), Image.LANCZOS)
         hair = people.tinted(hair, GREY) if who.get("grey") else spread(hair)
         hair.save(os.path.join(OUT, f"{file}.png"))
         return [f"{file}.png"]
     colour = theirs("color").convert("RGB")
     if part == "head" and who.get("grey"):
         colour = greyed(colour)
+    if size < colour.width:
+        colour = colour.resize((size, size), Image.LANCZOS)
     colour.save(os.path.join(OUT, f"{file}.jpg"), quality=90)
-    theirs("normal").convert("RGB").resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, f"{file}_normal.jpg"), quality=90)
+    theirs("normal").convert("RGB").resize((size // 2, size // 2), Image.LANCZOS).save(os.path.join(OUT, f"{file}_normal.jpg"), quality=90)
     # they say how much it shines; the engine wants how rough it is (green), and that it is no metal (blue)
-    shine = np.asarray(theirs("specular").convert("L").resize((512, 512), Image.LANCZOS)).astype(np.float32) / 255
+    shine = np.asarray(theirs("specular").convert("L").resize((size // 4, size // 4), Image.LANCZOS)).astype(np.float32) / 255
     rough = np.clip((0.80 if part == "head" else 0.92) - 0.5 * np.sqrt(shine), 0.25, 1)
     if part == "head":
         # an eye is wet: it is the round picture in the corner
-        y, x = np.mgrid[0:512, 0:512] / 512
+        y, x = np.mgrid[0:size // 4, 0:size // 4] / (size // 4)
         rough[np.hypot(x - 0.262, y - 0.93) < 0.075] = 0.12
-    flat = np.zeros((512, 512, 3), np.uint8)
+    flat = np.zeros((size // 4, size // 4, 3), np.uint8)
     flat[..., 0], flat[..., 1] = 255, (rough * 255).astype(np.uint8)
     Image.fromarray(flat).save(os.path.join(OUT, f"{file}_orm.jpg"), quality=90, subsampling=0)
     return [f"{file}.jpg", f"{file}_normal.jpg", f"{file}_orm.jpg"]
@@ -238,35 +316,39 @@ def one_side(body, n, mine):
     return mine
 
 
-def write(name, body, at, images):
+def write(name, body, at, images, shapes):
     """The model, and its size on disk."""
     g = Gltf()
     file = f"person_photo_{name}"
-    materials, textures, prims = [], [], []
+    materials, textures, prims = [], [], {"person": [], "face": []}
     n = lit(body)
     for k, part in enumerate(body.parts):
         first = len(textures)
         textures += images[part]
         look = {"baseColorTexture": {"index": first}, "metallicFactor": 0.0}
-        if part == "opacity":
-            materials.append({"name": "hair", "pbrMetallicRoughness": look | {"roughnessFactor": 0.65}, "alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": True})
+        if part in CUT_OUT:
+            materials.append({"name": "hair" if part == "opacity" else part, "pbrMetallicRoughness": look | {"roughnessFactor": 0.65}, "alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": True})
         else:
             materials.append({"name": part, "pbrMetallicRoughness": look | {"roughnessFactor": 1.0, "metallicRoughnessTexture": {"index": first + 2}},
                               "normalTexture": {"index": first + 1}})
         mine = np.nonzero(body.materials == k)[0]
         if part == "opacity":
             mine = one_side(body, n, mine)
-        # the normals go along as three more weights
-        p, uv, w, f = unshared(body.points, body.faces[mine], body.uvs[mine], np.c_[body.weights, n])
-        w, own = w[:, :-3], w[:, -3:]
+        # the normals and the shapes of the face go along as more weights
+        p, uv, w, f = unshared(body.points, body.faces[mine], body.uvs[mine], np.c_[body.weights, n, np.concatenate(list(shapes.values()), 1)])
+        w, own, moves = np.split(w, [len(NAMES), len(NAMES) + 3], 1)
         order = np.argsort(-w, axis=1)[:, :4]
         four = np.take_along_axis(w, order, 1)
         four = (four / four.sum(1, keepdims=True)).astype(np.float32)
         order = np.where(four > 0, order, 0).astype(np.uint16)
-        prims.append({"attributes": {"POSITION": g.add(p.astype(np.float32), "VEC3", 34962), "NORMAL": g.add(own.astype(np.float32), "VEC3", 34962),
+        prim = {"attributes": {"POSITION": g.add(p.astype(np.float32), "VEC3", 34962), "NORMAL": g.add(own.astype(np.float32), "VEC3", 34962),
                                      "TEXCOORD_0": g.add(uv.astype(np.float32), "VEC2", 34962),
                                      "JOINTS_0": g.add(order, "VEC4", 34962), "WEIGHTS_0": g.add(four, "VEC4", 34962)},
-                      "indices": g.add(f.astype(np.uint16).reshape(-1), "SCALAR", 34963), "material": k})
+                      "indices": g.add(f.astype(np.uint16).reshape(-1), "SCALAR", 34963), "material": k}
+        # the lashes move with the lids
+        if part != "body":
+            prim["targets"] = [{"POSITION": g.add(moves[:, 3 * i:3 * i + 3].astype(np.float32), "VEC3", 34962)} for i in range(len(SHAPES))]
+        prims["person" if part == "body" else "face"].append(prim)
     nodes = [{"name": "person", "mesh": 0, "skin": 0}]
     for i, joint in enumerate(NAMES):
         parent = JOINTS[joint][0]
@@ -276,7 +358,11 @@ def write(name, body, at, images):
         kids = [NAMES.index(k) + 1 for k in NAMES if JOINTS[k][0] == joint]
         if kids:
             nodes[i + 1]["children"] = kids
-    meshes = [{"name": "person", "primitives": prims}]
+    # apart from the body, which has nothing to pay for a face that moves
+    face = len(nodes)
+    nodes.append({"name": "face", "mesh": 1, "skin": 0})
+    meshes = [{"name": "person", "primitives": prims["person"]},
+              {"name": "face", "primitives": prims["face"], "weights": [0.0] * len(SHAPES), "extras": {"targetNames": list(SHAPES)}}]
     first = len(nodes)
     people.hang(g, nodes, meshes, materials, {thing: people.carried(thing) for thing in LOOKS[name]["carry"]})
     for thing in nodes[first:]:
@@ -288,7 +374,7 @@ def write(name, body, at, images):
     inverse[:, 3, :3] = -at  # column by column
     gltf = {
         "asset": {"version": "2.0", "generator": "autonation rocketbox.py", "copyright": "Microsoft Rocketbox, (c) 2020 Microsoft, MIT licence"},
-        "scene": 0, "scenes": [{"nodes": [0, 1]}], "nodes": nodes, "meshes": meshes, "materials": materials,
+        "scene": 0, "scenes": [{"nodes": [0, 1, face]}], "nodes": nodes, "meshes": meshes, "materials": materials,
         "skins": [{"joints": list(range(1, len(NAMES) + 1)), "skeleton": 1, "inverseBindMatrices": g.add(inverse.reshape(-1, 16), "MAT4")}],
         "textures": [{"source": i, "sampler": 0} for i in range(len(textures))],
         "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}],
@@ -312,9 +398,12 @@ def main():
     for name in sys.argv[1:] or LOOKS:
         folder = LOOKS[name]["of"]
         body = Body(fetched(f"Assets/Avatars/{folder}/Export/{folder.split('/')[1]}.fbx"))
+        moved = body.moved(fetched(f"Assets/Avatars/{folder}/Export/{folder.split('/')[1]}_facial.fbx"))
         at, mats = fitted(body)
-        body.points = skin(body.points, body.weights, mats)
-        write(name, body, at, {part: pictures(name, body.number, part) for part in body.parts})
+        still = skin(body.points, body.weights, mats)
+        shapes = {shape: skin(body.points + by, body.weights, mats) - still for shape, by in moved.items()}
+        body.points = still
+        write(name, body, at, {part: pictures(name, body.number, part) for part in body.parts}, shapes)
         bodies[f"models/person_photo_{name}.gltf"] = {n: [round(float(x), 4) for x in at[i]] for i, n in enumerate(NAMES)}
     with open(BODIES, "w") as f:
         f.write("{\n" + ",\n".join(f"  {json.dumps(k)}: {json.dumps(bodies[k])}" for k in sorted(bodies)) + "\n}\n")

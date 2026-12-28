@@ -1,0 +1,1094 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "autonation rocketbox.py",
+  "copyright": "Microsoft Rocketbox, (c) 2020 Microsoft, MIT licence"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "nodes": [
+    0,
+    1,
+    26
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "person",
+   "mesh": 0,
+   "skin": 0
+  },
+  {
+   "name": "bone_hips",
+   "translation": [
+    0.0,
+    0.97,
+    0.0
+   ],
+   "children": [
+    2,
+    13,
+    23
+   ]
+  },
+  {
+   "name": "bone_spine",
+   "translation": [
+    0.0,
+    0.1,
+    0.00157
+   ],
+   "children": [
+    3
+   ]
+  },
+  {
+   "name": "bone_chest",
+   "translation": [
+    0.0,
+    0.20787,
+    0.01746
+   ],
+   "children": [
+    4,
+    6,
+    16
+   ]
+  },
+  {
+   "name": "bone_neck",
+   "translation": [
+    0.0,
+    0.19298,
+    -0.00726
+   ],
+   "children": [
+    5
+   ]
+  },
+  {
+   "name": "bone_head",
+   "translation": [
+    0.0,
+    0.06402,
+    -0.01965
+   ]
+  },
+  {
+   "name": "bone_clavicle_l",
+   "translation": [
+    -0.0704,
+    0.1336,
+    0.00379
+   ],
+   "children": [
+    7
+   ]
+  },
+  {
+   "name": "bone_upperarm_l",
+   "translation": [
+    -0.13298,
+    -0.03027,
+    0.00172
+   ],
+   "children": [
+    8
+   ]
+  },
+  {
+   "name": "bone_forearm_l",
+   "translation": [
+    -0.16578,
+    -0.22104,
+    0.0
+   ],
+   "children": [
+    9
+   ]
+  },
+  {
+   "name": "bone_hand_l",
+   "translation": [
+    -0.15715,
+    -0.20953,
+    0.0
+   ],
+   "children": [
+    10,
+    12
+   ]
+  },
+  {
+   "name": "bone_fingers_l",
+   "translation": [
+    -0.05547,
+    -0.07395,
+    0.0
+   ],
+   "children": [
+    11
+   ]
+  },
+  {
+   "name": "bone_tips_l",
+   "translation": [
+    -0.01208,
+    -0.03462,
+    0.00249
+   ]
+  },
+  {
+   "name": "bone_thumb_l",
+   "translation": [
+    -0.00463,
+    -0.02812,
+    -0.02915
+   ]
+  },
+  {
+   "name": "bone_thigh_l",
+   "translation": [
+    -0.09,
+    -0.04,
+    -0.0
+   ],
+   "children": [
+    14
+   ]
+  },
+  {
+   "name": "bone_shin_l",
+   "translation": [
+    -0.005,
+    -0.43,
+    0.0
+   ],
+   "children": [
+    15
+   ]
+  },
+  {
+   "name": "bone_foot_l",
+   "translation": [
+    -0.005,
+    -0.415,
+    0.02
+   ]
+  },
+  {
+   "name": "bone_clavicle_r",
+   "translation": [
+    0.0704,
+    0.1336,
+    0.00379
+   ],
+   "children": [
+    17
+   ]
+  },
+  {
+   "name": "bone_upperarm_r",
+   "translation": [
+    0.13298,
+    -0.03027,
+    0.00172
+   ],
+   "children": [
+    18
+   ]
+  },
+  {
+   "name": "bone_forearm_r",
+   "translation": [
+    0.16578,
+    -0.22104,
+    0.0
+   ],
+   "children": [
+    19
+   ]
+  },
+  {
+   "name": "bone_hand_r",
+   "translation": [
+    0.15715,
+    -0.20953,
+    0.0
+   ],
+   "children": [
+    20,
+    22
+   ]
+  },
+  {
+   "name": "bone_fingers_r",
+   "translation": [
+    0.05547,
+    -0.07395,
+    0.0
+   ],
+   "children": [
+    21
+   ]
+  },
+  {
+   "name": "bone_tips_r",
+   "translation": [
+    0.01208,
+    -0.03462,
+    0.00249
+   ]
+  },
+  {
+   "name": "bone_thumb_r",
+   "translation": [
+    0.00463,
+    -0.02812,
+    -0.02915
+   ]
+  },
+  {
+   "name": "bone_thigh_r",
+   "translation": [
+    0.09,
+    -0.04,
+    -0.0
+   ],
+   "children": [
+    24
+   ]
+  },
+  {
+   "name": "bone_shin_r",
+   "translation": [
+    0.005,
+    -0.43,
+    0.0
+   ],
+   "children": [
+    25
+   ]
+  },
+  {
+   "name": "bone_foot_r",
+   "translation": [
+    0.005,
+    -0.415,
+    0.02
+   ]
+  },
+  {
+   "name": "face",
+   "mesh": 1,
+   "skin": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "person",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2,
+      "JOINTS_0": 3,
+      "WEIGHTS_0": 4
+     },
+     "indices": 5,
+     "material": 0
+    }
+   ]
+  },
+  {
+   "name": "face",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 6,
+      "NORMAL": 7,
+      "TEXCOORD_0": 8,
+      "JOINTS_0": 9,
+      "WEIGHTS_0": 10
+     },
+     "indices": 11,
+     "material": 1,
+     "targets": [
+      {
+       "POSITION": 12
+      },
+      {
+       "POSITION": 13
+      },
+      {
+       "POSITION": 14
+      },
+      {
+       "POSITION": 15
+      },
+      {
+       "POSITION": 16
+      },
+      {
+       "POSITION": 17
+      }
+     ]
+    },
+    {
+     "attributes": {
+      "POSITION": 18,
+      "NORMAL": 19,
+      "TEXCOORD_0": 20,
+      "JOINTS_0": 21,
+      "WEIGHTS_0": 22
+     },
+     "indices": 23,
+     "material": 2,
+     "targets": [
+      {
+       "POSITION": 24
+      },
+      {
+       "POSITION": 25
+      },
+      {
+       "POSITION": 26
+      },
+      {
+       "POSITION": 27
+      },
+      {
+       "POSITION": 28
+      },
+      {
+       "POSITION": 29
+      }
+     ]
+    }
+   ],
+   "weights": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "extras": {
+    "targetNames": [
+     "blink",
+     "open",
+     "wide",
+     "round",
+     "shut",
+     "brows"
+    ]
+   }
+  }
+ ],
+ "materials": [
+  {
+   "name": "body",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 0
+    },
+    "metallicFactor": 0.0,
+    "roughnessFactor": 1.0,
+    "metallicRoughnessTexture": {
+     "index": 2
+    }
+   },
+   "normalTexture": {
+    "index": 1
+   }
+  },
+  {
+   "name": "head",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 3
+    },
+    "metallicFactor": 0.0,
+    "roughnessFactor": 1.0,
+    "metallicRoughnessTexture": {
+     "index": 5
+    }
+   },
+   "normalTexture": {
+    "index": 4
+   }
+  },
+  {
+   "name": "hair",
+   "pbrMetallicRoughness": {
+    "baseColorTexture": {
+     "index": 6
+    },
+    "metallicFactor": 0.0,
+    "roughnessFactor": 0.65
+   },
+   "alphaMode": "MASK",
+   "alphaCutoff": 0.4,
+   "doubleSided": true
+  }
+ ],
+ "skins": [
+  {
+   "joints": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25
+   ],
+   "skeleton": 1,
+   "inverseBindMatrices": 30
+  }
+ ],
+ "textures": [
+  {
+   "source": 0,
+   "sampler": 0
+  },
+  {
+   "source": 1,
+   "sampler": 0
+  },
+  {
+   "source": 2,
+   "sampler": 0
+  },
+  {
+   "source": 3,
+   "sampler": 0
+  },
+  {
+   "source": 4,
+   "sampler": 0
+  },
+  {
+   "source": 5,
+   "sampler": 0
+  },
+  {
+   "source": 6,
+   "sampler": 0
+  }
+ ],
+ "samplers": [
+  {
+   "magFilter": 9729,
+   "minFilter": 9987,
+   "wrapS": 10497,
+   "wrapT": 10497
+  }
+ ],
+ "images": [
+  {
+   "uri": "textures/person_photo_pitcher_body.jpg"
+  },
+  {
+   "uri": "textures/person_photo_pitcher_body_normal.jpg"
+  },
+  {
+   "uri": "textures/person_photo_pitcher_body_orm.jpg"
+  },
+  {
+   "uri": "textures/person_photo_pitcher_head.jpg"
+  },
+  {
+   "uri": "textures/person_photo_pitcher_head_normal.jpg"
+  },
+  {
+   "uri": "textures/person_photo_pitcher_head_orm.jpg"
+  },
+  {
+   "uri": "textures/person_photo_pitcher_opacity.png"
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 32880,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 32880,
+   "byteLength": 32880,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 65760,
+   "byteLength": 21920,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 87680,
+   "byteLength": 21920,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 109600,
+   "byteLength": 43840,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 153440,
+   "byteLength": 25632,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 179072,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 199484,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 219896,
+   "byteLength": 13608,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 233504,
+   "byteLength": 13608,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 247112,
+   "byteLength": 27216,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 274328,
+   "byteLength": 18480,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 292808,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 313220,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 333632,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 354044,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 374456,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 394868,
+   "byteLength": 20412,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 415280,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 416492,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 417704,
+   "byteLength": 808,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 418512,
+   "byteLength": 808,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 419320,
+   "byteLength": 1616,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 420936,
+   "byteLength": 708,
+   "target": 34963
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 421644,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 422856,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 424068,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 425280,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 426492,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 427704,
+   "byteLength": 1212,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 428916,
+   "byteLength": 1600
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 2740,
+   "type": "VEC3",
+   "min": [
+    -0.6059117913246155,
+    0.0,
+    -0.19322587549686432
+   ],
+   "max": [
+    0.6059120297431946,
+    1.542356014251709,
+    0.13795968890190125
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 2740,
+   "type": "VEC3",
+   "min": [
+    -0.9993907809257507,
+    -1.0,
+    -0.9999688267707825
+   ],
+   "max": [
+    0.9992591142654419,
+    0.9899570941925049,
+    0.9998705983161926
+   ]
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 2740,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5123,
+   "count": 2740,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 4,
+   "componentType": 5126,
+   "count": 2740,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 5,
+   "componentType": 5123,
+   "count": 12816,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 6,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -0.08845717459917068,
+    1.4466941356658936,
+    -0.1437518149614334
+   ],
+   "max": [
+    0.08970312029123306,
+    1.7499984502792358,
+    0.08080854266881943
+   ]
+  },
+  {
+   "bufferView": 7,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -0.9994750618934631,
+    -0.999576210975647,
+    -0.9997963905334473
+   ],
+   "max": [
+    0.9993475675582886,
+    0.9998554587364197,
+    0.9995337128639221
+   ]
+  },
+  {
+   "bufferView": 8,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 9,
+   "componentType": 5123,
+   "count": 1701,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 10,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 11,
+   "componentType": 5123,
+   "count": 9240,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 12,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -0.0001611781626706943,
+    -0.009308762848377228,
+    -0.00011792871373472735
+   ],
+   "max": [
+    1.3280925486469641e-05,
+    5.90058448324271e-07,
+    0.0004769608494825661
+   ]
+  },
+  {
+   "bufferView": 13,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -0.00422478886321187,
+    -0.02335834875702858,
+    -0.00038842903450131416
+   ],
+   "max": [
+    0.004527691286057234,
+    0.0015733909094706178,
+    0.011322908103466034
+   ]
+  },
+  {
+   "bufferView": 14,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -2.3049158137666836e-09,
+    -0.007222463376820087,
+    -7.250804628711194e-05
+   ],
+   "max": [
+    1.094835067050326e-08,
+    0.0,
+    0.002906047273427248
+   ]
+  },
+  {
+   "bufferView": 15,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -0.0017672389512881637,
+    -0.0010206536389887333,
+    -0.00423472048714757
+   ],
+   "max": [
+    0.0019196365028619766,
+    0.0020061987452208996,
+    4.351681127445772e-06
+   ]
+  },
+  {
+   "bufferView": 16,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -0.0001156422367785126,
+    -0.004353746306151152,
+    -0.00011282102059340104
+   ],
+   "max": [
+    0.00011502913548611104,
+    0.003541088430210948,
+    0.0015868055634200573
+   ]
+  },
+  {
+   "bufferView": 17,
+   "componentType": 5126,
+   "count": 1701,
+   "type": "VEC3",
+   "min": [
+    -8.781729547990835e-07,
+    -1.4751461208106775e-07,
+    -4.056651903283637e-07
+   ],
+   "max": [
+    2.183907781727612e-06,
+    0.010296519845724106,
+    7.042900688247755e-05
+   ]
+  },
+  {
+   "bufferView": 18,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    -0.056387368589639664,
+    1.6878902912139893,
+    -0.10001374781131744
+   ],
+   "max": [
+    0.055920690298080444,
+    1.7599999904632568,
+    0.07345739006996155
+   ]
+  },
+  {
+   "bufferView": 19,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    -0.8121763467788696,
+    0.22568278014659882,
+    -0.9717733860015869
+   ],
+   "max": [
+    0.8228178024291992,
+    0.9952607154846191,
+    0.8698773384094238
+   ]
+  },
+  {
+   "bufferView": 20,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 21,
+   "componentType": 5123,
+   "count": 101,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 22,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC4"
+  },
+  {
+   "bufferView": 23,
+   "componentType": 5123,
+   "count": 354,
+   "type": "SCALAR"
+  },
+  {
+   "bufferView": 24,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    -5.627235873453817e-13,
+    0.0,
+    5.5317983083114086e-08
+   ],
+   "max": [
+    0.0,
+    2.950292241621355e-07,
+    7.375730604053388e-08
+   ]
+  },
+  {
+   "bufferView": 25,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "max": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "bufferView": 26,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "max": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "bufferView": 27,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "max": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "bufferView": 28,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "max": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "bufferView": 29,
+   "componentType": 5126,
+   "count": 101,
+   "type": "VEC3",
+   "min": [
+    -2.8136179367269087e-13,
+    0.0,
+    2.7658991541557043e-08
+   ],
+   "max": [
+    0.0,
+    1.4751461208106775e-07,
+    3.687865302026694e-08
+   ]
+  },
+  {
+   "bufferView": 30,
+   "componentType": 5126,
+   "count": 25,
+   "type": "MAT4"
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "person_photo_pitcher.bin",
+   "byteLength": 430516
+  }
+ ]
+}

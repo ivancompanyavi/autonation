@@ -12,6 +12,7 @@ pub mod cast;
 pub mod cinema;
 pub mod clients;
 pub mod crowd;
+pub mod faces;
 pub mod frames;
 pub mod game;
 pub mod gear;
