@@ -47,7 +47,7 @@ impl Params {
         let scenario = get("scenario").unwrap_or_else(|| match capture.as_deref() {
             // the garage viewpoints look at the people-run Garage line
             // the empty Garage of a new game
-            Some(view) if view == "garage-start" || view == "campus-shut" => "tutorial".into(),
+            Some(view) if view == "garage-start" || view == "campus-shut" || view == "garage-south" || view.starts_with("opening-") => "tutorial".into(),
             // the company line stands on four areas
             Some(view) if view == "campus-lift" => "products".into(),
             Some(view) if view.starts_with("test-map") || view.starts_with("map-test") => "test-map".into(),
@@ -78,7 +78,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 78] = [
+pub const VIEWPOINTS: [&str; 91] = [
     "title",
     "garage",
     "garage-start",
@@ -157,6 +157,19 @@ pub const VIEWPOINTS: [&str; 78] = [
     "map-ground",
     "map-upper",
     "map-drone",
+    "garage-south",
+    "opening-office",
+    "opening-packing",
+    "opening-laptops",
+    "opening-note",
+    "opening-folder",
+    "opening-readme",
+    "opening-choice",
+    "opening-hello",
+    "opening-hello@2.6",
+    "opening-sign",
+    "opening-row",
+    "opening-garage",
 ];
 
 /// Metres from cell coordinates.
@@ -179,6 +192,10 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
         "garage" => walk(m(19.6, 10.2), 0.85, 0.05),
         // Where a new game opens.
         "garage-start" => walk(room::WELCOME.0, room::WELCOME.1, room::WELCOME.2),
+        // Before the south gate, under the company's sign.
+        "garage-south" => walk(Vec3::new(50.0, 0.0, 58.0), 0.12, 0.2),
+        // The shots of the opening, each at one moment of it.
+        _ if name.starts_with("opening-") => return g.hold_opening(name),
         // Close to the lounge and the north wall.
         "garage-floor" => walk(m(9.9, 1.5), -0.95, 0.0),
         // The east gate, with daylight on the floor.
@@ -338,10 +355,10 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
     match name {
         "play" => {}
         "frames" => g.show_frames = true,
-        // to the person aimed at, or else to one of the founders
+        // to the person aimed at, or else to the first on the street
         "talk" => {
             g.aim();
-            talk::meet(g, g.target.person.unwrap_or(Who::Founder(0)));
+            talk::meet(g, g.target.person.unwrap_or(Who::Passer(0)));
         }
         "keys" => g.all_keys = true,
         "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),

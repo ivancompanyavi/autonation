@@ -1,6 +1,7 @@
 //! How the interface looks (the clean industrial style of the models): graphite panels, white condensed
 //! lettering like the signs on a factory wall, the yellow of the railings for what matters and the
-//! teal of the cladding for the narrator. The typeface is Barlow (`assets/fonts`, Open Font License).
+//! teal of the cladding for the narrator. The typeface is Barlow (`assets/fonts`, Open Font License);
+//! computers write in Courier Prime (the same licence).
 //! Sizes are in the HUD's design pixels (`autonation_client::hud::ui_scale`).
 
 use std::collections::HashMap;
@@ -49,18 +50,20 @@ pub enum Face {
     Strong,
     /// titles, labels and keys: condensed
     Sign,
+    /// what a computer writes, letter by letter
+    Type,
 }
 
 /// The fonts and icons, loaded once.
 #[derive(Resource)]
 pub struct Skin {
-    fonts: [Handle<Font>; 3],
+    fonts: [Handle<Font>; 4],
     icons: HashMap<Icon, Handle<Image>>,
 }
 
 pub fn load(mut commands: Commands, server: Res<AssetServer>) {
     commands.insert_resource(Skin {
-        fonts: ["fonts/Barlow-Regular.ttf", "fonts/Barlow-SemiBold.ttf", "fonts/BarlowCondensed-SemiBold.ttf"].map(|f| server.load(f)),
+        fonts: ["fonts/Barlow-Regular.ttf", "fonts/Barlow-SemiBold.ttf", "fonts/BarlowCondensed-SemiBold.ttf", "fonts/CourierPrime-Bold.ttf"].map(|f| server.load(f)),
         icons: Icon::all().into_iter().map(|i| (i, server.load(i.file()))).collect(),
     });
 }

@@ -18,6 +18,7 @@ use autonation_sim::{
 use glam::{Vec2, Vec3};
 
 use crate::build_menu::menu_order;
+use crate::cinema::{self, Scene};
 use crate::crowd::{Crowd, Who};
 use crate::gear::{self, Copier, Copying, Gear};
 use crate::frames::{FrameMeter, Load, Screen};
@@ -117,6 +118,8 @@ pub enum Command {
     DismissTip(String),
     /// put away the card on screen
     GotIt,
+    /// on to the game: enough of the opening
+    SkipScene,
     ToggleMute,
     Louder,
     Softer,
@@ -259,6 +262,8 @@ pub struct Input {
     pub pointer_locked: bool,
     /// where the free pointer is on the screen, -1..1 to the right and up, and the screen's width over its height
     pub pointer: Option<(Vec2, f32)>,
+    /// the screen's width over its height; 0 when nobody knows
+    pub aspect: f32,
     pub commands: Vec<Command>,
 }
 
@@ -362,6 +367,8 @@ pub struct Game {
     pub panel: Option<Panel>,
     /// the title screen or the pause menu; the sim stands still behind it
     pub menu: Option<Menu>,
+    /// the opening, while it plays; the sim stands still behind it
+    pub scene: Option<Scene>,
     /// whose factory this is, and where it is saved
     pub company: Company,
     /// the player wants to leave the program
@@ -498,6 +505,7 @@ impl Game {
             target: Target::default(),
             panel: None,
             menu: None,
+            scene: None,
             company: Company::default(),
             quit: false,
             desktop: false,
@@ -568,7 +576,12 @@ impl Game {
             Start::AgencyLine => "Loaded the job at Hire & Sons with a line that solves it.",
             Start::Company => "Loaded the company line, from data to a company with nobody in it, over four areas. A sandbox.",
         };
-        self.replace(Game::new(start), Some(say.into()));
+        self.replace(Game::new(start), None);
+        if let Start::Tutorial(_) = start {
+            self.open_with_the_opening(say.into());
+        } else {
+            self.say(say);
+        }
     }
 
     /// Stand where the player stood when the game was saved, with the hotbar they had.
@@ -585,9 +598,9 @@ impl Game {
         }
     }
 
-    /// A window or a menu is open: the pointer is free, and the player stands still.
+    /// A window or a menu is open, or the opening plays: the pointer is free, and the player stands still.
     pub fn covered(&self) -> bool {
-        self.panel.is_some() || self.menu.is_some()
+        self.panel.is_some() || self.menu.is_some() || self.scene.is_some()
     }
 
     pub fn say(&mut self, text: impl Into<String>) {
@@ -615,6 +628,9 @@ impl Game {
 
     /// How much the camera sees from top to bottom, in degrees.
     pub fn fov(&self) -> f32 {
+        if let Some(s) = &self.scene {
+            return s.fov(self.settings.fov as f32);
+        }
         match self.view {
             View::Walk => self.settings.fov as f32,
             View::Overhead => 50.0,
@@ -708,8 +724,12 @@ impl Game {
         }
     }
 
-    /// Fraction of the next tick already elapsed, for smooth item motion.
+    /// Fraction of the next tick already elapsed, for smooth item motion. While the opening plays it runs on past 1:
+    /// the sim stands still then, but people and cars do not.
     pub fn alpha(&self) -> f32 {
+        if let Some(s) = &self.scene {
+            return s.clock() * TICKS_PER_SECOND as f32;
+        }
         if self.frozen || self.speed == 0 { 0.0 } else { (self.acc * TICKS_PER_SECOND as f32).min(1.0) }
     }
 
@@ -746,6 +766,9 @@ impl Game {
 
     /// Where the camera is and which way it looks.
     pub fn camera(&self) -> (Vec3, glam::Quat) {
+        if let Some(s) = &self.scene {
+            return s.camera();
+        }
         match self.view {
             View::Walk => (self.player.eye(), crate::player::rotation(self.player.yaw, self.player.pitch)),
             View::Overhead => (self.overhead.eye(), self.overhead.rotation()),
@@ -786,6 +809,10 @@ impl Game {
         }
         for c in &input.commands {
             self.command(c.clone(), storage);
+        }
+        if self.scene.is_some() {
+            // the opening began with this frame, or goes on
+            return cinema::frame(self, input);
         }
         if self.menu.is_some() {
             if !menu {
@@ -969,6 +996,10 @@ impl Game {
         };
         let heard_in_menus = matches!(c, Command::Menu(_) | Command::ToggleFrames | Command::ToggleMute | Command::Louder | Command::Softer | Command::Start(_));
         if self.menu.is_some() && !heard_in_menus {
+            return;
+        }
+        // so is the opening, which hears the rest by itself (`cinema::frame`)
+        if self.scene.is_some() && !matches!(c, Command::ToggleFrames | Command::ToggleMute | Command::Louder | Command::Softer) {
             return;
         }
         match c {
@@ -1155,6 +1186,7 @@ impl Game {
             Command::Pitch => self.queue(ActionKind::Pitch),
             Command::Train => self.train(),
             Command::SkipTutorial => self.queue(ActionKind::SkipTutorial),
+            Command::SkipScene => {}
             Command::GotIt => guidance::got_it(self),
             Command::DismissTip(tip) => self.queue(ActionKind::DismissTip { tip }),
             Command::ToggleMute => self.change_sound(storage, |s| s.muted = !s.muted),

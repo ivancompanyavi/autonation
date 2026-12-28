@@ -147,7 +147,8 @@ fn run_frame(
     // Touch: the client decides what each finger does.
     let screen = Vec2::new(window.width(), window.height());
     let open = g.covered();
-    let fingers = if recording { Vec::new() } else { crate::touch::read(&touches) };
+    let playing = g.scene.is_some();
+    let fingers = if recording || playing { Vec::new() } else { crate::touch::read(&touches) };
     let tf = pad.pad.update(time.delta_secs(), &fingers, screen, g.view, open);
     pad.scroll = tf.scroll;
     let touch = pad.pad.active;
@@ -183,8 +184,13 @@ fn run_frame(
         secondary_pressed: locked && mouse.just_pressed(MouseButton::Right),
         pointer_locked: locked,
         pointer: None,
+        aspect: screen.x / screen.y.max(1.0),
         commands,
     };
+    // The opening has a pointer of its own, and any click or tap is the key it asks for.
+    if playing && !recording {
+        input.primary_pressed = mouse.just_pressed(MouseButton::Left) || touches.any_just_pressed();
+    }
     // On the map the pointer is free, and points at the ground for the drone, unless it is over a button.
     if g.view == View::Overhead && !open && !recording && !touch && !buttons.iter().any(|b| b.get()) {
         input.pointer = window.cursor_position().map(|at| ((at / screen * 2.0 - 1.0) * Vec2::new(1.0, -1.0), screen.x / screen.y));
@@ -200,6 +206,9 @@ fn run_frame(
     if g.covered() && cursor.grab_mode != CursorGrabMode::None {
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;
+    }
+    if playing != g.scene.is_some() || playing && cursor.visible {
+        cursor.visible = g.scene.is_none();
     }
     // Closing a window hands the mouse back to the game, so the next click builds. Not after Esc in a
     // browser: there that key means "let go of the mouse".

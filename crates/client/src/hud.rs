@@ -15,6 +15,7 @@ use autonation_sim::upgrades::ProductProgress;
 use autonation_sim::{Entity, EntityType, EventLevel, ItemKind, MachineType};
 
 use crate::build_menu::{BuildMenu, build_menu, in_hand};
+use crate::cinema;
 use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::glossary::{self, Glossary};
 use crate::guidance::{self, Objectives};
@@ -273,6 +274,8 @@ pub struct Hud {
     pub conversation: Option<Conversation>,
     /// the title screen or the pause menu, when open: nothing else shows then
     pub menu: Option<menu::Screen>,
+    /// what is drawn over the opening while it plays: nothing else shows then
+    pub cinema: Option<cinema::Shown>,
     pub crosshair: bool,
 }
 
@@ -388,6 +391,9 @@ pub fn hud(g: &mut Game, recording: bool) -> Hud {
     let frames = |g: &Game| if g.show_frames { crate::frames::readout(&g.frames, &g.screen, &g.load) } else { None };
     if let Some(menu) = menu::screen(g) {
         return Hud { menu: Some(menu), notice: g.notice.as_ref().map(|(t, _)| t.clone()), frames: frames(g), ..Hud::default() };
+    }
+    if let Some(cinema) = cinema::shown(g) {
+        return Hud { cinema: Some(cinema), notice: g.notice.as_ref().map(|(t, _)| t.clone()), frames: frames(g), ..Hud::default() };
     }
     let mut h = Hud { crosshair: g.view == View::Walk && g.panel.is_none() && !recording, top: top(g), ..Hud::default() };
     if recording {

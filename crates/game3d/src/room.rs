@@ -59,7 +59,7 @@ const SHADOW_REACH: f32 = 40.0;
 /// Pieces of the campus this near each other (metres) are drawn as one: about the size of a room.
 const TOGETHER: f32 = 64.0;
 /// The baked files are in thousands of cd/m2.
-const BAKED: f32 = 1000.0;
+pub const BAKED: f32 = 1000.0;
 
 fn spawn_rooms(mut commands: Commands, models: Res<Models>) {
     for p in &room::campus().pieces {
@@ -162,14 +162,20 @@ fn spawn_bounced_light(
     }
 }
 
-/// One point of light, the same everywhere outdoors: what arrives from the sky above, from the lit ground
-/// below, and half of each from the sides. Laid out as `models/bake.py` does.
+/// The light outdoors by day: what arrives from the sky above, from the lit ground below, and half of each from the
+/// sides.
 #[cfg(not(target_arch = "wasm32"))]
 fn daylight() -> Image {
+    let (sky, ground) = (Vec3::new(1.15, 1.50, 2.05), Vec3::new(0.95, 1.0, 0.70));
+    even_light(sky, (sky + ground) / 2.0, ground)
+}
+
+/// One point of light, the same everywhere: what arrives from above, from the sides and from below. Laid out as
+/// `models/bake.py` does.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn even_light(sky: Vec3, side: Vec3, ground: Vec3) -> Image {
     use bevy::asset::RenderAssetUsages;
     use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
-    let (sky, ground) = (Vec3::new(1.15, 1.50, 2.05), Vec3::new(0.95, 1.0, 0.70));
-    let side = (sky + ground) / 2.0;
     let size = Extent3d { width: 1, height: 2, depth_or_array_layers: 3 };
     let mut light = Image::new_fill(size, TextureDimension::D3, &[0; 8], TextureFormat::Rgba16Float, RenderAssetUsages::RENDER_WORLD);
     for (i, c) in [side, side, sky, ground, side, side].into_iter().enumerate() {
@@ -291,7 +297,16 @@ fn show_the_storey(game: Res<GameRes>, mut things: Query<(&Transform, &OnFloor, 
 /// Walking through a gate, the eye takes a moment to get used to the light. (From above, the roof is
 /// off and the view is of the room.)
 fn adapt_the_eye(game: Res<GameRes>, time: Res<Time>, mut lens: Single<&mut ColorGrading, With<MainCamera>>, mut settled: Local<bool>) {
-    let inside = game.0.view == View::Overhead || room::indoors(game.0.camera().0);
+    let g = &game.0;
+    if autonation_client::cinema::evening(g).is_some() {
+        // the old office has its own, and the next shot is a cut
+        *settled = false;
+        return;
+    }
+    if g.scene.as_ref().is_some_and(|s| s.cut()) {
+        *settled = false;
+    }
+    let inside = g.view == View::Overhead && g.scene.is_none() || room::indoors(g.camera().0);
     let want = if inside { EXPOSURE_INDOORS } else { EXPOSURE_OUTDOORS };
     let now = lens.global.exposure;
     if (now - want).abs() > 1e-3 {

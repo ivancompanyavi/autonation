@@ -47,7 +47,7 @@ impl Plugin for HudPlugin {
 
 /// The parts of the HUD, each filled with what it shows.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-enum Part {
+pub enum Part {
     Top,
     Crosshair,
     Target,
@@ -65,7 +65,7 @@ enum Part {
 
 /// Holds the objectives and the note.
 #[derive(Component)]
-struct GuideColumn;
+pub struct GuideColumn;
 
 /// The name of one area on the map, by its place in the list.
 #[derive(Component)]
@@ -471,7 +471,7 @@ fn draw_click_to_play(w: &mut ChildSpawnerCommands, skin: &Skin) {
 
 /// The parts on screen, to refill or hide.
 #[derive(SystemParam)]
-struct Parts<'w, 's> {
+pub struct Parts<'w, 's> {
     commands: Commands<'w, 's>,
     all: Query<'w, 's, (Entity, &'static Part, &'static mut Visibility, &'static mut Node)>,
 }
@@ -495,7 +495,7 @@ impl Parts<'_, '_> {
     }
 }
 
-fn update_hud(
+pub fn update_hud(
     mut parts: Parts,
     skin: Res<Skin>,
     mut game: ResMut<GameRes>,
@@ -551,7 +551,8 @@ fn update_hud(
     }
 
     let window = g.covered();
-    let menu = h.menu.is_some();
+    // nothing of it shows over the opening either
+    let menu = h.menu.is_some() || h.cinema.is_some();
     parts.show(Part::Top, !menu);
     // the number keys pick replies then
     parts.show(Part::Hotbar, !menu && h.conversation.is_none());

@@ -5,6 +5,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod audio;
+mod cinema;
 #[cfg(not(target_arch = "wasm32"))]
 mod crash;
 #[cfg(not(target_arch = "wasm32"))]
@@ -103,7 +104,7 @@ fn main() -> AppExit {
             display::DisplayPlugin,
             world::WorldPlugin,
             motion::MotionPlugin,
-            hud::HudPlugin,
+            (hud::HudPlugin, cinema::CinemaPlugin),
             touch::TouchPlugin,
             audio::AudioPlugin,
             gauge::GaugePlugin,
@@ -180,9 +181,9 @@ fn place_camera(
 ) {
     let (eye, rot) = game.0.camera();
     let (t, proj) = &mut *camera;
-    // to the map and back: what the last frames showed says nothing about this one
+    // to the map and back, or the next shot of the opening: what the last frames showed says nothing about this one
     #[cfg(not(target_arch = "wasm32"))]
-    if t.translation.distance(eye) > CUT {
+    if t.translation.distance(eye) > CUT || game.0.scene.as_ref().is_some_and(|s| s.cut()) {
         past.reset = true;
     }
     t.translation = eye;

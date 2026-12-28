@@ -3,7 +3,7 @@
 //! (`jobs.rs`); this words the rest and says which lights are on.
 
 use autonation_sim::cash::money;
-use autonation_sim::config::{JobDef, job};
+use autonation_sim::config::{JobDef, NARRATOR_VOICES, job, remark_voice};
 use autonation_sim::inspect::js_num;
 use autonation_sim::jobs::{JobStage, JobView, check_view, job_state, job_view, medal_words};
 use autonation_sim::{EntityType, LineType, MachineType};
@@ -122,7 +122,9 @@ pub(crate) fn asking(g: &mut Game) -> Option<Note> {
             "{} of {} has work that a machine could do. It is on Runway Row, across the avenue from the west gate: look for the exclamation mark. The job is there for whenever you like, and the shop pays for the machines.",
             v.owner, v.shop
         );
-        Some(note(tip, "Somebody in town is asking for you", None, text))
+        let voice = NARRATOR_VOICES[remark_voice(g.sim.state().milestones_reached.len())].into();
+        let says = format!("{} was at the gate and asked who is in charge. I said that was you.", v.owner);
+        Some(Note { speaker: voice, says, ..note(tip, "Somebody in town is asking for you", None, text) })
     })
 }
 

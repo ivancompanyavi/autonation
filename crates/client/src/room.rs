@@ -16,6 +16,7 @@ use autonation_sim::GameState;
 use autonation_sim::config::{AREAS, AreaDef, GATES, JOBS, job};
 use glam::{Vec2, Vec3};
 
+use crate::cinema;
 use crate::library;
 use crate::lobby;
 use crate::models::{CELL, Placed};
@@ -666,6 +667,11 @@ impl Campus {
             self.furnish(file, plan.at(side, along, 0.35 + half.y), side.yaw(), false);
             self.blocks.push(plan.block(side, (along - half.x, along + half.x), (0.0, 0.35 + 2.0 * half.y), OVERHEAD, When::Always));
         }
+        if plan.area == "garage" {
+            // the laptop that all of it began with, on the lounge's table
+            let (at, yaw) = cinema::AURORA_AT;
+            self.furnish(cinema::AURORA, at, yaw, false);
+        }
         self.cover(plan);
         // Lamps hang under every other joint, and under the last one, so that no wall is left in the dark.
         let across = ((hi.z - lo.z) / LAMP_GAP).round() as i32;
@@ -1115,8 +1121,20 @@ pub fn nearest_lamps(eye: Vec3, n: usize) -> Vec<usize> {
     order
 }
 
-/// Where a new game begins: feet, yaw and pitch. In front of the lounge, with one founder at the
-/// whiteboard, the other on their round, and the sign over it all. The crosshair is on free floor, so
+/// The shutter of the Garage's south gate, which stands open once the company is there: only the opening of the game
+/// shows it on its way up.
+pub fn south_gate() -> Placed {
+    let plan = PLANS.iter().find(|p| p.area == "garage").expect("there is a Garage");
+    Placed { file: SHUTTER, pos: plan.at(Side::South, 6.5 * BAY, 0.0), yaw: Side::South.yaw() }
+}
+
+/// Where the company's sign hangs: outside, over that gate.
+pub fn sign_place() -> (Vec3, f32) {
+    (south_gate().pos + Vec3::new(0.0, GATE_HEIGHT + 0.95, WALL + 0.06), PI)
+}
+
+/// Where a new game begins: feet, yaw and pitch. In front of the whiteboard and the lounge,
+/// with the sign over it all. The crosshair is on free floor, so
 /// the first click can build.
 pub const WELCOME: (Vec3, f32, f32) = (Vec3::new(37.5, 0.0, 16.5), -0.02, -0.12);
 

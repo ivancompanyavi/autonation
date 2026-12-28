@@ -249,8 +249,14 @@ pub fn ago(then: u64, now: u64) -> String {
     format!("{n} {unit}{} ago", if n == 1 { "" } else { "s" })
 }
 
-/// Names for a new company, until the player finds a worse one.
-const NAMES: [&str; 12] = [
+/// Which of `NAMES` this is; past the last one for a name of the player's own.
+pub fn name_number(name: &str) -> usize {
+    NAMES.iter().position(|n| *n == name).unwrap_or(NAMES.len())
+}
+
+/// Names for a new company, until the player finds a worse one. The sign over the Garage's south gate has each of
+/// them (`NAMES` in `crates/game3d/models/opening.py`), in this order.
+pub const NAMES: [&str; 12] = [
     "Hallucorp",
     "Runway Zero",
     "Ship Happens",

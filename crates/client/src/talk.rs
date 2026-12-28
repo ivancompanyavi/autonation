@@ -104,7 +104,6 @@ pub const GOODBYE: &str = "Goodbye.";
 /// Who somebody is.
 pub fn character(who: Who) -> Option<&'static Character> {
     match who {
-        Who::Founder(i) => Some(cast::at(("founder", i))),
         Who::Passer(i) => Some(cast::at(crate::row::spot(i))),
         Who::Machine(_) => None,
     }

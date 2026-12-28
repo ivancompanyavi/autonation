@@ -114,6 +114,8 @@ pub enum Act {
     Start(Start),
     /// put the autosave in a free slot, then start a new company
     KeepAndStart(usize),
+    /// the opening once more
+    Opening,
     Type(char),
     Erase,
     /// Enter: the page's main button
@@ -280,7 +282,7 @@ fn saves_itself(g: &Game) -> bool {
     g.sim.state().campaign && (!g.company.ready_made || g.company.slot.is_some())
 }
 
-fn new_page() -> Vec<Block> {
+fn new_page(at_title: bool) -> Vec<Block> {
     let b = |label: &str, detail: &str, start: Start| Button { detail: detail.into(), ..act(label, Act::Start(start)) };
     let mut play = vec![
         Button { weight: Weight::Primary, ..b("New company", "From an empty Garage to the stock exchange, and what comes after", Start::Tutorial(0)) },
@@ -290,7 +292,7 @@ fn new_page() -> Vec<Block> {
     if row::OPEN {
         play.push(b("Hire & Sons", "The first job in town, from the moment its owner asks for you", Start::AgencyAsks));
     }
-    vec![
+    let mut blocks = vec![
         buttons("Play", play.len(), play),
         buttons(
             "Look around a finished factory (sandboxes)",
@@ -306,7 +308,13 @@ fn new_page() -> Vec<Block> {
                 b("Belt junctions", "Splitters, mergers and smart splitters", Start::Junctions),
             ],
         ),
-    ]
+    ];
+    // from a game being played it would mean leaving that
+    if at_title {
+        let again = Button { detail: "How the company began. A new company starts with it".into(), ..act("Watch the opening", Act::Opening) };
+        blocks.push(buttons("Story", 4, vec![again]));
+    }
+    blocks
 }
 
 fn settings_page(g: &Game, m: &Menu, tab: Tab) -> Vec<Block> {
@@ -386,7 +394,7 @@ pub fn screen(g: &mut Game) -> Option<Screen> {
         }
         Page::New => {
             s.title = "New game".into();
-            s.blocks = new_page();
+            s.blocks = new_page(m.home == Home::Title);
         }
         Page::Load => {
             s.title = "Load game".into();
@@ -551,6 +559,11 @@ impl Game {
                     self.start(Start::Tutorial(0).seeded(storage.now() as u32));
                 } else {
                     self.refuse("Could not copy the autosave. Is the disk full?".into());
+                }
+            }
+            Act::Opening => {
+                if !playing {
+                    self.replay_opening(storage.now() as u32);
                 }
             }
             Act::Type(c) => {

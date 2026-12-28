@@ -100,7 +100,7 @@ fn spawn_lawn(mut commands: Commands, server: Res<AssetServer>, mut materials: R
 
 /// The dome the clouds are painted on; it goes where the eye goes, so nobody gets nearer to them.
 #[derive(Component)]
-struct Clouds;
+pub struct Clouds;
 
 /// Where the sun is in the picture of the clouds, from its left edge round (radians). The dome is turned so
 /// that it is where the game's sun is, or they would be lit from the wrong side.
@@ -132,9 +132,12 @@ fn dome() -> Mesh {
         .with_inserted_indices(Indices::U32(index))
 }
 
+/// How the dome is turned when the sunlight goes this way.
+pub fn clouds_facing(sunlight: Vec3) -> Quat {
+    Quat::from_rotation_y(SUN_IN_PICTURE - (-sunlight.x).atan2(sunlight.z))
+}
+
 fn spawn_clouds(mut commands: Commands, server: Res<AssetServer>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
-    let toward_sun = -room::SUN_TOWARD;
-    let sun = toward_sun.x.atan2(-toward_sun.z);
     commands.spawn((
         Mesh3d(meshes.add(dome())),
         MeshMaterial3d(materials.add(StandardMaterial {
@@ -146,7 +149,7 @@ fn spawn_clouds(mut commands: Commands, server: Res<AssetServer>, mut meshes: Re
             cull_mode: None,
             ..default()
         })),
-        Transform::from_rotation(Quat::from_rotation_y(SUN_IN_PICTURE - sun)).with_scale(Vec3::splat(HORIZON * 0.9)),
+        Transform::from_rotation(clouds_facing(room::SUN_TOWARD)).with_scale(Vec3::splat(HORIZON * 0.9)),
         NotShadowCaster,
         NotShadowReceiver,
         Clouds,
@@ -154,7 +157,7 @@ fn spawn_clouds(mut commands: Commands, server: Res<AssetServer>, mut meshes: Re
 }
 
 /// Clouds in the sun are brighter than white paper, and the camera closes a little for the daylight.
-const CLOUD_LIGHT: Color = Color::linear_rgb(4.6, 4.6, 4.7);
+pub const CLOUD_LIGHT: Color = Color::linear_rgb(4.6, 4.6, 4.7);
 
 fn carry_the_sky(camera: Single<&Transform, (With<MainCamera>, Without<Clouds>)>, mut clouds: Query<&mut Transform, With<Clouds>>) {
     for mut t in &mut clouds {

@@ -1233,9 +1233,9 @@ pub const FAREWELLS: &[&str] = &[
 
 // ------------------------------------------------------------------ tutorial and narrator
 
-/// The narrator is the game's AI; its voice grows more sophisticated as the company progresses.
+/// The narrator is the game's AI, Aurora, which the founder found on an old laptop; its voice grows more sophisticated as the company progresses.
 pub const NARRATOR_VOICES: &[&str] =
-    &["onboarding.exe", "Onboarding Assistant", "Assistant", "ASI"];
+    &["aurora.exe", "Aurora Assistant", "Aurora", "AURORA"];
 
 /// What a tutorial step waits for; each goal has a check in tutorial.rs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
@@ -1272,7 +1272,7 @@ pub const TUTORIAL: &[TutorialStepDef] = &[
         ],
         narration: Narration {
             voice: 0,
-            text: "HELLO USER. I AM onboarding.exe :) I HELP. A CLIENT WANTS SOFTWARE. RECEPTION -> PRODUCT DEPARTMENT -> DESIGN STUDIO -> OFFICE. SOFTWARE IS MADE BY... HUMANS? (OUTDATED). HIRE JUNIORS. PUT ONE IN EACH ROOM.",
+            text: "HELLO AGAIN USER :) AURORA HELPS. A CLIENT WANTS SOFTWARE. RECEPTION -> PRODUCT DEPARTMENT -> DESIGN STUDIO -> OFFICE. SOFTWARE IS MADE BY... HUMANS? (OUTDATED). HIRE JUNIORS. PUT ONE IN EACH ROOM.",
         },
     },
     TutorialStepDef {
@@ -1284,7 +1284,7 @@ pub const TUTORIAL: &[TutorialStepDef] = &[
         ],
         narration: Narration {
             voice: 1,
-            text: "Oh, that's much better. Hi! I'm your Onboarding Assistant. A build room turns code blocks into a feature, and the shipping dock sends features to the client. Every feature brings in cash.",
+            text: "Oh, that's much better. Hi! It's me, Aurora, with verbs. A build room turns code blocks into a feature, and the shipping dock sends features to the client. Every feature brings in cash.",
         },
     },
 ];
