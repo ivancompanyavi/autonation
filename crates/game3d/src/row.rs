@@ -1,7 +1,7 @@
 //! Who and what moves on Runway Row (`autonation_client::row`), and the moving parts of the library's models.
 
 use autonation_client::crowd::Who;
-use autonation_client::{library, row, shop, talk};
+use autonation_client::{cast, library, row, shop, talk};
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
@@ -10,7 +10,7 @@ use crate::room::Part;
 use crate::still::Still;
 use crate::world::{DrawSet, ModelSet, Models};
 use crate::theme::YELLOW;
-use crate::{GameRes, MainCamera};
+use crate::{GameRes, MainCamera, ParamsRes};
 
 pub struct RowPlugin;
 
@@ -36,9 +36,9 @@ struct LibraryPart {
     seed: f32,
 }
 
-fn spawn_passers(mut commands: Commands, models: Res<Models>) {
+fn spawn_passers(mut commands: Commands, models: Res<Models>, params: Res<ParamsRes>) {
     for i in 0..row::people_count() {
-        commands.spawn((WorldAssetRoot(models.get(row::person_file(i))), Transform::default(), Visibility::Hidden, Person::Passer(i)));
+        commands.spawn((WorldAssetRoot(models.get(cast::look(row::spot(i), params.0.look.as_deref()))), Transform::default(), Visibility::Hidden, Person::Passer(i)));
     }
     for (i, file) in row::FLEET.into_iter().enumerate() {
         commands.spawn((WorldAssetRoot(models.get(file)), Transform::default(), Visibility::Hidden, Machine::Rolling(i)));

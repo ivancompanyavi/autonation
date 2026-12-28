@@ -5,6 +5,7 @@ use autonation_client::models::CELL;
 use autonation_client::people::{
     BONES, Carry, FILES, FOUNDERS, Figure, HEIGHT, Job, SKELETON, STRIDE, founders, looks, seats, sitting, standing, visitors, walking, writing,
 };
+use autonation_client::cast::{self, AUDITIONS};
 use autonation_client::{Game, Start, room};
 use autonation_sim::config::{Level, building};
 use autonation_sim::MachineType;
@@ -44,6 +45,32 @@ fn the_models_have_this_skeleton() {
         let top = g["accessors"].as_array().unwrap().iter().filter(|a| a["type"] == "VEC3").filter_map(|a| a["max"][1].as_f64()).fold(0.0, f64::max);
         assert!((top - HEIGHT as f64).abs() < 0.05, "{file} is {top} m tall");
     }
+}
+
+/// The photographed ones keep their own shoulders and arms, but every bone points where the others' do and the
+/// legs are the same, or our poses would twist them and their feet miss the floor.
+#[test]
+fn whoever_auditions_moves_like_the_others() {
+    for (name, file) in AUDITIONS {
+        let g = gltf(file);
+        let nodes = g["nodes"].as_array().unwrap();
+        let offset = |bone: &str| {
+            let node = nodes.iter().find(|n| n["name"] == format!("bone_{bone}")).unwrap_or_else(|| panic!("{file} has no {bone}"));
+            Vec3::from_array(std::array::from_fn(|i| node["translation"][i].as_f64().unwrap() as f32))
+        };
+        for b in &SKELETON {
+            let (kind, usual) = (b.name.split('_').next().unwrap(), b.at - b.parent.map_or(Vec3::ZERO, |p| SKELETON[p].at));
+            match kind {
+                "hips" | "thigh" | "shin" | "foot" => assert!((offset(b.name) - usual).length() < 1e-3, "{file}: {} is somewhere else", b.name),
+                "forearm" | "hand" => assert!(offset(b.name).normalize().dot(usual.normalize()) > 0.999, "{file}: {} points elsewhere", b.name),
+                _ => {}
+            }
+        }
+        assert_eq!(g["skins"][0]["joints"].as_array().unwrap().len(), BONES, "{file}");
+        assert_eq!(cast::look(("mr-hire", 0), Some(name)), file);
+        assert_eq!(cast::look(("stroller", 0), Some(name)), cast::look(("stroller", 0), None), "only Mr Hire tries it on");
+    }
+    assert_eq!(cast::look(("mr-hire", 0), None), cast::at(("mr-hire", 0)).look);
 }
 
 #[test]

@@ -18,7 +18,9 @@ cp -r crates/game3d/assets "$out/assets"
 python3 - "$out/assets/models" <<'PY'
 import json, pathlib, sys
 models = pathlib.Path(sys.argv[1])
-for name in json.load(open("crates/client/src/library.json")):
+# Mr Hire is only on the street, and so are the looks he tries on (rocketbox.py).
+looks = [p.stem for p in models.glob("person_hire_*.gltf")]
+for name in [*json.load(open("crates/client/src/library.json")), *looks]:
     for end in ("gltf", "bin"):
         (models / f"{name}.{end}").unlink()
 library = " ".join(p.read_text() for p in pathlib.Path("crates/game3d/assets/models").glob("*.gltf") if not (models / p.name).exists())
