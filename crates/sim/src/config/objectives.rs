@@ -1,4 +1,5 @@
-//! What there is to do in each sprint of a round, in an order that works: the objectives list of the interface.
+//! What there is to do in each sprint of a round, in an order that works. It is what Aurora knows when somebody asks
+//! her; nothing of it is shown unasked (Ivan, 2026-12-29).
 //! `objectives.rs` in the crate root reads off the state how far each one is.
 
 use crate::types::{ItemKind, MachineType};
@@ -88,7 +89,7 @@ use ItemKind as K;
 use MachineType as M;
 use ObjectiveGoal::{Compute, Hire, Make, Nobody, Pitch, Power, PowerFor, Run, Score, Ship, StandIn, Train};
 
-/// The objectives, sprint by sprint. Following only these closes the first three pitches: a scripted novice does so in
+/// The objectives, sprint by sprint. Asking her for every one of them closes the first three pitches: a scripted novice does so in
 /// `crates/client/tests/novice.rs`.
 pub const OBJECTIVES: &[ObjectiveDef] = &[
     // The Garage. First client: the whole line, with a junior in every room.
@@ -96,17 +97,17 @@ pub const OBJECTIVES: &[ObjectiveDef] = &[
     first(0, stand(M::ProductOwner), "Build a product department", "Somebody writes down there what the client seems to want. Put it a few steps in front of the reception."),
     first(0, feed(K::Request, M::ProductOwner), "Belt the requests into the product department", "Start the belt at an output port of the reception and end it at an input port of the department."),
     first(0, hire(M::ProductOwner), "Hire somebody for the product department", "In the panel of the building. You pay Hire & Sons once, and nobody ever asks about a salary."),
-    first(0, stand(M::DesignStudio), "Build a design studio", "Nobody writes code for a story that has no screens. Put it after the product department."),
-    first(0, feed(K::Story, M::DesignStudio), "Belt the user stories into the design studio", "From an output port of the product department to an input port of the studio."),
-    first(0, hire(M::DesignStudio), "Hire somebody for the design studio", "A junior will do. Every room works as fast as whoever is in it."),
-    first(0, stand(M::Office), "Build an office", "A designed story goes in, code blocks come out. Leave a little room on every side of it."),
-    first(0, feed(K::DesignedStory, M::Office), "Belt the designed stories into the office", "From the design studio to the office's input port."),
-    first(0, hire(M::Office), "Hire somebody for the office", "This one types."),
-    first(0, Make { item: K::Code, count: 1 }, "Wait for the first code block", "The junior is typing. Give it a moment."),
-    first(1, stand(M::ProductStudio), "Set up a build room", "It puts code blocks together into features. Put it on the output side of the office."),
-    first(1, feed(K::Code, M::ProductStudio), "Belt code blocks into the build room", "From the output port of the office."),
-    first(1, stand(M::ShipIt), "Build a shipping dock", "Everything the company sells leaves here, and the cash comes in."),
-    first(1, feed(K::Feature, M::ShipIt), "Belt features into the shipping dock", "The first one ships as soon as the build room has code enough for it."),
+    first(1, stand(M::DesignStudio), "Build a design studio", "Nobody writes code for a story that has no screens. Put it after the product department."),
+    first(1, feed(K::Story, M::DesignStudio), "Belt the user stories into the design studio", "From an output port of the product department to an input port of the studio."),
+    first(1, hire(M::DesignStudio), "Hire somebody for the design studio", "A junior will do. Every room works as fast as whoever is in it."),
+    first(2, stand(M::Office), "Build an office", "A designed story goes in, code blocks come out. Leave a little room on every side of it."),
+    first(2, feed(K::DesignedStory, M::Office), "Belt the designed stories into the office", "From the design studio to the office's input port."),
+    first(2, hire(M::Office), "Hire somebody for the office", "This one types."),
+    first(2, Make { item: K::Code, count: 1 }, "Wait for the first code block", "The junior is typing. Give it a moment."),
+    first(3, stand(M::ProductStudio), "Set up a build room", "It puts code blocks together into features. Put it on the output side of the office."),
+    first(3, feed(K::Code, M::ProductStudio), "Belt code blocks into the build room", "From the output port of the office."),
+    first(3, stand(M::ShipIt), "Build a shipping dock", "Everything the company sells leaves here, and the cash comes in."),
+    first(3, feed(K::Feature, M::ShipIt), "Belt features into the shipping dock", "The first one ships as soon as the build room has code enough for it."),
     // Word of mouth: research.
     later(0, 1, stand(M::Lab), "Build an R&D lab", "People write papers there about how work gets done. Papers become research, and research makes the whole line better."),
     later(0, 1, hire(M::Lab), "Hire a researcher", "One is enough. There is room for two."),

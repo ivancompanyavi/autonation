@@ -5,6 +5,7 @@
 use autonation_sim::EntityType;
 use autonation_sim::config::Thing;
 use autonation_sim::entities::{entity_name, words_inside};
+use autonation_sim::goals::{goal_view, made};
 use autonation_sim::glossary::{ThingView, UseView, glossary, thing_words};
 use autonation_sim::inspect::{IoLine, IoWhat, js_num, rate, recipes_of_type, unlock_hint};
 
@@ -61,6 +62,8 @@ pub struct Page {
     pub groups: Vec<Group>,
     /// a building can be picked up from here
     pub build: Option<Button>,
+    /// its recipe can be kept on screen
+    pub pin: Option<Button>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -153,7 +156,7 @@ fn thing_page(v: &ThingView) -> Page {
         groups.push(users("Needed by", v.thing, &v.needed_by, false));
     }
     let worth = v.worth.filter(|n| *n > 1.0).map(|n| ("Worth".into(), format!("{} features", js_num(n))));
-    Page { icon: icon(v.thing), title: v.name.into(), text: v.text.into(), facts: worth.into_iter().collect(), groups, build: None }
+    Page { icon: icon(v.thing), title: v.name.into(), text: v.text.into(), facts: worth.into_iter().collect(), groups, build: None, pin: None }
 }
 
 /// A line of what a building takes or makes, which leads to the thing if it is in the glossary.
@@ -196,7 +199,15 @@ fn type_page(g: &mut Game, ty: EntityType, known: &[ThingView]) -> Page {
     let belongs = ty.machine().is_some_and(|m| autonation_sim::config::building(m).small) == shop::here(g).is_some();
     let open = belongs && gear::at_work(g) && unlock_hint(g.sim.world(), ty).is_none();
     let build = open.then(|| Button { weight: Weight::Primary, ..Button::new("Build it", Command::Hold(ty)) });
-    Page { icon: Icon::Type(ty), title: v.name.into(), text: v.summary.into(), facts, groups, build }
+    Page { icon: Icon::Type(ty), title: v.name.into(), text: v.summary.into(), facts, groups, build, pin: None }
+}
+
+/// Keep the recipe under the goal, or take it off.
+fn pin(g: &mut Game, t: Thing) -> Option<Button> {
+    let Thing::Item(item) = t else { return None };
+    goal_view(g.sim.world())?;
+    let pinned = g.sim.state().tutorial.pins.contains(&item);
+    (pinned || made(g.sim.world(), item).is_some()).then(|| Button::new(if pinned { "Unpin the recipe" } else { "Pin the recipe" }, Command::Pin(item)))
 }
 
 pub(crate) fn window(g: &mut Game) -> Option<Glossary> {
@@ -207,7 +218,7 @@ pub(crate) fn window(g: &mut Game) -> Option<Glossary> {
     }
     .or_else(|| known.first().map(|v| Subject::Thing(v.thing)))?;
     let page = match now {
-        Subject::Thing(t) => thing_page(known.iter().find(|v| v.thing == t)?),
+        Subject::Thing(t) => Page { pin: pin(g, t), ..thing_page(known.iter().find(|v| v.thing == t)?) },
         Subject::Type(ty) => type_page(g, ty, &known),
     };
     let entry = |icon: Icon, name: &str, to: Subject| Entry { chosen: to == now, ..Entry::new(Some(icon), name, Some(to)) };

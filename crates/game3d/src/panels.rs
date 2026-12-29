@@ -398,7 +398,7 @@ fn draw_page(w: &mut ChildSpawnerCommands, skin: &Skin, p: &Page) {
         r.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, flex_basis: px(0), ..column(8.0) }).with_children(|c| {
             c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(12.0) }).with_children(|t| {
                 t.spawn(skin.text(p.title.clone(), 27.0, Face::Sign, LIGHT));
-                if let Some(b) = &p.build {
+                for b in p.build.iter().chain(&p.pin) {
                     spawn_button(t, skin, b, Val::Auto);
                 }
             });

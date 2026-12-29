@@ -172,6 +172,7 @@ pub fn apply_action(w: &mut World, a: &Action) {
                 seen.push(tip.clone());
             }
         }
+        ActionKind::Pin { item } => crate::goals::pin(w, *item),
         ActionKind::BlueprintDiscard { model } => {
             if !designer_ready(w, model) {
                 return;

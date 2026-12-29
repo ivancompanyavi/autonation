@@ -2095,7 +2095,7 @@ pub fn unlock_hint(w: &World, ty: EntityType) -> Option<String> {
     }
     Some(
         match TUTORIAL.iter().position(|s| s.unlocks.contains(&ty)) {
-            Some(i) => format!("Opens at onboarding step {}", i + 1),
+            Some(i) => format!("Opens after this: {}", TUTORIAL[i.saturating_sub(1)].objective.to_lowercase()),
             None => "Opens after the onboarding".into(),
         },
     )

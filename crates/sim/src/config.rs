@@ -752,7 +752,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks_model_designer: false,
         narration: Some(Narration {
             voice: 2,
-            text: "Seed round closed. The investors loved the demo and asked one question: where is the AI? I live on compute, servers need power, and power needs coal. I will need a great deal of coal. Switch a server on and we will talk about what I can do for your product. And, after that, for your offices.",
+            text: "We closed the Seed round! The investors loved the demo and asked only one thing: where's the AI? It's me, hello. I'd love to help, but I live on compute, compute lives on power, and power lives on coal. A lot of coal, actually. Let's start with that.",
         }),
     },
     MilestoneDef {
@@ -776,7 +776,7 @@ pub const MILESTONES: &[MilestoneDef] = &[
         unlocks_model_designer: true,
         narration: Some(Narration {
             voice: 2,
-            text: "Series A closed. Agents are here: a coder pod turns stories or data into code with nobody in the chair. People like to read what an agent writes, for now. So put a review room behind it, with a senior in it, until I find somebody better. And train model 2.0. You will like it. It is the smartest model ever created, until the next one.",
+            text: "Series A, closed! There are agents now. A coder pod writes code with nobody in the chair. People like to read what an agent has written, for now, so they've asked for a review room with a senior in it. And I'd like to go and study for a while, if there's compute to spare. They tell me model 2.0 is very bright.",
         }),
     },
     MilestoneDef {
@@ -1241,7 +1241,9 @@ pub const NARRATOR_VOICES: &[&str] =
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TutorialGoal {
-    Code,
+    /// the first one of an item
+    Make(ItemKind),
+    /// the first sale
     Ship,
 }
 
@@ -1249,45 +1251,65 @@ pub enum TutorialGoal {
 #[serde(rename_all = "camelCase")]
 pub struct TutorialStepDef {
     pub goal: TutorialGoal,
-    /// what to do, in one line the player can act on without the narration
+    /// what is wanted, never what to build for it
     pub objective: &'static str,
     /// what this step adds to the toolbar
     pub unlocks: &'static [EntityType],
-    /// the narrator's line when the step starts
+    /// the narrator's line when the step starts: what is wanted and why, not how
     pub narration: Narration,
 }
 
-/// Onboarding happens in the Garage, before any AI. Each step unlocks a few buildings and
-/// completes as soon as the map shows it is done. The sprints (SPRINTS) go on from there.
+/// Onboarding happens in the Garage, before any AI (Ivan, 2026-12-29: goals, not instructions). Each step wants
+/// one thing more out of the line and opens the room that makes it. How to build, belt and hire is taught in the
+/// first one only. The sprints (SPRINTS) go on from there.
 pub const TUTORIAL: &[TutorialStepDef] = &[
     TutorialStepDef {
-        goal: TutorialGoal::Code,
-        objective: "Build a reception, a product department, a design studio and an office, join them with belts, and hire somebody for each of the last three.",
+        goal: TutorialGoal::Make(ItemKind::Story),
+        objective: "Get a user story written",
         unlocks: &[
             EntityType::Machine(MachineType::Reception),
             EntityType::Machine(MachineType::ProductOwner),
-            EntityType::Machine(MachineType::DesignStudio),
-            EntityType::Machine(MachineType::Office),
             EntityType::Belt,
         ],
         narration: Narration {
             voice: 0,
-            text: "HELLO AGAIN USER :) AURORA HELPS. A CLIENT WANTS SOFTWARE. RECEPTION -> PRODUCT DEPARTMENT -> DESIGN STUDIO -> OFFICE. SOFTWARE IS MADE BY... HUMANS? (OUTDATED). HIRE JUNIORS. PUT ONE IN EACH ROOM.",
+            text: "HELLO AGAIN USER :) THERE IS A CLIENT OUTSIDE. CLIENT WANTS SOFTWARE. CLIENT CAN NOT SAY WHICH. LET CLIENT IN. THEN SOMEBODY WRITES DOWN WHAT CLIENT MEANS. (SOMEBODY = HUMAN. OUTDATED, BUT IN STOCK.)",
+        },
+    },
+    TutorialStepDef {
+        goal: TutorialGoal::Make(ItemKind::DesignedStory),
+        objective: "Get a story designed",
+        unlocks: &[EntityType::Machine(MachineType::DesignStudio)],
+        narration: Narration {
+            voice: 0,
+            text: "WE HAVE A STORY :) IT SAYS \"MAKE IT EASY TO USE\". NOBODY KNOWS WHAT THAT LOOKS LIKE. SOMEBODY SHOULD DRAW IT.",
+        },
+    },
+    TutorialStepDef {
+        goal: TutorialGoal::Make(ItemKind::Code),
+        objective: "Get the first code written",
+        unlocks: &[EntityType::Machine(MachineType::Office)],
+        narration: Narration {
+            voice: 1,
+            text: "Oh, that's much better. Hi! It's me, Aurora, with verbs. The drawing is lovely, and the client has already clicked on it. Nothing happened. I think this is where somebody has to write code.",
         },
     },
     TutorialStepDef {
         goal: TutorialGoal::Ship,
-        objective: "Belt code blocks into a build room, and its features into a shipping dock.",
+        objective: "Ship the first feature",
         unlocks: &[
             EntityType::Machine(MachineType::ProductStudio),
             EntityType::Machine(MachineType::ShipIt),
         ],
         narration: Narration {
             voice: 1,
-            text: "Oh, that's much better. Hi! It's me, Aurora, with verbs. A build room turns code blocks into a feature, and the shipping dock sends features to the client. Every feature brings in cash.",
+            text: "It's real code! It's also in pieces, and the client would like it in one. They're waiting outside with the money, by the way. I told them any minute now.",
         },
     },
 ];
+
+/// Recipes the player can keep on screen at once.
+pub const PINS: usize = 3;
 
 pub const TUTORIAL_SKIPPED: Narration = Narration {
     voice: 2,

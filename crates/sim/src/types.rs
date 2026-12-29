@@ -986,6 +986,10 @@ pub enum ActionKind {
     DismissTip {
         tip: String,
     },
+    /// Keep the recipe of an item on screen, or stop doing so.
+    Pin {
+        item: ItemKind,
+    },
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -1108,6 +1112,9 @@ pub struct TutorialState {
     pub tips_seen: Vec<String>,
     /// one-off narrator lines already said
     pub narrated: Vec<String>,
+    /// recipes the player keeps on screen, by what they make
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<ItemKind>,
 }
 
 /// A sample series: values at ticks start, start + every, start + 2 * every, ...

@@ -118,6 +118,10 @@ pub enum Command {
     DismissTip(String),
     /// put away the card on screen
     GotIt,
+    /// what comes next: a hint, and asked again, the exact step
+    AskAurora,
+    /// keep the recipe of an item on screen, or take it off
+    Pin(autonation_sim::ItemKind),
     /// on to the game: enough of the opening
     SkipScene,
     ToggleMute,
@@ -1188,6 +1192,8 @@ impl Game {
             Command::SkipTutorial => self.queue(ActionKind::SkipTutorial),
             Command::SkipScene => {}
             Command::GotIt => guidance::got_it(self),
+            Command::AskAurora => guidance::ask(self),
+            Command::Pin(item) => self.queue(ActionKind::Pin { item }),
             Command::DismissTip(tip) => self.queue(ActionKind::DismissTip { tip }),
             Command::ToggleMute => self.change_sound(storage, |s| s.muted = !s.muted),
             Command::Louder => self.change_sound(storage, |s| s.turn(1)),
