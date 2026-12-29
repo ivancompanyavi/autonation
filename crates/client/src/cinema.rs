@@ -561,10 +561,11 @@ pub enum Page {
 }
 
 const FOLDER: &str = "Project Aurora";
-const README: &str = "I started this to help me with my daily tasks.\n\n\
-    It is paused. I ask it for one thing and it answers with pages, and I can't quite follow what it tells me.\n\n\
-    But it promises a lot. Now and then, somewhere in the middle, there is a line that is better than anything I could have written.\n\n\
-    If I ever have the time, I will come back to this.";
+const README: &str = "A small AI to help me with my daily tasks.\n\n\
+    Status: paused. I ask it one thing and it answers with pages. I can't follow most of it.\n\n\
+    But now and then there is one line better than anything I could have written.\n\n\
+    To start it: aurora.exe\n\
+    To stop it: TODO";
 pub const HELLO: &str = "HELLO USER. I AM AURORA :) I HELP.";
 
 /// What Aurora says before it learns to say less: code, sums and lists, none of it wrong.
