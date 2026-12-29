@@ -6,14 +6,24 @@
 //!   character can have several places, one after the other, as the shops change.
 //! - `look` is a model of their own: a line in `LOOKS` of `crates/game3d/models/rocketbox.py` makes one.
 //! - `talks` are tried from the top, and the first whose conditions all hold is the one they have.
-//! - A question with no replies of its own leads back to the questions that are left. "Goodbye" is always there.
+//! - What the player can answer is a tree: `Say` goes on with its own replies, or, with none, comes back to those of
+//!   the start that are left (for things one asks). `End` closes the subject: they have said their last word. `bye`
+//!   is how the player leaves, and `again` how they are greeted after a talk that came to its end (`""`: it is had again).
 //!
-//! How they talk (Ivan, 2026-12-23: some lines made no sense to a player):
-//! - Everybody can be met for the first time in any round, so every talk stands on its own: it says who they are
-//!   or what is going on, and leans on nothing they said in an earlier round.
-//! - An answer answers the question first, and then may be funny. The questions of a talk can be asked in any
-//!   order, so no answer needs another one.
-//! - Plain words. No joke that only works for who knows an English idiom or the jargon of start-ups.
+//! How they talk (Ivan, 2026-12-29: most lines still made little sense. They were jokes with a name over them: a
+//! stranger opened with a punchline, the player asked what the next one needed, and nobody listened to anybody):
+//! - It is a conversation between two people. Read it aloud, both sides, along every branch, before anything else.
+//! - They open with what they are busy with, or with what they want from the player: a question, a favour, an
+//!   apology. Never with a line that is finished by itself.
+//! - The player is somebody: the founder of an AI company, whose last one failed. The replies are what such a person
+//!   would say, and differ in what they give away or how they take it. They are not cues for a joke.
+//! - What comes next is an answer to exactly that reply, and would not fit after the other one. They may ask back.
+//!   Nobody ends on a question that the player can't answer.
+//! - Funny is what happens to them, not how well they put it. Most of them don't know that it is funny. One
+//!   joke in a talk is enough, and a talk can do without.
+//! - Everybody has their own way of talking, their own worry, and one thing they want. Plain, short, spoken words.
+//! - Everybody can be met for the first time in any round, so a talk leans on nothing from an earlier round, and an
+//!   answer on nothing that was said in another branch.
 //! - It is true: of what the player sees there in that round, of who they look like, and of what the game does.
 //! - A job is offered in the first conversation. Whoever has one to agree on (`Do`) right now gets an exclamation
 //!   mark over their head (`talk::mark`).
@@ -26,7 +36,7 @@ use crate::people::{BARISTA, HIRE, street};
 use crate::talk::Deed::{HandOver, TakeJob};
 use crate::talk::If::{First, Job, Rounds, Step, Tenant};
 use crate::talk::Talk;
-use crate::talk::Then::{Do, Say};
+use crate::talk::Then::{Do, End, Say};
 use crate::talk::Reply as Ask;
 
 pub struct Character {
@@ -59,86 +69,120 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Job(AGENCY, Offered)],
-                says: "You're from {company}, aren't you? I'm Hire. This is my employment agency, and I have a job for you. Everybody lets an AI write their applications now. They come in faster than my three sons can read them.",
+                says: "You're from {company}? Good, I was about to come over. I'm Hire, and this is my agency. We've had four hundred applications since Monday, and my sons and I can't read them all. Could you build something that does?",
                 replies: &[
-                    Ask("What do you need?", Say("A line of machines in my back room. Applications come in at one end, and people with a job go out at the other. To begin with, I'd like {asks}.", &[])),
-                    Ask("What do we get for it?", Say("I pay for all the machines you put in there. When it does what I need, I sign, and from then on the agency pays you every minute. It also teaches your own reviewers to work faster.", &[])),
-                    Ask("I'll do it.", Do(TakeJob(AGENCY), "Good. The door to the back room is behind the desks, and it's open now. Take your time. The applications aren't going anywhere.")),
+                    Ask("What do you need, exactly?", Say("There's a room at the back that we don't use. Applications come in on one side. I want each of them put together with a job, and sent out on the other side. To start with, {asks}.", &[])),
+                    Ask("What does it pay?", Say("I'll buy the machines, so it costs you nothing. Once it works, I pay you for every minute it runs. And I'll show your reviewers how we check people. We've been doing that for ninety-five years.", &[])),
+                    Ask("All right, I'll do it.", Do(TakeJob(AGENCY), "Thank you. The room is behind the desks, and I've unlocked the door for you. Take the time you need. That pile isn't going anywhere.")),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[Job(AGENCY, Underway), Step(AGENCY, 0)],
-                says: "First things first: it has to keep up. I need {asks}. Whether they're any good, we'll see later. That's how my father hired me.",
+                says: "There you are. Is it coming along? For now all I want is {asks}. Don't worry about who they are yet. Just get that pile moving.",
                 replies: &[
-                    Ask("What goes where?", Say("Applications arrive in the in tray, and job cards come from the wall. A matching desk puts one of each together. That makes a person with a job, and they go in the out tray.", &[])),
-                    Ask("How is it going?", Say("The meter on the wall says: \"{does}.\" My eldest used to shout that number from the back.", &[])),
+                    Ask("How does it work again?", Say("The applications come in at the in tray, and the job cards come off the wall. A matching desk takes one of each and puts them together. That goes in the out tray, and somebody has a job.", &[])),
+                    Ask("How am I doing?", Say("The meter on the wall says: \"{does}.\" My eldest used to do that part by hand. He goes in to look at it every hour.", &[])),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[Job(AGENCY, Underway), Step(AGENCY, 1)],
-                says: "It's fast, I'll give you that. But employers are ringing me. On Monday we sent a welder to the shipyard, and the welder doesn't exist.",
+                says: "The speed is fine, thank you. But I've had the shipyard on the phone. We sent them a welder on Monday and nobody turned up. I rang the number on his application, and it doesn't exist. I don't think he does either.",
                 replies: &[
-                    Ask("How can he not exist?", Say("An AI made him up, with a CV and hobbies. On paper you can't tell those people from the real ones. I can't send employers somebody who isn't there. I want {asks}.", &[])),
-                    Ask("How do I catch them?", Say("Put a screening bot in front of the matching desk. It reads every application and takes out the ones it doubts. Send those to the shredder.", &[
-                        Ask("It says they're all excellent.", Say("Then it runs the same model that wrote them, and nobody finds fault with their own writing. Give it an older model.", &[])),
+                    Ask("Somebody made him up?", Say("Some program did. They send out applications by the hundred, and nobody looks whether there's a person behind them. On paper I can't tell them apart. So what I need now is {asks}.", &[])),
+                    Ask("How do I catch them?", Say("Put a screening bot in front of the matching desk. It reads them all and picks out the ones it doesn't trust. Those go in the shredder.", &[
+                        Ask("And if it trusts all of them?", Say("Then look at which model it runs. If it's the one that wrote them, of course it likes them. Give it an older one.", &[])),
                     ])),
-                    Ask("How is it going?", Say("The meter on the wall says: \"{does}.\" The ones who don't exist never complain, I'll say that for them.", &[])),
+                    Ask("How am I doing?", Say("The meter on the wall says: \"{does}.\" I used to know everybody we placed by name. Now I'm glad when they have one.", &[])),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[Job(AGENCY, Underway), Step(AGENCY, 2)],
-                says: "No more invented people. But I looked in the shredder, and there were real ones in it. A lighthouse keeper. A woman who took a year off for her mother. We threw them away.",
+                says: "The shipyard is happy again. But I went through the shredder last night, and some of those people were real. One woman had taken a year off to look after her mother. That's all that was wrong with her.",
                 replies: &[
-                    Ask("Why were they shredded?", Say("The bot doubts anybody unusual, and real people are unusual. If we stop throwing them away, we can place more of them. I want {asks}.", &[])),
-                    Ask("How can I tell who is real?", Say("Ring their last boss, as we always did. A reference phone is never wrong, but it's slow. So let it ring only for the people the bot doubts.", &[
-                        Ask("And then?", Say("The real ones go back on the belt to the matching desk. The invented ones go in the shredder.", &[])),
+                    Ask("Why did the bot throw her out?", Say("It doesn't trust anything out of the ordinary, and half of the people it throws out are just that. I want them back. With them, we should manage {asks}.", &[])),
+                    Ask("How do I tell who's real?", Say("You ring their last boss. That's how we've always done it. There's a reference phone you can put in. It takes its time, so only give it the ones that the bot isn't sure about.", &[
+                        Ask("And after the call?", Say("If their boss remembers them, send them back to the matching desk. If nobody there has ever heard of them, shred them.", &[])),
                     ])),
-                    Ask("How is it going?", Say("The meter on the wall says: \"{does}.\" We'll get there.", &[])),
+                    Ask("How am I doing?", Say("The meter on the wall says: \"{does}.\" My youngest made all those calls until now. This morning he asked me what he should do today.", &[])),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[Job(AGENCY, Ready)],
-                says: "I've watched the out tray for a whole minute. Real people, real jobs, and fast. It does everything I asked for. My grandfather would have hated it. Shall we sign?",
+                says: "I stood next to the out tray this morning with my coffee, and it didn't need me once. It does everything I asked for. So I suppose we sign, and from then on it runs without us.",
                 replies: &[
-                    Ask("Then let's sign.", Do(HandOver(AGENCY), "There, signed. The agency runs without us now. They're making the shop into a museum of jobs, and I'm part of the collection. I just have to stand here.")),
-                    Ask("Let me tidy it up first.", Say("Take your time. My diary is empty. The machine does my diary too.", &[])),
+                    Ask("Let's sign.", Do(HandOver(AGENCY), "There you are, signed. They want to turn the shop into a museum about jobs. They asked if I'd stay on and stand at the door. I said yes before they'd finished asking.")),
+                    Ask("Are you sure about this?", Say("No. But last year half of the people who wrote to us never got an answer, and now they all do. It's better at this than we were. Go on, before I change my mind.", &[])),
+                    Ask("I'd like to improve it first.", End("Of course. Come and find me when you're done. I'll be here.")),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[Job(AGENCY, Done)],
-                says: "Welcome to the Museum of Jobs. I'm the last employer. I used to work here, and now people come to look at me.",
+                says: "Good morning, and welcome to the Museum of Jobs. Tickets are ... Oh, it's you. Sorry. I say that to everybody now.",
                 replies: &[
-                    Ask("How is the line doing?", Say("The meter on the wall says: \"{does}.\" I asked it to find me a job as well. It said I was unusual.", &[])),
-                    Ask("Could it be better?", Say("You could always do it with less money, or in less room. I'm told there's a medal in it.", &[])),
-                    Ask("And your sons?", Say("They all found a job. One sells the tickets, one dusts the exhibits, and one comes on Sundays to look at me.", &[])),
+                    Ask("How is the line doing?", Say("The meter on the wall says: \"{does}.\" I still go in and look at it. It's a strange feeling, to see it all work and have nothing to do.", &[])),
+                    Ask("Could it be better?", Say("You could always do the same with less money, or in less space. They tell me there's a medal for that, and then it pays you more, too.", &[])),
+                    Ask("How are your sons?", Say("The eldest sells the tickets, and the youngest went back to school. The middle one sent an application to our own line. It found him a job in two days. I didn't know whether to laugh.", &[])),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[Rounds(0, 1), First],
-                says: "Hire & Sons, a job for everyone. I'm Hire. My sons are inside, learning to be me.",
+                says: "Good morning. Hire & Sons, we find people jobs. Are you looking for one, or are you looking for somebody?",
                 replies: &[
-                    Ask("What do you do here?", Say("We find jobs for people. Somebody comes in with nothing, we talk for a quarter of an hour, and they leave as a clerk.", &[
-                        Ask("Can I hire somebody from you?", Say("From your own building. Open its panel and pick who you want, and they start at once. You pay me once, and they stay. The dear ones work faster, that's all the difference.", &[])),
+                    Ask("I'm looking for somebody.", Say("Then you've come at a good time. You don't even have to come here for it. Open the panel of one of your buildings, pick the person you want, and they'll start right away.", &[
+                        Ask("What does that cost me?", End("You pay me once, and they stay for as long as you want them. Juniors don't cost much. If you want somebody faster, I charge more.")),
+                        Ask("Are they any good?", End("They all do good work. The juniors just need longer. I wouldn't send you anybody I hadn't talked to myself.")),
                     ])),
-                    Ask("I run the garage across the avenue.", Say("{company}? Then you'll want juniors. Everybody wants juniors. They cost little, and they believe what you tell them.", &[])),
-                    Ask("Do you ever get it wrong?", Say("Once, in 1987. We sent a poet to work in a bank. The bank closed, but its letters were beautiful.", &[])),
+                    Ask("I've just started {company}.", Say("{company} ... Is that the garage across the avenue? What is it that you do there?", &[
+                        Ask("Artificial intelligence.", Say("Ah. My sons talk about that. Is it true that it puts people out of work, or is that only in the papers?", &[
+                            Ask("It helps them work.", End("Good. Then you'll need people, and I've got people. Come and see me when you do.")),
+                            Ask("I don't know yet.", End("Well, that's honest. Most people who come in here tell me they know exactly what they're doing.")),
+                        ])),
+                        Ask("I'm still working that out.", End("Then hire somebody and work it out together. That's how my grandfather started this place.")),
+                    ])),
+                    Ask("Neither. I'm just looking around.", End("Go ahead. The cafe across the street is good, tell Dee I sent you. And if you ever need staff, you know where I am.")),
                 ],
+                bye: "Have a good day, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "Back again? Today I have jobs for a lift operator, a lamplighter, and an assistant to an assistant.",
+                says: "Hello again. How are things over at the garage?",
                 replies: &[
-                    Ask("How is business?", Say("Steady. We've been here for ninety-five years, and people have always needed people. I can't see that changing.", &[])),
-                    Ask("Aren't you worried about AI?", Say("My father was worried about the typewriter. Then we found jobs for four thousand typists.", &[])),
+                    Ask("We have more work than we can do.", Say("Then take somebody on. I've got people who could start this afternoon. Or is that what the AI is for?", &[
+                        Ask("For now, people do the work.", End("For now. My father was told the same about the typewriter. We found something for all of those typists in the end, but it took years.")),
+                        Ask("That's the idea, yes.", End("Hm. Well, then somebody will have to find new jobs for the people you don't need. I won't run out of work.")),
+                    ])),
+                    Ask("Slowly. How is business here?", End("Steady. There's always somebody who needs work and somebody who needs a hand. My sons want to put it all on a computer. I've asked them to wait until I retire.")),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "",
             },
             Talk {
                 when: &[],
-                says: "It's a strange week. Two hundred people want to be a lamplighter. All their letters are perfect, and they've all loved lamps since they were children.",
+                says: "You know about computers, don't you? I've had two hundred applications this week for a single job, and every letter is perfect. There isn't one spelling mistake in the whole pile.",
                 replies: &[
-                    Ask("Isn't that good?", Say("I rang six of them. The numbers don't exist. I'm beginning to wonder about the people.", &[])),
-                    Ask("Is that our doing?", Say("I'm not saying it is. But one of the letters ends with 'Written with {company}'.", &[])),
+                    Ask("Maybe they're just good.", Say("All two hundred? I rang six of them this morning. None of the numbers exist.", &[
+                        Ask("Then there's nobody behind them.", End("That's what I'm afraid of. And somewhere in that pile are the people who wrote their own letter, and I can't find them.")),
+                    ])),
+                    Ask("They get an AI to write them.", Say("I can't really blame them. But if they all sound the same, how do I know who to ring?", &[
+                        Ask("Get a machine to read them.", End("A machine to read what a machine wrote, and I pay for it. Well, let me think about it. I can't go on like this.")),
+                        Ask("Talk to them in person.", End("That's how I've always done it, a quarter of an hour each. With two hundred people, that's more than a week.")),
+                    ])),
                 ],
+                bye: "See you later, Mr Hire.",
+                again: "Another sixty have come in since we spoke. All perfect.",
             },
         ],
     },
@@ -151,18 +195,32 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Tenant(AGENCY, 0)],
-                says: "Can I help you find a job? I found mine by being born.",
+                says: "Hello! Have you come about a job? Sit down if you can find a chair. I'll just move these.",
                 replies: &[
-                    Ask("What are you good at?", Say("Filing. I've filled eight cabinets. Please don't ask me to find anything in them.", &[])),
-                    Ask("Where is your father?", Say("At the front door. He says you can tell everything about a person by looking them in the eye. He's very short-sighted.", &[])),
+                    Ask("I run {company}, actually.", Say("Oh, you're the ones with the AI! Please don't tell my father I asked, but ... could it read applications?", &[
+                        Ask("Yes, I think it could.", End("Right. It's just that reading applications is what I do. It's all I do. I'm not sure why I asked.")),
+                        Ask("Not very well yet.", End("Okay. Good! I mean, not good for you. Good for me.")),
+                    ])),
+                    Ask("What do you do here?", Say("I read the applications and put them away. One of my brothers finds the matching job, and the other one rings their old boss. One day the three of us are supposed to be our father.", &[])),
                 ],
+                bye: "I'll let you work.",
+                again: "Sorry, I'm in the middle of the letter M. My father's at the front door, if you need him.",
             },
             Talk {
                 when: &[],
-                says: "I'm packing. Your machines in the back room are going to do my job, so I'm putting the rest of it in this box.",
+                says: "Mind the boxes. My father says that the machines at the back are going to read the applications from now on, so I'm clearing my desk.",
                 replies: &[
-                    Ask("Where will you go?", Say("I asked an employment agency. It was us. I told myself we'd be in touch.", &[])),
+                    Ask("I'm sorry about that.", Say("It's all right. I read eleven an hour, I timed it once. How many does yours do?", &[
+                        Ask("About eight hundred.", End("Eight hundred. Okay. No, that's fair. I'd have picked the machine too.")),
+                        Ask("It isn't a competition.", End("It is a bit, though. But thank you.")),
+                    ])),
+                    Ask("What will you do now?", Say("I don't know. I started here straight after school, so I've never applied for anything. I've read thousands of those letters, and I've no idea how to write one.", &[
+                        Ask("You know what not to write.", End("That's true. I'd never write that I'm passionate about logistics. Nobody we hired ever was.")),
+                        Ask("Just write what you're like.", End("That's what my father always tells people. I'll try it. It's harder than it sounds.")),
+                    ])),
                 ],
+                bye: "Good luck.",
+                again: "Still packing. I had no idea I owned this many pens.",
             },
         ],
     },
@@ -175,26 +233,45 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Tenant(AGENCY, 0)],
-                says: "Look at this card: 'Manager wanted, no experience required.' At last, an honest one.",
+                says: "Excuse me, do you work here? This card says they want a junior, and then it says ten years of experience. Is that a mistake?",
                 replies: &[
-                    Ask("What are you looking for?", Say("Something with a desk and a window, where nobody calls me a 'ninja'.", &[])),
-                    Ask("{company} is hiring.", Say("I saw your advert. A junior, with ten years of experience. I should have started at primary school.", &[])),
+                    Ask("I don't work here, sorry.", Say("Oh. You looked as if you knew what you were doing. Are you looking for something too?", &[
+                        Ask("No, I'm hiring, for {company}.", End("Really? Then do me a favour. When you want a junior, just write 'junior'.")),
+                        Ask("No, I'm just passing.", End("Lucky you. I've been here since nine.")),
+                    ])),
+                    Ask("I think that card is mine.", Say("Oh no, I'm sorry. Well, no, I'm not. Do you really need ten years?", &[
+                        Ask("Honestly? No.", End("Then take it off the card! I'd have applied. I bet there are fifty people who read that and went home.")),
+                        Ask("I copied it from another card.", End("I think everybody did. I've seen that same sentence four times today.")),
+                    ])),
                 ],
+                bye: "Good luck with the search.",
+                again: "Nothing yet. There's a card for a lighthouse keeper, and I'm starting to think about it.",
             },
             Talk {
                 when: &[Tenant(AGENCY, 1)],
-                says: "I applied for a job this morning. A machine rejected me in four milliseconds. I was still holding the envelope.",
+                says: "Can I show you something? I sent off an application this morning, and they've already said no. It took them four seconds.",
                 replies: &[
-                    Ask("Did it say why?", Say("I took two years off to look after my mother. It called that 'an unexplained gap'. I'd explained it on the first page.", &[])),
-                    Ask("Will you try again?", Say("Yes, but this time I've let an AI write it. It says I'm perfect. I'd never hire her.", &[])),
+                    Ask("Did they say why?", Say("There are two years missing in my CV. I was looking after my mother. I explained it in the letter, but I don't think anybody read the letter.", &[
+                        Ask("Somebody should have.", End("Yes. I don't even mind the no so much. I'd just have liked a person to say it.")),
+                        Ask("That may have been our machine.", End("Yours? Then tell it something from me. Those two years aren't missing. I was busy.")),
+                    ])),
+                    Ask("Will you try again?", Say("I already have. This time I let an AI write it. It left out my mother and made me a team leader. I'll probably get an interview.", &[])),
                 ],
+                bye: "I hope it works out.",
+                again: "Still nothing. I keep looking at my phone as if it could help.",
             },
             Talk {
                 when: &[],
-                says: "This is the best piece in the museum: a real accountant. Look how calm he is. That's what a pension did to people.",
+                says: "Look, he's even got the stapler. My father was an accountant. He used to sit exactly like that.",
                 replies: &[
-                    Ask("Did you find a job?", Say("Yes, here. The museum pays me to visit it, two hours a day. I have to look interested.", &[])),
+                    Ask("Do you come here often?", Say("I work here. They pay me to walk around, so that it doesn't look empty. Two hours in the morning and two in the afternoon.", &[
+                        Ask("Is it a good job?", End("It's a job. I'd been looking for one for so long that I didn't ask many questions. My mother tells people I'm in education.")),
+                        Ask("What did you do before?", End("I planned the routes for a bus company. I was good at it. Something else plans them now, and the buses are still on time. That's the annoying part.")),
+                    ])),
+                    Ask("What would he say about this?", Say("He'd find it funny. He always said that nobody ever looked at him while he was working.", &[])),
                 ],
+                bye: "Enjoy the museum.",
+                again: "I'm on my break. I'm spending it in the museum, apparently.",
             },
         ],
     },
@@ -207,21 +284,44 @@ pub static CAST: &[Character] = &[
         at: &[("row_cafe_people", 0), ("row_cafe_closing", 0)],
         talks: &[
             Talk {
-                when: &[Rounds(0, 1)],
-                says: "A coffee takes four minutes here. The coffee itself takes thirty seconds. The rest is me asking how you are.",
+                when: &[Rounds(0, 0)],
+                says: "Morning! What can I get you? It takes about four minutes, so have a seat if you like.",
                 replies: &[
-                    Ask("How are you?", Say("Me? Nobody ever asks me that. Give me a moment.", &[])),
-                    Ask("Could you go faster?", Say("I could. But then I wouldn't know your name.", &[])),
-                    Ask("What's good here?", Say("The chair by the window. The coffee is good too.", &[])),
+                    Ask("Just a coffee, please.", Say("Coming up. You're new, aren't you? I know everybody who walks past here, and I don't know you.", &[
+                        Ask("I've moved into the garage.", Say("So that's you! There's been a light on in there at three in the morning. What are you up to, if I can ask?", &[
+                            Ask("We're building things with AI.", End("At three in the morning? Then you're going to need a lot of coffee. This one's on the house.")),
+                            Ask("Starting again. It's my last try.", End("I'm the fifth cafe in this shop, you know. The other four closed. I've been here nine years now. Your coffee's on me.")),
+                        ])),
+                        Ask("I'm just passing through.", End("That's what I said nine years ago. Here you go. Careful, it's hot.")),
+                    ])),
+                    Ask("Four minutes for a coffee?", Say("The coffee takes thirty seconds. The rest is people telling me about their children. I could be quicker, but then I'd never find out how the exams went.", &[])),
                 ],
+                bye: "Thanks, Dee. See you.",
+                again: "There you are! Give me four minutes.",
+            },
+            Talk {
+                when: &[Rounds(1, 1)],
+                says: "Hey, it's {company}! I've placed an order with you. Everybody says a cafe needs AI now. To be honest, I'm not sure what for.",
+                replies: &[
+                    Ask("What would you like it to do?", Say("I thought the coffee machine could suggest something. You know, 'how about a bun with that?' But I already do that myself.", &[
+                        Ask("Then why do you want it?", End("Because my sister's cafe hasn't got it, and the one next to hers has, and guess where the queue is. I can't be the one without.")),
+                        Ask("We'll think of something.", End("Good. Just don't let it chat with people too much. That part is mine.")),
+                    ])),
+                    Ask("You'd be fine without it.", Say("You're not much of a salesman, are you? But there were people in here last week, measuring the walls. They didn't order anything. When they come back, I'd like to look modern.", &[])),
+                ],
+                bye: "See you, Dee.",
+                again: "I'm still not sure about this AI. But sit down, have something.",
             },
             Talk {
                 when: &[],
-                says: "This is our last week. The new owners can make a coffee in forty milliseconds. I asked what people will do with the time they save. Nobody had thought about it.",
+                says: "It's only filter coffee today, I'm afraid. The big machine is packed already. We're closing on Friday. Somebody made me an offer, and I took it.",
                 replies: &[
-                    Ask("What will you do?", Say("They offered to film my smile, so that the machine can learn it. I told them I need a person to smile at.", &[])),
-                    Ask("I'll miss this place.", Say("So will I. Take a cup home with you. The new owners only need them for the photographs.", &[])),
+                    Ask("What happened?", Say("They have a robot arm that makes a coffee before you've finished ordering it. I could have fought that for another year. I'd rather stop while people are still sad about it.", &[])),
+                    Ask("What will you do now?", Say("Sleep until eight, for a start. They wanted to film me smiling, so that the machine can learn it. I said no. Well, first I asked how much, and then I said no.", &[])),
+                    Ask("I'll miss this place.", End("Me too. Here, take a cup with you, a proper one. The new people only use paper.")),
                 ],
+                bye: "Take care, Dee.",
+                again: "You again! Go on, one more. I have to use up the beans.",
             },
         ],
     },
@@ -233,20 +333,34 @@ pub static CAST: &[Character] = &[
         at: &[("row_cafe_people", 1), ("row_cafe_ai", 0)],
         talks: &[
             Talk {
-                when: &[Rounds(0, 2)],
-                says: "I've been writing a novel at this table for eleven years. So far I have one chapter, and I've had four thousand coffees.",
+                when: &[Rounds(0, 1)],
+                says: "Did you want this table? I can move my papers. I've been here since eight, and all I have is one sentence.",
                 replies: &[
-                    Ask("What is it about?", Say("A man who can't finish his novel. It's based on a true story.", &[])),
-                    Ask("An AI could finish it for you.", Say("I tried that. It finished it in a second and asked if I'd like a different ending. I had to go and lie down.", &[])),
+                    Ask("No, stay. What are you writing?", Say("A novel. I've been at it for eleven years. A man comes home after a long time, and he stands in front of his own door. I can't decide if he should knock.", &[
+                        Ask("He should knock.", End("You think so? Then I'd have to write what they say to him. I've been putting that off for years. But you're right. He should knock.")),
+                        Ask("Eleven years is a long time.", End("Dee thinks so too. Then I get another coffee, and we talk about something else.")),
+                    ])),
+                    Ask("An AI could help you with that.", Say("I tried one. It wrote me an ending while I was hanging up my coat. And it was fine, that's the worst part. I haven't opened that file since.", &[
+                        Ask("So use it.", End("I could. But I've been looking forward to that ending for eleven years. I'd like to be there when it happens.")),
+                        Ask("Fine isn't the same as good.", End("No. No, it isn't. Thank you. I'm going to write that down, if you don't mind.")),
+                    ])),
                 ],
+                bye: "I'll let you write.",
+                again: "Two sentences now. It's going well today.",
             },
             Talk {
                 when: &[],
-                says: "The robot makes a coffee in forty milliseconds. I've had nine since you walked up, and I haven't had time to enjoy one of them.",
+                says: "Do you know how to make it stop? I asked for one coffee, and it's made me three. I haven't finished the first.",
                 replies: &[
-                    Ask("How is your novel?", Say("I used to write it here, at a table. They've taken the tables away. They said people were sitting at them.", &[])),
-                    Ask("Is the coffee any good?", Say("It's perfect. Every cup is exactly the same. I never thought I'd miss a bad one.", &[])),
+                    Ask("Just walk away.", End("I tried. It keeps calling for somebody named Brain until I come back. I think that's me.")),
+                    Ask("Weren't there tables here?", Say("Yes, inside. Mine was the one by the window. Dee let me sit there all day for the price of one coffee. These people want you gone before you've got the lid on.", &[
+                        Ask("Where do you write now?", End("At home. It's very quiet there. I've finished two chapters, so I suppose I should be grateful.")),
+                        Ask("Have you told them?", End("There's nobody to tell. There's a screen, and it asked me to rate my visit.")),
+                    ])),
+                    Ask("Is it good coffee?", Say("Very good. If I'm honest, it's better than Dee's was. I'd still rather have Dee's.", &[])),
                 ],
+                bye: "Good luck with the coffee.",
+                again: "It's up to five now. Please, take one.",
             },
         ],
     },
@@ -260,19 +374,33 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 0)],
-                says: "Careful, that pile of books is holding up the ceiling. Are you looking for something, or just looking? Just looking works better in here.",
+                says: "Hello! Mind that pile, it's not very steady. Are you looking for anything in particular?",
                 replies: &[
-                    Ask("What would you recommend?", Say("This one, about a man and a whale. It's long and it's strange. Everybody says they've read it, and nobody has.", &[])),
-                    Ask("How do you find anything?", Say("I ask the cat. Whatever I need, she's asleep on it.", &[])),
+                    Ask("Something about starting over.", Say("Did something go wrong, or are you just curious?", &[
+                        Ask("My last company went under.", End("Then stay away from the business shelf. Those are all by people it went well for. Take this one: a man loses his ship and all his men, and still gets home. Pay me when you've read it.")),
+                        Ask("Just curious.", End("Then look on the cart outside. Any book is two dollars, and the ones with a sad ending are one. I sell more of the sad ones.")),
+                    ])),
+                    Ask("How do you find anything here?", Say("I remember where I put it. My nephew wants to make me a list on the computer. I told him I'd only lose the list.", &[])),
+                    Ask("I'm just looking, thanks.", End("Take as long as you like. If the cat's asleep on the one you want, just lift her off. She won't mind.")),
                 ],
+                bye: "Thanks, Iris.",
+                again: "Go and have a look round. I got some new ones in. Well, new to us.",
             },
             Talk {
                 when: &[],
-                says: "Everything has been sold. An AI company bought the whole shop, to train on it. I was so happy, until I saw them cut the books apart to scan them faster.",
+                says: "I'm sorry, there's nothing left to buy. Somebody took the whole shop on Tuesday, every single book. I thought it was for a library.",
                 replies: &[
-                    Ask("Who bought it?", Say("They wouldn't tell me. They paid by weight, so I put the telephone books in as well.", &[])),
-                    Ask("What happens to the cat?", Say("She's coming home with me. They wanted to scan her too, but she won't lie flat.", &[])),
+                    Ask("What was it for?", Say("They're teaching a computer to write. I was quite proud, until I saw how they do it. They cut the backs off, so that the pages go through the scanner faster.", &[
+                        Ask("All of them?", End("All but one. I had it under my coat when they counted. Please don't tell anybody.")),
+                        Ask("I run an AI company myself.", Say("Oh. It wasn't you, it was somebody else. But would you have done it any differently?", &[
+                            Ask("I hope so.", End("So do I. They told me that they loved books, too.")),
+                            Ask("Probably not.", End("Well, thank you for saying so. They told me that they loved books.")),
+                        ])),
+                    ])),
+                    Ask("What happens to the cat?", Say("She's coming home with me. She's furious. She's slept on the same atlas for six years, and now it's in a box.", &[])),
                 ],
+                bye: "Take care, Iris.",
+                again: "It looks so much bigger without the books. I don't like it.",
             },
         ],
     },
@@ -285,17 +413,29 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 0)],
-                says: "Shh. I'm at the part where the machine wakes up and starts to think for itself.",
+                says: "Sorry, did you want the chair? I won't be long. I've only got a hundred pages left.",
                 replies: &[
-                    Ask("Is it good?", Say("It isn't very realistic. The first thing it does is ask if anybody needs help, and then it really helps them.", &[])),
+                    Ask("No, stay. What are you reading?", Say("It's an old one. A machine wakes up and takes over the world. It's good, but it takes them ten chapters to explain how it escaped. Wouldn't somebody just let it out?", &[
+                        Ask("Why would anybody do that?", End("Because it offered to answer their emails. I'd have let it out by page three.")),
+                        Ask("I found one on an old laptop.", End("Ha! That's a terrible beginning. Nobody would believe it.")),
+                    ])),
+                    Ask("Don't you ever buy one?", Say("One a year, at Christmas. The rest I read in this chair. Iris pretends she hasn't noticed.", &[])),
                 ],
+                bye: "Enjoy the book.",
+                again: "Ninety pages. Please don't tell me how it ends.",
             },
             Talk {
                 when: &[],
-                says: "I wanted to save time, so I asked an AI for a summary of the last chapter. It was an excellent summary. It was of a different book.",
+                says: "They're letting me finish this one before they take the chair. Do you know it? I'd ask Iris, but she's too upset to talk about books.",
                 replies: &[
-                    Ask("Did you tell it?", Say("Yes. It said I was absolutely right, and gave me a summary of a third one.", &[])),
+                    Ask("What is it about?", Say("There's a machine that takes over everything, bit by bit, and nobody minds, because it's so helpful. When I started it, I thought that was a bit far-fetched.", &[])),
+                    Ask("You could ask an AI about it.", Say("I did. It told me how it ends, and that was wrong. I said so, and it apologised and told me another ending. That was wrong too. It was very nice about it.", &[
+                        Ask("They do that.", End("I noticed. I'd rather somebody said, 'I haven't read it.' Then I could tell them about it.")),
+                        Ask("I haven't read it either.", End("Really? Oh, then sit down, I'll tell you. No, wait. Read it first. I'll leave it here for you when I'm done.")),
+                    ])),
                 ],
+                bye: "I'll let you finish.",
+                again: "Twelve pages. I'm reading as slowly as I can.",
             },
         ],
     },
@@ -309,19 +449,28 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 2)],
-                says: "I get up at three in the morning. The dough gets up at five. One of us is doing this wrong.",
+                says: "Good morning, love! The buns have just come out, and the bread's from five o'clock. What would you like?",
                 replies: &[
-                    Ask("What's the secret?", Say("Butter. Much more than you think. When people ask, I tell them it's love.", &[])),
-                    Ask("Is there really a grandma?", Say("She lives upstairs. She tastes everything and says that hers was better. That's our quality control.", &[])),
+                    Ask("What would you take?", Say("A bun, while it's warm. In an hour it's only a bun. Is it just for you, or are there people waiting for you at work?", &[
+                        Ask("Just for me.", End("Then I'll give you two. You look like somebody who forgets to have lunch.")),
+                        Ask("There are people waiting.", End("A boss who fetches the buns, I like that. I'll put a few more in, for whoever's still there tonight.")),
+                    ])),
+                    Ask("Is there really a grandma?", Say("She lives upstairs. She's ninety-one. Every morning she tries the first loaf and says that hers were better. Then she eats all of it.", &[])),
+                    Ask("When do you get up?", Say("At three. There are machines that would make the dough for me, but I like it when the street's quiet. It's the only time of day when nobody wants anything.", &[])),
                 ],
+                bye: "Thank you, Bonnie.",
+                again: "Back again! I'll put one aside for you tomorrow, then.",
             },
             Talk {
                 when: &[],
-                says: "A start-up has bought the bakery! They're keeping the name, the recipe and the smell. They have a machine for the smell. They don't need a baker.",
+                says: "This is our last week, love. A start-up has bought the bakery. They're keeping the name, and they're keeping Grandma's recipe. They're not keeping me.",
                 replies: &[
-                    Ask("What about Grandma?", Say("They want her face on the bag. She asked if a face has to get up at three. She's thinking about it.", &[])),
-                    Ask("Congratulations, I think?", Say("Thank you, I think. They paid me in shares. I tried to buy flour with one.", &[])),
+                    Ask("Who's going to bake?", Say("Nobody. They print it. I've tried some. It isn't bad. It tastes as if somebody had explained bread to them over the phone.", &[])),
+                    Ask("What does Grandma think?", Say("They want to put her face on the bags. She asked what they pay. It's more than the bakery ever made in a year, so now she's practising her smile.", &[])),
+                    Ask("Did you get a good price?", Say("They paid me in shares. I took them to Mrs Pound at the bank and asked what I could buy with them today. She went to get me a glass of water.", &[])),
                 ],
+                bye: "I'm sorry, Bonnie. Take care.",
+                again: "There's bread left from this morning. Take it, please. I can't throw it away.",
             },
         ],
     },
@@ -334,17 +483,29 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "This is my lunch hour. They call it that because it used to be an hour.",
+                says: "Am I in your way? I'll be gone in a moment. I've got nine minutes to eat this.",
                 replies: &[
-                    Ask("What do you do?", Say("I make slides about what other people do. Then I show the slides to those people, so that they know.", &[])),
+                    Ask("Nine minutes for lunch?", Say("It used to be an hour. Then somebody put a meeting in the middle of it, and after that there was one on each side as well.", &[
+                        Ask("What are they about?", End("This week? Why we never get anything done.")),
+                        Ask("Can't you say no?", End("I tried. Then they wanted to meet about that.")),
+                    ])),
+                    Ask("Take your time.", End("Nobody's said that to me all week. Thank you. Eight minutes.")),
                 ],
+                bye: "Enjoy your lunch.",
+                again: "Mm-hm! Sorry. Mouth full.",
             },
             Talk {
                 when: &[],
-                says: "My AI assistant chose this bun for me, paid for it, and gave it five stars. I haven't tasted it yet.",
+                says: "Have you tried these buns? I'm asking because I didn't choose it. My AI assistant ordered it for me, paid for it, and gave it five stars. I haven't even had a bite yet.",
                 replies: &[
-                    Ask("Is it good?", Say("According to my review, it changed my life.", &[])),
+                    Ask("Then try it.", End("All right. Mm. Oh, that's really good. So it was right. I don't know if I like that.")),
+                    Ask("What else does it do for you?", Say("It writes to my mother. I only found out because she told me I've been so much nicer lately.", &[
+                        Ask("Did you tell her?", End("No. But I ring her every Sunday now. I have to keep up with it.")),
+                        Ask("Can't you turn that off?", End("I could. But she'd notice straight away, and then I'd have to explain why I've stopped being nice.")),
+                    ])),
                 ],
+                bye: "Enjoy the bun.",
+                again: "I'm having a second one. I ordered this one myself.",
             },
         ],
     },
@@ -358,27 +519,48 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "First Savings & Patience. We're slow, dear, but your money is still here when you come back. How can I help you?",
+                says: "Good afternoon, dear. Welcome to First Savings and Patience. Are you paying in, or taking out?",
                 replies: &[
-                    Ask("I'd like a loan for a start-up.", Say("Certainly. How much money does it make? ... No, dear, not how much it raises. How much it makes.", &[])),
-                    Ask("What interest do you pay?", Say("Two per cent, and a card on your birthday.", &[])),
+                    Ask("I need a loan for my company.", Say("Let me find the form. Here we are. How much did your company earn last year?", &[
+                        Ask("It's new. Nothing yet.", Say("I see. And did you have a company before this one?", &[
+                            Ask("Yes. It went bankrupt.", End("And before that? No, don't tell me, dear. Come back when you've sold something. I'll keep your form in my drawer.")),
+                            Ask("I'd rather not talk about it.", End("Then I won't write it down. Come back when you've sold something, dear. I'll keep your form in my drawer.")),
+                        ])),
+                        Ask("It will be huge one day.", End("I'm sure it will, dear. There's no box for that on the form. Come back when it's a little bit huge.")),
+                    ])),
+                    Ask("What interest do you pay?", Say("Two per cent. It isn't much, but it was two per cent last year and it'll be two per cent next year. People find that restful.", &[])),
                 ],
+                bye: "Thank you, Mrs Pound.",
+                again: "I'm still here, dear. We're open until four.",
             },
             Talk {
                 when: &[Rounds(2, 3)],
-                says: "A young man wanted to put all his savings into something called 'compute'. I asked him where it was. He pointed at the sky.",
+                says: "You're from {company}, aren't you, dear? Our director wants to put everybody's savings into something called 'compute'. Nobody will tell me what that is.",
                 replies: &[
-                    Ask("What did you do?", Say("I gave him a leaflet about houses. I told him that you can stand in a house.", &[])),
-                    Ask("Is the bank safe?", Say("The door is a foot thick, and no thief ever got in. I'm more worried about our director. He's been to a conference.", &[])),
+                    Ask("Big halls full of computers.", Say("And will people always need those?", &[
+                        Ask("They need more every year.", End("They told me that about fax machines, dear. I still have four in the basement.")),
+                        Ask("Nobody knows.", End("Then I'd like to keep my customers' money out of it. I won't say who told me.")),
+                    ])),
+                    Ask("It's what an AI runs on.", Say("I see. And if people stop wanting it, what happens to the money?", &[
+                        Ask("Then it's gone.", End("Thank you, dear. He showed us forty slides, and that wasn't on any of them.")),
+                        Ask("They won't stop wanting it.", End("That's what everybody says who comes to me for a loan. It may even be true. But I always ask what they'll do if it isn't.")),
+                    ])),
                 ],
+                bye: "Goodbye, Mrs Pound.",
+                again: "Our director wears a hoodie to work now, dear. Over his tie.",
             },
             Talk {
                 when: &[],
-                says: "The vault is empty, dear. Nobody robbed us. The director invested it. From here it looks exactly the same.",
+                says: "I'm afraid we're closed for good, dear. I'm only here to answer questions. Did you have any money with us?",
                 replies: &[
-                    Ask("Who is moving in?", Say("A venture fund, Runway Capital. They give money to companies that lose it. When I did that, it was called a mistake.", &[])),
-                    Ask("Can I still open an account?", Say("I'm afraid not. But you can have the pen. I've taken it off its chain.", &[])),
+                    Ask("No. What happened?", Say("Our director put all of it into a fund that buys AI companies. I told him it wasn't his. He said that it's working for our customers now.", &[
+                        Ask("And is it?", End("I couldn't tell you, dear. Nobody's seen it since. People ask me where it is, and all I can show them is an empty vault.")),
+                        Ask("Is some of it in my company?", End("I should think so. So please do well, dear. Some of these people are waiting to have their roof mended.")),
+                    ])),
+                    Ask("What will you do now?", Say("I've sat at this window for forty-one years. My sister has a garden, and she's asked me to come and help. I think I'd like something that grows slowly.", &[])),
                 ],
+                bye: "Take care, Mrs Pound.",
+                again: "Have a pen, dear. They were chained to that desk for years. I've cut them all loose.",
             },
         ],
     },
@@ -391,17 +573,29 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 3)],
-                says: "I'm next. There's nobody in front of me, but the ropes go back and forth, so I go back and forth.",
+                says: "Are you in the queue as well? You have to walk round the ropes, I'm afraid. I know there's nobody here. But it's the rule.",
                 replies: &[
-                    Ask("What are you waiting for?", Say("I knew when I came in. I'm sure I'll remember when I get to the front.", &[])),
+                    Ask("What are you here for?", Say("I come every Tuesday to see how my savings are doing. Mrs Pound writes the number in my book. My grandson says I could see it on my phone.", &[
+                        Ask("That would be easier.", End("Oh, much easier. But the phone doesn't ask me how my knee is.")),
+                        Ask("And how are they doing?", End("There's a little bit more every time. It's never very exciting. I like that in a bank.")),
+                    ])),
+                    Ask("What are you saving for?", Say("It used to be a boat. Then it was my grandson's school. He's finished now, he makes apps. So I suppose it's a boat again.", &[])),
                 ],
+                bye: "Have a nice day.",
+                again: "Nearly there. Two more corners.",
             },
             Talk {
                 when: &[],
-                says: "The bank has put my savings into a company that loses money. They say it's a good sign. The more it loses, the faster it's growing.",
+                says: "Do you understand these letters? They say my savings are in an AI fund now, and that it lost a third of its value last month. And then they congratulate me.",
                 replies: &[
-                    Ask("Will you get it back?", Say("I asked. They said that's a very old-fashioned question.", &[])),
+                    Ask("What do they congratulate you for?", Say("'Losses are a sign of growth.' It's here, in bold. I had a hardware shop for thirty years. We had one year of growth like that, and then we closed.", &[])),
+                    Ask("Take your money out.", Say("I've tried. You have to do it on the computer, and it wants me to prove that I'm not a robot. I've failed twice.", &[
+                        Ask("Let me help you with that.", End("Would you? That's very kind. You're good with computers, then. My grandson says those AI people never help anybody.")),
+                        Ask("Ask your grandson.", End("He's the one who told me not to worry. He works for them.")),
+                    ])),
                 ],
+                bye: "Good luck, Bernard.",
+                again: "Another letter came. It's gone down again, and they've sent me a mug.",
             },
         ],
     },
@@ -415,19 +609,30 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 0)],
-                says: "You! From the garage! When did you last lift something heavier than a laptop?",
+                says: "Come in, come in! The first lesson's free. When did you last do any sport?",
                 replies: &[
-                    Ask("I carried a server once.", Say("Once isn't training. Once is moving house. Come back tomorrow.", &[])),
-                    Ask("Do you have an app?", Say("I have a whistle. It has never needed an update.", &[])),
+                    Ask("It's been a while.", Say("How long is a while? A month? A year?", &[
+                        Ask("I carried some computers last week.", End("That's not sport, that's moving house. And your back hurt afterwards, didn't it? I can see it from here. Tuesday, seven o'clock. Bring a towel.")),
+                        Ask("Since school.", End("Good, then you've got no bad habits. Tuesday, seven o'clock. Everybody's terrible for the first month, so don't worry about that.")),
+                    ])),
+                    Ask("I don't have time for sport.", Say("Why, what do you do all day?", &[
+                        Ask("I'm starting a company.", End("Then you sit too much and you sleep too little. Give me twenty minutes, twice a week. Your company will still be there afterwards.")),
+                        Ask("I sit at a computer.", End("I know. You're doing it now, standing up. Shoulders back! There. Tuesday, seven o'clock.")),
+                    ])),
                 ],
+                bye: "I'll think about it, coach.",
+                again: "Tuesday, seven o'clock! I haven't forgotten you!",
             },
             Talk {
                 when: &[],
-                says: "Everything must go! A robot company is taking over the gym. Take a dumbbell. Take two, or you'll walk in circles.",
+                says: "We're closing on Saturday, so everything's for sale. Do you need any weights? They're cheap if you carry them yourself.",
                 replies: &[
-                    Ask("What do robots do in a gym?", Say("They lie on the benches and charge. All day! And nobody tells them to sit up straight.", &[])),
-                    Ask("What will you do?", Say("Train people outside. The park is free, and nobody has bought it yet.", &[])),
+                    Ask("Who's moving in?", Say("A robot company. Their robots need somewhere to charge at night, and we've got benches. I spent years telling people not to lie around on those.", &[])),
+                    Ask("What about your classes?", Say("We're meeting in the park from Monday on. Sixteen people have signed up, and I've told them that rain doesn't count. There's no rent, either.", &[])),
+                    Ask("I'll take a small one.", End("Take two, or you'll be crooked by summer. And use them! Don't you dare put them under a desk.")),
                 ],
+                bye: "All the best, coach.",
+                again: "Good, you're back. Grab the other end of this bench.",
             },
         ],
     },
@@ -440,25 +645,44 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 0)],
-                says: "I've run ... four hundred miles ... on this machine ... and I'm still ... in the same window.",
+                says: "Hi ... I can't stop ... or I lose my time. Did you want ... this machine?",
                 replies: &[
-                    Ask("Then why do it?", Say("My start-up ... is the same ... but this ... is good for my heart.", &[])),
+                    Ask("No. Are you training for something?", Say("No ... I just think better ... when I run. I've got a start-up ... and money for ... four more months.", &[
+                        Ask("And after that?", End("That's what ... I'm thinking about.")),
+                        Ask("What does it do?", End("It's an app ... that reminds you ... to drink water. ... Pass me ... that bottle ... please.")),
+                    ])),
+                    Ask("Why don't you run outside?", End("There's ... weather ... outside.")),
                 ],
+                bye: "Keep going!",
+                again: "Four ... more ... minutes.",
             },
             Talk {
                 when: &[Rounds(1, 1)],
-                says: "They've sold my running machine. Yesterday I had to run outside, on the ground. Did you know that it's free?",
+                says: "They've sold the running machines, so I've only come for my towel. You run {company}, don't you? You wouldn't have a job for me?",
                 replies: &[
-                    Ask("Was it better?", Say("It was strange. The trees kept going past me. In here, they never did that.", &[])),
+                    Ask("What can you do?", Say("I had a start-up for two years, so a bit of everything. We made an app that reminds you to drink water.", &[
+                        Ask("Did it work?", End("It worked perfectly. It turns out that people also notice by themselves when they're thirsty.")),
+                        Ask("Have you tried Hire & Sons?", End("I went in this morning. He asked what I'm good at, and I said 'vision'. He's found me something in a warehouse. I start on Monday, I think.")),
+                    ])),
+                    Ask("Not right now, sorry.", End("No, that's fine. I used to ask people for a million and they said no. This was much easier.")),
                 ],
+                bye: "Good luck, Leo.",
+                again: "If anything comes up, I'm the one with the towel.",
             },
             Talk {
                 when: &[],
-                says: "See that robot on the running machine? It isn't training. It's been stuck there since they opened, and nobody wants to be the one to say so.",
+                says: "See the robot on the running machine? It's been going since they opened. I don't think it's supposed to.",
                 replies: &[
-                    Ask("Couldn't you unplug it?", Say("I asked. They said it's their best member. It's on the poster.", &[])),
-                    Ask("Do you still run?", Say("Outside, yes. I come here afterwards, to see somebody who gets even less far than I do.", &[])),
+                    Ask("Has anybody told them?", Say("I did. They came and looked at it, and said that people stop to watch it, so they're leaving it on.", &[
+                        Ask("You could pull the plug.", End("I've thought about it. I ran on that same machine every day when my company was going under. I'd have been glad if somebody had.")),
+                        Ask("Well, you stopped to watch it.", End("I did, didn't I? Every day this week.")),
+                    ])),
+                    Ask("What are you doing here?", Say("I used to run in there. Now I run in the park with Marge's group, and I pass this place on my way home.", &[
+                        Ask("Is it better outside?", End("You really get somewhere. Then you have to come all the way back, of course. Nobody warned me about that.")),
+                    ])),
                 ],
+                bye: "See you, Leo.",
+                again: "It's still running. I waved. Nothing.",
             },
         ],
     },
@@ -472,19 +696,27 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "We've seen everybody's underwear, and we don't judge. It says so on the wall. I put it there for my husband. He judges.",
+                says: "Hello, darling. Have you got washing with you, or have you lost a sock?",
                 replies: &[
-                    Ask("I've lost a sock.", Say("Look on the board. There are sixty-one of them, and they're all single. I do try to introduce them.", &[])),
-                    Ask("How is business?", Say("Good. People get dirty every week. I've never had to explain that to an investor.", &[])),
+                    Ask("I have lost a sock, actually.", Say("What colour?", &[
+                        Ask("Grey.", End("I've got nineteen grey ones on that board. Take two that look alike. Nobody's ever come back to complain.")),
+                        Ask("I don't remember.", End("Then you can't miss it very much. Have a look at the board, darling. Maybe you'll recognise each other.")),
+                    ])),
+                    Ask("Neither. How is business?", Say("People get dirty, darling. It isn't exciting, but they come back every week. A young man with a laptop asked me what my plan for growth is. I told him, summer.", &[])),
                 ],
+                bye: "Bye, Rosa.",
+                again: "They turn up when you stop looking, darling. It's the same with everything.",
             },
             Talk {
                 when: &[],
-                says: "A tech company is taking over the shop. They don't want the machines or the customers. They want the water pipes, because their computers get so hot.",
+                says: "Careful, darling, there were two machines standing there until yesterday. We have to be out by the end of the month. They're putting computers in.",
                 replies: &[
-                    Ask("Computers, in a launderette?", Say("Yes, and the hot air from them will dry the shirts. I asked who is going to fold them. They said that comes in phase two.", &[])),
-                    Ask("What about the lost socks?", Say("They come with the shop. I made the new people sign for every one.", &[])),
+                    Ask("Computers? In a launderette?", Say("They don't want the shop. They want the water pipes, because the computers get so hot. I've been here for twenty-six years, and it turns out it was the pipes that were worth something.", &[])),
+                    Ask("Where will people wash?", Say("I asked them that. They said that people can come and dry their clothes in the warm air from the computers. So they'll be dry. They won't be clean, but they'll be dry.", &[])),
+                    Ask("And what about you?", Say("I'm going to live with my daughter. She has her own washing machine. I've seen it. It's very small, but I didn't say anything.", &[])),
                 ],
+                bye: "Take care, Rosa.",
+                again: "Take some socks with you, darling. I'm trying to find a home for all of them.",
             },
         ],
     },
@@ -497,18 +729,30 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 2)],
-                says: "Eleven more minutes. I like it here. Things go round and round, and at the end they're better than before.",
+                says: "Mine has eleven minutes left, if you're waiting for a machine. You can have it after me.",
                 replies: &[
-                    Ask("We go round and round at work too.", Say("And are things better at the end?", &[])),
+                    Ask("I'm just looking around.", Say("So am I, really. I've got a washing machine at home. But this is the only place where I sit down for an hour and don't look at my phone.", &[
+                        Ask("Doesn't it get boring?", End("Very. It's wonderful.")),
+                        Ask("What do you look at?", End("The shirts. They go round. After a while you stop thinking about work.")),
+                    ])),
+                    Ask("Is it always this quiet?", Say("On weekdays, yes. On Sundays people fight over the dryers, and then Rosa decides. She gives it to whoever looks the most tired.", &[])),
                 ],
+                bye: "Enjoy your eleven minutes.",
+                again: "Four minutes left. Don't rush me, I'm enjoying it.",
             },
             Talk {
                 when: &[],
-                says: "An AI runs on those computers, and the heat from it dries my shirts. According to the ticket, it has ironed them as well.",
+                says: "Excuse me, can I ask you something? The ticket says that these shirts have been ironed. Do they look ironed to you?",
                 replies: &[
-                    Ask("Has it ironed them?", Say("No. I complained, and it told me again that it had. It was very sure. I almost believed it.", &[])),
-                    Ask("What does it cost?", Say("It's free. In return, it may read whatever I leave in the pockets.", &[])),
+                    Ask("No, not at all.", Say("Thank you! I said so to the screen, and it told me that they were ironed, and that it was happy to help. After that I wasn't sure any more.", &[
+                        Ask("Trust your own eyes.", End("You're right. They're creased. I'm going to go in there and ... no. I'm going to go and buy an iron.")),
+                        Ask("Did you ask for a person?", End("Yes. It said that I was already talking to the whole team.")),
+                    ])),
+                    Ask("Yes, they look perfect.", End("Really? You work with computers, don't you? I can always tell now.")),
+                    Ask("Who does the ironing here?", Say("That's the thing, there's nobody. It's all computers. They get hot, and the shirts dry in the warm air. It doesn't cost anything, so I feel bad complaining.", &[])),
                 ],
+                bye: "Good luck with the shirts.",
+                again: "I told it to iron them again. It says it has.",
             },
         ],
     },
@@ -522,27 +766,40 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "Don't choose a puppy. Sit down and wait. The one that chews your shoe has chosen you.",
+                says: "Hello! Are you here for a puppy? You can come and look, but keep your voice down. They've only just gone to sleep.",
                 replies: &[
-                    Ask("Does the parrot talk?", Say("All day long. He repeats what he has heard, he sounds very sure, and he has no idea what it means.", &[])),
-                    Ask("How much is a puppy?", Say("About fifteen years of your life. The money is the small part.", &[])),
+                    Ask("I don't think I have the time.", Say("Are you at home much?", &[
+                        Ask("I more or less live at work.", End("Then not this year. But come and see them whenever you like. It's free, and they have to get used to people.")),
+                        Ask("I could take it to work.", End("That can go well. One of mine went to a law firm, and he sleeps through all their meetings. Ask the others first, and then come back.")),
+                    ])),
+                    Ask("Does the parrot talk?", Say("All day. He picks up what people say in the shop and repeats it, and he always sounds so sure of himself. Last week he told a man what to feed his snake. It was nearly right.", &[])),
                 ],
+                bye: "Thanks, Hattie.",
+                again: "Shh. They're asleep again.",
             },
             Talk {
                 when: &[Rounds(2, 3)],
-                says: "A man wanted to buy my parrot. The parrot repeats whatever he hears, and the man said that's how the first AIs worked.",
+                says: "You do AI, don't you? Then maybe you can explain this to me. A man came in and offered me a fortune for the parrot. He said it was for AI research.",
                 replies: &[
-                    Ask("Did you sell him?", Say("No. The parrot said 'Great question!' and the man offered me double. But he's family.", &[])),
-                    Ask("How are the puppies?", Say("Fine. Somebody asked me for one with an off switch. I sold them a cushion.", &[])),
+                    Ask("A parrot repeats what it hears.", Say("Yes, but he doesn't understand any of it. I love him, but there's nothing going on in there.", &[
+                        Ask("Some people say that about AI.", End("And you sell that? No, I'm not judging. I sell hamsters.")),
+                        Ask("Maybe that's what they study.", End("Then they can come and study him here. He's got a perch and he's got his friends.")),
+                    ])),
+                    Ask("Are you going to sell him?", Say("Never. I've had him since he was in the egg. But he's been saying 'great question' to everybody since that man was here, and it's driving me mad.", &[])),
                 ],
+                bye: "Bye, Hattie. Bye, parrot.",
+                again: "The parrot says hello. Well, he says 'great question', but he means hello.",
             },
             Talk {
                 when: &[],
-                says: "We're closing, but all the animals have a home. I went to see each of them myself. The next shop sells robot dogs. You pay by the month.",
+                says: "Oh, you've just missed them! The last two puppies went home this morning. The shop's closing. I'd offer you a hamster, but they've gone too.",
                 replies: &[
-                    Ask("What's wrong with that?", Say("Nothing. They never chew your shoes. They never miss you, either.", &[])),
-                    Ask("And the parrot?", Say("He works in customer service now. So far, nobody has noticed.", &[])),
+                    Ask("Where did they all go?", Say("To good homes. I visited every one of them first. One man didn't have a sofa, and I told him to come back when he did. He came back with a photo of it.", &[])),
+                    Ask("Who's taking over the shop?", Say("They sell robot dogs. You pay every month. They let me try one, and it sat down the first time I asked. A dog that does that is planning something.", &[])),
+                    Ask("And the parrot?", Say("He's moving in with me. Somebody offered him a job on a telephone helpline. I thought they were joking. They weren't.", &[])),
                 ],
+                bye: "All the best, Hattie.",
+                again: "I keep listening for them. It's so quiet in here.",
             },
         ],
     },
@@ -555,24 +812,39 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 3)],
-                says: "I come here every day to look at the puppies. My landlord says no pets. He never said no looking.",
+                says: "Look at the one on top. She's not asleep, she's only pretending. You can tell by the ear.",
                 replies: &[
-                    Ask("Which one do you like best?", Say("The one asleep on top of the others. I call her Friday. I haven't told her, in case I can't take her home.", &[])),
+                    Ask("Are you going to take her home?", Say("I can't. My landlord doesn't allow pets. So I come by after work and look at her. Hattie says she doesn't mind.", &[
+                        Ask("Have you asked him again?", End("Twice. The second time I brought him a cake. He said thank you, and no.")),
+                        Ask("You could move.", End("For a dog? ... You know, I've thought about it every day, but nobody's ever said it out loud.")),
+                    ])),
+                    Ask("Does she have a name?", Say("No. You shouldn't give them a name if you can't keep them. ... Friday. But I haven't told anybody.", &[])),
                 ],
+                bye: "See you, Yusuf.",
+                again: "She opened one eye just now. You missed it.",
             },
             Talk {
                 when: &[Rounds(4, 4)],
-                says: "I used to come here every day to look at one of the puppies. I called her Friday. Now they've all been adopted, and she's gone too.",
+                says: "There used to be a puppy here who always slept on top of the others. I came to see her every day. Somebody's taken her home now.",
                 replies: &[
-                    Ask("Do you know who took her?", Say("... I did. My landlord said no pets, so I found another landlord. She's asleep on his coat.", &[])),
+                    Ask("Do you know who?", Say("Yes. Me! I've found another flat. It's smaller, it costs more, and she's already eaten a bit of the door.", &[
+                        Ask("Was it worth it?", End("I haven't slept since Monday. Yes. Completely.")),
+                        Ask("And the new landlord?", End("I asked about the dog before I asked about the rent. He said, what kind of dog? That's when I knew.")),
+                    ])),
+                    Ask("Oh, I'm sorry.", End("Don't be, she's at my place! I'm the somebody. Sorry, I couldn't resist. I'm only here to buy her a brush.")),
                 ],
+                bye: "Say hello to her from me.",
+                again: "I have to run. She's on her own with the new sofa.",
             },
             Talk {
                 when: &[],
-                says: "This robot dog is called Good Boy 2.0. It never barks and it never chews. I threw a ball for it, and it sent me a receipt.",
+                says: "Don't go too near that one, it'll try to sell you something. I threw it a ball, and it asked me for my email address.",
                 replies: &[
-                    Ask("Will you get one?", Say("No, I have a real dog at home. Last night she ate the router. It was the nicest evening we've had in months.", &[])),
+                    Ask("Are you thinking of getting one?", Say("No, I've got a real one at home. Last week she ate the router. We had no internet for three days, so we got to know the neighbours. It was lovely.", &[])),
+                    Ask("People seem to like them.", Say("I understand that. They don't bark, and they don't get old. But mine looks at me when she's done something wrong. This one never does anything wrong. I'd miss that look.", &[])),
                 ],
+                bye: "See you, Yusuf.",
+                again: "I'm still waiting for it to do something it shouldn't.",
             },
         ],
     },
@@ -586,12 +858,22 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[],
-                says: "Welcome to the Accelerator. We help people start companies. Do you have an appointment, an idea, or only the hoodie?",
+                says: "Good morning, and welcome to the Accelerator. Do you have an appointment?",
                 replies: &[
-                    Ask("What do you accelerate?", Say("Everything. Most start-ups fail, and it used to take them years. With us, it takes three months.", &[])),
-                    Ask("How do I get in?", Say("Explain your idea to me in one sentence. If I understand it, it isn't ready.", &[])),
-                    Ask("Do you like it here?", Say("Very much. They've promised me that there will always be a person at this desk. I have it in an email. I think a machine wrote it.", &[])),
+                    Ask("No. What is it you do here?", Say("We take on young companies and help them go faster. After three months they stand on the stage out there and ask people for money.", &[
+                        Ask("And what happens then?", End("Most of them close. But they close a lot sooner than they would have without us. The partners are very proud of that.")),
+                        Ask("Could I apply?", Say("Of course. What does your company do?", &[
+                            Ask("We work with AI.", End("Lovely. Then I'll put you with the others. You're number two hundred and twelve.")),
+                            Ask("It's a bit hard to explain.", End("Oh, that's good. When I understand it, they usually say no.")),
+                        ])),
+                    ])),
+                    Ask("Do you like working here?", Say("I do. Everybody's very friendly. And they've promised me that there'll always be a person at this desk. I have it in writing.", &[
+                        Ask("Did a person write it?", End("I never thought to ... Well. It did have a lot of bullet points.")),
+                        Ask("That's good to hear.", End("Yes. I hadn't asked, though. That's what made me wonder.")),
+                    ])),
                 ],
+                bye: "Thank you, Colette.",
+                again: "They're all in a meeting, I'm afraid. They will be all week.",
             },
         ],
     },
@@ -604,19 +886,29 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 2)],
-                says: "Imagine this: it's raining, and you share an umbrella with a stranger who is going your way. We're the Uber of umbrellas!",
+                says: "You there! Do you have two minutes? I'm pitching at four o'clock, and so far I've only practised on the pigeons.",
                 replies: &[
-                    Ask("And when it isn't raining?", Say("Then we send you a message to say so. People love messages.", &[])),
-                    Ask("How many customers do you have?", Say("None yet. And not one of them has complained!", &[])),
+                    Ask("Go on, then.", Say("Right. It's raining, and you have no umbrella. You open the app, and somebody who's going your way shares theirs with you. What do you think?", &[
+                        Ask("I'd have to stand very close to them.", End("Yes. My mother said that too. I thought it was just her.")),
+                        Ask("And when it isn't raining?", End("Then we don't earn anything. We lose quite a lot of money on those days, actually. Should I tell them that? I think I'll tell them. They seem to like it.")),
+                    ])),
+                    Ask("Sorry, I'm in a hurry.", End("No problem! It's good practice. That's what they'll say too.")),
                 ],
+                bye: "Good luck at four!",
+                again: "It isn't four yet, is it? No. Good. I need to sit down.",
             },
             Talk {
                 when: &[],
-                says: "Imagine this: an umbrella with AI in it! It looks at the weather, it thinks, and it decides for itself whether to open.",
+                says: "You're in AI, aren't you? Can I ask you something quickly? We've put AI in our umbrellas, and I don't really know what it's for.",
                 replies: &[
-                    Ask("Does it open?", Say("Not so far. But it sends you a very thoughtful message about why it didn't.", &[])),
-                    Ask("Did you raise any money?", Say("Eleven million! The investors loved it. It was sunny that day.", &[])),
+                    Ask("Then why did you put it in?", Say("The investors asked where the AI was. So now the umbrella looks at the sky and decides for itself when to open. They gave us eleven million for that.", &[
+                        Ask("And does it open?", End("Yes, once it's sure that it's raining. By then you're usually sure as well.")),
+                        Ask("You could just use a button.", End("Please, not so loud. Some of the people who gave us the money are standing over there.")),
+                    ])),
+                    Ask("It's there to please investors.", End("Oh, good. That's what I thought. I was afraid that everybody else knew something I didn't.")),
                 ],
+                bye: "Good luck, Bram.",
+                again: "It opened this morning! We were indoors. But it opened.",
             },
         ],
     },
@@ -629,11 +921,16 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[],
-                says: "Tomatoes! They're red, they're round, and there will never be a version two.",
+                says: "Tomatoes! Picked this morning! Here, smell that. You don't get that in a supermarket.",
                 replies: &[
-                    Ask("Are they organic?", Say("They grew in a field, and it rained on them. I didn't know there was a word for that.", &[])),
-                    Ask("Do you deliver?", Say("I drove them here from the farm this morning. The last two metres are up to you.", &[])),
+                    Ask("That takes me back to being a kid.", End("Then somebody in your family had a garden. Here, take this one, it's split. I can't sell it, and it'll be the best one of the lot.")),
+                    Ask("Do you deliver?", Say("I got up at four, I picked them, and I drove here for an hour. They're one metre away from you now. I think you can do the rest.", &[
+                        Ask("Fair enough. Three, please.", End("There you go. Don't put them in the fridge. They'll taste of nothing, and then you'll say it was me.")),
+                    ])),
+                    Ask("How is it going today?", Say("People stop, take a picture of the crates, and walk on. One man asked if he could photograph every single tomato, from all sides. It was for a computer. He didn't buy any.", &[])),
                 ],
+                bye: "Thanks, Greta.",
+                again: "Remember, not in the fridge!",
             },
         ],
     },
@@ -646,19 +943,29 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "I have two kinds of taco: the good one, and the one that hurts. People with a start-up always order the one that hurts.",
+                says: "Hey, boss! Mild or hot? Think about it first. The hot one is really hot.",
                 replies: &[
-                    Ask("The one that hurts, please.", Say("Here you are. If you need to cry about work, do it now. Everybody will think it's the chilli.", &[])),
-                    Ask("Any good ideas lately?", Say("A customer told me to put my tacos on the blockchain. I told him I put them on a plate.", &[])),
+                    Ask("Mild, please.", End("Good choice. Keep the hot one for a day when you've got nothing to do in the afternoon.")),
+                    Ask("Hot, please.", Say("You work at a start-up, don't you? They all order the hot one. Then they sit over there and cry, and they tell me it's the chilli.", &[
+                        Ask("And isn't it?", End("Sometimes it is. I don't ask. I give them another napkin.")),
+                        Ask("I've had a bad year myself.", End("Then this one's on me. Sit down and eat it slowly. It gets better after the third bite.")),
+                    ])),
                 ],
+                bye: "Thanks, Chuy.",
+                again: "Same again? I'll get you a napkin.",
             },
             Talk {
                 when: &[],
-                says: "A man filmed my hands all day yesterday. He said it was for research. He left me a very big tip. Too big, now I think about it.",
+                says: "Can I ask you something, boss? Yesterday a man filmed my hands all afternoon. Then he left me a hundred dollars and went. That's strange, isn't it?",
                 replies: &[
-                    Ask("They're training a robot on you.", Say("I thought so. Then I hope they filmed all of it. I burn my thumb every day at ten past one.", &[])),
-                    Ask("What will you do?", Say("Eat somebody else's tacos for once. If there's still somebody who makes them.", &[])),
+                    Ask("They're teaching a robot.", Say("To make my tacos? But I showed him everything! He asked me about the onions, and I did it again, slowly, so that he could see it better.", &[
+                        Ask("I'm sorry, Chuy.", End("It's not your fault, boss. I thought he just liked the tacos.")),
+                        Ask("They won't taste the same.", End("No. But look at how people eat them. They're all on their phones. I don't know if anybody will notice.")),
+                    ])),
+                    Ask("Maybe he just liked the tacos.", End("That's what I told my wife. She asked me why he didn't eat one.")),
                 ],
+                bye: "Take care, Chuy.",
+                again: "I do the onions with my left hand now. Let them film that.",
             },
         ],
     },
@@ -672,25 +979,45 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 2)],
-                says: "I can't stop, I'm late for a meeting. It's the one where we decide which meetings we need.",
+                says: "Sorry, do you know what time it is? I have a meeting at ten, and I have a feeling I've missed it.",
                 replies: &[
-                    Ask("What do you work on?", Say("I move the boxes on a slide until they're in a straight line. Then my boss moves them back. We're both very busy.", &[])),
+                    Ask("Then you don't have to go.", Say("I do, though. That's where they decide who does what. If you're not there, you get all of it.", &[])),
+                    Ask("What do you do?", Say("I write reports. I collect the numbers on Monday, I make them look nice by Thursday, and on Friday somebody says thank you. I don't think they read them.", &[
+                        Ask("Put a mistake in and find out.", End("I did, in March. I gave it thirty-four days. They said thank you.")),
+                        Ask("An AI could do that for you.", End("Would it get the thank you as well? That's the only part I'd like to keep.")),
+                    ])),
                 ],
+                bye: "I won't keep you.",
+                again: "I really can't stop. They've started without me.",
             },
             Talk {
                 when: &[Rounds(3, 4)],
-                says: "I'm walking to work. I don't have any work, but the walk was always the best part, so I kept it.",
+                says: "Morning! I'm on my way to work. Well, to where I used to work. I still walk there every day.",
                 replies: &[
-                    Ask("What happened to your job?", Say("An AI does it now. It writes my report in nine seconds and puts it in a folder that nobody opens. So nothing has changed, really.", &[])),
+                    Ask("What happened to your job?", Say("I wrote the reports, and now they have an AI that does it in nine seconds. They were nice about it. They gave me a plant.", &[
+                        Ask("Was it one of ours?", Say("{company}? I think I saw that name on the screen, yes. It's all right. You didn't know it was me.", &[
+                            Ask("I'm sorry.", End("Thank you. You're the first one who's said that. I got a card from the AI, but I think everybody gets those.")),
+                            Ask("I should have thought about it.", End("Maybe. Well, now you know. I'm Dana.")),
+                        ])),
+                        Ask("Are you looking for a new one?", End("Every afternoon. In the morning I walk. If I stop getting up at seven, I'm afraid I won't start again.")),
+                    ])),
+                    Ask("What do you do when you get there?", Say("I sit on the bench outside and drink my coffee, and then I walk home again. Some of the others used to come too. It's just me now.", &[])),
                 ],
+                bye: "Take care, Dana.",
+                again: "See you tomorrow, I expect. I'll be here.",
             },
             Talk {
                 when: &[],
-                says: "You're a person! Sorry. I've walked round this street six times today, and you're the first one I've met.",
+                says: "Oh! You startled me. I haven't seen another person all morning. It's only the robots and me out here.",
                 replies: &[
-                    Ask("Where is everybody?", Say("The machines do the work here now, so nobody comes to work. And if nobody comes to work, nobody comes for lunch.", &[])),
-                    Ask("Why do you stay?", Say("The shops pay me to walk up and down. It makes the street look busy.", &[])),
+                    Ask("Where did everybody go?", Say("Nobody works in the offices any more, so nobody comes out for lunch, and then the shops didn't need anybody either. People moved away. It went quite quickly.", &[])),
+                    Ask("Why are you still here?", Say("It's my job. They pay me to walk up and down, because visitors don't like an empty street.", &[
+                        Ask("That sounds lonely.", End("It is, a bit. But you stopped to talk. That doesn't happen every day.")),
+                        Ask("Does it pay well?", End("Better than the reports did. I try not to think about that.")),
+                    ])),
                 ],
+                bye: "It was good to see you, Dana.",
+                again: "Round I go again. Wave if you see me.",
             },
         ],
     },
@@ -703,24 +1030,45 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "It's my first day at a start-up! They said I'd have to wear many hats, so I bought a hat.",
+                says: "Excuse me, do you know your way around here? It's my first day at a new job, and I can't find the office.",
                 replies: &[
-                    Ask("What's the job?", Say("I'm Head of Everything. There are only two of us. The other one is the founder, and he's Head of Me.", &[])),
+                    Ask("What's the company called?", Say("They're changing the name today. They told me I'd know it when I saw it.", &[
+                        Ask("Are you sure it exists?", End("They gave me a mug! There's nothing written on it, though. I thought that was the design.")),
+                        Ask("Have you tried calling them?", End("It goes to an answering machine. It's my own voice. They had me record it at the interview.")),
+                    ])),
+                    Ask("What's the job?", Say("Everything, basically. There are only two of them, and they need somebody who actually does the work.", &[
+                        Ask("You'll learn a lot.", End("That's what they said when I asked about the salary.")),
+                        Ask("Run.", End("Ha! ... You're joking. You are joking, right? I've already told my parents.")),
+                    ])),
                 ],
+                bye: "I hope you find it.",
+                again: "I've been round twice now. Maybe they work from home.",
             },
             Talk {
                 when: &[Rounds(2, 3)],
-                says: "It's my first day at a new start-up! It's my fourth one this year. I'm getting very good at first days.",
+                says: "Hi! Do I look all right? It's my first day at a new job, and I want to make a good impression.",
                 replies: &[
-                    Ask("What about second days?", Say("I've heard about them.", &[])),
+                    Ask("You look fine. Your first job?", Say("My fourth this year. One ran out of money, one was sold, and one got a robot. But this one has a table tennis table, so I think they're serious.", &[
+                        Ask("Isn't that exhausting?", End("The first days are fun. Everybody's nice to you, and nobody expects anything. I'm just curious what comes after.")),
+                        Ask("I run {company}. Call me if it fails.", End("Really? Thank you! Should I send my CV now? No. No, that's bad luck. I'll wait a week.")),
+                    ])),
+                    Ask("Are you nervous?", Say("Not really. I've got very good at first days. It's the second month I don't know much about.", &[])),
                 ],
+                bye: "Good luck today!",
+                again: "I'm far too early. I'll just walk round once more.",
             },
             Talk {
                 when: &[],
-                says: "I check what the AI at work wants to do, and then I press 'approve'. Yesterday I leaned on the button by accident, and now we have an office in Brazil.",
+                says: "You understand AI, don't you? At work, the AI decides what to do, and I press 'approve'. Yesterday I leaned on the button by accident, and now we have an office in Brazil.",
                 replies: &[
-                    Ask("Is there a 'reject' button?", Say("Yes, but the AI has to approve it.", &[])),
+                    Ask("Did you tell anybody?", Say("I was going to. But then my boss congratulated me. He said it was a bold decision. I think I'm being promoted.", &[])),
+                    Ask("Have you ever said no?", Say("Once. It asked me why, and I couldn't really explain it. It had eleven pages of reasons. So then I pressed yes.", &[
+                        Ask("Next time, read the pages.", End("I tried. By the time I'm on page two, it's already asking me about something else.")),
+                        Ask("Then what do they need you for?", End("In case something goes wrong. Then it was me who approved it. It's in my contract.")),
+                    ])),
                 ],
+                bye: "Watch your elbows, Milo.",
+                again: "It's asked me to approve two things since we started talking. I said yes.",
             },
         ],
     },
@@ -733,18 +1081,29 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "I'm taking a walk to calm down. I found a terrible bug in our code this morning, and I looked up who wrote it.",
+                says: "Don't mind me, I'm calming down. I found some awful code this morning, and I spent an hour being angry at whoever wrote it. Then I looked up who it was.",
                 replies: &[
-                    Ask("Who wrote it?", Say("I did. That's why it's such a long walk.", &[])),
+                    Ask("It was you, wasn't it?", Say("Two years ago. I even left a note in it. It says, 'Fix this later.'", &[
+                        Ask("Well, now it's later.", End("Yes. And I've got nobody to shout at. All right. I'm going back in.")),
+                        Ask("We've all done that.", End("You write code too? Then you know. You think that later you'll have more time, and then it's just you again, only more tired.")),
+                    ])),
+                    Ask("What's wrong with it?", Say("Nothing, it works. It just shouldn't, and I can't see why it does. And I'm supposed to change one line of it before lunch.", &[])),
                 ],
+                bye: "Good luck with it, Ada.",
+                again: "One more time round, and then I'll go back in and be nice to it.",
             },
             Talk {
                 when: &[],
-                says: "All the tests at work are green. The trouble is that I never wrote any tests. I'm walking until I feel better about it.",
+                says: "You run {company}, don't you? Then you can help me. This morning all of our tests had passed. The thing is, I never wrote any tests.",
                 replies: &[
-                    Ask("Who wrote them?", Say("The same AI that wrote the code. It checked its own work and gave itself full marks.", &[])),
-                    Ask("What would you do?", Say("Let somebody else check it: an older model, or a person. Anybody but the one who wrote it.", &[])),
+                    Ask("So who wrote them?", Say("The AI, the same one that wrote the code. It did its own homework, and then it gave itself full marks.", &[
+                        Ask("Let another model check it.", End("I suggested that. My boss asked why we should pay for a second one when the first one says that everything's fine.")),
+                        Ask("But is the code any good?", End("I don't know! That's what the tests are supposed to tell me.")),
+                    ])),
+                    Ask("They passed. Isn't that good?", Say("I had a look at them. One of them checks that yes means yes. It's very fast.", &[])),
                 ],
+                bye: "Good luck with it, Ada.",
+                again: "I've printed the code out. I'm reading it with a pencil. People stare at me.",
             },
         ],
     },
@@ -757,25 +1116,48 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 0)],
-                says: "I'm an investor. I like what you're doing at {company}. I like it so much that I'll invest as soon as somebody else does.",
+                says: "You're the founder of {company}, right? I'm an investor, and I've heard about you. I'd love to put some money in, as soon as somebody else does.",
                 replies: &[
-                    Ask("Why don't you go first?", Say("I went first once. It was very lonely.", &[])),
-                    Ask("What do you look for?", Say("A founder who never gives up. Then I ask them to give up thirty per cent.", &[])),
+                    Ask("Why don't you go first?", Say("Because then I'd have to know if you're any good. If somebody else has already invested, I can assume that they checked.", &[
+                        Ask("And how do they know?", End("They usually ask me. ... I've never really thought about that.")),
+                        Ask("You could try our product.", End("Oh, I don't really understand the products. I'm more of a people person.")),
+                    ])),
+                    Ask("What do you need to see?", Say("Growth, mostly. How many customers do you have?", &[
+                        Ask("One.", End("One! So with the next one you've doubled. That's a wonderful number. Put it on a slide.")),
+                        Ask("None yet.", End("Even better. Then nobody can say it isn't working. Ring me when somebody's in.")),
+                    ])),
                 ],
+                bye: "I'll let you know, Sven.",
+                again: "Nobody else has invested yet? Then there's no rush.",
             },
             Talk {
                 when: &[Rounds(1, 1)],
-                says: "{company}! I hear you've found an investor. I always believed in you. I was only waiting for somebody to believe in you first.",
+                says: "There you are! I heard that you found investors. Congratulations! I always said that you'd make it.",
                 replies: &[
-                    Ask("So will you invest now?", Say("Now? Now you're far too expensive. But I'll tell everybody that I saw you first.", &[])),
+                    Ask("Who did you say it to?", Say("To my wife, mostly. I should have told you. I was waiting to see if anybody else thought so too.", &[])),
+                    Ask("So are you investing now?", Say("I'd love to, but you're much too expensive now. A month ago I could have had a third of you for the price of my car.", &[
+                        Ask("You could have asked.", End("I know. I keep a list of the companies I nearly invested in. It's a very good list.")),
+                        Ask("There'll be another round.", End("And I'll be right there. Behind somebody, but right there.")),
+                    ])),
                 ],
+                bye: "See you, Sven.",
+                again: "Tell me about the next round before the others, will you. I'll try to be quick.",
             },
             Talk {
                 when: &[],
-                says: "I used to be an investor. My fund has replaced me with an AI. It says no to everybody, just like I did, but it only takes a second.",
+                says: "It's {company}! You wouldn't be hiring, would you? I used to be an investor, but my fund has an AI now that reads the pitches.",
                 replies: &[
-                    Ask("What will you do now?", Say("I'm starting a company. I'm looking for investors, but none of them will call me back. Can you imagine?", &[])),
+                    Ask("What did you do there?", Say("I said no to people, about forty a week. It says no to four thousand, and they tell me that it's friendlier than I was.", &[
+                        Ask("Did you ever say yes?", End("Twice. One of them went bankrupt. The other one makes umbrellas. He practises over there on the square.")),
+                        Ask("You'll find something else.", End("I hope so. I tell people I'm good at spotting talent, and then they ask me for an example.")),
+                    ])),
+                    Ask("What are you looking for?", Say("I'm thinking of starting a company of my own. I've written to thirty investors, and not one of them has answered. I had no idea it was like this.", &[
+                        Ask("Now you know how it feels.", End("Yes. I've started writing to the people I turned down. Some of them have been very nice about it.")),
+                        Ask("Keep trying.", End("That's what I used to tell people. It sounds different from this side.")),
+                    ])),
                 ],
+                bye: "All the best, Sven.",
+                again: "I'm on my way to a meeting. I'm the one pitching. I feel sick.",
             },
         ],
     },
@@ -788,17 +1170,29 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[Rounds(0, 1)],
-                says: "You're from the garage, aren't you? I can hear your machines humming at night. My baby sleeps better with it, so I'm not complaining.",
+                says: "You're from the garage, aren't you? I live just round the corner. I've been meaning to talk to you about the noise at night.",
                 replies: &[
-                    Ask("What's the street like?", Say("Everybody knows everybody. If you want to hear the news, ask Dee at the cafe. If you don't want to hear it, he'll tell you anyway.", &[])),
+                    Ask("I'm sorry. Is it very bad?", End("No, no, it's lovely! It hums, and my baby finally sleeps through. I wanted to ask you not to turn it off.")),
+                    Ask("Which noise?", Say("That humming, like a very big fridge. My baby sleeps through since you moved in. When it stopped last week, she was awake in a minute. So, please don't stop.", &[
+                        Ask("Don't worry, we never stop.", End("Oh, good. I mean, you should get some sleep too. But good.")),
+                        Ask("I'll see what I can do.", End("Thank you! You can't imagine. I'll bring you a cake.")),
+                    ])),
                 ],
+                bye: "Have a nice day, June.",
+                again: "She slept until six today! Whatever you do in there, keep doing it.",
             },
             Talk {
                 when: &[],
-                says: "We have a street party here every summer. This year they're calling it a 'networking event'. I made a cake anyway.",
+                says: "Are you coming to the street party on Saturday? The poster says 'networking event' this year, but it's the same party.",
                 replies: &[
-                    Ask("Did they like it?", Say("They asked me what problem it solves. I said, 'Not having cake.' They wrote it down.", &[])),
+                    Ask("I'll be there. What can I bring?", Say("Something to eat. I'm making my lemon cake. Last year a young man asked me what problem it solves.", &[
+                        Ask("What did you say?", End("I gave him a piece. He didn't ask again.")),
+                    ])),
+                    Ask("Who changed the name?", Say("The people from the new offices. They asked me who organises it, and I said nobody, we just carry the tables outside. Now there's a committee.", &[])),
+                    Ask("I don't know if I'll have time.", End("That's what everybody says lately. There used to be eighty of us. I'll keep a piece of cake for you, just in case.")),
                 ],
+                bye: "See you, June.",
+                again: "Saturday! Don't forget. And bring a chair.",
             },
         ],
     },
@@ -811,10 +1205,16 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[],
-                says: "I have two jobs, one on each side of the street. I've finished the first one, and I'm on my way to the second. This is my free time.",
+                says: "Is it still morning? I've just finished one job, and I'm on my way to the other. I lose track.",
                 replies: &[
-                    Ask("When do you rest?", Say("Now. That's why I'm walking so slowly.", &[])),
+                    Ask("You have two jobs?", Say("I clean the offices over there, and then I stack boxes in the stockroom over here. The walk in between is my break. That's why I'm not hurrying.", &[
+                        Ask("When do you sleep?", End("After this one, before the other one. It isn't long, but I've got very good at it.")),
+                        Ask("Which one do you like better?", End("The offices. At night there's nobody there, and I sit in the boss's chair for a minute. It's a very good chair.")),
+                    ])),
+                    Ask("Can I get you a coffee?", End("That's kind of you, but Dee already gives me one on the way. With two, I can't sleep, and I only have four hours for it.")),
                 ],
+                bye: "Take it easy, Abel.",
+                again: "I'm going the other way now. It's the same street, but it looks different when you're tired.",
             },
         ],
     },
@@ -827,10 +1227,19 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[],
-                says: "I can work from anywhere in the world. Today I'd like to work from here, but all the tables with a socket are taken.",
+                says: "Excuse me, do you know if there's a socket anywhere around here? I've got six per cent left, and I have to send this by noon.",
                 replies: &[
-                    Ask("What do you do?", Say("I write about working from anywhere. Mostly I write about sockets.", &[])),
+                    Ask("Try the cafe.", Say("I did. The only socket is at the table by the window, and there's a man sitting there who hasn't moved since eight.", &[
+                        Ask("I think he's writing a novel.", End("On paper! I saw it! He doesn't even need the socket!")),
+                        Ask("Ask him to swap.", End("I was going to. But he looked so sad about his sentence.")),
+                    ])),
+                    Ask("What are you writing?", Say("An article. It's called 'I can work from anywhere'. This morning I worked on a bench, on a wall and in the launderette.", &[
+                        Ask("Where was it best?", End("The launderette. It was warm, and the owner brought me a coffee. I'm not allowed to write that it's a launderette, though.")),
+                        Ask("Do you like living like that?", End("I'd give anything for a desk. But that's not the article they're paying for.")),
+                    ])),
                 ],
+                bye: "I hope you find one.",
+                again: "Four per cent. I'm only using short words now.",
             },
         ],
     },
@@ -843,11 +1252,19 @@ pub static CAST: &[Character] = &[
         talks: &[
             Talk {
                 when: &[],
-                says: "What about a bench, but online? ... Sorry. I'm an ideas man. They come out before I can stop them.",
+                says: "A park bench, but you book it on your phone. ... Sorry, I was thinking out loud. Would you use that?",
                 replies: &[
-                    Ask("Why would anybody want that?", Say("I don't know. I only have the ideas. The reasons come later, if there's money.", &[])),
-                    Ask("Had any good ones?", Say("Sleep, but you pay for it every month. I told my mother. She said, 'We call that rent.'", &[])),
+                    Ask("No, I'd just sit down.", Say("Okay. But what if there's already somebody sitting on it?", &[
+                        Ask("Then I'd sit next to them.", End("And talk to them? Hm. No, that's a different app.")),
+                        Ask("Then I'd find another bench.", End("And how would you find it? You see? That's where the app comes in.")),
+                    ])),
+                    Ask("Do you do this all day?", Say("I have to come up with ten ideas before lunch. My coach says that sooner or later one of them will be good. I've been doing it for two years.", &[
+                        Ask("What was the best one?", End("Paying every month for a place to sleep. I was so excited. Then my mother told me that it's called rent.")),
+                        Ask("And what do you live on?", End("My coach asked me that too. He'd like to be paid.")),
+                    ])),
                 ],
+                bye: "Keep thinking, Hugo.",
+                again: "Shoes, but ... no. No, that's just shoes.",
             },
         ],
     },

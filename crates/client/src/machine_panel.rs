@@ -12,6 +12,7 @@ use autonation_sim::inspect::{
     PersonView, PostsView, ladder_view, link_view, machine_io, machine_status, posts_view, rate, recipes_view, stock_view,
 };
 
+use crate::build_menu::more_later;
 use crate::game::{Command, Game};
 use crate::glossary::Subject;
 use crate::guidance::{and, lower};
@@ -61,6 +62,8 @@ pub struct MachinePanel {
     pub people: Vec<Section>,
     /// something to choose: its recipe, or what a smart splitter picks
     pub choice: Option<Section>,
+    /// under it, how many recipes are still to come
+    pub later: Option<String>,
     /// who works here, its model, its speed: (what, how much)
     pub facts: Vec<(String, String)>,
     pub buttons: Vec<Button>,
@@ -80,20 +83,23 @@ fn hold(l: &StockLine, ready: bool) -> Hold {
     }
 }
 
-/// A card for each recipe, with what goes into it, or how it opens. Two that take the same things say what they do.
-fn recipes(all: Vec<RecipeView>) -> Section {
+/// A card for each recipe it can be set to, with what goes into it. Two that take the same things say what they do.
+/// Those that are not open yet are only counted.
+fn recipes(mut all: Vec<RecipeView>) -> (Section, Option<String>) {
+    let known = all.len();
+    all.retain(|r| r.locked.is_none() || r.chosen);
+    let later = more_later(known - all.len());
     let from: Vec<_> = all.iter().map(ingredients).collect();
     let card = |(i, r): (usize, RecipeView)| {
         let alike = from.iter().filter(|f| **f == from[i]).count() > 1;
         Button {
-            detail: r.locked.clone().unwrap_or_else(|| if alike { r.summary.into() } else { format!("From {}", from[i]) }),
+            detail: if alike { r.summary.into() } else { format!("From {}", from[i]) },
             icon: r.makes.map(Icon::Item),
             weight: if r.chosen { Weight::Primary } else { Weight::Normal },
-            enabled: r.locked.is_none(),
             ..Button::new(r.name, Command::Recipe(r.id))
         }
     };
-    Section { title: RECIPES.into(), columns: all.len().clamp(2, 4), buttons: all.into_iter().enumerate().map(card).collect() }
+    (Section { title: RECIPES.into(), columns: all.len().clamp(2, 4), buttons: all.into_iter().enumerate().map(card).collect() }, later)
 }
 
 /// "0.5x".
@@ -252,7 +258,8 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
             })
             .collect(),
     });
-    let choice = choice.or_else(|| recipes_view(w, id).map(recipes));
+    let (set_to, later) = recipes_view(w, id).map(recipes).map_or((None, None), |(all, later)| (Some(all), later));
+    let choice = choice.or(set_to);
     let choice = choice.or_else(|| {
         let card = |r: &ReaderView| Button {
             detail: if r.blind { "Trusts them all: it writes the fabricated ones" } else { "Doubts every fabricated one" }.into(),
@@ -336,6 +343,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         holds: held.inputs.iter().map(|l| hold(l, false)).chain(held.outputs.iter().map(|l| hold(l, true))).collect(),
         people: staff.as_ref().map(posts).unwrap_or_default(),
         choice,
+        later,
         facts,
         buttons,
     })

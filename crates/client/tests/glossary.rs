@@ -60,8 +60,15 @@ fn a_thing_says_where_it_is_made_and_who_needs_it_and_leads_there() {
     assert!(made.note.contains("/min, out of code blocks"), "{made:?}");
     let sold = to(&group(&b, "Needed by").entries, building(MachineType::ShipIt));
     assert_eq!(sold.note, "Sells them for cash");
-    let later: Vec<_> = group(&b, "Needed by").entries.iter().filter(|e| e.locked).collect();
-    assert!(!later.is_empty() && later.iter().all(|e| e.to.is_none() && e.note.starts_with("Opens")), "{later:?}");
+    // what is not open yet is only counted, at the end
+    let (last, open) = group(&b, "Needed by").entries.split_last().unwrap();
+    assert!(last.to.is_none() && last.name.ends_with(" more later") && open.iter().all(|e| e.to.is_some()), "{b:?}");
+
+    // nobody the player can have needs it yet
+    let mut start = Game::new(Start::Tutorial(1));
+    let code = read(&mut start, Subject::Thing(Thing::Item(ItemKind::Code)));
+    let needed = &group(&code, "Needed by").entries;
+    assert!(needed.len() == 1 && needed[0].name.ends_with(" later") && !needed[0].name.contains("more"), "{needed:?}");
 
     let code = read(&mut g, Subject::Thing(Thing::Item(ItemKind::Code)));
     let office = to(&group(&code, "Made in").entries, building(MachineType::Office));
@@ -71,6 +78,8 @@ fn a_thing_says_where_it_is_made_and_who_needs_it_and_leads_there() {
     assert_eq!(studio.page.title, autonation_sim::config::building(MachineType::ProductStudio).name);
     let takes = studio.page.groups.iter().find(|s| s.title.starts_with("Takes")).unwrap();
     let code = to(&takes.entries, Subject::Thing(Thing::Item(ItemKind::Code)));
+    let recipes = group(&studio, "Its recipes: choose one in its panel");
+    assert_eq!(recipes.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>(), ["Feature", "3 more later"]);
     assert_eq!(read(&mut g, code.to.unwrap()).page.title, "Code blocks");
 }
 

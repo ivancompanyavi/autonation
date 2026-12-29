@@ -79,6 +79,12 @@ fn a_new_game_shows_prices_and_how_locked_buildings_open() {
     assert!(find(RECEPTION).unlocked && find(RECEPTION).note.starts_with('$'));
     assert!(!find(GENERATOR).unlocked);
     assert_eq!(find(GENERATOR).note, "Opens at Seed");
+    // the sprints of the next round open this one
+    assert!(!find(MachineType::AiLab.into()).unlocked);
+    // two rounds away is a surprise
+    for later in [MachineType::Coder, MachineType::Manager, MachineType::Boardroom] {
+        assert!(entries.iter().all(|e| e.ty != later.into()), "{later:?}");
+    }
     // a locked building can't be taken in hand, and says why
     run(&mut g, Command::Hold(GENERATOR));
     assert_eq!(g.hand, None);
@@ -87,6 +93,25 @@ fn a_new_game_shows_prices_and_how_locked_buildings_open() {
     // an open one can, and the menu closes
     run(&mut g, Command::Hold(RECEPTION));
     assert_eq!((g.hand, g.panel), (Some(RECEPTION), None));
+}
+
+#[test]
+fn every_building_comes_into_the_menu_locked_and_none_leaves_it() {
+    let mut g = Game::new(Start::Tutorial(1));
+    run(&mut g, Command::SkipTutorial);
+    run(&mut g, Command::ToggleBuildMenu);
+    let mut before: Vec<EntityType> = vec![];
+    for closed in 0..=5 {
+        g.sim.state_mut().milestones_reached = (1..=closed).collect();
+        g.sim.state_mut().sprints.done.clear();
+        let entries: Vec<_> = look(&mut g).build_menu.unwrap().columns.into_iter().flat_map(|c| c.entries).collect();
+        let listed: Vec<_> = entries.iter().map(|e| e.ty).collect();
+        assert!(before.iter().all(|ty| listed.contains(ty)), "round {closed}");
+        // what is new was not to be had the moment it came in sight
+        assert!(closed == 0 || entries.iter().all(|e| before.contains(&e.ty) || !e.unlocked), "round {closed}");
+        before = listed;
+    }
+    assert_eq!(before, menu_order());
 }
 
 #[test]
@@ -581,11 +606,18 @@ fn the_panel_sets_a_building_to_another_recipe() {
 }
 
 #[test]
-fn a_recipe_of_a_later_round_says_when_it_opens() {
+fn a_recipe_of_a_later_round_is_only_counted() {
     let mut g = Game::new(Start::Tutorial(1));
     g.sim.queue(ActionKind::SkipTutorial);
     let id = put(&mut g, MachineType::ProductStudio.into(), 8, 6);
     g.panel = Some(Panel::Machine(id));
-    let app = hud(&mut g, false).machine.unwrap().choice.unwrap().buttons.remove(2);
-    assert!(!app.enabled && app.detail.contains("Series A"), "{app:?}");
+    let shown = |g: &mut Game| {
+        let p = hud(g, false).machine.unwrap();
+        (p.choice.unwrap().buttons.into_iter().map(|b| b.label).collect::<Vec<_>>(), p.later)
+    };
+    assert_eq!(shown(&mut g), (vec!["Feature".to_string()], Some("3 more later".to_string())));
+    g.sim.state_mut().milestones_reached = vec![1, 2, 3];
+    assert_eq!(shown(&mut g), (["Feature", "Integration", "App"].map(String::from).to_vec(), Some("1 more later".to_string())));
+    g.sim.state_mut().milestones_reached = vec![1, 2, 3, 4];
+    assert_eq!(shown(&mut g).1, None);
 }

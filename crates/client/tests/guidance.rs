@@ -54,6 +54,7 @@ fn campaign(closed: usize) -> Game {
     st.sprints.done = sprints_before(closed);
     let known = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
     st.tutorial.tips_seen.extend(known);
+    st.tutorial.tips_seen.extend(SPRINTS.iter().map(|s| format!("recipes:{}", s.id)));
     st.tutorial.tips_seen.extend(NAMED_CLIENTS.iter().map(|c| format!("order:{}", c.id)));
     st.tutorial.tips_seen.extend(JOBS.iter().map(|j| format!("shop:{}:asks", j.id)));
     st.tutorial.tips_seen.extend(["research", "power", "compute", "automate", "training"].map(|c| format!("concept:{c}")));
@@ -234,6 +235,39 @@ fn every_product_area_and_link_is_explained_once() {
         assert!(card(&mut g).is_none_or(|n| !n.title.starts_with("New")), "{ty:?} once");
     }
     frame(&mut g, 0.05, vec![Command::Slot(0)]);
+}
+
+#[test]
+fn recipes_that_a_sprint_opens_are_announced_once() {
+    let after = |sprint: &str| {
+        let mut g = campaign(0);
+        let at = SPRINTS.iter().position(|s| s.id == sprint).unwrap();
+        let st = g.sim.state_mut();
+        st.milestones_reached = (1..=SPRINTS[at].round as u32).collect();
+        st.sprints.done = SPRINTS[..=at].iter().map(|s| s.id.to_string()).collect();
+        st.tutorial.tips_seen.retain(|t| !t.starts_with("recipes:"));
+        g
+    };
+    let look = |g: &mut Game| {
+        frame(g, 0.05, vec![Command::Pause]);
+        g.said = None;
+        card(g)
+    };
+    let mut g = after("first-client");
+    let n = look(&mut g).expect("a card");
+    assert_eq!(n.title, "New recipes: Research review and Research");
+    assert!(n.text.starts_with("For the office. Choose one in its panel."), "{}", n.text);
+    frame(&mut g, 0.05, vec![Command::GotIt]);
+    assert!(look(&mut g).is_none_or(|n| !n.title.starts_with("New recipe")), "once");
+    let mut g = after("something-bigger");
+    let n = look(&mut g).unwrap();
+    assert_eq!(n.title, "New recipes: Integration and App");
+    assert!(n.text.contains("Integration: ") && !n.text.contains("App: "), "apps are a product, with a card of their own: {}", n.text);
+    // whoever uses one knows
+    put(&mut g, MachineType::ProductStudio, 4, 4);
+    g.sim.queue(ActionKind::SetRecipe { x: 4, y: 4, recipe: "app".into() });
+    g.sim.apply_pending();
+    assert!(look(&mut g).is_none_or(|n| !n.title.starts_with("New recipe")));
 }
 
 #[test]
