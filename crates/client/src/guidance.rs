@@ -5,11 +5,12 @@
 
 use autonation_sim::areas::{area_at, owns_area};
 use autonation_sim::cash::{charges, money};
-use autonation_sim::config::{AREAS, AreaDef, BuildingDef, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, TUTORIAL, building, product, stall_tip};
+use autonation_sim::config::{AREAS, AreaDef, BuildingDef, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, SPRINTS, TUTORIAL, building, product, stall_tip};
 use autonation_sim::entities::{entity_name, item_words, slots_of, work};
 use autonation_sim::inspect::{js_num, link_unit, machine_status};
 use autonation_sim::objectives::{ObjectiveView, ObjectivesView, objectives_view};
-use autonation_sim::recipes::open_recipes;
+use autonation_sim::recipes::{open_recipes, recipe_of};
+use autonation_sim::sprints::newest_recipes;
 use autonation_sim::{ActionKind, EntityType, GameState, ItemKind, LineType, MachineType, StallReason};
 use glam::Vec3;
 
@@ -230,13 +231,39 @@ fn link_in_hand(g: &Game) -> Option<Note> {
     Some(Note { title: format!("New: {}", building(ty).name), icon: Some(Icon::Type(ty.into())), text: format!("{text} {carries}"), tip, ..Note::default() })
 }
 
-/// What is new and not yet explained: an area, a product, or what a model does that nobody asked for.
+/// What is new and not yet explained: an area, recipes or a product.
 fn lesson(g: &mut Game) -> Option<Note> {
     if shop::here(g).is_some() {
         // the campus can wait outside
         return shop::lesson(g);
     }
-    unvisited(g).map(area_lesson).or_else(|| product_lesson(g))
+    unvisited(g).map(area_lesson).or_else(|| recipe_lesson(g)).or_else(|| product_lesson(g))
+}
+
+/// Recipes that a sprint has just opened, and the building that has them: its panel doesn't show them before, so
+/// nobody would know. Not for recipes in use already, nor when all they make is products: `product_lesson` says it.
+fn recipe_lesson(g: &Game) -> Option<Note> {
+    let st = g.sim.state();
+    let (sprint, all) = newest_recipes(st)?;
+    let ty = all.first()?.0;
+    let new: Vec<_> = all.into_iter().filter(|r| r.0 == ty).map(|r| r.1).collect();
+    let tip = format!("recipes:{}", sprint.id);
+    let in_use = |id: &str| st.entities.values().filter_map(|e| e.as_machine()).any(|m| m.ty == ty && recipe_of(m).is_some_and(|r| r.id == id));
+    let explained = new.iter().all(|r| r.work.output.and_then(product).is_some());
+    if seen(st, &tip) || explained || new.iter().any(|r| in_use(r.id)) {
+        return None;
+    }
+    let names: Vec<_> = new.iter().map(|r| r.name.to_string()).collect();
+    // a product gets a card of its own, right after this one
+    let does: Vec<_> = new.iter().filter(|r| r.work.output.and_then(product).is_none()).map(|r| format!("{}: {}", r.name, r.work.summary)).collect();
+    let (title, one) = if new.len() == 1 { ("New recipe", "it") } else { ("New recipes", "one") };
+    Some(Note {
+        title: format!("{title}: {}", and(&names)),
+        icon: Some(Icon::Type(ty.into())),
+        text: format!("For {}. Choose {one} in its panel.\n{}", the(building(ty).name), does.join("\n")),
+        tip,
+        ..Note::default()
+    })
 }
 
 /// Something waits in the Clients window.
@@ -259,11 +286,12 @@ fn unvisited(g: &Game) -> Option<&'static AreaDef> {
     if charges(st) && st.campus { AREAS.iter().find(new) } else { None }
 }
 
-/// Mark every area and product as explained: for games that start with all of them.
+/// Mark every area, product and recipe as explained: for games that start with all of them.
 pub fn explain_all(st: &mut GameState) {
     let areas = AREAS.iter().map(way_key);
     let products = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
-    let all: Vec<String> = areas.chain(products).collect();
+    let recipes = SPRINTS.iter().map(|s| format!("recipes:{}", s.id));
+    let all: Vec<String> = areas.chain(products).chain(recipes).collect();
     for tip in all {
         if !st.tutorial.tips_seen.contains(&tip) {
             st.tutorial.tips_seen.push(tip);

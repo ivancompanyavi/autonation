@@ -1,11 +1,11 @@
-//! The build menu: every type in the game by category, what each needs, makes and costs, and how
-//! the locked ones open.
+//! The build menu: by category, every type that can be built and those that open in this round or the next, what
+//! each needs, makes and costs, and how the locked ones open. What comes later stays a surprise.
 
 use autonation_sim::cash::{charges, money};
 use autonation_sim::areas::area;
 use autonation_sim::config::{ROUTES, building};
 use autonation_sim::entities::entity_name;
-use autonation_sim::inspect::{BuildingTypeView, describe_building_type, recipes_of_type, js_num, rate, unlock_hint};
+use autonation_sim::inspect::{BuildingTypeView, describe_building_type, in_sight, recipes_of_type, js_num, rate, unlock_hint};
 use autonation_sim::tutorial::all_types;
 use autonation_sim::{EntityType, MachineType, src};
 
@@ -138,7 +138,8 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
     let bar = g.hotbar();
     let mut entries: Vec<BuildEntry> = Vec::new();
     // a shop has its own machines, and they belong nowhere else
-    let offered = room.map_or_else(menu_order, shop::tools);
+    let mut offered = room.map_or_else(menu_order, shop::tools);
+    offered.retain(|ty| room.is_some() || in_sight(g.sim.world(), *ty));
     for ty in offered {
         let tier = g.lay_tier(ty).unwrap_or(0);
         let price = autonation_sim::cash::price_of(ty, tier);
@@ -160,6 +161,7 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
             title: c.title().to_string(),
             entries: entries.iter().filter(|e| Category::of(e.ty) == c).cloned().collect(),
         })
+        .filter(|c| !c.entries.is_empty())
         .collect();
     let empty = |title: &str| BuildCard { title: title.into(), ..BuildCard::default() };
     let card = match g.hovered.or(g.hand) {
@@ -168,6 +170,11 @@ pub fn build_menu(g: &mut Game) -> BuildMenu {
         None => empty("Point at a building to see what it does"),
     };
     BuildMenu { columns, card }
+}
+
+/// What is still to come is only counted: "3 more later".
+pub(crate) fn more_later(n: usize) -> Option<String> {
+    (n > 0).then(|| format!("{n} more later"))
 }
 
 pub(crate) fn describe(g: &mut Game, ty: EntityType) -> BuildingTypeView {
@@ -201,11 +208,7 @@ pub(crate) fn terms(g: &mut Game, ty: EntityType, v: &BuildingTypeView) -> Vec<(
     if let Some(m) = ty.machine() {
         let all = recipes_of_type(g.sim.world(), m);
         let mut open: Vec<_> = all.iter().filter(|r| r.locked.is_none()).map(|r| r.name.to_string()).collect();
-        // those of rounds to come are only counted
-        let later = all.len() - open.len();
-        if later > 0 {
-            open.push(format!("{later} more later"));
-        }
+        open.extend(more_later(all.len() - open.len()));
         if !open.is_empty() {
             facts.push(("Recipes".into(), open.join(", ")));
         }

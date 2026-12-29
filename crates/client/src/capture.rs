@@ -5,7 +5,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 
 use glam::{Vec2, Vec3};
 
-use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, TICKS_PER_SECOND, building};
+use autonation_sim::config::{AREAS, MILESTONES, PRODUCTS, SPRINTS, TICKS_PER_SECOND, building};
 use autonation_sim::copies::copy_from;
 use autonation_sim::inspect::posts_view;
 use autonation_sim::{ActionKind, EntityType, MachineType};
@@ -335,9 +335,9 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 }
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
-/// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 27] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "glossary", "laptop", "car", "copy", "drone", "hint", "title", "pause", "new", "save", "load", "name",
+/// with a belt half laid, each window, three of the guidance's cards, and the menus.
+pub const INTERFACES: [&str; 29] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "glossary", "laptop", "car", "copy", "drone", "hint", "recipes", "news", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -449,6 +449,17 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             g.sim.run(30 * TICKS_PER_SECOND);
             g.said = None;
         }
+        // a build room of a company at Seed, with recipes still to come
+        "recipes" => {
+            in_round(g, 1);
+            let room = g.sim.state().entities.values().filter_map(|e| e.as_machine()).find(|m| m.ty == MachineType::ProductStudio).map(|m| m.id);
+            g.panel = room.map(Panel::Machine);
+        }
+        // the card about the recipes that a sprint has just opened
+        "news" => {
+            in_round(g, 3);
+            g.sim.state_mut().tutorial.tips_seen.retain(|t| !t.starts_with("recipes:"));
+        }
         "title" => g.menu = Some(Menu::new(Home::Title)),
         "pause" => g.pause_at(None),
         "new" => g.pause_at(Some(Page::New)),
@@ -478,7 +489,8 @@ fn in_round(g: &mut Game, closed: usize) {
     st.company.cash = 250_000.0;
     let areas = AREAS.iter().map(|a| format!("way:{}", a.id));
     let products = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
-    st.tutorial.tips_seen.extend(areas.chain(products));
+    let recipes = SPRINTS.iter().map(|s| format!("recipes:{}", s.id));
+    st.tutorial.tips_seen.extend(areas.chain(products).chain(recipes));
 }
 
 /// A game set up from the options: started, warmed up and, for a screenshot, frozen in place.

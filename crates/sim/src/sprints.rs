@@ -2,7 +2,7 @@
 //! have opened. They run one after the other, in campaign games. A round that is closed has all of its behind it.
 
 use crate::cash::{charges, money};
-use crate::config::{DEMOS_SINCE, Narration, Opens, REVIEWS_SINCE, SPRINTS, SprintDef, SprintGoal, Unit, building, remark_voice};
+use crate::config::{DEMOS_SINCE, Narration, Opens, REVIEWS_SINCE, RecipeDef, SPRINTS, SprintDef, SprintGoal, Unit, building, remark_voice};
 use crate::entities::work;
 use crate::inspect::describe_machine;
 use crate::staff::unstaffed;
@@ -26,6 +26,16 @@ pub fn opener(what: Opens, round: usize) -> Option<&'static SprintDef> {
 /// Whether the sprints have opened it. (Rounds and areas are checked elsewhere.)
 pub fn is_open(state: &GameState, what: Opens) -> bool {
     !state.campaign || opener(what, state.milestones_reached.len()).is_none_or(|s| is_done(state, s))
+}
+
+/// The last sprint to have opened recipes, and those recipes with the building that has each.
+pub fn newest_recipes(state: &GameState) -> Option<(&'static SprintDef, Vec<(MachineType, &'static RecipeDef)>)> {
+    let opened = |s: &'static SprintDef| -> Vec<(MachineType, &'static RecipeDef)> {
+        let recipe = |o: &Opens| if let Opens::Recipe(ty, id) = *o { building(ty).recipes.iter().find(|r| r.id == id).map(|r| (ty, r)) } else { None };
+        s.opens.iter().filter_map(recipe).collect()
+    };
+    let over = SPRINTS.iter().rev().filter(|s| state.campaign && is_done(state, s));
+    over.map(|s| (s, opened(s))).find(|(_, all)| !all.is_empty())
 }
 
 /// How something that no sprint has opened yet does, or None if it is open.
