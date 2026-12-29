@@ -55,7 +55,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Deliver 8 features within 5 minutes",
         pays: 300.0,
         recipes: [(M::Office, "sharedCode"), (M::DesignStudio, "darkMode")],
-        done: "Eight in five minutes! My sons have never managed eight of anything.",
+        done: "Eight in five minutes! I gave my sons a job like that in spring. They're still talking about how to start.",
     },
     ClientDef {
         id: "daily-grind",
@@ -65,7 +65,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Deliver 40 AI features",
         pays: 2_000.0,
         recipes: [(M::ProductOwner, "twoPager"), (M::DesignStudio, "designSystem")],
-        done: "The coffee machine makes suggestions now. Nobody takes them, but it seems happier.",
+        done: "The coffee machine makes suggestions now. Most people say no, thank you. They say it to the machine. It's rather sweet.",
     },
     ClientDef {
         id: "sweat-equity",
@@ -75,7 +75,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Deliver 20 products within 5 minutes, whatever they are",
         pays: 1_500.0,
         recipes: [(M::ProductStudio, "leanFeature"), (M::ProductStudio, "bigRelease")],
-        done: "Twenty, and not even out of breath! That's what I call form. Now do it again with your back straight.",
+        done: "Twenty! I was counting. Good work. Now stand up, all of you, and drink some water.",
     },
     ClientDef {
         id: "grandmas-crumbs",
@@ -85,7 +85,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Deliver 8 apps within 5 minutes, while they are warm",
         pays: 4_000.0,
         recipes: [(M::AiLab, "leftovers"), (M::ProductStudio, "webhook")],
-        done: "Still warm, all eight. With buns it's the same: nobody asks how, they ask how many.",
+        done: "All eight, before the bread was out of the oven! I don't know what they do yet, love, but thank you.",
     },
     ClientDef {
         id: "first-savings",
@@ -95,7 +95,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Get 200 code blocks through review, all of them written by agents",
         pays: 5_000.0,
         recipes: [(M::Office, "paperwork"), (M::ProductStudio, "monolith")],
-        done: "Two hundred, and no salary in any of them. We would like to know how, in writing, in triplicate.",
+        done: "Two hundred, and nobody had to write any of them. Our director is delighted. I'm to ask you who we ring when something is wrong.",
     },
     ClientDef {
         id: "suds-and-duds",
@@ -105,7 +105,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Answer 500 tickets",
         pays: 8_000.0,
         recipes: [(M::SupportDesk, "cannedAnswers"), (M::SupportDesk, "anythingElse")],
-        done: "I wrote to you about a sock, and somebody answered. In this street that is a miracle.",
+        done: "I wrote to you about a lost sock and had an answer within a minute. You haven't got it. But somebody answered, darling!",
     },
     ClientDef {
         id: "paws-for-thought",
@@ -115,7 +115,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Deliver 20 platforms with nobody writing or reviewing code",
         pays: 7_000.0,
         recipes: [(M::EvalBench, "shortReport"), (M::ProductStudio, "trustUs")],
-        done: "Twenty, and no humans involved. The hamsters thank you. They have wanted to run something themselves for years.",
+        done: "Twenty, and nobody typed any of it? I read your message to the parrot. He said, 'Great question.'",
     },
     ClientDef {
         id: "dog-eared-books",
@@ -125,7 +125,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Deliver 4 agent suites within 5 minutes",
         pays: 20_000.0,
         recipes: [(M::ProductStudio, "thickManual"), (M::Office, "preprint")],
-        done: "Four of them, faster than I can shelve one book. I have shelves full that can't say the same.",
+        done: "That was quick. We were still reading the manual of the first one when the fourth arrived.",
     },
     ClientDef {
         id: "accelerator",
@@ -135,7 +135,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Sell 2 companies with nobody at work between the request and the review",
         pays: 20_000.0,
         recipes: [(M::AiLab, "thinWrapper"), (M::Office, "metaAnalysis")],
-        done: "Two companies, and no team page to speak of. We have put you on a slide. It is a very good slide.",
+        done: "Two companies, and nobody works in either of them. When that happens to us, we call it a failure. Would you come and give a talk?",
     },
     ClientDef {
         id: "promptheus",
@@ -145,7 +145,7 @@ pub const NAMED_CLIENTS: &[ClientDef] = &[
         asks: "Lead the benchmark with model 4.0 or a later one",
         pays: 50_000.0,
         recipes: [(M::AiLab, "distillation"), (M::AiLab, "suiteOfSuites")],
-        done: "Our model says yours is better. We asked it twice. We would like to buy some of whatever it is.",
+        done: "We asked our own model which one is the best, and it said yours. We asked again, and it apologised, and said yours. Where do we sign?",
     },
 ];
 
