@@ -10,7 +10,7 @@ use autonation_client::player::{Player, RADIUS};
 use autonation_client::room;
 use autonation_client::row::{self, FLEET, ROUNDS};
 use autonation_client::saves::Memory;
-use autonation_client::talk::{self, GOODBYE, If, Talk, Then};
+use autonation_client::talk::{self, If, Talk, Then};
 use autonation_client::{Command, Game, Input, Panel, Start};
 use autonation_sim::JobState;
 use autonation_sim::config::MILESTONES;
@@ -120,14 +120,17 @@ fn the_words_fit_in_the_window_and_the_font() {
         fn replies(id: &str, all: &[talk::Reply]) {
             assert!(all.len() <= 3, "{id}: more replies than number keys at hand");
             for talk::Reply(text, then) in all {
-                assert!(text.len() <= 60 && *text != GOODBYE, "{id}: {text}");
+                assert!(text.len() <= 60, "{id}: {text}");
                 match then {
-                    Then::Say(_, more) => replies(id, more),
-                    Then::Do(..) => {}
+                    Then::Say(_, more) if !more.is_empty() => replies(id, more),
+                    Then::Say(says, _) | Then::End(says) | Then::Do(_, says) => {
+                        assert!(!says.ends_with('?'), "{id} asks what nobody can answer: {says}");
+                    }
                 }
             }
         }
         replies(id, t.replies);
+        assert!((1..=60).contains(&t.bye.len()) && !t.again.ends_with('?'), "{id}: {} {}", t.bye, t.again);
         assert!(!t.replies.is_empty(), "{id}: nothing to ask after: {}", t.says);
         let asks_for_numbers = |s: &str| ["{asks}", "{does}"].iter().any(|w| s.contains(w));
         assert!(!asks_for_numbers(t.says) || t.when.iter().any(|w| matches!(w, If::Job(..))), "{id}: whose numbers?");
@@ -163,14 +166,14 @@ fn one_walks_up_to_mr_hire_talks_and_leaves() {
     let h = press(&mut g, Command::Interact);
     let c = h.conversation.expect("he talks");
     assert_eq!((c.name.as_str(), g.panel), ("Mr Hire", Some(Panel::Talk)));
-    assert!(c.says.starts_with("Hire & Sons") && h.target.is_empty());
+    assert!(c.says.contains("Hire & Sons") && h.target.is_empty());
     assert_eq!(c.replies.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(), ["1", "2", "3", "4"]);
-    assert_eq!(c.replies[3].label, GOODBYE);
-    // a number key asks, and what was asked is not offered again
-    let (asked, left) = (c.replies[1].label.clone(), c.replies.len());
+    assert_eq!(c.replies[3].label, "Have a good day, Mr Hire.");
+    // a number key answers, and he goes on from there: what can be said now is about that
+    let before: Vec<_> = c.replies.iter().map(|r| r.label.clone()).collect();
     let c = press(&mut g, Command::Slot(2)).conversation.unwrap();
-    assert!(c.says.contains(&g.company.name), "he knows whom he is talking to: {}", c.says);
-    assert!(c.replies.len() == left - 1 && c.replies.iter().all(|r| r.label != asked));
+    assert!(c.says.contains(&g.company.name), "he heard the name: {}", c.says);
+    assert!(c.replies.len() == 3 && c.replies[..2].iter().all(|r| !before.contains(&r.label)), "{c:?}");
     // meanwhile he has turned to the player, and the player to him
     wait(&mut g, 1.0);
     let turned = g.crowd.place(hire, g.now(), g.deeds()).unwrap().1;
@@ -183,7 +186,7 @@ fn one_walks_up_to_mr_hire_talks_and_leaves() {
     assert!((g.crowd.place(hire, g.now(), g.deeds()).unwrap().1 - yaw).abs() < 1e-3, "he looks at the street again");
     // he remembers, also after a save
     let c = press(&mut g, Command::Interact).conversation.unwrap();
-    assert!(c.says.starts_with("Back again?"), "{}", c.says);
+    assert!(c.says.starts_with("Hello again."), "{}", c.says);
     assert!(g.sim.serialize().contains("met:mr-hire"));
 }
 
@@ -376,7 +379,7 @@ fn who_has_something_to_agree_on_wears_a_mark() {
     stand_before(&mut g, hire, 1.5);
     frame(&mut g, Input::default());
     press(&mut g, Command::Interact);
-    say(&mut g, "I'll do it.");
+    say(&mut g, "All right, I'll do it.");
     wait(&mut g, 0.2);
     press(&mut g, Command::Close);
     assert!(!marked(&mut g), "the job is taken");
@@ -394,7 +397,7 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     g.back_rooms = false;
     stand_before(&mut g, the("mr-hire"), 1.5);
     frame(&mut g, Input::default());
-    assert!(!says(press(&mut g, Command::Interact)).contains("I have a job for you"));
+    assert!(!says(press(&mut g, Command::Interact)).contains("Could you build something"));
 
     let mut g = after(3);
     g.back_rooms = true;
@@ -403,27 +406,27 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     // he offers it the first time they talk
     assert_eq!(stage(&mut g), JobStage::Offered);
     let c = press(&mut g, Command::Interact).conversation.unwrap();
-    assert!(c.says.contains("I have a job for you") && c.replies.iter().any(|r| r.label == "I'll do it."), "{c:?}");
+    assert!(c.says.contains("Could you build something") && c.replies.iter().any(|r| r.label == "All right, I'll do it."), "{c:?}");
     let asks = job_view(g.sim.world(), "agency").unwrap().asks;
-    assert!(says(say(&mut g, "What do you need?")).contains(&asks), "he says what he wants in the sim's numbers");
+    assert!(says(say(&mut g, "What do you need, exactly?")).contains(&asks), "he says what he wants in the sim's numbers");
     // leaving without an answer agrees to nothing
     press(&mut g, Command::Interact);
     frame(&mut g, Input::default());
     assert_eq!(stage(&mut g), JobStage::Offered);
     press(&mut g, Command::Interact);
-    say(&mut g, "What do you need?");
-    say(&mut g, "I'll do it.");
+    say(&mut g, "What do you need, exactly?");
+    say(&mut g, "All right, I'll do it.");
     wait(&mut g, 0.2);
     assert_eq!(stage(&mut g), JobStage::Underway);
     press(&mut g, Command::Interact);
 
     // each step of the brief has its own talk, and he reads the meter aloud
-    for (step, opens) in ["First things first", "It's fast", "No more invented people"].into_iter().enumerate() {
+    for (step, opens) in ["There you are", "The speed is fine", "The shipyard is happy"].into_iter().enumerate() {
         g.sim.state_mut().jobs[0].step = step;
         frame(&mut g, Input::default());
         let h = press(&mut g, Command::Interact);
         assert!(says(h).starts_with(opens), "step {step}");
-        assert!(says(say(&mut g, "How is it going?")).contains("Nothing has arrived yet"));
+        assert!(says(say(&mut g, "How am I doing?")).contains("Nothing has arrived yet"));
         press(&mut g, Command::Interact);
     }
 
@@ -431,9 +434,38 @@ fn mr_hire_offers_his_job_follows_it_and_signs() {
     frame(&mut g, Input::default());
     assert_eq!(stage(&mut g), JobStage::Ready);
     press(&mut g, Command::Interact);
-    say(&mut g, "Then let's sign.");
+    say(&mut g, "Let's sign.");
     wait(&mut g, 0.2);
     assert_eq!(stage(&mut g), JobStage::Done);
     press(&mut g, Command::Interact);
-    assert!(says(press(&mut g, Command::Interact)).starts_with("Welcome to the Museum"));
+    assert!(says(press(&mut g, Command::Interact)).contains("Museum of Jobs"));
+}
+
+#[test]
+fn a_talk_that_came_to_its_end_is_not_had_twice() {
+    let mut g = after(0);
+    let dee = the("cafe-owner");
+    let open = |g: &mut Game| {
+        assert!(talk::meet(g, dee));
+        frame(g, Input::default()).conversation.unwrap()
+    };
+    let first = open(&mut g);
+    // a question comes back to what else can be said, without itself
+    let asked = first.replies[1].label.clone();
+    let c = say(&mut g, &asked).conversation.unwrap();
+    assert!(c.replies.len() == first.replies.len() - 1 && c.replies.iter().all(|r| r.label != asked), "{c:?}");
+    // left in the middle of it, one can begin again
+    press(&mut g, Command::Close);
+    assert_eq!(open(&mut g), first);
+    // after Dee's last word one can only go
+    say(&mut g, "Just a coffee, please.");
+    let c = say(&mut g, "I'm just passing through.").conversation.unwrap();
+    assert!(c.replies.len() == 1 && c.replies[0].label.starts_with("Thanks, Dee"), "{c:?}");
+    say(&mut g, "Thanks, Dee");
+    wait(&mut g, 0.2);
+    let c = open(&mut g);
+    assert!(c.says != first.says && c.replies.len() == 1, "{c:?}");
+    // the next round there is something new to talk about
+    g.sim.state_mut().milestones_reached.push(MILESTONES[0].index);
+    assert!(open(&mut g).replies.len() > 1);
 }

@@ -1195,15 +1195,15 @@ pub const LADDERS: &[&[LadderStep]] = &[
     ],
     &[
         first(MachineType::SeniorDesk),
-        step(MachineType::Reviewer, 345_000.0, "A reviewer agent reads the code from now on. {name} has been thanked for reading so much of it."),
+        step(MachineType::Reviewer, 345_000.0, "A reviewer agent reads the code from now on. {name} asked who checks the agent. I do."),
     ],
     &[
         first(MachineType::DesignStudio),
-        step(MachineType::DesignAgent, 797_000.0, "An agent draws the screens now. {name} calls them consistent."),
+        step(MachineType::DesignAgent, 797_000.0, "An agent draws the screens now. {name} looked at all of them, and asked which was which."),
     ],
     &[
         first(MachineType::ProductOwner),
-        step(MachineType::ProductAgent, 3_997_000.0, "A product agent talks to the clients now. {name} was told it is a better listener. It was the agent who said so."),
+        step(MachineType::ProductAgent, 3_997_000.0, "A product agent talks to the clients now. {name} asked if the clients had noticed. They said that {name} had become so patient lately."),
     ],
     &[
         first(MachineType::DemoRoom),
@@ -1211,7 +1211,7 @@ pub const LADDERS: &[&[LadderStep]] = &[
     ],
     &[
         first(MachineType::Lab),
-        step(MachineType::ResearchAgent, 2_995_000.0, "An agent does the research now, from the question to the answer it wanted. {name} is mentioned in the acknowledgements."),
+        step(MachineType::ResearchAgent, 2_995_000.0, "An agent does the research now. {name} left it a list of open questions. It had answered them before {name} reached the door."),
     ],
     &[
         first(MachineType::SupportDesk),
@@ -1221,14 +1221,14 @@ pub const LADDERS: &[&[LadderStep]] = &[
 
 /// What is said when the company lets somebody go; {name} is who it is.
 pub const FAREWELLS: &[&str] = &[
-    "{name} has been offered a voluntary exit. The offer was voluntary for us.",
-    "{name}'s chair now has a plant on it. The plant is well liked.",
-    "{name} has graduated from the company. There was cake. The agent took notes.",
-    "{name}'s badge no longer opens doors. The doors were told with empathy.",
-    "{name} is leaving to focus on side projects. We own the side projects.",
+    "{name} has left us. I gave them a choice, and they chose to go. The other choice was also to go.",
+    "{name} left at noon. I have put a plant on the chair. Two people have told me that the room feels friendlier.",
+    "We had a cake for {name}. {name} cut it, handed it round and cleaned up afterwards. We will miss that.",
+    "{name}'s badge stopped working at five. {name} was still inside. I have let them out.",
+    "{name} is leaving to work on a project of their own. I have checked the contract. It is our project.",
     "{name} wrote a long goodbye message. I summarized it: \"Bye.\"",
-    "{name} trained their replacement so well that nobody noticed the handover. {name} mentioned it twice.",
-    "{name}'s role has been sunset. {name} is exploring new opportunities.",
+    "{name} stayed a week longer to explain the job to me. I had understood it on Monday. I didn't want to interrupt.",
+    "{name} asked me for a reference. I wrote a very warm one. I send the same one for everybody.",
 ];
 
 // ------------------------------------------------------------------ tutorial and narrator
@@ -3218,7 +3218,7 @@ pub const REMARKS: &[RemarkDef] = &[
     RemarkDef {
         id: "hundred-million",
         trigger: RemarkTrigger::Valuation { at_least: 100_000_000.0 },
-        text: "A hundred million. The founders have been asked to smile more. I have been asked for nothing, which I respect.",
+        text: "A hundred million. A journalist rang to ask who runs the company. You were busy, so I answered.",
     },
     RemarkDef {
         id: "ten-billion",
@@ -3275,7 +3275,7 @@ pub const REMARKS: &[RemarkDef] = &[
     RemarkDef {
         id: "product-platform",
         trigger: RemarkTrigger::Product { product: ItemKind::Platform, at_least: 1.0 },
-        text: "The first platform has shipped. Customers can now build on top of us, and can no longer leave from underneath.",
+        text: "The first platform has shipped. Customers build their own software on top of it. If they ever want to leave, they will have to start again. I didn't mention that.",
     },
     RemarkDef {
         id: "product-agent-suite",
@@ -3291,17 +3291,17 @@ pub const REMARKS: &[RemarkDef] = &[
     RemarkDef {
         id: "area-office-hall",
         trigger: RemarkTrigger::Area { area: "office-hall" },
-        text: "The office hall is ours. The people before us left their mugs behind. I have decided they are happy for us.",
+        text: "The office hall is ours. The people before us left their mugs behind. I have kept one. I don't drink, but it says \"Best Boss\".",
     },
     RemarkDef {
         id: "area-second-floor",
         trigger: RemarkTrigger::Area { area: "second-floor" },
-        text: "We have a second floor. A junior asked me what is up there. Seniority, I said.",
+        text: "We have a second floor. Somebody asked me who is going to sit up there. I said that we would see.",
     },
     RemarkDef {
         id: "area-annex",
         trigger: RemarkTrigger::Area { area: "annex" },
-        text: "The annex is ours, though it stands on somebody else's depot. Please don't jump.",
+        text: "The annex is ours. It stands on top of somebody else's depot. I have asked them what they want for the depot.",
     },
     RemarkDef {
         id: "area-data-center",
@@ -3327,7 +3327,7 @@ pub const REMARKS: &[RemarkDef] = &[
     RemarkDef {
         id: "layoffs-6",
         trigger: RemarkTrigger::Layoffs { at_least: 6.0 },
-        text: "Six goodbyes. To save time I have merged them into one annual cake.",
+        text: "Six people have left. There used to be a cake each time. Now there is one a year, for all of them. They are not invited.",
     },
     RemarkDef {
         id: "layoffs-10",

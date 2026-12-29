@@ -62,12 +62,13 @@ pub struct Reply(pub &'static str, pub Then);
 pub enum Then {
     /// they answer, and the player can say one of these; with none, the questions of the start that are left
     Say(&'static str, &'static [Reply]),
+    /// they answer, and that was their last word: the player can only take leave
+    End(&'static str),
     /// it is agreed: this happens, they say so, and that was the talk
     Do(Deed, &'static str),
 }
 
-/// One conversation: when it is had, how it opens, and what the player can say to that. Goodbye is always there,
-/// so it is not written down. In the words, `{company}` is the player's company; with a `Job` among the
+/// One conversation: when it is had, how it opens, and what the player can say to that. In the words, `{company}` is the player's company; with a `Job` among the
 /// conditions, `{asks}` is what the shop wants now and `{does}` what its line does (a whole sentence when
 /// that is nothing, so quote it).
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -75,6 +76,10 @@ pub struct Talk {
     pub when: &'static [If],
     pub says: &'static str,
     pub replies: &'static [Reply],
+    /// how the player takes leave: always there, whatever was said before it
+    pub bye: &'static str,
+    /// what they say when this talk came to an end before; empty, when it can be had again
+    pub again: &'static str,
 }
 
 /// A conversation under way.
@@ -101,9 +106,6 @@ pub struct Conversation {
     pub replies: Vec<Button>,
 }
 
-/// The words with which any conversation ends.
-pub const GOODBYE: &str = "Goodbye.";
-
 /// Who somebody is.
 pub fn character(who: Who) -> Option<&'static Character> {
     match who {
@@ -114,6 +116,12 @@ pub fn character(who: Who) -> Option<&'static Character> {
 
 fn met(c: &Character) -> String {
     format!("met:{}", c.id)
+}
+
+/// Remembers that a talk came to its end.
+fn had(c: &Character, talk: &Talk) -> String {
+    let n = c.talks.iter().position(|t| t == talk).expect("one of theirs");
+    format!("talk:{}:{n}", c.id)
 }
 
 fn holds(g: &mut Game, c: &Character, cond: If) -> bool {
@@ -136,6 +144,11 @@ impl Talking {
         Talking { who, talk, says: talk.says, replies: talk.replies.iter().collect(), asked: Vec::new(), since: 0.0, over: false }
     }
 
+    /// They have talked about this: a word in passing.
+    fn once_more(who: Who, talk: &'static Talk) -> Talking {
+        Talking { says: talk.again, replies: Vec::new(), ..Talking::with(who, talk) }
+    }
+
     /// The player says something. What it sets going, if anything.
     fn answer(&mut self, i: usize) -> Option<Deed> {
         let Some(&Reply(text, then)) = self.replies.get(i).copied() else {
@@ -153,6 +166,11 @@ impl Talking {
             Then::Say(says, replies) => {
                 self.says = says;
                 self.replies = replies.iter().collect();
+                None
+            }
+            Then::End(says) => {
+                self.says = says;
+                self.replies.clear();
                 None
             }
             Then::Do(deed, says) => {
@@ -209,7 +227,8 @@ fn in_view(g: &Game, eye: Vec3, feet: Vec3) -> bool {
 pub(crate) fn begin(g: &mut Game, who: Who) -> bool {
     let Some(c) = character(who) else { return false };
     let Some(talk) = topic(g, c) else { return false };
-    g.talking = Some(Talking::with(who, talk));
+    let done = !talk.again.is_empty() && g.sim.state().tutorial.tips_seen.contains(&had(c, talk));
+    g.talking = Some(if done { Talking::once_more(who, talk) } else { Talking::with(who, talk) });
     g.panel = Some(Panel::Talk);
     let tip = met(c);
     if !g.sim.state().tutorial.tips_seen.contains(&tip) {
@@ -218,15 +237,22 @@ pub(crate) fn begin(g: &mut Game, who: Who) -> bool {
     true
 }
 
-/// The player says the reply with this number; one past the last is goodbye.
+/// The player says the reply with this number; one past the last takes leave.
 pub(crate) fn answer(g: &mut Game, i: usize) {
     let Some(t) = &mut g.talking else { return };
     if i > t.replies.len() {
         return;
     }
     let deed = t.answer(i);
+    // all that can be said to this is goodbye, or it was
+    let (who, talk, ended) = (t.who, t.talk, t.replies.is_empty());
     if t.over {
         g.panel = None;
+    }
+    if let Some(tip) = character(who).filter(|_| ended && !talk.again.is_empty()).map(|c| had(c, talk)) {
+        if !g.sim.state().tutorial.tips_seen.contains(&tip) {
+            g.queue(ActionKind::DismissTip { tip });
+        }
     }
     match deed {
         Some(Deed::TakeJob(job)) => g.queue(ActionKind::TakeJob { job: job.into() }),
@@ -315,6 +341,7 @@ fn agrees(replies: &[Reply]) -> bool {
     replies.iter().any(|Reply(_, then)| match then {
         Then::Do(..) => true,
         Then::Say(_, more) => agrees(more),
+        Then::End(_) => false,
     })
 }
 
@@ -360,7 +387,7 @@ pub(crate) fn conversation(g: &mut Game) -> Option<Conversation> {
             None => text,
         }
     };
-    let words = t.replies.iter().map(|r| fill(r.0)).chain([GOODBYE.to_string()]);
+    let words = t.replies.iter().map(|r| fill(r.0)).chain([fill(t.talk.bye)]);
     let replies = words
         .enumerate()
         .map(|(i, text)| {
@@ -381,7 +408,7 @@ pub fn all_words() -> &'static [(&'static str, &'static str)] {
                     out.push(says);
                     of(more, out);
                 }
-                Then::Do(_, says) => out.push(says),
+                Then::End(says) | Then::Do(_, says) => out.push(says),
             }
         }
     }
@@ -393,6 +420,7 @@ pub fn all_words() -> &'static [(&'static str, &'static str)] {
                 for t in c.talks {
                     out.push(t.says);
                     of(t.replies, &mut out);
+                    out.extend(Some(t.again).filter(|a| !a.is_empty()));
                 }
                 out.into_iter().map(|words| (c.id, words))
             })
