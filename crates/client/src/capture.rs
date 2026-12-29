@@ -14,6 +14,7 @@ use crate::glossary::Subject;
 use crate::crowd::Who;
 use crate::game::{Game, HALL_LINE, Panel, Start, View, bounds_of};
 use crate::gear::{self, Copier};
+use crate::guidance;
 use crate::keys::Bind;
 use crate::menu::{Home, Menu, Page};
 use crate::models::CELL;
@@ -336,8 +337,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, two of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 27] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "glossary", "laptop", "car", "copy", "drone", "hint", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 28] = [
+    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "glossary", "laptop", "car", "copy", "drone", "hint", "ask", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -448,6 +449,12 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             }
             g.sim.run(30 * TICKS_PER_SECOND);
             g.said = None;
+        }
+        // somebody asked Aurora, and asked again
+        "ask" => {
+            g.frame(&crate::Input { dt: 0.3, ..crate::Input::default() }, &mut crate::saves::Memory::default());
+            guidance::ask(g);
+            guidance::ask(g);
         }
         "title" => g.menu = Some(Menu::new(Home::Title)),
         "pause" => g.pause_at(None),

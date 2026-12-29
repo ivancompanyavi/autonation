@@ -90,7 +90,7 @@ fn locked_buildings_say_how_they_open() {
     );
     assert_eq!(
         hint(&mut new, MachineType::ProductStudio).as_deref(),
-        Some("Opens at onboarding step 2")
+        Some("Opens after this: get the first code written")
     );
     // every type is either buildable or says how it opens
     for ty in autonation_sim::tutorial::all_types() {

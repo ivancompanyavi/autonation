@@ -243,8 +243,13 @@ fn draw_inspector(w: &mut ChildSpawnerCommands, skin: &Skin, i: &Inspector) {
     });
 }
 
-fn draw_objectives(w: &mut ChildSpawnerCommands, skin: &Skin, o: &Objectives) {
-    w.spawn((card_node(Node { width: percent(100), row_gap: px(7), ..default() }), card(YELLOW))).with_children(|c| {
+/// By touch, a tap on the card asks Aurora.
+fn draw_objectives(w: &mut ChildSpawnerCommands, skin: &Skin, o: &Objectives, touch: bool) {
+    let mut goal = w.spawn((card_node(Node { width: percent(100), row_gap: px(7), ..default() }), card(YELLOW)));
+    if touch {
+        goal.insert((Button, observe(|_: On<Activate>, mut ui: ResMut<UiCommands>| ui.0.push(Command::AskAurora))));
+    }
+    goal.with_children(|c| {
         c.spawn(Node { justify_content: JustifyContent::SpaceBetween, ..row(10.0) }).with_children(|r| {
             r.spawn(skin.label(&o.round, YELLOW));
             r.spawn(skin.text(format!("{} / {}", o.done, o.total), 14.0, Face::Sign, DIM));
@@ -525,7 +530,7 @@ pub fn update_hud(
         parts.fill(Part::Inspector, |w| draw_inspector(w, skin, i));
     }
     if let Some(o) = h.objectives.as_ref().filter(|_| was.objectives != h.objectives) {
-        parts.fill(Part::Objectives, |w| draw_objectives(w, skin, o));
+        parts.fill(Part::Objectives, |w| draw_objectives(w, skin, o, g.touch));
     }
     if let Some(n) = h.note.as_ref().filter(|_| was.note != h.note) {
         parts.fill(Part::Note, |w| draw_note(w, skin, n, g.touch));

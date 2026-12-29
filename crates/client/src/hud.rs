@@ -544,6 +544,7 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
                     b(&[Bind::Save], "Save"),
                     b(&[Bind::Load], "Load"),
                     b(&[Bind::GotIt], "Got it: put a card away"),
+                    b(&[Bind::AskAurora], "Ask Aurora what to do"),
                     b(&[Bind::AllKeys], "Hide this list"),
                 ],
             },

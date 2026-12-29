@@ -2,7 +2,6 @@
 
 use autonation_client::saves::Memory;
 use autonation_client::campus_guide::storey_name;
-use autonation_client::guidance::Mark;
 use autonation_client::hud::{Tone, hud};
 use autonation_client::place::corner;
 use autonation_client::player::Player;
@@ -34,14 +33,10 @@ fn stand_in(g: &mut Game, area: &str) {
 }
 
 #[test]
-fn an_area_is_an_objective_and_the_way_there_is_shown_once_bought() {
+fn the_way_to_an_area_is_shown_once_it_is_bought() {
     let mut g = at_seed();
     frame(&mut g, vec![Command::GotIt]);
     g.said = None;
-    let o = hud(&mut g, false).objectives.expect("something to do");
-    assert_eq!(o.lines.iter().find(|l| l.mark == Mark::Now).unwrap().text, "Buy the office hall");
-    assert!(o.progress.unwrap().0.contains('$'));
-
     frame(&mut g, vec![Command::Buy("office-hall".into())]);
     frame(&mut g, vec![]);
     g.said = None;

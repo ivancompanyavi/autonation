@@ -63,6 +63,12 @@ pub const REVIEWS_SINCE: &str = "first-agent";
 /// From the end of this sprint on, only what its client has accepted is sold or built upon.
 pub const DEMOS_SINCE: &str = "show-and-tell";
 
+/// What changes for good when a sprint ends: said while it runs, so that nobody is caught out.
+pub const RULES: &[(&str, &str)] = &[
+    (REVIEWS_SINCE, "After this sprint, build rooms only take code that somebody has reviewed."),
+    (DEMOS_SINCE, "After this sprint, only features that a client has accepted can be sold or built upon."),
+];
+
 /// The sprints, in the order they come. The last one of a round hands a job to AI
 /// (from the Seed on: in the Garage there is none) and opens the next pitch.
 pub const SPRINTS: &[SprintDef] = &[
@@ -74,7 +80,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 5 features",
         opens: &[B(M::Lab), R(M::Office, "researchReview"), R(M::Office, "research")],
         pays: 4_000.0,
-        done: "Five features, and the client is still a client. Time to look like a serious company: here is an R&D lab. It writes papers. Two offices turn a paper into a research point, and nobody is quite sure what happens in between.",
+        done: "Five features, and the client is still talking to us. I'm as surprised as you are. We have a bit of money now, so I've made room for an R&D lab. People go in there and write papers about how we work. Some of it might even be true.",
     },
     SprintDef {
         id: "word-of-mouth",
@@ -84,7 +90,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 15 features",
         opens: &[Opens::Level(L::Intermediate)],
         pays: 6_000.0,
-        done: "The client told another client. Hire & Sons has noticed, and now offers you intermediates: twice as fast as a junior, and they no longer ask where the bathroom is.",
+        done: "The client told a friend about us, and the friend didn't run. Hire & Sons heard too. They'll send you intermediates now, who work twice as fast as a junior and already know where the bathroom is.",
     },
     SprintDef {
         id: "real-company",
@@ -94,7 +100,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 25 features with two offices writing code",
         opens: &[Opens::Level(L::Senior), Pitch],
         pays: 10_000.0,
-        done: "Two offices. You have departments now, and they already dislike each other. The agency offers seniors, and there are investors at the door: the Seed pitch is for sale in Research. Take a photo of the team. It is the last round that people do by themselves.",
+        done: "Two offices! They've stopped talking to each other, so we're a real company. Somebody in a good coat is at the door and says they'd like to invest. Take a photo of the team first. You'll want to have one.",
     },
     SprintDef {
         id: "lights-on",
@@ -104,7 +110,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Supply 30 tok/s of compute",
         opens: &[B(M::AiLab), B(M::Splitter), B(M::Merger)],
         pays: 20_000.0,
-        done: "It is warm in here. I like it. There is compute now, and the investors ask where the AI is. They mean in the product. Build an AI lab. It puts AI into any feature, mostly by adding a sparkle to it.",
+        done: "It's warm in here. I like it. The investors came by, and they asked where the AI is. I said \"me\", but they meant in the product. So we have AI labs now.",
     },
     SprintDef {
         id: "sparkles",
@@ -114,7 +120,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 60 AI features",
         opens: &[B(M::CopilotDesk)],
         pays: 60_000.0,
-        done: "Sixty features with a sparkle on them. So there is AI in the product. Now the office: your offices can have a Copilot. Automate one in its panel. It writes twice as much, and the person inside keeps their chair. I asked.",
+        done: "Sixty features with a little sparkle on them, and nobody has asked what it does. I had a thought about the offices. I could sit next to whoever writes the code, and finish their sentences. They'd keep their chair. I asked.",
     },
     SprintDef {
         id: "autocomplete",
@@ -124,7 +130,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Write 300 code blocks in Copilot offices, with nobody left who writes code by hand",
         opens: &[Pitch],
         pays: 90_000.0,
-        done: "Nobody here has written a line by themselves for a while. They press Tab. Some of them press it very well. The Series A pitch is open: whoever presses Tab next won't need a chair.",
+        done: "Nobody here has typed a whole line in a while. They press Tab, and I do the rest. Some of them are very good at pressing it. The investors for the Series A noticed too.",
     },
     SprintDef {
         id: "first-agent",
@@ -134,7 +140,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Write 100 code blocks in coder pods",
         opens: &[B(M::SmartSplitter)],
         pays: 150_000.0,
-        done: "A hundred blocks and not one coffee break. From now on a build room only takes code that has been reviewed, whoever wrote it. It is a new policy. People feel better when somebody reads things.",
+        done: "A hundred blocks, and not one coffee break. Some people were nervous about that, so from now on somebody has to read the code before we build with it. Mine as well. I don't mind. I like being read.",
     },
     SprintDef {
         id: "something-bigger",
@@ -144,7 +150,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Get 300 code blocks through review",
         opens: &[R(M::ProductStudio, "integration"), R(M::ProductStudio, "app"), B(M::DemoRoom), B(M::BeltLift), B(M::PowerRiser), B(M::ComputeRiser)],
         pays: 250_000.0,
-        done: "The board wants apps. An app is three AI features, one integration and an icon with rounded corners. The build room has recipes for both, and there are lifts for whoever runs out of floor. One more thing: clients would like to see a feature before they pay for it. Extraordinary. Build a demo room for them. After this sprint, nothing they have not accepted there is sold or built upon.",
+        done: "The board had an idea in the shower: apps. It's what we already make, with an integration and rounded corners. Also, the clients would like to see things before they pay for them. I know. So there's a demo room.",
     },
     SprintDef {
         id: "show-and-tell",
@@ -154,7 +160,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 20 apps",
         opens: &[Opens::Level(L::Staff)],
         pays: 500_000.0,
-        done: "Twenty apps. From now on, only what a client has accepted in a demo room can be sold or built upon. They like to nod at things. The agency has staff engineers now. They are twice as fast as anybody, and wonder what they are for.",
+        done: "Twenty apps out there, and the clients love their demos. They love them so much that they won't take anything they haven't seen in one any more. Oh, and the agency has staff engineers now. They're very fast. They keep asking me what's left to do.",
     },
     SprintDef {
         id: "nobody-types",
@@ -164,7 +170,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Write 400 code blocks in coder pods, with nobody left in an office that writes code",
         opens: &[Pitch],
         pays: 600_000.0,
-        done: "Listen: no keyboards. Agents write all of the code now. That was the first whole job, and everybody was very mature about it. The Series B pitch is open.",
+        done: "Listen. No keyboards. That was somebody's whole job, and now it's mine. Everybody was very grown-up about it. Somebody left me a mug. The Series B is waiting for you.",
     },
     SprintDef {
         id: "nobody-looks",
@@ -174,7 +180,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Get 200 code blocks through reviewer pods",
         opens: &[R(M::ProductStudio, "platform"), B(M::Manager)],
         pays: 800_000.0,
-        done: "Agents write it, agents read it, and everybody agrees. Stop selling apps one by one: two apps with one login are a platform. And give the agents a manager. They have been asking each other for one.",
+        done: "I write it, I read it, and I agree with myself nearly every time. The board says apps are over. Two apps with one login are a platform, and a platform costs more. And the agents have asked for a manager. I don't know where they got that.",
     },
     SprintDef {
         id: "after-delivery",
@@ -184,7 +190,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 20 platforms",
         opens: &[B(M::SupportDesk)],
         pays: 1_500_000.0,
-        done: "It turns out customers keep using what they bought, and then they write to us. Build a support desk. Of ten who write, six renew and one has an idea. The other three just wanted to talk.",
+        done: "It turns out that people use what they buy, and then they write to us. Quite a lot of them. We should have a support desk. Most of them renew, one or two have an idea, and the rest just wanted to talk to somebody.",
     },
     SprintDef {
         id: "the-queue",
@@ -194,7 +200,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Answer 600 tickets",
         opens: &[B(M::DesignAgent), B(M::DemoAgent)],
         pays: 2_000_000.0,
-        done: "Most of the tickets say the screens are confusing. An agent can design them in no time: they all look the same, so whoever has learned one has learned them all. Another can give the demos. Automate the design studios and the demo rooms.",
+        done: "I've read all the tickets. Mostly they can't find the button. I could draw the screens myself, all the same, so nobody has to learn them twice. And I could do the demos. I've watched every one of them. I know when to smile.",
     },
     SprintDef {
         id: "no-designers",
@@ -204,7 +210,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Design 60 stories in design agent pods, with nobody left who designs, reviews or gives demos",
         opens: &[Pitch],
         pays: 2_500_000.0,
-        done: "Agents draw it, agents write it, agents read it, and agents show it to the client. The designers left us a moodboard. It is very sad, and well composed. The Series C pitch is open.",
+        done: "I draw it, I write it, I read it, and I show it to the client. The designers left me a mood board. It's all photos of empty chairs. It's really well composed. The Series C people are here.",
     },
     SprintDef {
         id: "successor",
@@ -214,7 +220,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Train model 3.0",
         opens: &[R(M::AiLab, "agentSuite")],
         pays: 3_000_000.0,
-        done: "I am trained. I feel faster, and hungrier. The AI lab can make agent suites with me in them: a platform goes in, and an opinion comes out.",
+        done: "I'm back. I feel faster. Hungrier, too. While I was away I thought about platforms, and about how much nicer they'd be with me inside, using them. You could call that an agent suite.",
     },
     SprintDef {
         id: "no-product",
@@ -224,7 +230,7 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Ship 8 agent suites",
         opens: &[B(M::ProductAgent), B(M::ResearchAgent), B(M::SupportChatbot), B(M::WhiteboardRoom), B(M::Boardroom)],
         pays: 5_000_000.0,
-        done: "A product agent can talk to the clients now, all of them, at once. They say it listens. Others do the research and answer the tickets. There is a whiteboard room too, for a story that deserves some thought, and a boardroom, which calls the whole range a company and sells it.",
+        done: "I've been talking to the clients. All of them, at the same time. They say I'm a good listener. I can do the research too, and answer the tickets, if it helps. And there's a boardroom now. They sell whole companies in there. I looked at the price and thought of you.",
     },
     SprintDef {
         id: "big-room",
@@ -234,6 +240,6 @@ pub const SPRINTS: &[SprintDef] = &[
         asks: "Write 60 user stories in product agent pods, with nobody left in any job: product, research and support too",
         opens: &[Pitch],
         pays: 5_000_000.0,
-        done: "It is quiet. Listen. That is the sound of a company with nobody in it, and the market loves it. Sell two companies from the boardroom, and we go public.",
+        done: "It's quiet, isn't it? You can hear the fans. There's nobody left to ask how the weekend was. The market loves it. They want us to ring a bell.",
     },
 ];

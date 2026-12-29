@@ -237,6 +237,15 @@ pub fn words_inside(k: ItemKind) -> String {
     }
 }
 
+/// One of them, inside a sentence: "code block", "company". What isn't counted stays as it is.
+pub fn one_inside(k: ItemKind) -> String {
+    let words = words_inside(k);
+    match words.strip_suffix("ies") {
+        Some(stem) => format!("{stem}y"),
+        None => words.strip_suffix('s').unwrap_or(&words).to_string(),
+    }
+}
+
 /// Every type the toolbar can place, in toolbar order.
 pub const PLACEABLE: &[EntityType] = &[
     EntityType::Belt,

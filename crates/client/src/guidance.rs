@@ -1,12 +1,14 @@
-//! What helps the player along, all through the game: the objectives of the round, a first-time explanation for
-//! each product, area and link, and a hint when something has stood still for a while. What there is to
-//! do and how far it is comes from the sim (`objectives_view`); this words the rest and decides what to show
+//! What helps the player along, all through the game: what the company is asked for and what that is made of, a
+//! first-time explanation for what is really new, a hint when something has stood still for a while, and Aurora's
+//! help for whoever asks. It never lists what to build unasked (Ivan, 2026-12-29). The goal comes from the sim
+//! (`goal_view`), and so does what Aurora knows (`objectives_view`); this words the rest and decides what to show
 //! when. All of it can be put away, and turned off (`on`).
 
 use autonation_sim::areas::{area_at, owns_area};
 use autonation_sim::cash::{charges, money};
-use autonation_sim::config::{AREAS, AreaDef, BuildingDef, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, TUTORIAL, building, product, stall_tip};
+use autonation_sim::config::{AREAS, AreaDef, BuildingDef, MILESTONES, Thing, NARRATOR_VOICES, ObjectiveGoal, PRODUCTS, TUTORIAL, building, product, remark_voice, stall_tip};
 use autonation_sim::entities::{entity_name, item_words, slots_of, work};
+use autonation_sim::goals::{GoalView, MadeView, goal_view, pins_view};
 use autonation_sim::inspect::{js_num, link_unit, machine_status};
 use autonation_sim::objectives::{ObjectiveView, ObjectivesView, objectives_view};
 use autonation_sim::recipes::open_recipes;
@@ -15,9 +17,10 @@ use glam::Vec3;
 
 use crate::build_menu::Category;
 use crate::campus_guide;
+use crate::glossary::Subject;
 use crate::game::{Game, View};
 use crate::hud::{KeyHint, Note};
-use crate::icons::{Icon};
+use crate::icons::{Icon, Sign};
 use crate::keys::Bind;
 use crate::room;
 use crate::shop;
@@ -29,12 +32,12 @@ const LOOK_SECONDS: f32 = 0.25;
 const CARD_SECONDS: f32 = 45.0;
 /// Seconds a machine is down before a hint says so: long enough to finish what one was doing.
 const DOWN_SECONDS: f64 = 20.0;
+/// The same for one that the player is probably still connecting.
+const NEW_SECONDS: f64 = 90.0;
 /// Seconds without a sale before a machine that only waits for its turn is worth a hint.
 const IDLE_SECONDS: f32 = 120.0;
-/// Seconds at one objective before the hint says how it is done, step by step.
+/// Seconds without getting any further before the card mentions that Aurora can be asked.
 const STUCK_SECONDS: f32 = 180.0;
-/// Objectives shown at once: the last one done, the one to do now, and what comes after.
-const LINES: usize = 4;
 
 /// Whether the player wants any of this.
 pub fn on(g: &Game) -> bool {
@@ -48,14 +51,18 @@ fn hint(g: &Game, bind: Bind, does: impl Into<String>) -> KeyHint {
 /// What the guide keeps in mind between frames. None of it is saved.
 #[derive(Clone, Debug, Default)]
 pub struct Guide {
+    /// what is asked for, and the recipes the player keeps in sight
+    goal: Option<GoalView>,
+    pins: Vec<MadeView>,
+    /// how to get there, step by step: what Aurora knows
     list: Option<ObjectivesView>,
     /// seconds until the next look
     rest: f32,
-    /// the objective being worked on, and for how many seconds
+    /// the step that comes next, and for how many seconds
     current: Option<ObjectiveGoal>,
     waited: f32,
-    /// its step-by-step help was put away
-    helped: bool,
+    /// what Aurora was asked about it: nothing, for a hint, or for all of it
+    asked: Asked,
     /// products shipped, and the seconds since the last one
     shipped: u64,
     idle: f32,
@@ -65,7 +72,15 @@ pub struct Guide {
     shown: Option<(String, f32)>,
 }
 
-// ------------------------------------------------------------------ objectives
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Asked {
+    #[default]
+    Nothing,
+    Hint,
+    Step,
+}
+
+// ------------------------------------------------------------------ the goal
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
@@ -80,14 +95,14 @@ pub struct Objective {
     pub mark: Mark,
 }
 
-/// The objectives card.
+/// The card with what there is to do: the goal of the sprint, or a shop's brief.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Objectives {
     pub round: String,
     pub done: usize,
     pub total: usize,
     pub lines: Vec<Objective>,
-    /// how to do the one marked `Now`
+    /// what is worth knowing about the one marked `Now`
     pub how: String,
     /// how much of what it counts or costs is there ("7 / 20"), and as a share
     pub progress: Option<(String, f32)>,
@@ -97,38 +112,60 @@ pub struct Objectives {
 }
 
 pub(crate) fn objectives(g: &Game) -> Option<Objectives> {
-    let list = g.guide.list.as_ref().filter(|_| on(g))?;
-    let now = list.current();
-    let at = list.all.iter().position(|o| !o.done)?;
-    // what is done further down the list is only counted
-    let before = list.all[..at].last().into_iter();
-    let after = list.all[at..].iter().filter(|o| !o.done);
-    let lines = before
-        .chain(after)
-        .take(LINES)
-        .map(|o| Objective { text: o.text.clone(), mark: if o.done { Mark::Done } else if Some(o) == now { Mark::Now } else { Mark::Later } })
-        // a phone has room for the one to do now
-        .filter(|l: &Objective| !g.touch || l.mark == Mark::Now)
-        .collect();
-    let first_time = !g.sim.state().tutorial.done;
-    Some(Objectives {
-        round: list.sprint.map_or(list.round.into(), |s| format!("{}, sprint {} of {}: {}", list.round, s.number, s.of, s.def.name)),
-        done: list.done(),
-        total: list.all.len(),
-        lines,
-        how: now.map(|o| o.how.clone()).unwrap_or_default(),
-        progress: now.and_then(|o| progress(g, o)),
-        keys: now.filter(|_| first_time).map(|o| keys_for(g, o.goal)).unwrap_or_default(),
-        facts: vec![],
-    })
+    let v = g.guide.goal.as_ref().filter(|_| on(g))?;
+    let also = v.also.iter().map(|a| Objective { text: a.clone(), mark: Mark::Later });
+    let lines = std::iter::once(Objective { text: v.text.clone(), mark: Mark::Now }).chain(also).collect();
+    let basics = basics(g);
+    let made = v.made.as_ref().map(|m| format!("{}.", m.words()));
+    let how: Vec<String> = made.into_iter().chain(v.rule.map(String::from)).chain(basics.as_ref().map(|b| b.0.to_string())).collect();
+    let mut facts = Vec::new();
+    if !v.new.is_empty() {
+        facts.push(("New".to_string(), v.new.join(", ")));
+    }
+    facts.extend(g.guide.pins.iter().map(|m| ("Pinned".to_string(), m.words())));
+    let keys = match basics {
+        Some((_, keys)) => keys,
+        None if g.guide.waited >= STUCK_SECONDS && g.guide.asked == Asked::Nothing && !short_of_cash(g) => vec![ask_hint(g, "Ask Aurora")],
+        None => Vec::new(),
+    };
+    let st = g.sim.state();
+    let (name, done) = match v.sprint {
+        Some(s) => (s.def.name, v.number - 1),
+        None if !st.tutorial.done => ("First steps", v.number - 1),
+        None if st.milestones_reached.len() == MILESTONES.len() => ("The benchmark", v.number - 1),
+        None => ("The pitch", v.number),
+    };
+    Some(Objectives { round: format!("{}: {name}", v.round), done, total: v.of, lines, how: how.join("\n"), progress: progress(g, v), keys, facts })
 }
 
-fn progress(g: &Game, o: &ObjectiveView) -> Option<(String, f32)> {
-    if let Some((there, all)) = o.count {
+fn progress(g: &Game, v: &GoalView) -> Option<(String, f32)> {
+    if let Some((there, all)) = v.count {
         return Some((format!("{there} / {all}"), there as f32 / all as f32));
     }
-    let (cash, price) = (g.sim.state().company.cash, o.price?);
+    let (cash, price) = (g.sim.state().company.cash, v.price?);
     Some((format!("{} / {}", money(cash.min(price)), money(price)), if price > 0.0 { (cash / price).min(1.0) as f32 } else { 1.0 }))
+}
+
+/// How things are done, taught once, with the first room: building, belts and hiring. After that the player knows.
+fn basics(g: &Game) -> Option<(&'static str, Vec<KeyHint>)> {
+    let t = &g.sim.state().tutorial;
+    let o = g.guide.list.as_ref().filter(|_| !t.done && t.step == 0)?.current()?;
+    let text = match o.goal {
+        ObjectiveGoal::Stand { .. } => "To build, take something in hand and click on the floor where it goes.",
+        ObjectiveGoal::Feed { .. } => "Belts carry things from an output port, the yellow ones, to an input port of whoever needs them.",
+        ObjectiveGoal::Hire { .. } => "A room only works with somebody in it. Point at it and open its panel to hire them.",
+        _ => return None,
+    };
+    Some((text, keys_for(g, o.goal)))
+}
+
+fn short_of_cash(g: &Game) -> bool {
+    let price = g.guide.list.as_ref().and_then(|l| l.current()).and_then(|o| o.price);
+    price.is_some_and(|p| g.sim.state().company.cash < p)
+}
+
+fn ask_hint(g: &Game, does: &str) -> KeyHint {
+    if g.touch { KeyHint { keys: vec!["Tap here".into()], does: does.into(), range: false } } else { hint(g, Bind::AskAurora, does) }
 }
 
 /// The keys that an objective is done with. By touch the buttons on screen say it.
@@ -159,9 +196,10 @@ fn has(g: &Game, ty: MachineType) -> bool {
 
 /// "an office", "a data mine", "an AI lab".
 fn a(name: &str) -> String {
-    let rest = name.chars().nth(1).is_some_and(char::is_uppercase);
+    // "AI lab", "R&D lab" and the name of a product stay as they are
+    let rest = name.starts_with("Copilot") || name.chars().nth(1).is_some_and(|c| c.is_uppercase() || c == '&');
     let name = if rest { name.to_string() } else { name[..1].to_lowercase() + &name[1..] };
-    let vowel = name.to_lowercase().starts_with(['a', 'e', 'i', 'o']);
+    let vowel = name.to_lowercase().starts_with(['a', 'e', 'i', 'o']) || name.starts_with("R&");
     format!("{} {name}", if vowel { "an" } else { "a" })
 }
 
@@ -193,12 +231,12 @@ fn pick(g: &Game) -> Option<Note> {
     if !on(g) {
         return said;
     }
-    chapter(g).or_else(|| link_in_hand(g)).or(said).or_else(|| g.guide.lesson.clone()).or_else(|| g.guide.hint.clone())
+    answer(g).or_else(|| chapter(g)).or_else(|| link_in_hand(g)).or(said).or_else(|| g.guide.lesson.clone()).or_else(|| g.guide.hint.clone())
 }
 
 /// Tips that are put away for now, not for good.
 const SAID: &str = "said";
-const STUCK: &str = "stuck";
+const ASKED: &str = "asked";
 
 /// The narrator's introduction to an onboarding step.
 fn chapter(g: &Game) -> Option<Note> {
@@ -236,7 +274,7 @@ fn lesson(g: &mut Game) -> Option<Note> {
         // the campus can wait outside
         return shop::lesson(g);
     }
-    unvisited(g).map(area_lesson).or_else(|| product_lesson(g))
+    unvisited(g).map(area_lesson).or_else(|| concept_lesson(g)).or_else(|| product_lesson(g))
 }
 
 /// Something waits in the Clients window.
@@ -259,11 +297,85 @@ fn unvisited(g: &Game) -> Option<&'static AreaDef> {
     if charges(st) && st.campus { AREAS.iter().find(new) } else { None }
 }
 
-/// Mark every area and product as explained: for games that start with all of them.
+/// Something that works in a way nothing before it did. Whatever is only one more building has no card.
+struct Concept {
+    id: &'static str,
+    title: &'static str,
+    icon: Icon,
+    text: &'static str,
+    /// the window it happens in, if it has one
+    key: Option<(Bind, &'static str)>,
+    /// it is there to be used, and hasn't been yet
+    new: fn(&Game) -> bool,
+}
+
+const CONCEPTS: &[Concept] = &[
+    Concept {
+        id: "research",
+        title: "New: Research",
+        icon: Icon::Type(EntityType::Machine(MachineType::Lab)),
+        text: "Papers become research points, and points buy whatever makes the whole line better. The Research window shows what there is to buy.",
+        key: Some((Bind::Research, "Research")),
+        new: |g| can_build(g, MachineType::Lab) && !has(g, MachineType::Lab) && g.sim.state().points == 0.0,
+    },
+    Concept {
+        id: "power",
+        title: "New: Power",
+        icon: Icon::Sign(Sign::Power),
+        text: "Some machines run on power. A generator makes it out of coal, and power lines carry it from port to port. Everything on the same line shares what there is.",
+        key: None,
+        new: |g| can_build(g, MachineType::Generator) && !has(g, MachineType::Generator) && !has(g, MachineType::TurbineHall),
+    },
+    Concept {
+        id: "compute",
+        title: "New: Compute",
+        icon: Icon::Sign(Sign::Compute),
+        text: "AI thinks in tokens. A server turns power into compute, and compute lines carry it to whoever has to think.",
+        key: None,
+        new: |g| has(g, MachineType::Generator) && !has(g, MachineType::Server) && !has(g, MachineType::GpuHall),
+    },
+    Concept {
+        id: "automate",
+        title: "New: Automating",
+        icon: Icon::Type(EntityType::Machine(MachineType::CopilotDesk)),
+        text: "A room where people work can be handed to AI, in its own panel. It keeps its place and its belts, and from then on it needs power and compute. There is no way back.",
+        key: Some((Bind::Open, "Open a room's panel")),
+        new: |g| can_build(g, MachineType::CopilotDesk) && !has(g, MachineType::CopilotDesk) && !has(g, MachineType::Coder),
+    },
+    Concept {
+        id: "training",
+        title: "New: Training",
+        icon: Icon::Sign(Sign::Model),
+        text: "A better model has to be trained. The run takes a share of a server's compute until it is over, and then every agent can use it.",
+        key: Some((Bind::Research, "Research")),
+        new: |g| {
+            let st = g.sim.state();
+            st.milestones_reached.len() >= 2 && st.unlocked_models.len() == 1 && st.training.is_none() && g.guide.goal.as_ref().is_some_and(|v| v.sprint.is_none())
+        },
+    },
+];
+
+fn concept_key(c: &Concept) -> String {
+    format!("concept:{}", c.id)
+}
+
+fn can_build(g: &Game, ty: MachineType) -> bool {
+    autonation_sim::tutorial::is_unlocked(g.sim.state(), ty.into())
+}
+
+fn concept_lesson(g: &Game) -> Option<Note> {
+    let st = g.sim.state();
+    let c = CONCEPTS.iter().filter(|_| st.campaign && st.tutorial.done).find(|c| (c.new)(g) && !seen(st, &concept_key(c)))?;
+    let keys = c.key.filter(|_| !g.touch).map(|(bind, does)| hint(g, bind, does)).into_iter().collect();
+    Some(Note { title: c.title.into(), icon: Some(c.icon), text: c.text.into(), tip: concept_key(c), keys, ..Note::default() })
+}
+
+/// Mark every area, concept and product as explained: for games that start with all of them.
 pub fn explain_all(st: &mut GameState) {
     let areas = AREAS.iter().map(way_key);
     let products = PRODUCTS.iter().map(|p| format!("product:{}", p.kind.key()));
-    let all: Vec<String> = areas.chain(products).collect();
+    let concepts = CONCEPTS.iter().map(|c| concept_key(c));
+    let all: Vec<String> = areas.chain(products).chain(concepts).collect();
     for tip in all {
         if !st.tutorial.tips_seen.contains(&tip) {
             st.tutorial.tips_seen.push(tip);
@@ -281,7 +393,8 @@ fn area_lesson(a: &AreaDef) -> Note {
 
 /// A product that can be made by now, until the first one is sold.
 fn product_lesson(g: &mut Game) -> Option<Note> {
-    if !g.sim.state().campaign {
+    // the first one is what the onboarding is about
+    if !g.sim.state().campaign || !g.sim.state().tutorial.done {
         return None;
     }
     let open = g.sim.buildable_types();
@@ -345,12 +458,12 @@ fn about(goal: ObjectiveGoal) -> Option<MachineType> {
 }
 
 /// Something that needs the player: a machine that is down, or, when nothing sells any more, the first one that
-/// stopped. Not one that an objective is about to deal with.
+/// stopped. One that is still being connected gets more time.
 fn stalled(g: &mut Game) -> Option<Note> {
     let ahead: Vec<MachineType> = g.guide.list.iter().flat_map(|l| &l.all).filter(|o| !o.done).filter_map(|o| about(o.goal)).collect();
-    let idle = g.guide.idle >= IDLE_SECONDS;
+    let idle = g.guide.idle >= IDLE_SECONDS && g.sim.state().stats.shipped > 0;
     let st = g.sim.state();
-    let candidates = st.entities.values().filter_map(|e| e.as_machine()).filter(|m| !ahead.contains(&m.ty));
+    let candidates = st.entities.values().filter_map(|e| e.as_machine());
     let (_, _, id) = candidates
         .filter_map(|m| {
             let reason = m.stall?;
@@ -358,7 +471,8 @@ fn stalled(g: &mut Game) -> Option<Note> {
             let ticks = m.stall_ticks.unwrap_or(0);
             // a full belt is a source's normal life
             let normal = building(m.ty).input.is_none() && reason == StallReason::Blocked;
-            let due = ticks as f64 >= DOWN_SECONDS * autonation_sim::config::TICKS_PER_SECOND as f64;
+            let seconds = if ahead.contains(&m.ty) { NEW_SECONDS } else { DOWN_SECONDS };
+            let due = ticks as f64 >= seconds * autonation_sim::config::TICKS_PER_SECOND as f64;
             (due && (down || idle && !normal) && !seen(st, reason.key())).then_some((down, ticks, m.id))
         })
         .max()?;
@@ -376,16 +490,83 @@ fn stalled(g: &mut Game) -> Option<Note> {
     Some(Note { title: title.into(), icon: Some(Icon::Type(ty.into())), text, tip: reason.key().into(), ..Note::default() })
 }
 
-/// The same objective for minutes, with the cash for it: how it is done, step by step.
-fn stuck(g: &Game) -> Option<Note> {
-    if g.guide.waited < STUCK_SECONDS || g.guide.helped || g.panel.is_some() {
-        return None;
+// ------------------------------------------------------------------ asking Aurora
+
+/// Ask her: first for a hint, then for the exact step. A third time puts it away.
+pub(crate) fn ask(g: &mut Game) {
+    if on(g) && g.guide.goal.is_some() && shop::here(g).is_none() {
+        g.guide.asked = match g.guide.asked {
+            Asked::Nothing => Asked::Hint,
+            Asked::Hint => Asked::Step,
+            Asked::Step => Asked::Nothing,
+        };
     }
-    let o = g.guide.list.as_ref()?.current()?;
+}
+
+/// What she answers about the next step.
+fn answer(g: &Game) -> Option<Note> {
+    let asked = Some(g.guide.asked).filter(|a| *a != Asked::Nothing && shop::here(g).is_none())?;
     let st = g.sim.state();
-    if o.price.is_some_and(|p| st.company.cash < p) {
-        return None;
+    let voice = match TUTORIAL.get(st.tutorial.step) {
+        Some(step) if !st.tutorial.done => step.narration.voice,
+        _ => remark_voice(st.milestones_reached.len()),
+    };
+    let mut n = Note { title: "You asked".into(), speaker: NARRATOR_VOICES[voice].into(), tip: ASKED.into(), ..Note::default() };
+    match g.guide.list.as_ref()?.current() {
+        None => n.says = "It's all there already. Give them a moment.".into(),
+        Some(o) if short_of_cash(g) => n.says = format!("{}. It costs {}, though, so let the line earn it first.", o.text, money(o.price.unwrap_or(0.0))),
+        Some(o) if asked == Asked::Hint => {
+            n.says = missing(o);
+            n.keys.push(ask_hint(g, "Tell me exactly"));
+        }
+        Some(o) => {
+            n.says = format!("{}. {}", o.text, o.how);
+            n.text = steps(g, o).unwrap_or_default();
+            n.keys = keys_for(g, o.goal);
+        }
     }
+    if voice == 0 {
+        // she hasn't found the small letters yet
+        n.says = n.says.to_uppercase();
+    }
+    Some(n)
+}
+
+/// What is missing for the next step, without saying what to do about it.
+fn missing(o: &ObjectiveView) -> String {
+    let name = |b: MachineType| lower(building(b).name);
+    let recipe = |b: MachineType, id: &str| building(b).recipes.iter().find(|r| r.id == id).map(|r| r.name.to_lowercase()).unwrap_or_default();
+    match o.goal {
+        ObjectiveGoal::Stand { building: b, count } if count > 1 => format!("One {} won't be enough for this.", name(b)),
+        ObjectiveGoal::Stand { building: b, .. } => format!("We don't have {} yet. {}", a(building(b).name), building(b).summary),
+        ObjectiveGoal::StandIn { building: b, area } => {
+            let place = AREAS.iter().find(|a| a.id == area).map_or(String::new(), |a| the(a.name));
+            format!("There is no {} in {place} yet.", name(b))
+        }
+        ObjectiveGoal::Run { building: b, recipe: id } => format!("{} can do more than one thing, and nobody has chosen \"{}\" yet.", capital(&a(building(b).name)), recipe(b, id)),
+        ObjectiveGoal::Hire { building: b, recipe: Some(id), count } if count > 1 => format!("One {} on \"{}\" isn't enough. We need {count}, with somebody in each.", name(b), recipe(b, id)),
+        ObjectiveGoal::Hire { building: b, .. } => format!("I can see {}, but there's nobody in it.", a(building(b).name)),
+        ObjectiveGoal::Nobody { building: b } => format!("Somebody still works in {}. They seem happy. It's in the way.", a(building(b).name)),
+        ObjectiveGoal::Feed { item, to } => format!("{} would like some {}, but nothing has arrived yet.", capital(&the(building(to).name)), lower(item_words(item))),
+        ObjectiveGoal::Power { building: b } | ObjectiveGoal::PowerFor { building: b, .. } => format!("{} has no power. I can't see a thing in there.", capital(&the(building(b).name))),
+        ObjectiveGoal::Compute { building: b } => format!("{} can't think. No compute gets there.", capital(&the(building(b).name))),
+        ObjectiveGoal::Make { item, .. } => format!("Nobody has made any {} yet.", lower(item_words(item))),
+        ObjectiveGoal::Own { upgrade } => {
+            let name = autonation_sim::config::upgrade_def(upgrade).map_or("", |u| u.name);
+            format!("Have a look in Research. I'd start with \"{name}\".")
+        }
+        ObjectiveGoal::Train { model } => format!("Model {model} doesn't exist yet. It would like to."),
+        ObjectiveGoal::Score { .. } | ObjectiveGoal::Sprint | ObjectiveGoal::Ship | ObjectiveGoal::Pitch => o.how.clone(),
+    }
+}
+
+fn capital(text: &str) -> String {
+    text[..1].to_uppercase() + &text[1..]
+}
+
+/// How a step is done, click by click.
+fn steps(g: &Game, o: &ObjectiveView) -> Option<String> {
+    let st = g.sim.state();
     let wire = |what: &str, from: &str, to: MachineType| {
         format!("Take a {what} line in hand. Click the {what} port of {from}, or a {what} line that already has some, then the {what} port of {}.", the(building(to).name))
     };
@@ -418,7 +599,7 @@ fn stuck(g: &Game) -> Option<Note> {
         ObjectiveGoal::Compute { building } => wire("compute", "a server", building),
         ObjectiveGoal::Train { .. } | ObjectiveGoal::Make { .. } | ObjectiveGoal::Score { .. } | ObjectiveGoal::Sprint | ObjectiveGoal::Ship => return None,
     };
-    Some(Note { title: format!("How to: {}", o.text), text, keys: keys_for(g, o.goal), tip: STUCK.into(), ..Note::default() })
+    Some(text)
 }
 
 /// A building of ours that an item comes out of, and by which port.
@@ -455,7 +636,7 @@ pub(crate) fn follow(g: &mut Game, dt: f32, acted: bool) {
         g.guide.rest = LOOK_SECONDS;
         look(g);
     }
-    let card = pick(g).map(|n| n.tip).filter(|t| t != SAID);
+    let card = pick(g).map(|n| n.tip).filter(|t| t != SAID && t != ASKED);
     let on_screen = playing && g.panel.is_none();
     g.guide.shown = match (card, g.guide.shown.take()) {
         (Some(tip), Some((was, t))) if tip == was => Some((tip, if on_screen { t + dt } else { t })),
@@ -474,21 +655,26 @@ pub(crate) fn follow(g: &mut Game, dt: f32, acted: bool) {
 
 fn look(g: &mut Game) {
     let list = objectives_view(g.sim.world());
-    let done = |l: &Option<ObjectivesView>| l.as_ref().map(|l| (l.round, l.done()));
-    if let (Some((round, before)), Some((now_in, now))) = (done(&g.guide.list), done(&list))
-        && round == now_in
-        && now > before
-    {
+    let goal = goal_view(g.sim.world());
+    g.guide.pins = pins_view(g.sim.world());
+    let about = |v: &Option<GoalView>| v.as_ref().and_then(|v| v.made.as_ref()).map(|m| m.item);
+    if about(&goal) != about(&g.guide.goal) && let Some(item) = about(&goal) {
+        // the glossary opens on what is wanted, until the player reads something else
+        g.reading = Some(Subject::Thing(Thing::Item(item)));
+    }
+    let at = |v: &Option<GoalView>| v.as_ref().map(|v| (v.round, v.number, v.sprint.is_some()));
+    if g.guide.goal.is_some() && at(&goal) != at(&g.guide.goal) {
         g.sound.play(Cue::StepDone, None);
     }
+    g.guide.goal = goal;
     let current = list.as_ref().and_then(ObjectivesView::current).map(|o| o.goal);
     if current != g.guide.current {
-        (g.guide.current, g.guide.waited, g.guide.helped) = (current, 0.0, false);
+        (g.guide.current, g.guide.waited, g.guide.asked) = (current, 0.0, Asked::Nothing);
     }
     g.guide.list = list;
     g.guide.lesson = lesson(g);
     // what is broken comes before an invitation
-    g.guide.hint = stalled(g).or_else(|| stuck(g)).or_else(|| shop::asking(g)).or_else(|| client_news(g));
+    g.guide.hint = stalled(g).or_else(|| shop::asking(g)).or_else(|| client_news(g));
 }
 
 /// The player stands in the area they just bought: no need to say where it is.
@@ -518,7 +704,7 @@ pub(crate) fn got_it(g: &mut Game) {
 fn put_away(g: &mut Game, tip: String) {
     match tip.as_str() {
         SAID => {}
-        STUCK => g.guide.helped = true,
+        ASKED => g.guide.asked = Asked::Nothing,
         _ => g.queue(ActionKind::DismissTip { tip }),
     }
 }

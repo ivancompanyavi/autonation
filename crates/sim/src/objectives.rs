@@ -84,6 +84,12 @@ pub fn objectives_view(w: &mut World) -> Option<ObjectivesView> {
     Some(ObjectivesView { round, sprint, all })
 }
 
+/// Whether the newest model has its score on the benchmark.
+pub fn newest_scored(w: &mut World) -> bool {
+    let newest = w.newest_model();
+    w.state.company.leaderboard.as_ref().is_some_and(|l| l.bests.iter().any(|b| b.model == newest))
+}
+
 fn entries(round: usize, sprint: usize) -> impl Iterator<Item = &'static ObjectiveDef> {
     OBJECTIVES.iter().filter(move |o| o.round == round && o.sprint == sprint)
 }

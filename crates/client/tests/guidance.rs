@@ -1,4 +1,4 @@
-//! What helps the player along: the objectives card, the first-time explanations, the hints, and how each is put away.
+//! What helps the player along: the goal and what it is made of, Aurora for whoever asks, the first-time explanations, the hints, and how each is put away.
 
 use autonation_client::guidance::{Mark, Objectives};
 use autonation_client::hud::{Note, hud};
@@ -56,6 +56,7 @@ fn campaign(closed: usize) -> Game {
     st.tutorial.tips_seen.extend(known);
     st.tutorial.tips_seen.extend(NAMED_CLIENTS.iter().map(|c| format!("order:{}", c.id)));
     st.tutorial.tips_seen.extend(JOBS.iter().map(|j| format!("shop:{}:asks", j.id)));
+    st.tutorial.tips_seen.extend(["research", "power", "compute", "automate", "training"].map(|c| format!("concept:{c}")));
     // the narrator has said all there is to say
     st.tutorial.narrated.extend(autonation_sim::config::REMARKS.iter().map(|r| format!("remark:{}", r.id)));
     frame(&mut g, 0.05, vec![Command::Pause]);
@@ -65,30 +66,79 @@ fn campaign(closed: usize) -> Game {
 }
 
 #[test]
-fn the_card_shows_what_to_do_now_and_ticks_it_off() {
+fn the_first_room_teaches_building_belts_and_hiring_and_the_others_only_want_something() {
     let mut g = Game::new(Start::Tutorial(1));
     frame(&mut g, 0.05, vec![]);
     let o = objectives(&mut g);
-    assert_eq!((o.round.as_str(), o.done, o.lines[0].mark), ("Garage, sprint 1 of 3: The first client", 0, Mark::Now));
-    assert_eq!(o.lines[0].text, "Build a reception");
-    assert!(!o.how.is_empty() && o.lines.len() == 4 && o.lines[1].mark == Mark::Later);
+    assert_eq!((o.round.as_str(), o.done, o.total, o.lines.len()), ("Garage: First steps", 0, 4, 1));
+    assert_eq!((o.lines[0].text.as_str(), o.lines[0].mark), ("Get a user story written", Mark::Now));
+    assert!(o.how.starts_with("1 user story = 1 client request.\nTo build,"), "{}", o.how);
+    assert_eq!(o.facts, [("New".to_string(), "Reception, Product department".to_string())]);
+    assert_eq!(o.progress.unwrap().0, "0 / 1");
     assert_eq!(o.keys[0].does, "Take a reception in hand");
     frame(&mut g, 0.05, vec![Command::Hold(MachineType::Reception.into())]);
     assert_eq!(objectives(&mut g).keys[0].keys, ["Click"]);
 
     put(&mut g, MachineType::Reception, 0, 3);
+    put(&mut g, MachineType::ProductOwner, 3, 3);
+    frame(&mut g, 0.3, vec![Command::Slot(0)]);
+    let o = objectives(&mut g);
+    assert!(o.how.contains("Belts carry things") && o.facts.is_empty(), "{o:?}");
+    put(&mut g, EntityType::Belt, 2, 3);
+    wait(&mut g, 30.0);
+    let o = objectives(&mut g);
+    assert!(o.how.contains("with somebody in it") && o.keys[0].does == "Open its panel", "{o:?}");
+
+    // the next room opens by itself, and how it connects is for the player to see
+    g.sim.queue(ActionKind::Hire { x: 3, y: 3, level: autonation_sim::config::Level::Junior });
     let mut heard = false;
-    for _ in 0..8 {
-        frame(&mut g, 0.05, vec![]);
+    for _ in 0..800 {
+        frame(&mut g, 0.1, vec![]);
         heard |= g.sound.cues.iter().any(|c| c.cue == autonation_client::sound::Cue::StepDone);
+        if g.sim.state().tutorial.step == 1 && heard {
+            break;
+        }
     }
     let o = objectives(&mut g);
-    assert_eq!((o.done, o.lines[0].mark, o.lines[1].mark), (1, Mark::Done, Mark::Now));
-    assert_eq!(now(&mut g), "Build a product department");
     assert!(heard, "it is heard");
-    g.touch = true;
+    assert_eq!((now(&mut g).as_str(), o.done), ("Get a story designed", 1));
+    assert_eq!((o.how.as_str(), o.facts[0].1.as_str()), ("1 designed story = 1 user story.", "Design studio"));
+    assert!(o.keys.is_empty());
+}
+
+#[test]
+fn a_sprint_shows_what_is_wanted_what_it_is_made_of_and_what_will_change() {
+    let mut g = campaign(2);
     let o = objectives(&mut g);
-    assert!(o.keys.is_empty() && o.lines.len() == 1 && o.lines[0].mark == Mark::Now, "a phone has no keys and little room");
+    assert_eq!((o.round.as_str(), o.lines[0].text.as_str()), ("Series A: The first agent", "Write 100 code blocks in coder pods"));
+    assert!(o.how.contains("somebody has reviewed"), "the rule comes with a warning: {}", o.how);
+    g.sim.state_mut().sprints.done.extend(["first-agent", "something-bigger"].map(String::from));
+    frame(&mut g, 0.3, vec![]);
+    let o = objectives(&mut g);
+    assert!(o.how.starts_with("1 app = 3 AI features + 1 integration."), "{}", o.how);
+    assert!(o.facts[0].1.contains("App (Build room recipe)") && o.facts[0].1.contains("Demo room"), "{:?}", o.facts);
+}
+
+#[test]
+fn a_recipe_is_pinned_from_the_glossary_which_opens_on_what_is_wanted() {
+    let mut g = campaign(2);
+    g.sim.state_mut().sprints.done.extend(["first-agent", "something-bigger"].map(String::from));
+    frame(&mut g, 0.3, vec![]);
+    frame(&mut g, 0.05, vec![Command::ToggleGlossary]);
+    let page = hud(&mut g, false).glossary.unwrap().page;
+    assert_eq!(page.title, "Apps");
+    let integration = autonation_client::glossary::Subject::Thing(autonation_sim::config::Thing::Item(autonation_sim::ItemKind::Integration));
+    frame(&mut g, 0.05, vec![Command::Read(integration)]);
+    let pin = hud(&mut g, false).glossary.unwrap().page.pin.unwrap();
+    assert_eq!(pin.label, "Pin the recipe");
+    frame(&mut g, 0.3, vec![pin.command]);
+    frame(&mut g, 0.3, vec![]);
+    let (what, recipe) = objectives(&mut g).facts.last().cloned().unwrap();
+    assert!(what == "Pinned" && recipe.starts_with("1 integration = "), "{recipe}");
+    let unpin = hud(&mut g, false).glossary.unwrap().page.pin.unwrap();
+    frame(&mut g, 0.3, vec![unpin.command]);
+    frame(&mut g, 0.3, vec![]);
+    assert!(objectives(&mut g).facts.iter().all(|f| f.0 != "Pinned"));
 }
 
 #[test]
@@ -104,19 +154,36 @@ fn onboarding_introduces_each_step_until_it_is_put_away() {
 }
 
 #[test]
-fn skipping_onboarding_leaves_the_objectives_and_explains_the_first_product() {
+fn skipping_onboarding_goes_on_with_the_first_sprint() {
     let mut g = Game::new(Start::Tutorial(1));
     frame(&mut g, 0.05, vec![Command::SkipTutorial]);
     frame(&mut g, 0.05, vec![]);
-    assert_eq!(now(&mut g), "Build a reception");
+    assert_eq!(now(&mut g), "Ship 5 features");
+    let blocks = building(MachineType::ProductStudio).input.as_ref().unwrap().per_cycle;
+    assert_eq!(objectives(&mut g).how, format!("1 feature = {blocks} code blocks."));
     assert!(objectives(&mut g).keys.is_empty(), "they know the keys");
     // the narrator goes first
     assert!(!card(&mut g).unwrap().says.is_empty());
     frame(&mut g, 0.05, vec![Command::GotIt]);
     let n = card(&mut g).unwrap();
     assert_eq!(n.title, "New product: Features");
-    let blocks = building(MachineType::ProductStudio).input.as_ref().unwrap().per_cycle;
     assert!(n.text.contains(&format!("Made in a build room from {blocks} code blocks.")), "{}", n.text);
+}
+
+#[test]
+fn only_what_works_in_a_new_way_is_explained() {
+    let mut g = campaign(1);
+    g.sim.state_mut().tutorial.tips_seen.retain(|t| !t.starts_with("concept:"));
+    g.sim.state_mut().points = 5.0;
+    frame(&mut g, 0.3, vec![]);
+    assert_eq!(card(&mut g).unwrap().title, "New: Power");
+    put(&mut g, MachineType::Generator, 5, 5);
+    frame(&mut g, 0.3, vec![]);
+    let n = card(&mut g).unwrap();
+    assert_eq!(n.title, "New: Compute", "whoever has a generator knows about power");
+    frame(&mut g, 0.05, vec![Command::GotIt]);
+    frame(&mut g, 0.3, vec![]);
+    assert!(card(&mut g).is_none_or(|n| n.title != "New: Compute"), "once");
 }
 
 #[test]
@@ -213,41 +280,62 @@ fn a_hint_goes_when_what_it_says_is_fixed() {
 }
 
 #[test]
-fn somebody_stuck_on_an_objective_is_told_how_step_by_step() {
+fn whoever_asks_gets_a_hint_and_then_the_exact_step() {
     let mut g = campaign(0);
     wait(&mut g, 170.0);
-    assert_eq!(card(&mut g), None);
-    wait(&mut g, 15.0);
-    let n = card(&mut g).expect("help");
-    assert_eq!(n.title, "How to: Build a reception");
-    assert!(n.text.contains("under Clients and design") && !n.keys.is_empty(), "{n:?}");
+    assert!(card(&mut g).is_none() && objectives(&mut g).keys.is_empty());
+    wait(&mut g, 60.0);
+    assert_eq!(card(&mut g), None, "nobody tells them unasked");
+    assert_eq!(objectives(&mut g).keys[0].does, "Ask Aurora", "only that they can ask");
+
+    frame(&mut g, 0.05, vec![Command::AskAurora]);
+    let hint = card(&mut g).expect("a hint");
+    assert!(hint.says.starts_with("We don't have a reception yet.") && hint.text.is_empty(), "{hint:?}");
+    assert_eq!(hint.keys[0].does, "Tell me exactly");
+    frame(&mut g, 0.05, vec![Command::AskAurora]);
+    let n = card(&mut g).expect("all of it");
+    assert!(n.says.starts_with("Build a reception.") && n.text.contains("under Clients and design") && !n.keys.is_empty(), "{n:?}");
+    for word in ["press", "Press", "Tab", " key"] {
+        assert!(!n.text.contains(word) && !n.says.contains(word), "keys can be changed: {n:?}");
+    }
     frame(&mut g, 0.05, vec![Command::GotIt]);
-    wait(&mut g, 200.0);
-    assert_eq!(card(&mut g), None, "once is enough");
-    // the belts, by the names of what stands there
+    assert_eq!(card(&mut g), None);
+
+    // the belts, by the names of what stands there; and what is done is not asked about any more
+    frame(&mut g, 0.05, vec![Command::AskAurora]);
     for (ty, x, y) in [(MachineType::Reception, 0, 3), (MachineType::ProductOwner, 0, 6), (MachineType::Office, 8, 4)] {
         put(&mut g, ty, x, y);
     }
-    wait(&mut g, 115.0);
-    g.sim.state_mut().tutorial.tips_seen.push("starved".into());
-    wait(&mut g, 70.0);
-    let n = card(&mut g).expect("help");
+    frame(&mut g, 0.3, vec![]);
+    assert_eq!(card(&mut g), None, "it was about the reception");
+    frame(&mut g, 0.05, vec![Command::AskAurora]);
+    assert!(card(&mut g).unwrap().says.contains("The product department would like some client requests"));
+    frame(&mut g, 0.05, vec![Command::AskAurora]);
+    let n = card(&mut g).unwrap();
     assert!(n.text.contains("an output port of the reception") && n.text.contains("input port of the product department"), "{}", n.text);
-    // and nothing to say to somebody who is only short of cash
+
+    // somebody who is only short of cash hears so
     let mut g = campaign(0);
     g.sim.state_mut().company.cash = 0.0;
     wait(&mut g, 200.0);
-    assert_eq!(card(&mut g), None);
+    assert!(objectives(&mut g).keys.is_empty());
+    frame(&mut g, 0.05, vec![Command::AskAurora]);
+    assert!(card(&mut g).unwrap().says.contains("It costs $"));
 }
 
 #[test]
-fn cards_name_no_keys_in_their_sentences() {
-    // keys can be changed: they come as key hints
-    let mut g = campaign(0);
-    wait(&mut g, 185.0);
-    let n = card(&mut g).unwrap();
-    for word in ["press", "Press", "Tab", " key"] {
-        assert!(!n.text.contains(word), "{}", n.text);
+fn aurora_has_an_answer_for_every_step_of_every_round() {
+    for closed in 0..=MILESTONES.len() {
+        for done in 0..6 {
+            let mut g = campaign(closed);
+            let more = SPRINTS.iter().filter(|s| s.round == closed).take(done).map(|s| s.id.to_string());
+            g.sim.state_mut().sprints.done.extend(more);
+            frame(&mut g, 0.3, vec![]);
+            frame(&mut g, 0.05, vec![Command::AskAurora]);
+            let hint = card(&mut g).unwrap();
+            assert!(hint.says.len() > 20 && hint.says.ends_with('.') || hint.says.ends_with("\"."), "{}", hint.says);
+            assert!(!hint.says.contains("  ") && !hint.says.contains("a a ") && !hint.says.contains("the a "), "{}", hint.says);
+        }
     }
 }
 
@@ -264,7 +352,7 @@ fn it_can_all_be_turned_off_and_then_nothing_is_locked() {
     assert!(h.objectives.is_none() && h.note.is_none());
     g.settings.guidance = true;
     frame(&mut g, 0.05, vec![]);
-    assert_eq!(now(&mut g), "Build a reception");
+    assert_eq!(now(&mut g), "Ship 5 features");
 }
 
 #[test]

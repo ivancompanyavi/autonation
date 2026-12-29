@@ -33,6 +33,7 @@ pub fn finished_tutorial() -> TutorialState {
         done: true,
         tips_seen: vec![],
         narrated: vec![],
+        pins: vec![],
     }
 }
 
@@ -42,6 +43,7 @@ pub fn new_tutorial() -> TutorialState {
         done: false,
         tips_seen: vec![],
         narrated: vec![],
+        pins: vec![],
     }
 }
 
@@ -98,7 +100,7 @@ pub fn is_unlocked(state: &GameState, ty: EntityType) -> bool {
 /// Whether the map shows a step's goal is met. Read at the end of the tick (stage 5).
 fn goal_met(w: &mut World, goal: TutorialGoal) -> bool {
     match goal {
-        TutorialGoal::Code => w.state.stats.produced.get("code").copied().unwrap_or(0) > 0,
+        TutorialGoal::Make(item) => w.state.stats.produced.get(item.key()).copied().unwrap_or(0) > 0,
         TutorialGoal::Ship => w.state.stats.shipped > 0,
     }
 }

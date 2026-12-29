@@ -116,7 +116,7 @@ fn machines(w: &World) -> impl Iterator<Item = &MachineEntity> {
 }
 
 /// Buildings of a type that have somebody in them, doing what the type is for.
-fn working(w: &World, ty: MachineType) -> impl Iterator<Item = &MachineEntity> {
+pub fn working(w: &World, ty: MachineType) -> impl Iterator<Item = &MachineEntity> {
     machines(w).filter(move |m| (m.ty == ty || ty == MachineType::Office && m.ty == MachineType::CopilotDesk) && !unstaffed(m) && work(m).output == building(m.ty).output && work(m).writes_code.is_some() == building(m.ty).writes_code.is_some())
 }
 

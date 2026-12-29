@@ -1,11 +1,10 @@
-//! A novice who only does what the objectives card says, one objective at a time. They have a sense of where
-//! things fit (the floor plans of the sample lines) and know nothing else: a building goes up when the card
-//! names it, a belt when the card says what should arrive where, a line when it asks for power or compute.
-//! If the guidance leaves out something that the round needs, the novice gets stuck and so does this test.
+//! A novice who understands nothing by themselves: they ask Aurora for every single step, and do what she says. They
+//! have a sense of where things fit (the floor plans of the sample lines) and know nothing else: a building goes up
+//! when she names it, a belt when she says what should arrive where, a line when she asks for power or compute.
+//! If she leaves out something that the round needs, the novice gets stuck and so does this test.
 
 use std::collections::{BTreeSet, HashMap};
 
-use autonation_client::guidance::Mark;
 use autonation_client::hud::hud;
 use autonation_client::{Command, Game, Input, Start};
 use autonation_client::saves::Memory;
@@ -214,8 +213,8 @@ impl Novice {
         }
     }
 
-    /// Buildings of the plan that the card calls for: "build an office", "it needs a coffee machine".
-    /// One that the plan sets to another recipe waits until the card speaks of that recipe.
+    /// Buildings of the plan that she calls for: "build an office", "it needs a coffee machine".
+    /// One that the plan sets to another recipe waits until she speaks of that recipe.
     fn build_named(&mut self, goal: Option<(MachineType, usize)>, recipe: Option<&str>, words: &str) {
         let words = words.to_lowercase();
         let later: Vec<Cell> = self.plan.iter().filter_map(piece).map(|p| p.1).filter(|&at| self.recipe_for(at).is_some_and(|r| recipe != Some(r))).collect();
@@ -253,13 +252,25 @@ impl Novice {
         self.g.sim.state().entities.values().filter_map(|e| e.as_machine()).filter(|m| m.ty == ty).map(|m| (m.x, m.y)).collect()
     }
 
-    /// Reads the card and does what it says. Returns what it said.
+    fn press(&mut self, c: Command) {
+        self.g.frame(&Input { dt: 0.3, commands: vec![c], ..Input::default() }, &mut Memory::default());
+    }
+
+    /// Asks Aurora until she says exactly what to do, and does it. Returns what it was.
     fn follow(&mut self) -> String {
-        self.g.frame(&Input { dt: 0.3, commands: vec![Command::GotIt], ..Input::default() }, &mut Memory::default());
-        let card = hud(&mut self.g, false).objectives.expect("there is always something to do");
-        let now = card.lines.iter().find(|l| l.mark == Mark::Now).unwrap_or_else(|| panic!("nothing to do now: {card:?}")).text.clone();
-        let words = format!("{now}. {}", card.how);
-        let goal = objectives_view(self.g.sim.world()).unwrap().current().filter(|o| o.text == now).expect("the card is up to date").goal;
+        self.press(Command::GotIt);
+        assert!(hud(&mut self.g, false).objectives.is_some(), "there is always something to do");
+        self.press(Command::AskAurora);
+        let hint = hud(&mut self.g, false).note.expect("a hint").says;
+        self.press(Command::AskAurora);
+        let said = hud(&mut self.g, false).note.expect("an answer").says;
+        let next = objectives_view(self.g.sim.world()).unwrap().current().expect("something comes next").clone();
+        let (now, goal) = (next.text, next.goal);
+        let words = format!("{now}. {}", next.how);
+        let short = next.price.is_some_and(|p| self.g.sim.state().company.cash < p);
+        assert!(said.to_lowercase().starts_with(&now.to_lowercase()), "she says it: {said}");
+        assert!(short || said.eq_ignore_ascii_case(&words), "all of it: {said}");
+        assert!(!hint.is_empty() && (short || matches!(goal, ObjectiveGoal::Ship | ObjectiveGoal::Sprint | ObjectiveGoal::Pitch) || !hint.eq_ignore_ascii_case(&said)), "a hint is not the answer: {hint}");
         let round = self.g.sim.state().milestones_reached.len();
         let sprint = |g: &mut Game| objectives_view(g.sim.world()).unwrap().sprint.map(|s| s.number);
         let at = sprint(&mut self.g);
@@ -481,7 +492,7 @@ fn automated(rooms: &[(i32, i32)]) -> Vec<Action> {
 }
 
 #[test]
-fn a_novice_who_only_follows_the_guidance_closes_three_rounds() {
+fn a_novice_who_asks_for_everything_closes_three_rounds() {
     let mut n = Novice::new();
     println!("The Garage");
     n.play_round([garage_line_actions(&GarageLineOptions::default()), research_line_actions(Level::Junior), second_office_actions(Level::Junior)].concat());
