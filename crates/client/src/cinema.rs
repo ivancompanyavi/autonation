@@ -191,7 +191,7 @@ pub const SHOTS: [Shot; 11] = [
         ..BASE
     },
     Shot { name: "opening-folder", lasts: 5.0, monitor: Some(Monitor::Folder), cues: &[(4.0, Cue::Click), (4.2, Cue::Click)], fades: (0.5, 0.0), ..BASE },
-    Shot { name: "opening-readme", lasts: 15.0, monitor: Some(Monitor::Readme), cues: &[(14.7, Cue::Click)], ..BASE },
+    Shot { name: "opening-readme", lasts: 20.0, monitor: Some(Monitor::Readme), cues: &[(19.7, Cue::Click)], ..BASE },
     // 4. The player's first key.
     Shot { name: "opening-choice", lasts: CHOICE_READY, monitor: Some(Monitor::Choice), ..BASE },
     // 5. Hello.
@@ -561,11 +561,10 @@ pub enum Page {
 }
 
 const FOLDER: &str = "Project Aurora";
-const README: &str = "A small AI to help me with my daily tasks.\n\n\
-    Status: paused. I ask it one thing and it answers with pages. I can't follow most of it.\n\n\
-    But now and then there is one line better than anything I could have written.\n\n\
-    To start it: aurora.exe\n\
-    To stop it: TODO";
+const README: &str = "If you're reading this, you got my old laptop. Sorry about the crumbs.\n\n\
+    Aurora is an AI I built to get through my day. It talks way too much, and half of it goes over my head.\n\n\
+    Please don't delete it, though. Every so often it says something brilliant, and I have no idea where it got it.\n\n\
+    Try aurora.exe. I never got around to the off button.";
 pub const HELLO: &str = "HELLO USER. I AM AURORA :) I HELP.";
 
 /// What Aurora says before it learns to say less: code, sums and lists, none of it wrong.
@@ -615,7 +614,7 @@ fn monitor(m: Monitor, at: f32) -> (Page, Option<Vec2>) {
             (Page::Desktop { folder: FOLDER, picked: at >= 4.0 }, Some(along(&way, at)))
         }
         Monitor::Readme => {
-            let way = [(0.0, FOLDER_AT + p(0.01, 0.0)), (1.4, p(0.89, 0.84)), (13.0, p(0.89, 0.84)), (14.5, CLOSE_AT)];
+            let way = [(0.0, FOLDER_AT + p(0.01, 0.0)), (1.4, p(0.89, 0.84)), (18.0, p(0.89, 0.84)), (19.5, CLOSE_AT)];
             (Page::Text { title: "README", head: FOLDER, body: README }, Some(along(&way, at)))
         }
         Monitor::Choice => {
