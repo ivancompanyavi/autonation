@@ -1,5 +1,5 @@
 //! The Glossary: everything the player has unlocked, what each thing is for, where it is made and who needs it. Names
-//! of things lead to their own page. What is unlocked, and who makes what, is the sim's business
+//! of things lead to their own page. What is not open yet is only counted. What is unlocked, and who makes what, is the sim's business
 //! (`autonation_sim::glossary`).
 
 use autonation_sim::EntityType;
@@ -8,7 +8,7 @@ use autonation_sim::entities::{entity_name, words_inside};
 use autonation_sim::glossary::{ThingView, UseView, glossary, thing_words};
 use autonation_sim::inspect::{IoLine, IoWhat, js_num, rate, recipes_of_type, unlock_hint};
 
-use crate::build_menu::{Category, describe, menu_order, terms};
+use crate::build_menu::{Category, describe, menu_order, more_later, terms};
 use crate::game::{Command, Game};
 use crate::gear;
 use crate::hud::{Button, MAKES, TAKES, Weight, row};
@@ -34,15 +34,13 @@ pub struct Entry {
     pub badge: String,
     /// the page it leads to, if it has one
     pub to: Option<Subject>,
-    /// not to be had yet; the note says how it opens
-    pub locked: bool,
     /// the page being read
     pub chosen: bool,
 }
 
 impl Entry {
     fn new(icon: Option<Icon>, name: impl Into<String>, to: Option<Subject>) -> Entry {
-        Entry { icon, name: name.into(), note: String::new(), badge: String::new(), to, locked: false, chosen: false }
+        Entry { icon, name: name.into(), note: String::new(), badge: String::new(), to, chosen: false }
     }
 }
 
@@ -127,21 +125,32 @@ fn user(t: Thing, u: &UseView, made: bool) -> Entry {
         (false, false) => format!("makes {others}"),
     };
     let amount = u.amount.map(|n| if flows { much(t, n) } else { format!("Up to {}", much(t, n)) });
-    let note = match (&u.locked, amount) {
-        (Some(how), _) => how.clone(),
-        (_, Some(n)) if does.is_empty() => n,
-        (_, Some(n)) => format!("{n}, {does}"),
-        (_, None) => does[..1.min(does.len())].to_uppercase() + does.get(1..).unwrap_or(""),
+    let note = match amount {
+        Some(n) if does.is_empty() => n,
+        Some(n) => format!("{n}, {does}"),
+        None => does[..1.min(does.len())].to_uppercase() + does.get(1..).unwrap_or(""),
     };
-    let locked = u.locked.is_some();
     let badge = u.recipe.unwrap_or_default().to_string();
-    Entry { note, badge, locked, ..Entry::new(Some(Icon::Type(ty)), entity_name(ty), (!locked).then_some(Subject::Type(ty))) }
+    Entry { note, badge, ..Entry::new(Some(Icon::Type(ty)), entity_name(ty), Some(Subject::Type(ty))) }
+}
+
+/// The buildings that make a thing, or need it: those the player can have, and how many more there will be.
+fn users(title: &str, t: Thing, all: &[UseView], made: bool) -> Group {
+    let open: Vec<_> = all.iter().filter(|u| u.locked.is_none()).collect();
+    let shut = all.len() - open.len();
+    let later = if open.is_empty() { Some(format!("{shut} later")) } else { more_later(shut) };
+    Group { title: title.into(), entries: open.into_iter().map(|u| user(t, u, made)).chain(later.map(to_come)).collect() }
+}
+
+/// The line that counts what is not open yet. It leads nowhere.
+fn to_come(count: String) -> Entry {
+    Entry::new(None, count, None)
 }
 
 fn thing_page(v: &ThingView) -> Page {
-    let mut groups = vec![Group { title: "Made in".into(), entries: v.made_in.iter().map(|u| user(v.thing, u, true)).collect() }];
+    let mut groups = vec![users("Made in", v.thing, &v.made_in, true)];
     if !v.needed_by.is_empty() {
-        groups.push(Group { title: "Needed by".into(), entries: v.needed_by.iter().map(|u| user(v.thing, u, false)).collect() });
+        groups.push(users("Needed by", v.thing, &v.needed_by, false));
     }
     let worth = v.worth.filter(|n| *n > 1.0).map(|n| ("Worth".into(), format!("{} features", js_num(n))));
     Page { icon: icon(v.thing), title: v.name.into(), text: v.text.into(), facts: worth.into_iter().collect(), groups, build: None }
@@ -177,10 +186,12 @@ fn type_page(g: &mut Game, ty: EntityType, known: &[ThingView]) -> Page {
     if !recipes.is_empty() {
         let recipe = |r: &autonation_sim::inspect::RecipeView| {
             let thing = r.makes.map_or(Thing::Points, Thing::Item);
-            let to = known.iter().any(|v| v.thing == thing && r.locked.is_none()).then_some(Subject::Thing(thing));
-            Entry { note: r.locked.clone().unwrap_or_else(|| r.summary.into()), locked: r.locked.is_some(), ..Entry::new(Some(icon(thing)), r.name, to) }
+            let to = known.iter().any(|v| v.thing == thing).then_some(Subject::Thing(thing));
+            Entry { note: r.summary.into(), ..Entry::new(Some(icon(thing)), r.name, to) }
         };
-        groups.push(Group { title: "Its recipes: choose one in its panel".into(), entries: recipes.iter().map(recipe).collect() });
+        let open: Vec<_> = recipes.iter().filter(|r| r.locked.is_none()).collect();
+        let later = more_later(recipes.len() - open.len());
+        groups.push(Group { title: "Its recipes: choose one in its panel".into(), entries: open.into_iter().map(recipe).chain(later.map(to_come)).collect() });
     }
     let belongs = ty.machine().is_some_and(|m| autonation_sim::config::building(m).small) == shop::here(g).is_some();
     let open = belongs && gear::at_work(g) && unlock_hint(g.sim.world(), ty).is_none();

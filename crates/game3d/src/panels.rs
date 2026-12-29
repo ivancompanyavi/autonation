@@ -333,9 +333,10 @@ fn spawn_entry(w: &mut ChildSpawnerCommands, skin: &Skin, e: &BuildEntry) {
 
 /// A name in the glossary; a click opens its page, if it has one.
 fn spawn_name(w: &mut ChildSpawnerCommands, skin: &Skin, e: &Entry, width: Val) {
-    let ink = match (e.chosen, e.locked) {
+    let ink = match (e.chosen, e.icon.is_some()) {
         (true, _) => ON_YELLOW,
-        (_, true) => DIM,
+        // only a count of what is to come
+        (_, false) => DIM,
         _ => LIGHT,
     };
     let (rest, over) = match (e.chosen, e.to) {
@@ -357,15 +358,11 @@ fn spawn_name(w: &mut ChildSpawnerCommands, skin: &Skin, e: &Entry, width: Val) 
     let size = if e.note.is_empty() { 28.0 } else { 40.0 };
     b.with_children(|c| {
         if let Some(icon) = e.icon {
-            let tint = if e.chosen && matches!(icon, Icon::Sign(_)) { ON_YELLOW } else { LIGHT.with_alpha(if e.locked { 0.3 } else { 1.0 }) };
+            let tint = if e.chosen && matches!(icon, Icon::Sign(_)) { ON_YELLOW } else { LIGHT };
             // signs are smaller than pictures: the same room for both, so the names line up
             let drawn = if matches!(icon, Icon::Sign(_)) { size * 0.7 } else { size };
             c.spawn(Node { width: px(size), flex_shrink: 0.0, justify_content: JustifyContent::Center, ..row(0.0) }).with_children(|i| {
                 i.spawn(skin.icon(icon, drawn, tint));
-                if e.locked {
-                    let (sign, node) = skin.icon(Icon::Sign(Sign::Locked), 16.0, LIGHT);
-                    i.spawn((sign, Node { position_type: PositionType::Absolute, ..node }));
-                }
             });
         }
         c.spawn(Node { flex_grow: 1.0, flex_shrink: 1.0, flex_basis: px(0), ..column(2.0) }).with_children(|t| {
@@ -531,6 +528,9 @@ fn draw_machine(w: &mut ChildSpawnerCommands, skin: &Skin, p: &MachinePanel) {
     });
     draw_sections(w, skin, &p.people);
     draw_sections(w, skin, p.choice.as_slice());
+    if let Some(later) = &p.later {
+        w.spawn(skin.text(later.clone(), 14.0, Face::Body, DIM));
+    }
     if !p.facts.is_empty() {
         w.spawn(Node { flex_wrap: FlexWrap::Wrap, column_gap: px(28), row_gap: px(6), ..default() }).with_children(|r| {
             for (what, much) in &p.facts {

@@ -36,7 +36,7 @@ use crate::rates::machine_max_rates;
 use crate::clients::has_learned;
 use crate::recipes::{open_recipes, recipe_hint, recipe_of};
 use crate::research::{known, subject};
-use crate::sprints::opens_when;
+use crate::sprints::{opener, opens_when};
 use crate::stages::generation::is_burner;
 use crate::stages::machines::model_ready;
 use crate::stages::routing::out_port;
@@ -2051,6 +2051,19 @@ pub(crate) fn too_expensive(w: &World, price: f64, (x, y): (i32, i32)) -> Option
             money(cash)
         )
     })
+}
+
+/// How many rounds are closed when a building type opens, by itself or with a sprint of that round.
+fn opens_after(ty: EntityType) -> usize {
+    let m = ty.machine();
+    let upgrade = m.and_then(|m| building(m).requires_upgrade).and_then(upgrade_def).map_or(0, |u| u.requires_milestone);
+    let sprint = m.and_then(|m| opener(Opens::Building(m), 0)).map_or(0, |s| s.round);
+    (required_milestone(ty).max(upgrade) as usize).max(sprint)
+}
+
+/// Whether a building type is worth showing: the player can build it, or it opens in this round or the next.
+pub fn in_sight(w: &World, ty: EntityType) -> bool {
+    is_unlocked(&w.state, ty) || opens_after(ty) <= w.state.milestones_reached.len() + 1
 }
 
 /// How a building type the player can't build yet opens, or None if they can build it now.

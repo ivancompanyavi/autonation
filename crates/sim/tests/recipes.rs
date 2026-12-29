@@ -1,11 +1,11 @@
 //! Buildings with several recipes: what each building can make, choosing one, and what choosing does.
 
-use autonation_sim::config::{BUILDINGS, building};
+use autonation_sim::config::{BUILDINGS, Opens, SPRINTS, building, is_taught};
 use autonation_sim::entities::{accepts_kind, cycle_ticks, work};
 use autonation_sim::inspect::{machine_io, recipes_of_type, recipes_view};
 use autonation_sim::rates::max_rates;
 use autonation_sim::recipes::{open_recipes, recipe_of};
-use autonation_sim::sprints::finish_sprints;
+use autonation_sim::sprints::{finish_sprints, newest_recipes};
 use autonation_sim::{Action, ActionKind, CreateOptions, Entity, Item, ItemKind, Layer, MachineType, Sim};
 
 fn sandbox() -> Sim {
@@ -100,6 +100,21 @@ fn a_recipe_opens_with_its_round() {
     assert_eq!(open_recipes(sim.state(), MachineType::ProductStudio).count(), 3);
     choose(&mut sim, "app");
     assert_eq!(chosen(&mut sim, id), "app");
+}
+
+#[test]
+fn a_sprint_opens_every_recipe_that_no_client_teaches() {
+    // interfaces announce what a sprint opens (`newest_recipes`), and hide the rest until then
+    for ty in MachineType::ALL {
+        for r in building(ty).recipes.iter().skip(1).filter(|r| !is_taught(ty, r.id)) {
+            assert!(SPRINTS.iter().any(|s| s.opens.contains(&Opens::Recipe(ty, r.id))), "{ty:?} {}", r.id);
+        }
+    }
+    let mut sim = Sim::create(1, CreateOptions { tutorial: false, campaign: true, campus: false });
+    assert!(newest_recipes(sim.state()).is_none());
+    sim.state_mut().milestones_reached = vec![1, 2, 3];
+    let (sprint, all) = newest_recipes(sim.state()).unwrap();
+    assert_eq!((sprint.id, all.iter().map(|r| r.1.id).collect::<Vec<_>>()), ("something-bigger", vec!["integration", "app"]));
 }
 
 #[test]
