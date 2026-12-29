@@ -103,4 +103,5 @@ The graphics will be replaced over time, so no behaviour may live in them.
 - `cargo test -p autonation-sim` (the rules; `tests/core.rs` has the foundations: belts, ports, networks, moves, undo, saves).
 - `cargo run --release -p autonation-sim --bin bench` measures sim speed against the spec's target (10,000 ticks, 200+ entities, < 2 s). It reports in CI but never blocks it; timing is kept out of the tests because wall-clock limits flake on shared machines.
 - Every change to the sim comes with tests in `crates/sim`. Keep all tests green; never skip or weaken one to get green.
+- Merging a PR (Ivan, 2026-12-29): every check must have passed except the ones called `pictures-...`, which take minutes and are not waited for. They go on after the merge: look at how they ended, and if one failed for a reason of its own (not a time-out), fix it in a new PR at once. When a change is about what the web build shows, wait for them all the same.
 - Don't push to GitHub unless the project owner asks.
