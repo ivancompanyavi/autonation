@@ -101,13 +101,27 @@ fn spawn_hud(mut commands: Commands, params: Res<ParamsRes>) {
     commands.spawn((place(Node { width: percent(100), height: percent(100), ..default() }), Part::Areas));
     commands.spawn((centred(Node { top: percent(56), ..default() }), Part::Target));
     commands.spawn((place(Node { top: px(BELOW_TOP), left: px(MARGIN), width: px(330), ..default() }), Part::Inspector));
-    // what there is to do, and under it what there is to know
-    commands.spawn((place(Node { top: px(BELOW_TOP), right: px(MARGIN), width: px(350), ..column(10.0) }), GuideColumn)).with_children(|c| {
-        c.spawn((Node::default(), Part::Objectives));
-        c.spawn((Node::default(), Part::Note));
+    // The right side: what there is to do, under it what there is to know, and at the bottom the keys. When the
+    // cards leave no room for the keys, those wrap to the left of them instead of being covered.
+    let side = Node {
+        top: px(BELOW_TOP),
+        bottom: px(ABOVE_HOTBAR),
+        left: px(0),
+        right: px(MARGIN),
+        flex_wrap: FlexWrap::WrapReverse,
+        align_items: AlignItems::FlexStart,
+        align_content: AlignContent::FlexStart,
+        column_gap: px(10),
+        ..column(10.0)
+    };
+    commands.spawn((place(side), Pickable::IGNORE)).with_children(|s| {
+        s.spawn((Node { width: px(350), flex_shrink: 0.0, ..column(10.0) }, GuideColumn)).with_children(|c| {
+            c.spawn((Node::default(), Part::Objectives));
+            c.spawn((Node::default(), Part::Note));
+        });
+        s.spawn((Node { margin: UiRect::top(auto()), flex_shrink: 0.0, ..default() }, Part::Keys));
     });
     commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), left: px(MARGIN), width: px(430), ..column(4.0) }), Part::Log));
-    commands.spawn((place(Node { bottom: px(ABOVE_HOTBAR), right: px(MARGIN), ..default() }), Part::Keys));
     commands.spawn((centred(Node { top: px(BELOW_TOP), ..default() }), Part::Notice, OVER_MENUS));
     commands.spawn((centred(Node { bottom: px(ABOVE_HOTBAR), ..default() }), Part::Frames, OVER_MENUS));
     commands.spawn((
@@ -588,9 +602,9 @@ pub fn update_hud(
         }
     }
     // On a touch screen they stand at the bottom left, out of the buttons' way.
-    if let Some(mut guide) = guide.filter(|n| g.touch && n.right != Val::Auto) {
-        (guide.top, guide.right) = (Val::Auto, Val::Auto);
-        (guide.left, guide.bottom) = (px(MARGIN), px(ABOVE_HOTBAR));
+    if let Some(mut guide) = guide.filter(|n| g.touch && n.position_type != PositionType::Absolute) {
+        guide.position_type = PositionType::Absolute;
+        (guide.left, guide.bottom) = (px(MARGIN), px(0));
     }
     latest.0 = h;
 }
