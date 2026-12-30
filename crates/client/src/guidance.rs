@@ -520,9 +520,14 @@ fn stalled(g: &mut Game) -> Option<Note> {
 
 // ------------------------------------------------------------------ asking Aurora
 
+/// There is somebody to ask, and something to ask about.
+pub(crate) fn can_ask(g: &Game) -> bool {
+    on(g) && g.guide.goal.is_some() && shop::here(g).is_none()
+}
+
 /// Ask her: first for a hint, then for the exact step. A third time puts it away.
 pub(crate) fn ask(g: &mut Game) {
-    if on(g) && g.guide.goal.is_some() && shop::here(g).is_none() {
+    if can_ask(g) {
         g.guide.asked = match g.guide.asked {
             Asked::Nothing => Asked::Hint,
             Asked::Hint => Asked::Step,

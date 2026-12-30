@@ -316,7 +316,9 @@ fn a_hint_goes_when_what_it_says_is_fixed() {
 #[test]
 fn whoever_asks_gets_a_hint_and_then_the_exact_step() {
     let mut g = campaign(0);
+    let listed = |g: &mut Game| hud(g, false).keys.iter().flat_map(|k| &k.hints).any(|k| k.does == "Ask Aurora" && k.keys == ["X"]);
     wait(&mut g, 170.0);
+    assert!(listed(&mut g), "the list of keys has it from the start");
     assert!(card(&mut g).is_none() && objectives(&mut g).keys.is_empty());
     wait(&mut g, 60.0);
     assert_eq!(card(&mut g), None, "nobody tells them unasked");
@@ -326,6 +328,9 @@ fn whoever_asks_gets_a_hint_and_then_the_exact_step() {
     let hint = card(&mut g).expect("a hint");
     assert!(hint.says.starts_with("We don't have a reception yet.") && hint.text.is_empty(), "{hint:?}");
     assert_eq!(hint.keys[0].does, "Tell me exactly");
+    g.settings.guidance = false;
+    assert!(!listed(&mut g), "nobody to ask with the guidance off");
+    g.settings.guidance = true;
     frame(&mut g, 0.05, vec![Command::AskAurora]);
     let n = card(&mut g).expect("all of it");
     assert!(n.says.starts_with("Build a reception.") && n.text.contains("under Clients and design") && !n.keys.is_empty(), "{n:?}");

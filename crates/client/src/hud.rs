@@ -599,7 +599,11 @@ fn keys(g: &mut Game) -> Vec<KeyGroup> {
         }
     }
     let aimed = glossary::at_hand(g).is_some();
-    hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), b(&[Bind::Clients], "Clients"), b(&[Bind::Glossary], if aimed { "About it" } else { "Glossary" }), all]);
+    hints.extend([b(&[Bind::BuildMenu], "Build menu"), b(&[Bind::Dismantle], "Dismantle"), b(&[Bind::Research], "Research"), b(&[Bind::Clients], "Clients"), b(&[Bind::Glossary], if aimed { "About it" } else { "Glossary" })]);
+    if guidance::can_ask(g) {
+        hints.push(b(&[Bind::AskAurora], "Ask Aurora"));
+    }
+    hints.push(all);
     one("", hints)
 }
 
