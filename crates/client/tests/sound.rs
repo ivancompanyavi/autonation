@@ -150,6 +150,7 @@ fn shipping_and_closing_a_pitch_are_celebrated() {
     g.sim.state_mut().company.cash = 1e9;
     g.sim.state_mut().stats.products.insert("feature".into(), milestone(1).unwrap().requires_product.unwrap().count);
     g.sim.state_mut().sprints.done = SPRINTS.iter().filter(|s| s.round == 0).map(|s| s.id.to_string()).collect();
+    g.in_town = false;
     let heard = command(&mut g, Command::Pitch);
     assert!(heard.contains(&Cue::PitchClosed), "{heard:?}");
 }

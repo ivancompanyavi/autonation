@@ -87,9 +87,9 @@ fn everybody_there_has_something_to_say_in_every_round() {
             }
         }
     }
-    // and nothing is written that nobody ever hears, but for what waits for a job
+    // and nothing is written that nobody ever hears, but for what waits for a job or an errand (tests/errands.rs)
     for c in CAST {
-        for t in c.talks.iter().filter(|t| !t.when.iter().any(|w| matches!(w, If::Job(..)))) {
+        for t in c.talks.iter().filter(|t| !t.when.iter().any(|w| matches!(w, If::Job(..) | If::Recruits | If::Introduces(_) | If::Order(_) | If::Pitch))) {
             assert!(had.contains(&(c.id, t.says)), "{} never says: {}", c.id, t.says);
         }
     }
@@ -116,7 +116,7 @@ fn the_cast_is_in_order() {
 
 #[test]
 fn the_words_fit_in_the_window_and_the_font() {
-    fn check(id: &str, t: &Talk) {
+    fn check(id: &str, t: &'static Talk) {
         fn replies(id: &str, all: &[talk::Reply]) {
             assert!(all.len() <= 3, "{id}: more replies than number keys at hand");
             for talk::Reply(text, then) in all {
@@ -133,6 +133,17 @@ fn the_words_fit_in_the_window_and_the_font() {
         assert!((1..=60).contains(&t.bye.len()) && !t.again.ends_with('?'), "{id}: {} {}", t.bye, t.again);
         assert!(!t.replies.is_empty(), "{id}: nothing to ask after: {}", t.says);
         let asks_for_numbers = |s: &str| ["{asks}", "{does}"].iter().any(|w| s.contains(w));
+        let about = |w: &If| match w {
+            If::Job(..) => &["{asks}", "{does}"][..],
+            If::Recruits | If::Introduces(_) => &["{who}", "{price}"],
+            If::Order(_) => &["{order}", "{pays}"],
+            If::Pitch => &["{round}"],
+            _ => &[],
+        };
+        let known: Vec<&str> = t.when.iter().flat_map(about).copied().chain(["{company}"]).collect();
+        for words in talk::words(t).into_iter().chain([t.bye]) {
+            assert_eq!(words.matches('{').count(), known.iter().map(|w| words.matches(w).count()).sum::<usize>(), "{id} doesn't know that: {words}");
+        }
         assert!(!asks_for_numbers(t.says) || t.when.iter().any(|w| matches!(w, If::Job(..))), "{id}: whose numbers?");
     }
     for c in CAST {
@@ -143,7 +154,6 @@ fn the_words_fit_in_the_window_and_the_font() {
     for (id, words) in talk::all_words() {
         assert!(words.len() <= 260, "{id}, {} letters: {words}", words.len());
         assert!(words.is_ascii(), "{id}: {words}");
-        assert!(words.matches('{').count() == ["{company}", "{asks}", "{does}"].iter().map(|w| words.matches(w).count()).sum::<usize>(), "{id}: {words}");
     }
 }
 
@@ -353,7 +363,7 @@ fn says(h: Hud) -> String {
 #[test]
 fn who_has_something_to_agree_on_wears_a_mark() {
     let hire = the("mr-hire");
-    assert_eq!(talk::givers(), [hire]);
+    assert!(talk::givers().contains(&hire));
     let marked = |g: &mut Game| {
         stand_before(g, hire, 4.0);
         frame(g, Input::default());

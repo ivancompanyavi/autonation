@@ -7,11 +7,17 @@
 use std::sync::OnceLock;
 
 use autonation_sim::ActionKind;
+use autonation_sim::cash::money;
+use autonation_sim::clients::has_order;
+use autonation_sim::config::{Level, client};
 use autonation_sim::jobs::{JobStage, job_view};
+use autonation_sim::staff::name_of;
+use autonation_sim::upgrades::ready_to_pitch;
 use glam::{Vec2, Vec3};
 
 use crate::cast::{self, Character};
 use crate::crowd::{Who, yaw_to};
+use crate::errands;
 use crate::faces::{self, Face};
 use crate::game::{Command, Game, Panel, View};
 use crate::hud::Button;
@@ -45,6 +51,14 @@ pub enum If {
     Tenant(&'static str, u8),
     /// a shop's job is at this step of its brief, counted from 0
     Step(&'static str, usize),
+    /// the first room stands empty, and Mr Hire has somebody for it (`errands`)
+    Recruits,
+    /// he has people of a level that we have not met yet
+    Introduces(Level),
+    /// this client has an order for us that nobody has taken
+    Order(&'static str),
+    /// everything that the round's pitch asks for is there
+    Pitch,
 }
 
 /// What a conversation can set going.
@@ -52,6 +66,19 @@ pub enum If {
 pub enum Deed {
     TakeJob(&'static str),
     HandOver(&'static str),
+    /// a junior for the first post
+    Hire,
+    /// people of this level can be hired from the campus from now on
+    Meet(Level),
+    TakeOrder(&'static str),
+    Pitch,
+}
+
+impl Deed {
+    /// A round that closes changes who is in the street: it waits until the last word is said.
+    fn waits(self) -> bool {
+        self == Deed::Pitch
+    }
 }
 
 /// Something the player can say, and what comes of it.
@@ -70,7 +97,9 @@ pub enum Then {
 
 /// One conversation: when it is had, how it opens, and what the player can say to that. In the words, `{company}` is the player's company; with a `Job` among the
 /// conditions, `{asks}` is what the shop wants now and `{does}` what its line does (a whole sentence when
-/// that is nothing, so quote it).
+/// that is nothing, so quote it). With an `Order`: `{order}` is what the client wants ("deliver 40 AI features") and
+/// `{pays}` what for ("$300 a minute"); with `Recruits` or `Introduces`, `{price}` is what somebody costs and `{who}`
+/// the next one; with a `Pitch`, `{round}` is the round it closes.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Talk {
     pub when: &'static [If],
@@ -95,6 +124,10 @@ pub struct Talking {
     since: f32,
     /// all is said
     over: bool,
+    /// names and numbers as they were when it began, for the words in braces
+    facts: Vec<(&'static str, String)>,
+    /// what was agreed, for when they have taken leave
+    agreed: Option<Deed>,
 }
 
 /// The conversation as it is on screen.
@@ -130,8 +163,29 @@ fn holds(g: &mut Game, c: &Character, cond: If) -> bool {
         If::First => !g.sim.state().tutorial.tips_seen.contains(&met(c)),
         If::Job(id, stage) => g.back_rooms && job_view(g.sim.world(), id).is_some_and(|j| j.stage == stage),
         If::Tenant(id, n) => g.deeds().holds(room::When::Tenant(id, n)),
+        If::Recruits => errands::recruits(g),
+        If::Introduces(level) => errands::introduces(g, level),
+        If::Order(id) => errands::on(g) && errands::knows(g, Level::Junior) && client(id).is_some_and(|c| has_order(g.sim.state(), c)),
+        If::Pitch => errands::on(g) && ready_to_pitch(g.sim.state()).is_some(),
         If::Step(id, step) => job_view(g.sim.world(), id).is_some_and(|j| j.step == step),
     }
+}
+
+/// The names and numbers that go with what a talk is about.
+fn facts(g: &Game, talk: &Talk) -> Vec<(&'static str, String)> {
+    let st = g.sim.state();
+    let person = |level: Level| vec![("{price}", money(level.def().price)), ("{who}", name_of(st.hired).to_string())];
+    let of = |cond: &If| match *cond {
+        If::Recruits => person(Level::Junior),
+        If::Introduces(level) => person(level),
+        If::Order(id) => client(id).map_or(vec![], |c| {
+            let order = c.asks[..1].to_lowercase() + &c.asks[1..];
+            vec![("{order}", order), ("{pays}", format!("{} a minute", money(c.pays)))]
+        }),
+        If::Pitch => ready_to_pitch(st).map_or(vec![], |m| vec![("{round}", m.round.to_string())]),
+        _ => vec![],
+    };
+    talk.when.iter().flat_map(of).collect()
 }
 
 /// What somebody would talk about now: the first of their talks whose conditions hold.
@@ -141,7 +195,7 @@ pub fn topic(g: &mut Game, c: &'static Character) -> Option<&'static Talk> {
 
 impl Talking {
     fn with(who: Who, talk: &'static Talk) -> Talking {
-        Talking { who, talk, says: talk.says, replies: talk.replies.iter().collect(), asked: Vec::new(), since: 0.0, over: false }
+        Talking { who, talk, says: talk.says, replies: talk.replies.iter().collect(), asked: Vec::new(), since: 0.0, over: false, facts: Vec::new(), agreed: None }
     }
 
     /// They have talked about this: a word in passing.
@@ -179,6 +233,17 @@ impl Talking {
                 Some(deed)
             }
         }
+    }
+}
+
+impl Talking {
+    pub fn talk(&self) -> &'static Talk {
+        self.talk
+    }
+
+    /// What the player can say to that, but for goodbye.
+    pub fn replies(&self) -> &[&'static Reply] {
+        &self.replies
     }
 }
 
@@ -228,7 +293,8 @@ pub(crate) fn begin(g: &mut Game, who: Who) -> bool {
     let Some(c) = character(who) else { return false };
     let Some(talk) = topic(g, c) else { return false };
     let done = !talk.again.is_empty() && g.sim.state().tutorial.tips_seen.contains(&had(c, talk));
-    g.talking = Some(if done { Talking::once_more(who, talk) } else { Talking::with(who, talk) });
+    let t = if done { Talking::once_more(who, talk) } else { Talking::with(who, talk) };
+    g.talking = Some(Talking { facts: facts(g, talk), ..t });
     g.panel = Some(Panel::Talk);
     let tip = met(c);
     if !g.sim.state().tutorial.tips_seen.contains(&tip) {
@@ -243,7 +309,10 @@ pub(crate) fn answer(g: &mut Game, i: usize) {
     if i > t.replies.len() {
         return;
     }
-    let deed = t.answer(i);
+    let mut deed = t.answer(i);
+    if deed.is_some_and(Deed::waits) {
+        t.agreed = deed.take();
+    }
     // all that can be said to this is goodbye, or it was
     let (who, talk, ended) = (t.who, t.talk, t.replies.is_empty());
     if t.over {
@@ -254,10 +323,8 @@ pub(crate) fn answer(g: &mut Game, i: usize) {
             g.queue(ActionKind::DismissTip { tip });
         }
     }
-    match deed {
-        Some(Deed::TakeJob(job)) => g.queue(ActionKind::TakeJob { job: job.into() }),
-        Some(Deed::HandOver(job)) => g.queue(ActionKind::HandOver { job: job.into() }),
-        None => {}
+    if let Some(deed) = deed {
+        errands::perform(g, deed);
     }
 }
 
@@ -267,7 +334,9 @@ pub(crate) fn follow(g: &mut Game, dt: f32) {
     // another window opened over it, or a round closed and took them away
     let who = g.talking.as_ref().map(|t| t.who).filter(|&who| g.panel == Some(Panel::Talk) && g.crowd.place(who, now, deeds).is_some());
     if who.is_none() {
-        g.talking = None;
+        if let Some(deed) = g.talking.take().and_then(|t| t.agreed) {
+            errands::perform(g, deed);
+        }
         if g.panel == Some(Panel::Talk) {
             g.panel = None;
         }
@@ -337,15 +406,20 @@ const MARK_PACE: f32 = 2.6;
 const MARK_NEAR: f32 = 10.0;
 const MARK_LARGEST: f32 = 2.5;
 
-fn agrees(replies: &[Reply]) -> bool {
-    replies.iter().any(|Reply(_, then)| match then {
-        Then::Do(..) => true,
-        Then::Say(_, more) => agrees(more),
-        Then::End(_) => false,
+/// What can be agreed on in this talk.
+pub(crate) fn deed_of(replies: &[Reply]) -> Option<Deed> {
+    replies.iter().find_map(|Reply(_, then)| match then {
+        Then::Do(deed, _) => Some(*deed),
+        Then::Say(_, more) => deed_of(more),
+        Then::End(_) => None,
     })
 }
 
-/// Everybody who ever has something to agree on: a job to give, or one to sign for.
+fn agrees(replies: &[Reply]) -> bool {
+    deed_of(replies).is_some()
+}
+
+/// Everybody who ever has something to agree on: a job to give, somebody to hire, an order, a pitch.
 pub fn givers() -> Vec<Who> {
     let gives = |who: &Who| character(*who).is_some_and(|c| c.talks.iter().any(|t| agrees(t.replies)));
     (0..crate::row::people_count()).map(Who::Passer).filter(gives).collect()
@@ -381,7 +455,7 @@ pub(crate) fn conversation(g: &mut Game) -> Option<Conversation> {
     let job = t.talk.when.iter().find_map(|w| if let If::Job(id, _) = w { job_view(g.sim.world(), id) } else { None });
     let company = g.company.name.clone();
     let fill = |text: &str| {
-        let text = text.replace("{company}", &company);
+        let text = t.facts.iter().fold(text.replace("{company}", &company), |text, (word, is)| text.replace(word, is));
         match &job {
             Some(j) => text.replace("{asks}", &j.asks).replace("{does}", &j.does),
             None => text,
@@ -401,6 +475,11 @@ pub(crate) fn conversation(g: &mut Game) -> Option<Conversation> {
 /// Everything anybody can say, with who says it: for tests.
 pub fn all_words() -> &'static [(&'static str, &'static str)] {
     static WORDS: OnceLock<Vec<(&'static str, &'static str)>> = OnceLock::new();
+    WORDS.get_or_init(|| cast::CAST.iter().flat_map(|c| c.talks.iter().flat_map(words).map(|words| (c.id, words))).collect())
+}
+
+/// What they say in one talk.
+pub fn words(talk: &'static Talk) -> Vec<&'static str> {
     fn of(replies: &'static [Reply], out: &mut Vec<&'static str>) {
         for Reply(_, then) in replies {
             match then {
@@ -412,18 +491,8 @@ pub fn all_words() -> &'static [(&'static str, &'static str)] {
             }
         }
     }
-    WORDS.get_or_init(|| {
-        cast::CAST
-            .iter()
-            .flat_map(|c| {
-                let mut out = Vec::new();
-                for t in c.talks {
-                    out.push(t.says);
-                    of(t.replies, &mut out);
-                    out.extend(Some(t.again).filter(|a| !a.is_empty()));
-                }
-                out.into_iter().map(|words| (c.id, words))
-            })
-            .collect()
-    })
+    let mut out = vec![talk.says];
+    of(talk.replies, &mut out);
+    out.extend(Some(talk.again).filter(|a| !a.is_empty()));
+    out
 }

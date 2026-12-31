@@ -18,6 +18,7 @@ use glam::Vec3;
 
 use crate::build_menu::Category;
 use crate::campus_guide;
+use crate::errands;
 use crate::glossary::Subject;
 use crate::game::{Game, View};
 use crate::hud::{KeyHint, Note};
@@ -119,6 +120,11 @@ pub(crate) fn objectives(g: &Game) -> Option<Objectives> {
     let basics = basics(g);
     let made = v.made.as_ref().map(|m| format!("{}.", m.words()));
     let how: Vec<String> = made.into_iter().chain(v.rule.map(String::from)).chain(basics.as_ref().map(|b| b.0.to_string())).collect();
+    let mut how = how;
+    // the pitch is all that is left, or nearly
+    if v.sprint.is_none() && v.price.is_some() {
+        how.extend(errands::who_has(g, ObjectiveGoal::Pitch).map(String::from));
+    }
     let mut facts = Vec::new();
     if !v.new.is_empty() {
         facts.push(("New".to_string(), v.new.join(", ")));
@@ -154,6 +160,7 @@ fn basics(g: &Game) -> Option<(&'static str, Vec<KeyHint>)> {
     let text = match o.goal {
         ObjectiveGoal::Stand { .. } => "To build, take something in hand and click on the floor where it goes.",
         ObjectiveGoal::Feed { .. } => "Belts carry things from an output port, the yellow ones, to an input port of whoever needs them.",
+        ObjectiveGoal::Hire { .. } if let Some(who) = errands::who_has(g, o.goal) => return Some((who, Vec::new())),
         ObjectiveGoal::Hire { .. } => "A room only works with somebody in it. Point at it and open its panel to hire them.",
         _ => return None,
     };
@@ -180,6 +187,9 @@ fn keys_for(g: &Game, goal: ObjectiveGoal) -> Vec<KeyHint> {
         _ => hint(g, Bind::BuildMenu, "Build menu"),
     };
     match goal {
+        // nothing to press: somebody in town has it
+        ObjectiveGoal::Hire { building, .. } if has(g, building) && errands::who_has(g, goal).is_some() => Vec::new(),
+        ObjectiveGoal::Pitch if errands::on(g) => Vec::new(),
         ObjectiveGoal::Own { .. } | ObjectiveGoal::Train { .. } | ObjectiveGoal::Pitch => vec![hint(g, Bind::Research, "Research")],
         ObjectiveGoal::Stand { building, .. } | ObjectiveGoal::StandIn { building, .. } | ObjectiveGoal::Run { building, .. } => vec![take(building.into())],
         ObjectiveGoal::Hire { building, .. } if !has(g, building) => vec![take(building.into())],
@@ -311,7 +321,8 @@ fn client_news(g: &mut Game) -> Option<Note> {
     }
     let told = g.sim.state().tutorial.tips_seen.clone();
     let mut note = crate::clients::news(g, |tip| told.iter().any(|t| t == tip))?;
-    if !g.touch {
+    let in_town = errands::on(g) && note.tip.starts_with("order:");
+    if !g.touch && !in_town {
         note.keys.push(hint(g, Bind::Clients, "Clients"));
     }
     Some(note)
@@ -513,6 +524,7 @@ fn stalled(g: &mut Game) -> Option<Note> {
     // its own words when they say more than what is wrong
     // some advice opens with what the status has just said
     let tip = stall_tip(reason);
+    let tip = if reason == StallReason::NoStaff { errands::who_has(g, ObjectiveGoal::Hire { building: ty, recipe: None, count: 1 }).unwrap_or(tip) } else { tip };
     let advice = tip.split_once(". ").filter(|(what, _)| status.message.starts_with(what)).map_or(tip, |(_, rest)| rest);
     let text = format!("The {}{place}: {} {advice}", lower(name), status.message);
     Some(Note { title: title.into(), icon: Some(Icon::Type(ty.into())), text, tip: reason.key().into(), ..Note::default() })
@@ -549,12 +561,17 @@ fn answer(g: &Game) -> Option<Note> {
         None => n.says = "It's all there already. Give them a moment.".into(),
         Some(o) if short_of_cash(g) => n.says = format!("{}. It costs {}, though, so let the line earn it first.", o.text, money(o.price.unwrap_or(0.0))),
         Some(o) if asked == Asked::Hint => {
-            n.says = missing(o);
+            n.says = match errands::who_has(g, o.goal) {
+                Some(who) if o.goal == ObjectiveGoal::Pitch => who.into(),
+                _ => missing(o),
+            };
             n.keys.push(ask_hint(g, "Tell me exactly"));
         }
         Some(o) => {
-            n.says = format!("{}. {}", o.text, o.how);
-            n.text = steps(g, o).unwrap_or_default();
+            let way = errands::way(g, o.goal);
+            n.says = format!("{}. {}", o.text, way.as_ref().unwrap_or(&o.how));
+            // in town there is nothing to click
+            n.text = if way.is_some() { String::new() } else { steps(g, o).unwrap_or_default() };
             n.keys = keys_for(g, o.goal);
         }
     }

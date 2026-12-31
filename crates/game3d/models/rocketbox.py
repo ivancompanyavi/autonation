@@ -93,6 +93,9 @@ LOOKS = {
     "abel": street("Professions/Business_Male_05", "mug"),
     "hugo": street("Adults/Male_Adult_10"),
     "wren": street("Adults/Female_Adult_13", "laptop"),
+    # who stays when the machines have the Accelerator, and who comes from the competition
+    "partner": street("Professions/Business_Male_01"),
+    "rival": street("Adults/Female_Adult_06"),
 }
 BODIES = os.path.normpath(os.path.join(people.HERE, "..", "..", "client", "src", "bodies.json"))
 

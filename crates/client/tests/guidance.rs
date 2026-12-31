@@ -88,7 +88,12 @@ fn the_first_room_teaches_building_belts_and_hiring_and_the_others_only_want_som
     put(&mut g, EntityType::Belt, 2, 3);
     wait(&mut g, 30.0);
     let o = objectives(&mut g);
+    // who has somebody is said, and nothing about how to get there
+    assert!(o.how.contains("with somebody in it. Mr Hire") && o.keys.is_empty(), "{o:?}");
+    g.in_town = false;
+    let o = objectives(&mut g);
     assert!(o.how.contains("with somebody in it") && o.keys[0].does == "Open its panel", "{o:?}");
+    g.in_town = true;
 
     // the next room opens by itself, and how it connects is for the player to see
     g.sim.queue(ActionKind::Hire { x: 3, y: 3, level: autonation_sim::config::Level::Junior });

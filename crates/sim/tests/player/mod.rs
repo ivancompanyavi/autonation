@@ -4,7 +4,7 @@
 
 use autonation_sim::cash::research_price;
 use autonation_sim::clients::{OrderStage, clients_view};
-use autonation_sim::config::{AREAS, ObjectiveGoal, SPRINTS, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, milestone};
+use autonation_sim::config::{AREAS, Level, ObjectiveGoal, SPRINTS, TICKS_PER_MINUTE, UPGRADES, UpgradeEffect, milestone};
 use autonation_sim::inspect::{UpgradeStatus, machine_status, posts_view, research_view};
 use autonation_sim::objectives::list_of;
 use autonation_sim::playthrough::{Step, automate_price, cost};
@@ -15,6 +15,10 @@ use autonation_sim::{Action, ActionKind, CreateOptions, EntityType, EventLevel, 
 
 /// Hours a wait may take before the game counts as stuck.
 const PATIENCE: u64 = 2;
+/// Seconds that an errand in town takes, there and back at a walk and the talk included: to the shops, and to the
+/// Accelerator at the far end of the street.
+const TO_THE_STREET: u32 = 60;
+const TO_THE_INVESTORS: u32 = 90;
 
 pub struct Player {
     pub sim: Sim,
@@ -29,6 +33,8 @@ pub struct Player {
     pub orders: Vec<(&'static str, usize, f64)>,
     /// objectives that a sprint asked for and that nothing here ever did
     pub undone: Vec<String>,
+    /// levels that Mr Hire has introduced
+    met: Vec<Level>,
 }
 
 /// Groups single cells into what a person does in one go: a straight stretch of one kind of belt or line.
@@ -57,7 +63,7 @@ pub fn strokes(actions: Vec<Action>) -> Vec<Vec<Action>> {
 impl Player {
     pub fn new(seed: u32, hands: u32) -> Player {
         let sim = Sim::create(seed, CreateOptions { tutorial: false, campaign: true, campus: true });
-        Player { sim, hands, round_start: 0, busy: 0, sprints: vec![], orders: vec![], undone: vec![] }
+        Player { sim, hands, round_start: 0, busy: 0, sprints: vec![], orders: vec![], undone: vec![], met: vec![] }
     }
 
     pub fn cash(&self) -> f64 {
@@ -79,6 +85,13 @@ impl Player {
         }
         let bad: Vec<_> = self.sim.apply_pending().into_iter().filter(|e| e.level == EventLevel::Warn).map(|e| e.text).collect();
         assert!(bad.is_empty(), "{said}: {bad:?}");
+    }
+
+    /// To Runway Row and back, with a conversation in between: the campus works on meanwhile.
+    fn errand(&mut self, seconds: u32) {
+        let ticks = seconds * TICKS_PER_MINUTE / 60;
+        self.sim.run(ticks);
+        self.busy += ticks as u64;
     }
 
     /// What every machine that isn't at work says, for when the game is stuck.
@@ -136,7 +149,10 @@ impl Player {
         for c in clients_view(self.sim.world()) {
             let client = c.id.to_string();
             match c.stage {
-                OrderStage::Offered => self.sim.queue(ActionKind::TakeOrder { client }),
+                OrderStage::Offered => {
+                    self.errand(TO_THE_STREET);
+                    self.sim.queue(ActionKind::TakeOrder { client });
+                }
                 OrderStage::Teaching => {
                     self.orders.push((c.name, self.sim.state().milestones_reached.len(), self.minutes()));
                     self.sim.queue(ActionKind::LearnRecipe { client, recipe: c.lessons[0].id.into() });
@@ -194,6 +210,11 @@ impl Player {
                 let waiting = posts_view(self.sim.world(), id).unwrap().bench.iter().find(|s| s.level == level).map(|s| s.id);
                 if waiting.is_none() {
                     self.save_up("a new colleague", level.def().price);
+                    // each level is met in person once
+                    if !self.met.contains(&level) {
+                        self.met.push(level);
+                        self.errand(TO_THE_STREET);
+                    }
                 }
                 self.empty(p);
                 self.act(vec![Action::new(match waiting {
@@ -274,6 +295,7 @@ impl Player {
         let (round, sprints) = (index as usize - 1, of_round(index as usize - 1).count());
         let last = list_of(self.sim.world(), round, sprints).into_iter().filter(|o| !o.done && o.goal != ObjectiveGoal::Pitch);
         self.undone.extend(last.map(|o| format!("{}: {}", m.round, o.text)));
+        self.errand(TO_THE_INVESTORS);
         self.act(vec![Action::new(ActionKind::Pitch)]);
         self.sim.step();
         assert_eq!(self.sim.state().milestones_reached, (1..=index).collect::<Vec<_>>());

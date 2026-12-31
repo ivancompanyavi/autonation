@@ -47,7 +47,7 @@ use crate::types::{
     MachineEntity, MachineType, StallReason, Worker, src,
 };
 use crate::upgrades::{
-    ProductProgress, best_tier, next_pitch, owns_upgrade, pitch_model_ready, pitch_product, tier_open,
+    ProductProgress, best_tier, next_pitch, owns_upgrade, pitch_model_ready, pitch_product, ready_to_pitch, tier_open,
     upgrade_available, upgrade_offered, upgrade_supply,
 };
 use crate::world::{NetworkInfo, World};
@@ -1898,10 +1898,7 @@ pub fn research_view(w: &mut World) -> ResearchView {
         model_ready: pitch_model_ready(st, next),
         product: pitch_product(st, next),
         locked: opens_when(st, Opens::Pitch),
-        affordable: opens_when(st, Opens::Pitch).is_none()
-            && pitch_model_ready(st, next)
-            && pitch_product(st, next).is_none_or(|p| p.ready)
-            && can_pay(if paying { next.price } else { 0.0 }),
+        affordable: ready_to_pitch(st).is_some(),
         unlocks: next.unlocks,
     });
     let mut training = None;

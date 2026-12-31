@@ -9,7 +9,7 @@ use autonation_client::crowd::Who;
 use autonation_client::faces::Face;
 use autonation_client::motion::{self, Fume, Motion, Move, belt_held};
 use autonation_client::people::{self, Figure, Worker};
-use autonation_client::{row, talk};
+use autonation_client::{errands, row, talk};
 use autonation_sim::MachineType;
 use bevy::asset::RenderAssetUsages;
 use bevy::gltf::GltfMaterialName;
@@ -51,6 +51,8 @@ pub enum Person {
     Founder,
     /// somebody on Runway Row
     Passer(usize),
+    /// the first one we hire, on the way from Hire & Sons
+    Newcomer,
 }
 
 /// How somebody stands now (nothing: they are not there).
@@ -195,11 +197,15 @@ fn pose_people(
     let deeds = game.0.deeds();
     for (person, mut posed, mut place, mut vis) in &mut people {
         posed.0 = match *person {
-            Person::Worker { machine, who } => motion.0.worker(machine, &who).map(|f| (f.on(who.file), motion.0.worker_face(machine, &who))),
+            Person::Worker { machine, who } => motion.0.worker(machine, &who).filter(|_| !errands::on_the_way(&game.0, machine)).map(|f| (f.on(who.file), motion.0.worker_face(machine, &who))),
             Person::Founder => cinema::founder(&game.0).map(|f| (f.on(people::FOUNDER), Face::default())),
             Person::Passer(i) => game.0.crowd.passer(i, motion.0.now(), deeds).filter(|_| row_in_sight).and_then(|p| {
                 *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
                 p.figure.map(|f| (f.on(row::person_file(i)), talk::face(&game.0, Who::Passer(i))))
+            }),
+            Person::Newcomer => errands::newcomer(&game.0).and_then(|p| {
+                *place = Transform::from_translation(p.pos).with_rotation(Quat::from_rotation_y(p.yaw));
+                p.figure.map(|f| (f.on(errands::newcomer_file()), errands::newcomer_face(&game.0)))
             }),
         };
         vis.set_if_neq(if posed.0.is_some() { Visibility::Inherited } else { Visibility::Hidden });

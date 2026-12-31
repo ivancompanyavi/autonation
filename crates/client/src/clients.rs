@@ -8,6 +8,7 @@ use autonation_sim::config::building;
 use autonation_sim::inspect::js_num;
 use autonation_sim::stock::{GearView, stock_options_view};
 
+use crate::errands::{on, speaks_for};
 use crate::game::{Command, Game};
 use crate::hud::{Button, Note, Section, Tone, Weight};
 use crate::icons::{Icon, Sign};
@@ -24,14 +25,18 @@ fn lesson(c: &ClientView, l: &LessonView) -> Button {
 }
 
 /// An order, and what the client can teach for it.
-fn order(c: &ClientView) -> Button {
+fn order(c: &ClientView, in_person: bool) -> Button {
     let names: Vec<String> = c.lessons.iter().map(|l| format!("{} ({})", l.name, building(l.building).name)).collect();
     let (icon, badge) = match c.stage {
-        OrderStage::Offered => (Sign::Speech, "Take it".to_string()),
+        OrderStage::Offered => (Sign::Speech, if in_person { "In town" } else { "Take it" }.to_string()),
         OrderStage::Underway => (Sign::Shipped, format!("{} of {}", js_num(c.count as f64), js_num(c.target as f64))),
         _ => (Sign::Done, format!("{}/min", money(c.pays))),
     };
     let detail = match c.stage {
+        OrderStage::Offered if in_person => {
+            let who = speaks_for(c.id);
+            format!("{}, {}, is on Runway Row and wants to talk to you.\n{}. Pays {} a minute from then on", who.name, who.role, c.asks, money(c.pays))
+        }
         OrderStage::Offered | OrderStage::Underway => format!("{}.\nPays {} a minute from then on. Teaches one of: {}", c.asks, money(c.pays), names.join(", ")),
         OrderStage::Served => format!("Taught us: {}", c.learned.unwrap_or_default()),
         _ => "Served. Choose what they teach us, above".into(),
@@ -42,7 +47,7 @@ fn order(c: &ClientView) -> Button {
         badge,
         badge_tone: if c.stage == OrderStage::Offered { Tone::Plain } else { Tone::Good },
         progress: (c.stage == OrderStage::Underway).then(|| c.count as f32 / c.target as f32),
-        enabled: c.stage == OrderStage::Offered,
+        enabled: c.stage == OrderStage::Offered && !in_person,
         ..Button::new(c.name, Command::TakeOrder(c.id))
     }
 }
@@ -65,6 +70,7 @@ fn gear(v: &GearView) -> Button {
 }
 
 pub(crate) fn window(g: &mut Game) -> Vec<Section> {
+    let in_person = on(g);
     let w = g.sim.world();
     let clients = clients_view(w);
     let Some(stock) = stock_options_view(w) else {
@@ -74,7 +80,7 @@ pub(crate) fn window(g: &mut Game) -> Vec<Section> {
     for c in clients.iter().filter(|c| c.stage == OrderStage::Teaching) {
         out.push(Section { title: format!("{} can teach you one of these for good", c.name), columns: c.lessons.len(), buttons: c.lessons.iter().map(|l| lesson(c, l)).collect() });
     }
-    let of = |stages: &[OrderStage]| clients.iter().filter(|c| stages.contains(&c.stage)).map(order).collect::<Vec<_>>();
+    let of = |stages: &[OrderStage]| clients.iter().filter(|c| stages.contains(&c.stage)).map(|c| order(c, in_person)).collect::<Vec<_>>();
     let open = of(&[OrderStage::Offered, OrderStage::Underway]);
     if !open.is_empty() {
         out.push(Section { title: "Orders. There is no hurry: what spoils one only starts its count again".into(), columns: 2, buttons: open });
@@ -95,6 +101,7 @@ pub(crate) fn window(g: &mut Game) -> Vec<Section> {
 /// The card for something that waits in the window and that the player has not been told of: what a client teaches,
 /// an order, then gear they can buy. `seen` says which cards were put away.
 pub(crate) fn news(g: &mut Game, seen: impl Fn(&str) -> bool) -> Option<Note> {
+    let in_person = on(g);
     let w = g.sim.world();
     let clients = clients_view(w);
     let at = |stage: OrderStage, key: &str| clients.iter().find(|c| c.stage == stage && !seen(&format!("{key}:{}", c.id))).map(|c| (c, format!("{key}:{}", c.id)));
@@ -103,7 +110,12 @@ pub(crate) fn news(g: &mut Game, seen: impl Fn(&str) -> bool) -> Option<Note> {
         return Some(Note { title: format!("{} is served", c.name), icon: Some(Icon::Sign(Sign::Done)), text, tip, ..Note::default() });
     }
     if let Some((c, tip)) = at(OrderStage::Offered, "order") {
-        let text = format!("{}. Take the order in Clients. There is no hurry, and it pays for good.", c.asks);
+        let text = if in_person {
+            let who = speaks_for(c.id);
+            format!("{}, {}, is on Runway Row and would like a word: look for the exclamation mark. There is no hurry, and an order pays for good.", who.name, who.role)
+        } else {
+            format!("{}. Take the order in Clients. There is no hurry, and it pays for good.", c.asks)
+        };
         return Some(Note { title: format!("New client: {}", c.name), icon: Some(Icon::Sign(Sign::Speech)), text, tip, ..Note::default() });
     }
     let stock = stock_options_view(w)?;

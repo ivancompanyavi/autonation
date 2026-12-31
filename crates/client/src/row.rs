@@ -366,6 +366,17 @@ pub const BEFORE_MR_HIRE: Vec3 = Vec3::new(-44.4, 0.0, 97.1);
 const POSTED: &[(&str, [f32; 2], f32, When)] = &[
     // beside the agency's door, whoever the tenant is
     ("mr-hire", [-44.2, 99.1], TO_NORTH, When::Always),
+    // whoever still has an order with us when their shop is gone
+    ("bookseller", [-62.2, 86.4], TO_SOUTH, When::Client("dog-eared-books", 2)),
+    ("trainer", [-58.6, 97.8], TO_NORTH, When::Client("sweat-equity", 2)),
+    ("cafe-owner", [-46.2, 86.4], TO_SOUTH, When::Client("daily-grind", 3)),
+    ("launderer", [-75.4, 97.8], TO_NORTH, When::Client("suds-and-duds", 3)),
+    ("baker", [-74.0, 86.4], TO_SOUTH, When::Client("grandmas-crumbs", 4)),
+    ("teller", [-90.2, 86.4], TO_SOUTH, When::Client("first-savings", 5)),
+    ("pet-keeper", [-90.5, 97.8], TO_NORTH, When::Client("paws-for-thought", 5)),
+    // in front of the Accelerator
+    ("partner", [-113.6, 89.4], TO_EAST, from(3)),
+    ("rival", [-104.6, 88.6], TO_EAST, When::Client("promptheus", 5)),
 ];
 
 fn staff() -> &'static [Staff] {

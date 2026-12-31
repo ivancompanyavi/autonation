@@ -33,8 +33,9 @@
 
 use autonation_sim::jobs::JobStage::{Done, Offered, Ready, Underway};
 use crate::people::{BARISTA, HIRE, street};
-use crate::talk::Deed::{HandOver, TakeJob};
-use crate::talk::If::{First, Job, Rounds, Step, Tenant};
+use autonation_sim::config::Level;
+use crate::talk::Deed::{HandOver, Hire, Meet, Pitch as Pitches, TakeJob, TakeOrder};
+use crate::talk::If::{First, Introduces, Job, Order, Pitch, Recruits, Rounds, Step, Tenant};
 use crate::talk::Talk;
 use crate::talk::Then::{Do, End, Say};
 use crate::talk::Reply as Ask;
@@ -67,6 +68,61 @@ pub static CAST: &[Character] = &[
         look: HIRE,
         at: &[("mr-hire", 0)],
         talks: &[
+            Talk {
+                when: &[Recruits],
+                says: "Good morning. Hire & Sons, we find people jobs. This is {who}, who left school in June and has been in here every morning since. Are you the one who's looking for somebody?",
+                replies: &[
+                    Ask("What can {who} do?", Say("Whatever the room is for. A junior takes longer than somebody with experience, but the work is just as good. I wouldn't send you anybody I hadn't talked to myself.", &[])),
+                    Ask("What does it cost me?", Say("{price}. You pay me once, and they stay for as long as you want them. Nobody has ever asked me about a salary. I've stopped bringing it up.", &[])),
+                    Ask("Welcome to {company}, {who}.", Do(Hire, "That's settled, then. {who} is coming over with you. And here's my card: when you need another junior, call me from the room they're for, and I'll send one straight over.")),
+                ],
+                bye: "I'll think about it, Mr Hire.",
+                again: "",
+            },
+            Talk {
+                when: &[Introduces(Level::Intermediate)],
+                says: "Good, it's you. I've got people on my books now who've done this work for a few years. I don't send those to somebody I haven't talked to. Have you got a minute?",
+                replies: &[
+                    Ask("What's the difference?", Say("They've done it all before, somewhere else. So they get through a good deal more in a day than a junior does. The work itself is the same.", &[])),
+                    Ask("What do they cost?", Say("{price} each, and you only pay it once. If it were my money, I'd start with the room that all the others are waiting for.", &[])),
+                    Ask("I'd be glad to have one.", Do(Meet(Level::Intermediate), "Then I'll tell them that you're all right. You know how it works: call me from the room, say that you want an intermediate, and they'll be there.")),
+                ],
+                bye: "I'll come back for that, Mr Hire.",
+                again: "",
+            },
+            Talk {
+                when: &[Introduces(Level::Senior)],
+                says: "I had a call about you this morning. There are a few seniors who'd like to work for {company}. They've been at this for fifteen years, so they want to know what sort of place it is before they say yes.",
+                replies: &[
+                    Ask("What did you tell them?", Say("That it's a young company across the avenue, and that it has to do with AI. One of them asked how long you'd need a senior for, then. I told him to ask you that himself.", &[])),
+                    Ask("What does a senior cost?", Say("{price}, once. I know, it's a lot. The trouble with experienced people is that they know what they're worth.", &[])),
+                    Ask("Tell them it's a good place.", Do(Meet(Level::Senior), "I'll do that. I hope it's true, because they'll ring me if it isn't. Call me from the room when you want one.")),
+                ],
+                bye: "Let me think about it, Mr Hire.",
+                again: "",
+            },
+            Talk {
+                when: &[Introduces(Level::Staff)],
+                says: "You've come at the right time. Once in a while I hear from somebody who can do the work of a whole room. They call themselves staff engineers. They don't look for jobs, but they've asked me about yours.",
+                replies: &[
+                    Ask("What do they want to know?", Say("If anybody will disturb them. That's all they ask. They've been to a great many meetings, and I don't think they enjoyed them.", &[])),
+                    Ask("What does one cost?", Say("{price}. Once, but still. I had to ask them to say it again, and then I sat down.", &[])),
+                    Ask("They'll have their peace here.", Do(Meet(Level::Staff), "That's what they were hoping for. Call me from the room, as usual. And if the door's shut when you come by, don't knock.")),
+                ],
+                bye: "I'll come back for that, Mr Hire.",
+                again: "",
+            },
+            Talk {
+                when: &[Order("hire-and-sons")],
+                says: "Have you got a moment? My sons say that we need software, like everybody else. I don't know much about it. But I do know that I don't like to be kept waiting.",
+                replies: &[
+                    Ask("What would you need from us?", Say("I want to see you {order}. My eldest wrote that down for me. He says that whoever can do that will still be here next year.", &[])),
+                    Ask("What would you pay?", Say("{pays}, from the day you've done it, and for good. There's no hurry. We've been here for ninety-five years.", &[])),
+                    Ask("You'll have it, Mr Hire.", Do(TakeOrder("hire-and-sons"), "Good. I'll tell the boys. They've been clearing a shelf for it since this morning. I haven't told them that you can't put it on a shelf.")),
+                ],
+                bye: "Let me think about it, Mr Hire.",
+                again: "",
+            },
             Talk {
                 when: &[Job(AGENCY, Offered)],
                 says: "You're from {company}? Good, I was about to come over. I'm Hire, and this is my agency. We've had four hundred applications since Monday, and my sons and I can't read them all. Could you build something that does?",
@@ -140,7 +196,7 @@ pub static CAST: &[Character] = &[
                 when: &[Rounds(0, 1), First],
                 says: "Good morning. Hire & Sons, we find people jobs. Are you looking for one, or are you looking for somebody?",
                 replies: &[
-                    Ask("I'm looking for somebody.", Say("Then you've come at a good time. You don't even have to come here for it. Open the panel of one of your buildings, pick the person you want, and they'll start right away.", &[
+                    Ask("I'm looking for somebody.", Say("Then you've come to the right place. Whoever I send you will want a room to work in, so have one ready for them. After that it's quick.", &[
                         Ask("What does that cost me?", End("You pay me once, and they stay for as long as you want them. Juniors don't cost much. If you want somebody faster, I charge more.")),
                         Ask("Are they any good?", End("They all do good work. The juniors just need longer. I wouldn't send you anybody I hadn't talked to myself.")),
                     ])),
@@ -281,8 +337,19 @@ pub static CAST: &[Character] = &[
         name: "Dee",
         role: "owner of The Daily Grind",
         look: BARISTA,
-        at: &[("row_cafe_people", 0), ("row_cafe_closing", 0)],
+        at: &[("row_cafe_people", 0), ("row_cafe_closing", 0), ("cafe-owner", 0)],
         talks: &[
+            Talk {
+                when: &[Order("daily-grind")],
+                says: "There you are! I've been meaning to catch you. Everybody tells me that I need AI. The milkman told me. Can I just order some, or is there a form?",
+                replies: &[
+                    Ask("How much of it do you want?", Say("Enough for people to stop asking me. So if you {order}, that ought to do it. I'll find somewhere to put them.", &[])),
+                    Ask("What would you like to pay?", Say("{pays}, once it's all there? You can say if that's silly. With coffee I always know what things cost.", &[])),
+                    Ask("No form. We'll get to work.", Do(TakeOrder("daily-grind"), "Oh, that was easy! Thank you. I'll tell the milkman. He's got shares in something, so he'll be pleased.")),
+                ],
+                bye: "Let me think about it, Dee.",
+                again: "",
+            },
             Talk {
                 when: &[Rounds(0, 0)],
                 says: "Morning! What can I get you? It takes about four minutes, so have a seat if you like.",
@@ -311,6 +378,16 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "See you, Dee.",
                 again: "I'm still not sure about this AI. But sit down, have something.",
+            },
+            Talk {
+                when: &[Rounds(3, 9)],
+                says: "I only live round the corner, so I still come by in the mornings. I bring my own coffee now. How are you getting on with my order?",
+                replies: &[
+                    Ask("We're working on it.", End("No rush. I've got all day. I'd forgotten that days are this long, when nobody wants anything from you.")),
+                    Ask("How's the coffee in there?", Say("It's good, and that's what annoys me. But nobody in that queue says a word to anybody. I stood there for twenty minutes yesterday, and I still don't know a single name.", &[])),
+                ],
+                bye: "See you, Dee.",
+                again: "Morning! I'm not queueing, I'm only looking.",
             },
             Talk {
                 when: &[],
@@ -370,8 +447,19 @@ pub static CAST: &[Character] = &[
         name: "Iris",
         role: "keeper of Dog-Eared Books",
         look: street("models/person_photo_bookseller.gltf"),
-        at: &[("row_books_people", 0), ("row_books_closing", 0)],
+        at: &[("row_books_people", 0), ("row_books_closing", 0), ("bookseller", 0)],
         talks: &[
+            Talk {
+                when: &[Order("dog-eared-books")],
+                says: "Oh, good, it's you. I'm starting again! I've got forty books at home and a cart on order. But this time I only want to do the books. Could somebody else do the bills, and the post, and all of that?",
+                replies: &[
+                    Ask("Somebody, or something?", Say("Something is fine. My nephew has worked it out. He says that if you {order}, there's nothing left for me to do but read.", &[])),
+                    Ask("What can you pay?", Say("{pays}, once it's running. Those people paid me well for the old shop. I'd like some of it to go to somebody who asked me first.", &[])),
+                    Ask("You do the books. We do the rest.", Do(TakeOrder("dog-eared-books"), "That's just what I wanted to hear. Come by when the cart is here, and pick one. Not the atlas, though. The cat's on it.")),
+                ],
+                bye: "Let me think about it, Iris.",
+                again: "",
+            },
             Talk {
                 when: &[Rounds(0, 0)],
                 says: "Hello! Mind that pile, it's not very steady. Are you looking for anything in particular?",
@@ -385,6 +473,16 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "Thanks, Iris.",
                 again: "Go and have a look round. I got some new ones in. Well, new to us.",
+            },
+            Talk {
+                when: &[Rounds(2, 9)],
+                says: "I'm waiting for my cart. They said between nine and five. I've brought a book, so I don't mind, but the cat's at home alone with the other thirty-nine.",
+                replies: &[
+                    Ask("We're working on your order.", End("Thank you. I haven't opened a single bill since I asked you. It's been wonderful.")),
+                    Ask("Why a cart, and not a shop?", Say("You can push a cart away. If anybody comes and wants to buy all of it at once again, I'll just walk a bit faster.", &[])),
+                ],
+                bye: "See you soon, Iris.",
+                again: "No cart yet. But I've got to the good part of the book.",
             },
             Talk {
                 when: &[],
@@ -445,8 +543,19 @@ pub static CAST: &[Character] = &[
         name: "Bonnie",
         role: "baker at Grandma's Crumbs",
         look: street("models/person_photo_baker.gltf"),
-        at: &[("row_bakery_people", 0), ("row_bakery_closing", 0)],
+        at: &[("row_bakery_people", 0), ("row_bakery_closing", 0), ("baker", 0)],
         talks: &[
+            Talk {
+                when: &[Order("grandmas-crumbs")],
+                says: "Good morning, love! I'm to ask you something from Grandma. She's heard that the bank has an app. Now she says that if the bank can have one, so can she.",
+                replies: &[
+                    Ask("What sort of app does she want?", Say("She doesn't mind, as long as it's fresh. She wants you to {order}. She won't touch anything that's been lying about.", &[])),
+                    Ask("What does she want to pay?", Say("{pays}, when it's done. She keeps her money in a biscuit tin. It turns out that it's a very big tin.", &[])),
+                    Ask("Tell her they'll be warm.", Do(TakeOrder("grandmas-crumbs"), "She'll be so pleased! She hasn't got a phone to look at them on. But don't worry about that, love, I'll break it to her slowly.")),
+                ],
+                bye: "I'll think about it, Bonnie.",
+                again: "",
+            },
             Talk {
                 when: &[Rounds(0, 2)],
                 says: "Good morning, love! The buns have just come out, and the bread's from five o'clock. What would you like?",
@@ -460,6 +569,16 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "Thank you, Bonnie.",
                 again: "Back again! I'll put one aside for you tomorrow, then.",
+            },
+            Talk {
+                when: &[Rounds(4, 9)],
+                says: "I still wake up at three, love. So I bake at home, and then I bring a bag of buns down here and give them to people. Grandma keeps asking about her order.",
+                replies: &[
+                    Ask("Tell her we're on it.", End("I will. She'll say that hers were quicker. Don't take it to heart, love, she says that about everybody.")),
+                    Ask("You give them away?", Say("The new people wrote to me about that. They said I was competing with them. I'd already given the postman a bun when he handed me the letter.", &[])),
+                ],
+                bye: "See you, Bonnie.",
+                again: "Take a bun, love. They were warm when I left the house.",
             },
             Talk {
                 when: &[],
@@ -515,8 +634,19 @@ pub static CAST: &[Character] = &[
         name: "Mrs Pound",
         role: "teller at First Savings & Patience",
         look: street("models/person_photo_teller.gltf"),
-        at: &[("row_bank_people", 0), ("row_bank_closing", 0)],
+        at: &[("row_bank_people", 0), ("row_bank_closing", 0), ("teller", 0)],
         talks: &[
+            Talk {
+                when: &[Order("first-savings")],
+                says: "Could I have a word, dear? Our director wants the bank to look modern. He's written it down for you, on a note. I've read it twice, and I'm afraid it doesn't get any clearer.",
+                replies: &[
+                    Ask("What does it say?", Say("It says: '{order}'. He's underlined 'agents'. I always thought that the agents were us, dear.", &[])),
+                    Ask("Does it say what he'll pay?", Say("{pays}, when it's done. It's down here, next to the brown stain. The stain is mine, dear. That was the moment I read the number.", &[])),
+                    Ask("Tell him we'll do it.", Do(TakeOrder("first-savings"), "Thank you, dear. I'll put a copy in my drawer. It's the only place in the bank where one can still find anything.")),
+                ],
+                bye: "I'll think about it, Mrs Pound.",
+                again: "",
+            },
             Talk {
                 when: &[Rounds(0, 1)],
                 says: "Good afternoon, dear. Welcome to First Savings and Patience. Are you paying in, or taking out?",
@@ -548,6 +678,16 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "Goodbye, Mrs Pound.",
                 again: "Our director wears a hoodie to work now, dear. Over his tie.",
+            },
+            Talk {
+                when: &[Rounds(5, 9)],
+                says: "Hello, dear. I'm only here on Tuesdays now. People still come and look for the bank, and I think that somebody ought to be there to tell them.",
+                replies: &[
+                    Ask("We're still working on that note.", End("That's good of you, dear. I'll let the director know. He doesn't answer, but I do let him know.")),
+                    Ask("What do they say to you?", Say("Most of them ask how I am. That surprised me. For forty-one years they only ever asked me what time we close.", &[])),
+                ],
+                bye: "Take care, Mrs Pound.",
+                again: "It's Tuesday, dear. That's why I'm here.",
             },
             Talk {
                 when: &[],
@@ -605,8 +745,19 @@ pub static CAST: &[Character] = &[
         name: "Coach Marge",
         role: "trainer at Sweat Equity",
         look: street("models/person_photo_trainer.gltf"),
-        at: &[("row_gym_people", 1), ("row_gym_closing", 0)],
+        at: &[("row_gym_people", 1), ("row_gym_closing", 0), ("trainer", 0)],
         talks: &[
+            Talk {
+                when: &[Order("sweat-equity")],
+                says: "You! {company}, isn't it? I've been watching your sort. You all start ten things, and then you have a meeting. I'd like to see somebody finish something for a change.",
+                replies: &[
+                    Ask("Finish what?", Say("That's up to you! Here's the exercise: {order}. No long breaks in between. I've got a watch, and I'm not afraid to use it.", &[])),
+                    Ask("What do I get for it?", Say("{pays} from the day you manage it. And you'll sleep better. Nobody ever believes me, and then they all come back and tell me.", &[])),
+                    Ask("All right, coach. We'll do it.", Do(TakeOrder("sweat-equity"), "That's what I like to hear! If it doesn't work the first time, you do it again, that's how it goes. Now off you go. Shoulders back!")),
+                ],
+                bye: "Not today, coach.",
+                again: "",
+            },
             Talk {
                 when: &[Rounds(0, 0)],
                 says: "Come in, come in! The first lesson's free. When did you last do any sport?",
@@ -622,6 +773,16 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "I'll think about it, coach.",
                 again: "Tuesday, seven o'clock! I haven't forgotten you!",
+            },
+            Talk {
+                when: &[Rounds(2, 9)],
+                says: "You're just in time! I'm waiting for my class, we meet here and then we run to the park. Do you want to come, or have you still got my exercise to finish?",
+                replies: &[
+                    Ask("I'm still on the exercise.", End("Then what are you doing here? Go on, go on! Come to the park when you're done. We're there in any weather.")),
+                    Ask("Do people really come?", Say("More than before. In the gym, half of them only paid. In the park nobody pays, so I only get the ones who come. I should've thought of that years ago.", &[])),
+                ],
+                bye: "See you, coach.",
+                again: "Keep moving! You'll get cold if you stand about.",
             },
             Talk {
                 when: &[],
@@ -692,8 +853,19 @@ pub static CAST: &[Character] = &[
         name: "Rosa",
         role: "owner of Suds & Duds",
         look: street("models/person_photo_launderer.gltf"),
-        at: &[("row_laundry_people", 0), ("row_laundry_closing", 0)],
+        at: &[("row_laundry_people", 0), ("row_laundry_closing", 0), ("launderer", 0)],
         talks: &[
+            Talk {
+                when: &[Order("suds-and-duds")],
+                says: "Darling, are you good at answering letters? I hung up a picture of all the socks that people left here. Now they write to me from everywhere. It's a whole bag every week, and I only have two hands.",
+                replies: &[
+                    Ask("How many are there?", Say("I've stopped counting, but my daughter hasn't. She says I need you to {order}. She calls them tickets. To me they're letters, darling.", &[])),
+                    Ask("What would you pay?", Say("{pays}, once they've all had an answer. I spend more than that on stamps. And I'm behind, so now people write to ask why I don't write.", &[])),
+                    Ask("Give me the bag, Rosa.", Do(TakeOrder("suds-and-duds"), "Bless you, darling. Mind your back, it's heavy. And be nice to them, please. For some of them it was a very good sock.")),
+                ],
+                bye: "I'll think about it, Rosa.",
+                again: "",
+            },
             Talk {
                 when: &[Rounds(0, 1)],
                 says: "Hello, darling. Have you got washing with you, or have you lost a sock?",
@@ -706,6 +878,16 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "Bye, Rosa.",
                 again: "They turn up when you stop looking, darling. It's the same with everything.",
+            },
+            Talk {
+                when: &[Rounds(3, 9)],
+                says: "My daughter's at work, so I come here and see who walks by. It's what I always did, darling. I just used to have washing in my hands.",
+                replies: &[
+                    Ask("We're answering your letters.", End("I know, darling, people have told me. One of them got such a nice answer that he wrote back. I'm sorry, that's one more for you.")),
+                    Ask("Do you miss the shop?", Say("I miss the noise. Her machine makes a little song when it's finished. The first time I heard it, I thought that somebody was at the door.", &[])),
+                ],
+                bye: "See you, Rosa.",
+                again: "That jacket needs a wash, darling. I'm not saying anything. I'm only saying.",
             },
             Talk {
                 when: &[],
@@ -762,8 +944,19 @@ pub static CAST: &[Character] = &[
         name: "Hattie",
         role: "owner of Paws for Thought",
         look: street("models/person_photo_petkeeper.gltf"),
-        at: &[("row_pets_people", 0), ("row_pets_closing", 0)],
+        at: &[("row_pets_people", 0), ("row_pets_closing", 0), ("pet-keeper", 0)],
         talks: &[
+            Talk {
+                when: &[Order("paws-for-thought")],
+                says: "Can I ask you for something? I want to keep track of all my animals, where they live and if they're all right. But I don't want anybody to sit up all night to build it. Can your machines do that by themselves?",
+                replies: &[
+                    Ask("What would that look like?", Say("You {order}. I've seen how people look when they do that sort of work. I wouldn't keep a hamster like that.", &[])),
+                    Ask("What can you pay?", Say("{pays}, once it's done. People leave me something for the animals now and then. I think that this counts as for the animals.", &[])),
+                    Ask("Nobody will lose any sleep.", Do(TakeOrder("paws-for-thought"), "Good. I'll come and see for myself, you know. I always do. I look under the desks, too.")),
+                ],
+                bye: "Let me think about it, Hattie.",
+                again: "",
+            },
             Talk {
                 when: &[Rounds(0, 1)],
                 says: "Hello! Are you here for a puppy? You can come and look, but keep your voice down. They've only just gone to sleep.",
@@ -789,6 +982,16 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "Bye, Hattie. Bye, parrot.",
                 again: "The parrot says hello. Well, he says 'great question', but he means hello.",
+            },
+            Talk {
+                when: &[Rounds(5, 9)],
+                says: "Have you seen a small brown dog? No, don't worry, nobody's lost him. I found him a home in this street, and I like to see how he's doing.",
+                replies: &[
+                    Ask("We're working on your order.", End("Oh good. I've got it all in a notebook until then. The parrot helps. He knows all their names, he just doesn't know that they're names.")),
+                    Ask("What about the robot dogs?", Say("One of them followed me home last week. I took it back, of course. But it had been sitting in the rain, and I dried it first. You would have, too.", &[])),
+                ],
+                bye: "See you, Hattie.",
+                again: "He was just here, with his owner. He's got fat. I'm so pleased.",
             },
             Talk {
                 when: &[],
@@ -857,6 +1060,49 @@ pub static CAST: &[Character] = &[
         at: &[("row_accelerator_humans", 0)],
         talks: &[
             Talk {
+                when: &[Pitch, Rounds(0, 0)],
+                says: "You're from {company}? Then you're here for the {round} money. They're all inside, and they've had lunch, so it's a good moment. Do you know what you want to say to them?",
+                replies: &[
+                    Ask("What do they like to hear?", Say("What you've made, and who paid you for it. The last one talked about the future for an hour. They were very polite about it, and then they asked him how he'd got in.", &[])),
+                    Ask("That clients pay for what we make.", Do(Pitches, "That was quick! They're saying yes. One of them wrote down 'clients' and asked how you spell it. Congratulations, {company}. The money's on its way.")),
+                    Ask("That we'll change everything.", Do(Pitches, "I could hear them clapping out here! Nobody asked what you meant, so they're saying yes. Congratulations, {company}. The money's on its way.")),
+                ],
+                bye: "I need a moment. I'll be back.",
+                again: "",
+            },
+            Talk {
+                when: &[Pitch, Rounds(1, 1)],
+                says: "{company}, for the {round} money? Go right in. They've only got one question this time. They want to know who does the work at your place, people or machines.",
+                replies: &[
+                    Ask("Why do they want to know?", Say("They always ask that now. They never say which answer they'd like. I wouldn't worry, though. They write down the same thing either way.", &[])),
+                    Ask("People, and AI helps them.", Do(Pitches, "They said yes! They did ask how long it'll be until the AI stops helping and starts working. I told them that you'd surely thought about it. Congratulations!")),
+                    Ask("Machines, as soon as they can.", Do(Pitches, "They said yes before you'd sat down! Then they looked at each other, and one of them asked who does the work here. Well, congratulations. I'd better go back to my desk.")),
+                ],
+                bye: "I need a moment. I'll be back.",
+                again: "",
+            },
+            Talk {
+                when: &[Pitch, Rounds(2, 2)],
+                says: "They're ready for you, {company}, for the {round} money. Could you do me a favour while you're in there? Somebody came to measure my desk yesterday, and nobody will tell me why.",
+                replies: &[
+                    Ask("Are you worried?", Say("A little. I have it in writing that there'll always be a person here. But they measured the chair, too, and they wrote down that they won't need it.", &[])),
+                    Ask("I'll ask them for you.", Do(Pitches, "They said yes, congratulations! And did they say anything about the desk? Ah. I see. No, thank you for asking. It's better to know.")),
+                    Ask("I have to think of my pitch.", Do(Pitches, "Of course, you've got enough on your mind. And they said yes, I heard it through the door. Congratulations! They're very happy with you. They're happy with everybody today.")),
+                ],
+                bye: "I need a moment. I'll be back.",
+                again: "",
+            },
+            Talk {
+                when: &[Rounds(1, 2)],
+                says: "Hello, {company}! You're a little early, I'm afraid. The investors only come in when there's something new to hear. Shall I tell them that you were here?",
+                replies: &[
+                    Ask("Tell them we're nearly there.", End("I'll write that down. I have a list of everybody who's nearly there. It's a long list, but I've put you at the top.")),
+                    Ask("What do they want to hear?", Say("The same as last time, but more of it. I've been listening through that door for six years now, and it's never been anything else.", &[])),
+                ],
+                bye: "Thank you, Colette.",
+                again: "They're not in yet. I'll wave when I see them.",
+            },
+            Talk {
                 when: &[],
                 says: "Good morning, and welcome to the Accelerator. Do you have an appointment?",
                 replies: &[
@@ -874,6 +1120,88 @@ pub static CAST: &[Character] = &[
                 ],
                 bye: "Thank you, Colette.",
                 again: "They're all in a meeting, I'm afraid. They will be all week.",
+            },
+        ],
+    },
+    Character {
+        id: "partner",
+        name: "Chip",
+        role: "partner at the Accelerator",
+        look: street("models/person_photo_partner.gltf"),
+        at: &[("partner", 0)],
+        talks: &[
+            Talk {
+                when: &[Pitch, Rounds(3, 3)],
+                says: "{company}! I'm Chip, I'm one of the partners. I'll take you to the others myself, for the {round} money. They'll only remember one thing about you. What should it be?",
+                replies: &[
+                    Ask("Where's Colette?", Say("Who? Oh, from the desk. No, we've still got the desk. It's just that nobody sits there now. It's very quiet, you should come and have a look.", &[])),
+                    Ask("What our clients pay us.", Do(Pitches, "Great, that's a number, they love a number. They said yes, and then they asked if it could be bigger. It can, right? I told them that it can. Congratulations!")),
+                    Ask("How much AI does by itself.", Do(Pitches, "You should've seen their faces! They said yes, and then they all looked at their assistants. I'd leave by the side door. Congratulations, {company}!")),
+                ],
+                bye: "Give me a minute, Chip.",
+                again: "",
+            },
+            Talk {
+                when: &[Pitch, Rounds(4, 4)],
+                says: "So this is it, {company}. The {round}. From tomorrow, anybody with a phone can own a bit of you. The others are inside with the bell. Is there anything you'd like to say before you ring it?",
+                replies: &[
+                    Ask("What happens after this?", Say("To me? I sell, and I find the next garage. To you, nothing much. You just have to grow a little every three months, until the end of time.", &[])),
+                    Ask("Thanks to everybody who helped.", Do(Pitches, "That was nice. I got a bit of something in my eye. A lot of them weren't there any more to hear it, were they? Anyway. Listen to that bell! Congratulations, {company}!")),
+                    Ask("We did it with nobody at all.", Do(Pitches, "That's going to be the headline! They rang the bell twice. My mother asked me on the phone what 'nobody' means, and I didn't know what to tell her. Congratulations, {company}!")),
+                ],
+                bye: "Give me a minute, Chip.",
+                again: "",
+            },
+            Talk {
+                when: &[Order("accelerator")],
+                says: "I'm glad I caught you. We buy companies, that's what we do. And it's always the same: you buy one, and there are people in it. They have questions. Do you think it could be done without?",
+                replies: &[
+                    Ask("What do you have in mind?", Say("That you {order}. The partners had that idea over lunch. I didn't say anything. I was in the middle of my soup.", &[])),
+                    Ask("What's that worth to you?", Say("{pays}, as soon as it's done. It's not my money. It's a pension fund's, mostly teachers. They're lovely people, they send a card at Christmas.", &[])),
+                    Ask("Consider it done.", Do(TakeOrder("accelerator"), "Brilliant. I'll tell the others. One of them asked if it would work for partners too, and everybody laughed. I've been thinking about that since.")),
+                ],
+                bye: "I'll think about it, Chip.",
+                again: "",
+            },
+            Talk {
+                when: &[Rounds(3, 9)],
+                says: "Hi, {company}. I'm just getting some air. We've put money into fourteen companies this month, and I'm supposed to write down what each of them does. I've got three so far.",
+                replies: &[
+                    Ask("What do the others do?", Say("AI. That's what they've written, just AI. I rang one of them to ask, and an AI picked up. It was very friendly. It asked me what we do.", &[])),
+                    Ask("Shouldn't you know that?", End("I should. But if I ask now, they'll know that I didn't know when I paid them. It's a bit late. I'll just put down 'AI' and see if anybody reads it.")),
+                ],
+                bye: "See you around, Chip.",
+                again: "Eleven to go. I've started to guess.",
+            },
+        ],
+    },
+    Character {
+        id: "rival",
+        name: "Samira",
+        role: "from Promptheus Labs",
+        look: street("models/person_photo_rival.gltf"),
+        at: &[("rival", 0)],
+        talks: &[
+            Talk {
+                when: &[Order("promptheus")],
+                says: "You're from {company}, aren't you? I'm Samira, from Promptheus Labs. I probably shouldn't be here. We asked our own model which one is the best, and it said yours. So I thought I'd come and look at you.",
+                replies: &[
+                    Ask("What can I do for you?", Say("Prove it. If you {order}, then it's true, and we'll rent yours for some of our work. I'd have to explain that to a few people, but it would be a relief.", &[])),
+                    Ask("What would you pay?", Say("{pays}, for as long as you like. It's less than what we spend on trying to beat you. I made a table of it. Nobody wanted to see the table.", &[])),
+                    Ask("Then we'll prove it.", Do(TakeOrder("promptheus"), "Good. I'll be watching the benchmark, like everybody else. And please don't tell our model that I was here. It writes the report on who was where.")),
+                ],
+                bye: "I'll think about it, Samira.",
+                again: "",
+            },
+            Talk {
+                when: &[],
+                says: "I told them that I'm at the dentist. If anybody asks, I've got a new filling. How is it going with the benchmark?",
+                replies: &[
+                    Ask("We're getting there.", End("I know. We look at your score every morning before we look at ours. Nobody says anything, and then we all get coffee.")),
+                    Ask("Why do you still work there?", Say("I like the people. There are nine of us left. When I started, we were four hundred, and we had a table tennis table. Now we've got two tables, and nobody to play with.", &[])),
+                ],
+                bye: "See you, Samira.",
+                again: "I'm still at the dentist. It's a very long appointment.",
             },
         ],
     },
@@ -972,7 +1300,7 @@ pub static CAST: &[Character] = &[
     // ------------------------------------------------------------------ people who walk by
     Character {
         id: "stroller-dana",
-        name: "Dana",
+        name: "Dora",
         role: "on the way to work",
         look: street("models/person_photo_dana.gltf"),
         at: &[("stroller", 0)],
@@ -997,13 +1325,13 @@ pub static CAST: &[Character] = &[
                     Ask("What happened to your job?", Say("I wrote the reports, and now they have an AI that does it in nine seconds. They were nice about it. They gave me a plant.", &[
                         Ask("Was it one of ours?", Say("{company}? I think I saw that name on the screen, yes. It's all right. You didn't know it was me.", &[
                             Ask("I'm sorry.", End("Thank you. You're the first one who's said that. I got a card from the AI, but I think everybody gets those.")),
-                            Ask("I should have thought about it.", End("Maybe. Well, now you know. I'm Dana.")),
+                            Ask("I should have thought about it.", End("Maybe. Well, now you know. I'm Dora.")),
                         ])),
                         Ask("Are you looking for a new one?", End("Every afternoon. In the morning I walk. If I stop getting up at seven, I'm afraid I won't start again.")),
                     ])),
                     Ask("What do you do when you get there?", Say("I sit on the bench outside and drink my coffee, and then I walk home again. Some of the others used to come too. It's just me now.", &[])),
                 ],
-                bye: "Take care, Dana.",
+                bye: "Take care, Dora.",
                 again: "See you tomorrow, I expect. I'll be here.",
             },
             Talk {
@@ -1016,7 +1344,7 @@ pub static CAST: &[Character] = &[
                         Ask("Does it pay well?", End("Better than the reports did. I try not to think about that.")),
                     ])),
                 ],
-                bye: "It was good to see you, Dana.",
+                bye: "It was good to see you, Dora.",
                 again: "Round I go again. Wave if you see me.",
             },
         ],

@@ -79,7 +79,7 @@ impl Params {
 }
 
 /// The viewpoints `capture.mjs` takes, in order.
-pub const VIEWPOINTS: [&str; 91] = [
+pub const VIEWPOINTS: [&str; 93] = [
     "title",
     "garage",
     "garage-start",
@@ -143,6 +143,8 @@ pub const VIEWPOINTS: [&str; 91] = [
     "row-talk",
     "row-talk-3",
     "row-hire",
+    "row-accelerator",
+    "row-clients-5",
     "row-face",
     "agency-empty",
     "agency-room",
@@ -291,6 +293,13 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
                 // Him from head to toe, and his face as close as one can stand.
                 "row-hire" => walk(at(-44.2, 96.65), PI, -0.24),
                 "row-face" => walk(at(-44.2, 98.35), PI, 0.0),
+                // Where the pitches are held (`ui=pitch`), and the clients who wait outside their old shops.
+                "row-accelerator" => walk(at(-110.2, 88.9), 1.57, 0.0),
+                "row-clients" => {
+                    // only a company has clients
+                    (g.sim.state_mut().campaign, g.sim.state_mut().tutorial.done) = (true, true);
+                    walk(at(-94.0, 91.5), -1.0, 0.0)
+                }
                 "row-shops" => walk(at(-52.0, 95.0), 0.75, 0.06),
                 _ => return false,
             }
@@ -337,8 +346,8 @@ pub fn apply_viewpoint(g: &mut Game, name: &str) -> bool {
 
 /// What `ui=` can show over a viewpoint: the HUD on foot, with every key, with something in hand,
 /// with a belt half laid, each window, four of the guidance's cards, and the menus.
-pub const INTERFACES: [&str; 30] = [
-    "play", "talk", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "glossary", "laptop", "car", "copy", "drone", "hint", "ask", "recipes", "news", "title", "pause", "new", "save", "load", "name",
+pub const INTERFACES: [&str; 32] = [
+    "play", "talk", "errand", "pitch", "frames", "keys", "hand", "run", "build", "machine", "hire", "research", "clients", "glossary", "laptop", "car", "copy", "drone", "hint", "ask", "recipes", "news", "title", "pause", "new", "save", "load", "name",
     "display", "sound", "controls", "conflict",
 ];
 
@@ -361,7 +370,34 @@ pub fn apply_interface(g: &mut Game, name: &str) -> bool {
             g.aim();
             talk::meet(g, g.target.person.unwrap_or(Who::Passer(0)));
         }
-        "keys" => g.all_keys = true,
+        // the first room stands empty, and Mr Hire has somebody for it
+        "errand" => {
+            let (ty, dir) = (MachineType::ProductOwner.into(), Some(1));
+            g.queue(ActionKind::Place { ty, x: 3, y: 3, dir, model: None, tier: None });
+            g.sim.apply_pending();
+            g.aim();
+            talk::meet(g, g.target.person.unwrap_or(Who::Passer(0)));
+        }
+        // the round has all that its pitch asks for
+        "pitch" => {
+            let closed = g.sim.state().milestones_reached.len();
+            g.company.ready_made = false;
+            let st = g.sim.state_mut();
+            st.campaign = true;
+            st.tutorial.done = true;
+            st.hired = st.hired.max(1);
+            st.company.rounds_seen = closed;
+            st.sprints.done = SPRINTS.iter().filter(|s| s.round <= closed).map(|s| s.id.to_string()).collect();
+            if let Some(next) = MILESTONES.get(closed) {
+                st.company.cash = next.price;
+                st.stats.products.extend(next.requires_product.map(|p| (p.kind.key().to_string(), 1_000_000)));
+                st.unlocked_models.extend(next.requires_model.map(String::from));
+            }
+            let host = crate::errands::host(closed.min(MILESTONES.len() - 1) as u8).id;
+            if let Some(who) = talk::givers().into_iter().find(|&w| talk::character(w).is_some_and(|c| c.id == host)) {
+                talk::meet(g, who);
+            }
+        }
         "hand" => g.hand = Some(EntityType::Machine(MachineType::Office)),
         // a belt from four cells to the right of what the player looks at, and one nearer
         "run" => {

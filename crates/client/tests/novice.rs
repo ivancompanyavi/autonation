@@ -5,7 +5,9 @@
 
 use std::collections::{BTreeSet, HashMap};
 
+use autonation_client::errands;
 use autonation_client::hud::hud;
+use autonation_client::talk;
 use autonation_client::{Command, Game, Input, Start};
 use autonation_client::saves::Memory;
 use autonation_sim::config::{LADDERS, Level, ObjectiveGoal, PortKind, TICKS_PER_MINUTE, building, milestone, research};
@@ -28,6 +30,8 @@ type Cell = (i32, i32);
 const PAUSE: u32 = 100;
 /// Minutes on one objective before the novice gives up.
 const PATIENCE: u64 = 150;
+/// Ticks to walk to the far end of Runway Row, or back.
+const WALK: u32 = 40 * 20;
 
 struct Novice {
     g: Game,
@@ -269,7 +273,10 @@ impl Novice {
         let words = format!("{now}. {}", next.how);
         let short = next.price.is_some_and(|p| self.g.sim.state().company.cash < p);
         assert!(said.to_lowercase().starts_with(&now.to_lowercase()), "she says it: {said}");
-        assert!(short || said.eq_ignore_ascii_case(&words), "all of it: {said}");
+        // what is done in town she sends them to, and says who has it
+        let way = errands::way(&self.g, goal);
+        let all = way.as_ref().map_or(words.clone(), |way| format!("{now}. {way}"));
+        assert!(short || said.eq_ignore_ascii_case(&all), "all of it: {said}");
         assert!(!hint.is_empty() && (short || matches!(goal, ObjectiveGoal::Ship | ObjectiveGoal::Sprint | ObjectiveGoal::Pitch) || !hint.eq_ignore_ascii_case(&said)), "a hint is not the answer: {hint}");
         let round = self.g.sim.state().milestones_reached.len();
         let sprint = |g: &mut Game| objectives_view(g.sim.world()).unwrap().sprint.map(|s| s.number);
@@ -289,8 +296,8 @@ impl Novice {
             }
             ObjectiveGoal::Pitch => {
                 let next = milestone(self.g.sim.state().milestones_reached.len() as u32 + 1).unwrap();
-                self.buy(&words, ActionKind::Pitch, next.price);
-                self.g.sim.step();
+                self.wait(&words, |g| g.sim.state().company.cash >= next.price);
+                self.visit(errands::host(next.index as u8 - 1).id, "Pitch");
             }
             ObjectiveGoal::Stand { building: b, .. } | ObjectiveGoal::StandIn { building: b, .. } => {
                 if words.contains("Automate") {
@@ -320,7 +327,12 @@ impl Novice {
                 }
                 let rooms: Vec<Cell> = self.g.sim.state().entities.values().filter_map(|e| e.as_machine()).filter(|m| m.ty == b && recipe.is_none_or(|r| recipe_of(m).is_some_and(|d| d.id == r))).map(|m| (m.x, m.y)).collect();
                 let people = self.pick(|k| matches!(k, ActionKind::Hire { x, y, .. } if rooms.contains(&(*x, *y))));
-                self.act(&words, people);
+                if way.is_some() {
+                    self.wait(&words, |g| g.sim.state().company.cash >= Level::Junior.def().price);
+                    self.visit("mr-hire", "Hire");
+                } else {
+                    self.act(&words, people);
+                }
             }
             ObjectiveGoal::Run { building: b, recipe } => {
                 self.build_named(Some((b, 1)), Some(recipe), &words);
@@ -362,6 +374,18 @@ impl Novice {
         // an onboarding step ends a moment after its last objective
         self.wait(&words, |g| objectives_view(g.sim.world()).unwrap().current().is_some());
         now
+    }
+
+    /// Goes to see somebody in town, and agrees to what they have.
+    fn visit(&mut self, who: &str, what: &str) {
+        self.g.sim.run(WALK);
+        let who = talk::givers().into_iter().find(|&w| talk::character(w).unwrap().id == who).expect("on the street");
+        assert!(talk::meet(&mut self.g, who), "nothing to talk about");
+        let agrees = |r: &&talk::Reply| matches!(r.1, talk::Then::Do(d, _) if format!("{d:?}") == what);
+        let i = self.g.talking.as_ref().unwrap().replies().iter().position(agrees).unwrap_or_else(|| panic!("they don't talk about {what}"));
+        self.press(Command::Answer(i));
+        self.press(Command::Close);
+        self.g.sim.run(WALK);
     }
 
     fn buy(&mut self, words: &str, what: ActionKind, price: f64) {

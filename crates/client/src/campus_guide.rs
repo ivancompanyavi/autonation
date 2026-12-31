@@ -8,6 +8,7 @@ use autonation_sim::config::AREAS;
 use autonation_sim::inspect::{UpgradeStatus, UpgradeView, research_view};
 use glam::Vec3;
 
+use crate::errands;
 use crate::game::{Game, View};
 use crate::hud::Tone;
 use crate::lobby;
@@ -47,7 +48,7 @@ pub fn storey_name(level: i32) -> &'static str {
 }
 
 /// The areas of the storey on the map: ours and how much stands there, or what they cost and from when.
-pub(crate) fn labels(g: &mut Game) -> Vec<AreaLabel> {
+pub fn labels(g: &mut Game) -> Vec<AreaLabel> {
     if g.view != View::Overhead || !g.sim.state().campus {
         return Vec::new();
     }
@@ -75,6 +76,7 @@ pub(crate) fn labels(g: &mut Game) -> Vec<AreaLabel> {
     }
     if level == 0 {
         out.extend(shop::labels(g));
+        out.extend(errands::labels(g));
         out.extend(lobby::label(g));
     }
     out
