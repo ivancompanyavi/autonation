@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::cash::{money, pay};
+use crate::cash::{charges, money, pay};
 use crate::company::shipped_this_round;
 use crate::config::{
     ConnectionType, MILESTONES, Opens, MilestoneDef, UPGRADES, UpgradeDef, UpgradeEffect, milestone,
@@ -196,6 +196,16 @@ pub fn pitch_product(state: &GameState, m: &MilestoneDef) -> Option<ProductProgr
         count: goal.count,
         shipped: shipped.min(goal.count),
         ready: shipped >= goal.count,
+    })
+}
+
+/// The next round, if everything that its pitch asks for is there.
+pub fn ready_to_pitch(state: &GameState) -> Option<&'static MilestoneDef> {
+    next_pitch(state).filter(|m| {
+        opens_when(state, Opens::Pitch).is_none()
+            && pitch_model_ready(state, m)
+            && pitch_product(state, m).is_none_or(|p| p.ready)
+            && (!charges(state) || state.company.cash >= m.price)
     })
 }
 

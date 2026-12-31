@@ -101,6 +101,7 @@ fn the_top_bar_and_the_research_window_show_what_the_pitch_wants_shipped() {
 
     let mut g = company(milestone(1).unwrap().requires_product.unwrap().count, 1e9);
     g.panel = Some(Panel::Research);
+    g.in_town = false;
     let sections = hud(&mut g, false).research.unwrap();
     assert!(sections[0].buttons[0].enabled && sections[0].buttons[0].needs.iter().all(|n| n.met()));
 }

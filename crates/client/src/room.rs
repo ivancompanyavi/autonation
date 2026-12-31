@@ -13,7 +13,8 @@ use std::sync::OnceLock;
 
 use autonation_sim::areas::{area, owns_area};
 use autonation_sim::GameState;
-use autonation_sim::config::{AREAS, AreaDef, GATES, JOBS, job};
+use autonation_sim::clients::is_waiting;
+use autonation_sim::config::{AREAS, AreaDef, GATES, JOBS, NAMED_CLIENTS, job};
 use glam::{Vec2, Vec3};
 
 use crate::cinema;
@@ -61,10 +62,12 @@ pub struct Deeds {
     tenants: [u8; JOBS.len()],
     /// how many funding rounds have closed
     closed: u8,
+    /// which clients have an order with us, or one to give (by their place in `NAMED_CLIENTS`)
+    clients: [bool; NAMED_CLIENTS.len()],
 }
 
 impl Deeds {
-    pub const ALL: Deeds = Deeds { areas: [true; AREAS.len()], jobs: [true; JOBS.len()], tenants: [0; JOBS.len()], closed: 0 };
+    pub const ALL: Deeds = Deeds { areas: [true; AREAS.len()], jobs: [true; JOBS.len()], tenants: [0; JOBS.len()], closed: 0, clients: [false; NAMED_CLIENTS.len()] };
 
     pub fn of(state: &GameState) -> Deeds {
         Deeds {
@@ -72,6 +75,7 @@ impl Deeds {
             jobs: std::array::from_fn(|i| state.jobs.iter().any(|j| j.id == JOBS[i].id)),
             tenants: std::array::from_fn(|i| state.jobs.iter().find(|j| j.id == JOBS[i].id).map_or(0, |j| 1 + j.signed as u8)),
             closed: rounds_closed(state),
+            clients: std::array::from_fn(|i| is_waiting(state, &NAMED_CLIENTS[i])),
         }
     }
 
@@ -92,6 +96,7 @@ impl Deeds {
             When::Owned(id) => self.ours(id),
             When::ForSale(id) => !self.ours(id),
             When::Rounds(from, to) => (from..=to).contains(&self.closed),
+            When::Client(id, from) => self.closed >= from && NAMED_CLIENTS.iter().position(|c| c.id == id).is_some_and(|i| self.clients[i]),
             When::Tenant(id, n) => JOBS.iter().position(|j| j.id == id).is_some_and(|i| self.tenants[i] == n),
         }
     }
@@ -114,6 +119,8 @@ pub enum When {
     Rounds(u8, u8),
     /// while a shop that hires us has this tenant: 0 until its job is taken, 1 until it is handed over, then 2
     Tenant(&'static str, u8),
+    /// from so many closed rounds on, while this client has an order with us, or one to give
+    Client(&'static str, u8),
 }
 
 pub fn rounds_closed(state: &GameState) -> u8 {

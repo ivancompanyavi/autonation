@@ -18,6 +18,7 @@ use crate::build_menu::{BuildMenu, build_menu, in_hand};
 use crate::cinema;
 use crate::campus_guide::{self, AreaLabel, storey_name};
 use crate::glossary::{self, Glossary};
+use crate::errands;
 use crate::guidance::{self, Objectives};
 use crate::game::{Command, Game, Panel, View, is_run};
 use crate::clients;
@@ -920,6 +921,7 @@ fn leaderboard(board: &LeaderboardView) -> Vec<Section> {
 fn research(g: &mut Game) -> Vec<Section> {
     let tutorial_on = !g.sim.state().tutorial.done;
     let next = g.sim.available_research().into_iter().next();
+    let in_person = errands::on(g);
     let w = g.sim.world();
     let v = research_view(w);
     let cash = cash_view(w);
@@ -929,7 +931,7 @@ fn research(g: &mut Game) -> Vec<Section> {
     let mut pitch = Vec::new();
     if let Some(p) = &v.pitch {
         pitch.push(Button {
-            detail: p.locked.clone().unwrap_or_else(|| format!("Unlocks:\n{}", p.unlocks.join("\n"))),
+            detail: p.locked.clone().unwrap_or_else(|| format!("{}Unlocks:\n{}", if in_person { format!("{}.\n", errands::PITCH_THERE) } else { String::new() }, p.unlocks.join("\n"))),
             icon: Some(Icon::Sign(Sign::Pitch)),
             badge: price(p.price),
             badge_tone: short(p.affordable),
@@ -941,7 +943,7 @@ fn research(g: &mut Game) -> Vec<Section> {
                 .chain(p.product.as_ref().map(Need::product))
                 .chain(p.requires_model.map(|m| Need::model(m, p.model_ready)))
                 .collect(),
-            enabled: p.affordable,
+            enabled: p.affordable && !in_person,
             ..Button::new(p.name, Command::Pitch)
         });
     }

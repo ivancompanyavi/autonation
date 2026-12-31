@@ -14,6 +14,7 @@ pub mod clients;
 pub mod crowd;
 pub mod faces;
 pub mod frames;
+pub mod errands;
 pub mod game;
 pub mod gear;
 pub mod glossary;

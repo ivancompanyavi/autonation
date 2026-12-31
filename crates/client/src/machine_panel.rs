@@ -5,7 +5,7 @@ use autonation_sim::actions::next_model;
 use autonation_sim::cash::money;
 use autonation_sim::entities::work;
 use autonation_sim::jobs::{ReaderView, check_view, readers};
-use autonation_sim::config::Unit;
+use autonation_sim::config::{Level, Unit};
 use autonation_sim::world::World;
 use autonation_sim::inspect::{
     IoWhat, NetLink, RecipeView, StockLine, cash_view, cycle_progress, describe_machine, dismantle_view, filter_view, js_num,
@@ -13,6 +13,7 @@ use autonation_sim::inspect::{
 };
 
 use crate::build_menu::more_later;
+use crate::errands::{MEET_FIRST, knows};
 use crate::game::{Command, Game};
 use crate::glossary::Subject;
 use crate::guidance::{and, lower};
@@ -115,7 +116,7 @@ pub(crate) fn who(p: &PostsView) -> String {
 
 /// The posts of a building. Whoever is in one can be taken out of it; a free one can be filled from the agency
 /// or with somebody who waits for a post.
-fn posts(p: &PostsView) -> Vec<Section> {
+fn posts(p: &PostsView, met: impl Fn(Level) -> bool) -> Vec<Section> {
     let free = p.count - p.people.len();
     let sign = Some(Icon::Sign(Sign::People));
     let person = |s: &PersonView, detail: &str, command: Command| Button {
@@ -131,14 +132,14 @@ fn posts(p: &PostsView) -> Vec<Section> {
         out.push(Section { title: format!("People: {} of {}", p.people.len(), p.count), columns: 2, buttons: buttons.collect() });
     }
     if free > 0 {
-        let hire = p.hire.iter().map(|h| Button {
-            detail: h.locked.clone().unwrap_or_else(|| format!("Works at {} speed", times(h.speed))),
-            icon: if h.locked.is_some() { Some(Icon::Sign(Sign::Locked)) } else { sign },
+        let hire = p.hire.iter().map(|h| (h, h.locked.clone().or_else(|| (!met(h.level)).then(|| MEET_FIRST.to_string())))).map(|(h, locked)| Button {
+            detail: locked.clone().unwrap_or_else(|| format!("Works at {} speed", times(h.speed))),
+            icon: if locked.is_some() { Some(Icon::Sign(Sign::Locked)) } else { sign },
             badge: if h.price > 0.0 { money(h.price) } else { String::new() },
-            badge_tone: if h.locked.is_some() { Tone::Plain } else if h.affordable { Tone::Good } else { Tone::Bad },
+            badge_tone: if locked.is_some() { Tone::Plain } else if h.affordable { Tone::Good } else { Tone::Bad },
             // nobody in: this is what it waits for
-            weight: if p.people.is_empty() && h.affordable { Weight::Primary } else { Weight::Normal },
-            enabled: h.affordable,
+            weight: if p.people.is_empty() && h.affordable && locked.is_none() { Weight::Primary } else { Weight::Normal },
+            enabled: h.affordable && locked.is_none(),
             ..Button::new(h.title, Command::Hire(h.level))
         });
         let posts = if free == 1 { "a free post".to_string() } else { format!("{free} free posts") };
@@ -341,7 +342,7 @@ pub fn machine_panel(g: &mut Game, id: u32) -> Option<MachinePanel> {
         needs,
         makes: io.makes.iter().map(row).collect(),
         holds: held.inputs.iter().map(|l| hold(l, false)).chain(held.outputs.iter().map(|l| hold(l, true))).collect(),
-        people: staff.as_ref().map(posts).unwrap_or_default(),
+        people: staff.as_ref().map(|p| posts(p, |level| knows(g, level))).unwrap_or_default(),
         choice,
         later,
         facts,

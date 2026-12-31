@@ -22,6 +22,16 @@ fn is_known(state: &GameState, c: &ClientDef) -> bool {
     state.campaign && state.tutorial.done && state.milestones_reached.len() >= c.round
 }
 
+/// Whether a client has something to do with us now: an order to give, or one that is on its way.
+pub fn is_waiting(state: &GameState, c: &ClientDef) -> bool {
+    is_known(state, c) && !order(state, c.id).is_some_and(|o| o.done)
+}
+
+/// Whether a client has an order for us that nobody has taken yet.
+pub fn has_order(state: &GameState, c: &ClientDef) -> bool {
+    is_known(state, c) && order(state, c.id).is_none()
+}
+
 /// Whether the company may use a recipe, for those that clients teach.
 pub fn has_learned(state: &GameState, ty: MachineType, recipe: &str) -> bool {
     !state.campaign || !is_taught(ty, recipe) || state.orders.iter().any(|o| o.learned.as_deref() == Some(recipe))

@@ -1,12 +1,13 @@
 //! The clients with a name: their orders, and the recipes that they teach.
 
-use autonation_sim::clients::{ClientView, OrderStage, clients_view, has_learned};
+use autonation_sim::clients::{ClientView, OrderStage, clients_view, has_learned, has_order, is_waiting};
 use autonation_sim::config::{BUILDINGS, Level, MILESTONES, NAMED_CLIENTS, OrderGoal, TICKS_PER_MINUTE, building};
 use autonation_sim::inspect::{recipes_of_type, recipes_view};
 use autonation_sim::recipes::recipe_of;
 use autonation_sim::sprints::finish_sprints;
 use autonation_sim::stages::belts::ship;
 use autonation_sim::stages::machines::{advance_cycle, produce};
+use autonation_sim::upgrades::ready_to_pitch;
 use autonation_sim::{Action, ActionKind, CreateOptions, EventLevel, Item, ItemKind, Layer, MachineType, Sim};
 
 fn sandbox() -> Sim {
@@ -329,4 +330,36 @@ fn shared_code_counts_as_writing_code_and_a_preprint_as_research() {
     }
     assert!(!does("paperwork", "writeCode"));
     assert!(does("preprint", "research") && does("metaAnalysis", "research") && !does("research", "researchReview"));
+}
+
+/// What whoever stands in the street goes by: the client waits from their round on until they are served.
+#[test]
+fn a_client_waits_from_their_round_until_the_order_is_done() {
+    let of = |id: &str| NAMED_CLIENTS.iter().find(|c| c.id == id).unwrap();
+    let grind = of("daily-grind");
+    let mut sim = campaign(0);
+    assert!(!is_waiting(sim.state(), grind) && !has_order(sim.state(), grind), "they come a round later");
+    sim = campaign(1);
+    assert!(is_waiting(sim.state(), grind) && has_order(sim.state(), grind));
+    assert!(take(&mut sim, grind.id).is_empty());
+    assert!(is_waiting(sim.state(), grind) && !has_order(sim.state(), grind));
+    sim.state_mut().orders[0].done = true;
+    assert!(!is_waiting(sim.state(), grind));
+    assert!(NAMED_CLIENTS.iter().all(|c| !is_waiting(sandbox().state(), c)), "a sandbox has no clients");
+}
+
+/// The investors hear a pitch exactly when it can be bought.
+#[test]
+fn a_pitch_is_ready_when_it_can_be_bought() {
+    let mut sim = campaign(0);
+    let next = MILESTONES[0];
+    assert!(ready_to_pitch(sim.state()).is_none(), "nothing was shipped");
+    let goal = next.requires_product.unwrap();
+    deliver(&mut sim, goal.kind, goal.count as usize);
+    sim.state_mut().company.cash = next.price - 1.0;
+    assert!(ready_to_pitch(sim.state()).is_none(), "it costs more");
+    sim.state_mut().company.cash = next.price;
+    assert_eq!(ready_to_pitch(sim.state()).map(|m| m.index), Some(next.index));
+    assert!(act(&mut sim, ActionKind::Pitch).is_empty());
+    assert_eq!(sim.state().milestones_reached, [next.index]);
 }

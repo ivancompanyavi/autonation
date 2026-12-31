@@ -31,6 +31,8 @@ fn button(h: &Hud, label: &str) -> Button {
 fn an_order_is_taken_served_and_teaches_a_recipe() {
     let mut g = company();
     let first = &NAMED_CLIENTS[0];
+    // with a street to walk in, the client says it in person: tests/errands.rs
+    g.in_town = false;
     let h = press(&mut g, Command::ToggleClients);
     assert_eq!(g.panel, Some(Panel::Clients));
     let order = button(&h, first.name);

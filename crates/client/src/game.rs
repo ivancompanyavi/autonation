@@ -20,6 +20,7 @@ use glam::{Vec2, Vec3};
 use crate::build_menu::menu_order;
 use crate::cinema::{self, Scene};
 use crate::crowd::{Crowd, Who};
+use crate::errands::{self, Newcomer};
 use crate::gear::{self, Copier, Copying, Gear};
 use crate::frames::{FrameMeter, Load, Screen};
 use crate::glossary::{self, Subject};
@@ -407,6 +408,10 @@ pub struct Game {
     pub talking: Option<Talking>,
     /// owners of shops offer their jobs: only where their back rooms are
     pub back_rooms: bool,
+    /// there is a town to run errands in (`errands`)
+    pub in_town: bool,
+    /// the first one hired, on the way to work
+    pub newcomer: Option<Newcomer>,
     /// what is heard
     pub sound: Sound,
     /// what the player prefers, in every game
@@ -528,6 +533,8 @@ impl Game {
             crowd: Crowd::default(),
             talking: None,
             back_rooms: row::OPEN,
+            in_town: row::OPEN,
+            newcomer: None,
             sound: Sound::default(),
             settings: Settings::default(),
             resolutions: Vec::new(),
@@ -899,6 +906,7 @@ impl Game {
         }
         self.advance(input.dt);
         talk::follow(self, input.dt);
+        errands::follow(self, input.dt);
         guidance::follow(self, input.dt, !input.commands.is_empty());
         if !self.frozen && self.speed > 0 {
             self.autosave_in_time(input.dt, storage);
@@ -1099,6 +1107,7 @@ impl Game {
                     self.queue(ActionKind::SetFilter { x, y, item });
                 }
             }
+            Command::Hire(level) if !errands::knows(self, level) => self.refuse(format!("{}.", errands::MEET_FIRST)),
             Command::Hire(level) => {
                 if let Some((x, y)) = cell {
                     self.queue(ActionKind::Hire { x, y, level });
@@ -1133,6 +1142,7 @@ impl Game {
                 self.reading = Some(subject);
                 self.panel = Some(Panel::Glossary);
             }
+            Command::TakeOrder(client) if errands::on(self) => self.refuse(format!("{} is on Runway Row, and has an order for you.", errands::speaks_for(client).name)),
             Command::TakeOrder(client) => self.queue(ActionKind::TakeOrder { client: client.into() }),
             Command::Learn(client, recipe) => self.queue(ActionKind::LearnRecipe { client: client.into(), recipe: recipe.into() }),
             Command::BuyGear(id) => self.queue(ActionKind::BuyGear { id: id.into() }),
@@ -1187,6 +1197,7 @@ impl Game {
             Command::Load => self.pause_at(Some(Page::Load)),
             Command::Start(start) => self.start(start),
             Command::Buy(upgrade) => self.queue(ActionKind::Buy { upgrade }),
+            Command::Pitch if errands::on(self) => self.refuse(format!("{}.", errands::PITCH_THERE)),
             Command::Pitch => self.queue(ActionKind::Pitch),
             Command::Train => self.train(),
             Command::SkipTutorial => self.queue(ActionKind::SkipTutorial),
